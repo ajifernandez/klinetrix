@@ -32,7 +32,7 @@ def get_audit_logs(
 ):
     """Get audit logs. Requires admin role."""
     role = getattr(current_user, "role", None)
-    if not current_user.is_superuser and role not in ("it_admin", "medical_admin"):
+    if not current_user.is_superuser and role not in ("owner", "it_admin", "medical_admin"):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized")
 
     if patient_id:
@@ -79,7 +79,7 @@ def get_patient_audit_logs_endpoint(
 ):
     """Get audit logs for a specific patient. Available to authorized users."""
     role = getattr(current_user, "role", None)
-    allowed = {"it_admin", "medical_admin", "specialist"}
+    allowed = {"owner", "it_admin", "medical_admin", "specialist"}
     if not current_user.is_superuser and role not in allowed:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized")
 
@@ -227,7 +227,7 @@ def export_patient_data(
 
     # Authorize: patient themselves or authorized staff
     role = getattr(current_user, "role", None)
-    allowed = {"it_admin", "medical_admin", "specialist"}
+    allowed = {"owner", "it_admin", "medical_admin", "specialist"}
     if not current_user.is_superuser and role not in allowed:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized")
 
@@ -304,9 +304,9 @@ def right_to_be_forgotten(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Anonymize all patient data (right to be forgotten). Superadmin or medical_admin only."""
+    """Anonymize all patient data (right to be forgotten). Superadmin or admin only."""
     role = getattr(current_user, "role", None)
-    if not current_user.is_superuser and role not in ("it_admin", "medical_admin"):
+    if not current_user.is_superuser and role not in ("owner", "it_admin", "medical_admin"):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized")
 
     patient = db.query(Patient).filter(Patient.id == patient_id).first()

@@ -127,7 +127,7 @@ def create_consultation_staff(
     db: Session = Depends(get_db),
 ):
     role = getattr(current_user, "role", None)
-    allowed_roles = {"specialist", "medical_admin", "it_admin", "administration", "reception"}
+    allowed_roles = {"owner", "specialist", "medical_admin", "it_admin", "administration", "reception"}
     if not current_user.is_superuser and role not in allowed_roles:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized")
 
@@ -213,7 +213,7 @@ def list_my_consultations(
     db: Session = Depends(get_db),
 ):
     role = getattr(current_user, "role", None)
-    allowed_roles = {"specialist", "medical_admin", "it_admin"}
+    allowed_roles = {"owner", "specialist", "medical_admin", "it_admin"}
     if not current_user.is_superuser and role not in allowed_roles and not current_user.is_medical_professional:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,

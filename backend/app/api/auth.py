@@ -158,13 +158,15 @@ def login(user_credentials: UserLogin, db: Session = Depends(get_db)):
     dashboard_url = "/"  # default fallback to landing page
 
     if user.is_superuser:
-        dashboard_url = "/it/medical-professionals"
-    elif getattr(user, "role", None) in ["medical_admin", "admin"]:
+        dashboard_url = "/superadmin"
+    elif getattr(user, "role", None) in ["owner", "medical_admin", "admin"]:
         dashboard_url = "/admin"
     elif getattr(user, "role", None) in ["specialist"] or getattr(user, "is_medical_professional", False):
         dashboard_url = "/doctor"
     elif getattr(user, "role", None) in ["it_admin"]:
         dashboard_url = "/it/medical-professionals"
+    elif getattr(user, "role", None) in ["reception", "administration"]:
+        dashboard_url = "/admin"
 
     return {
         "access_token": access_token,
