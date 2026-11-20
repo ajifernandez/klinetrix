@@ -32,28 +32,25 @@ export default function UnifiedLoginPage() {
       }
 
       const data = await res.json()
-      console.log('Login response:', data) // Debug log
       const { access_token, dashboard_url } = data
 
-      if (!dashboard_url) {
-        console.error('dashboard_url is undefined:', data)
-        throw new Error('No se pudo determinar el dashboard correspondiente')
-      }
+      const target = dashboard_url || '/admin'
 
       // Store token in appropriate storage based on dashboard
-      if (dashboard_url.startsWith('/admin')) {
+      if (target.startsWith('/admin')) {
         localStorage.setItem('admin_token', access_token)
-      } else if (dashboard_url.startsWith('/doctor')) {
+      } else if (target.startsWith('/doctor')) {
         localStorage.setItem('doctor_token', access_token)
-      } else if (dashboard_url.startsWith('/it')) {
+      } else if (target.startsWith('/it')) {
         localStorage.setItem('it_token', access_token)
+      } else if (target.startsWith('/superadmin')) {
+        localStorage.setItem('superadmin_token', access_token)
       } else {
-        // Default fallback
         localStorage.setItem('default_token', access_token)
       }
 
-      // Redirect to the appropriate dashboard
-      router.push(dashboard_url)
+      // Use window.location for reliable cross-page redirect after login
+      window.location.href = target
     } catch (e: any) {
       setError(e?.message || 'Error al iniciar sesión')
     } finally {
