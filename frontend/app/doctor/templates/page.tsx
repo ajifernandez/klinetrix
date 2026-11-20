@@ -261,10 +261,10 @@ export default function DoctorTemplatesPage() {
     }).length
 
   const navItems = [
-    { label: 'Dashboard', href: '/doctor', icon: IconActivity },
+    { label: 'Dashboard', href: '/doctor', icon: IconHome },
     { label: 'Agenda', href: '/doctor/agenda', icon: IconCalendar },
     { label: 'Pacientes', href: '/doctor/patients', icon: IconUsers },
-    { label: 'Plantillas', href: '/doctor/templates', icon: IconFileText, active: true },
+    { label: 'Plantillas', href: '/doctor/templates', icon: IconClipboard, active: true },
   ]
 
   return (
