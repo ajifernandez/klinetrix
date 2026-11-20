@@ -12,7 +12,7 @@ import {
   IconMail,
   IconPhone,
   IconClipboard,
-  IconActivity,
+  IconHome,
   IconCalendar,
   IconArrowRight,
 } from '@/components/ui/icons'
