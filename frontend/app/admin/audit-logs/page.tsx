@@ -142,12 +142,12 @@ export default function AdminAuditLogsPage() {
       return <Badge variant="danger">{action}</Badge>
     }
     if (lower.includes('access') || lower.includes('view')) {
-      return <Badge variant="secondary">{action}</Badge>
+      return <Badge variant="neutral">{action}</Badge>
     }
     if (lower.includes('impersonat')) {
       return <Badge variant="warning">{action}</Badge>
     }
-    return <Badge variant="secondary">{action}</Badge>
+    return <Badge variant="neutral">{action}</Badge>
   }
 
   return (

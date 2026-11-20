@@ -159,7 +159,7 @@ export default function AdminPaymentsPage() {
       case 'processing':
         return <Badge variant="info">Procesando</Badge>
       default:
-        return <Badge variant="secondary">{status}</Badge>
+        return <Badge variant="neutral">{status}</Badge>
     }
   }
 
