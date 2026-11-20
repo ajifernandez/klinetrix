@@ -304,3 +304,40 @@ export function ProgressBar({ value, max, color = 'success', showLabel = true }:
     </div>
   )
 }
+
+// ─── Modal ─────────────────────────────────────────────────────────────────
+
+interface ModalProps {
+  open: boolean
+  onClose: () => void
+  title: string
+  children: React.ReactNode
+}
+
+export function Modal({ open, onClose, title, children }: ModalProps) {
+  if (!open) return null
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center" role="dialog" aria-modal="true">
+      <div
+        className="fixed inset-0 bg-surface-900/60 backdrop-blur-sm transition-opacity"
+        onClick={onClose}
+      />
+      <div className="relative bg-white rounded-xl shadow-2xl border border-surface-200 w-full max-w-lg mx-4 max-h-[90vh] flex flex-col">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-surface-200">
+          <h2 className="text-base font-semibold text-surface-900">{title}</h2>
+          <button
+            onClick={onClose}
+            className="text-surface-400 hover:text-surface-600 transition-colors p-1 rounded-md hover:bg-surface-100"
+          >
+            <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
+        </div>
+        <div className="px-6 py-4 overflow-y-auto">{children}</div>
+      </div>
+    </div>
+  )
+}

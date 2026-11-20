@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { getApiBase, getToken } from '@/lib/api'
 import SidebarLayout from '@/components/ui/layout'
-import { Badge, Card, Alert, Input, Button, Select, EmptyState } from '@/components/ui/components'
+import { Badge, Card, Alert, Input, Button, Select, EmptyState, Modal } from '@/components/ui/components'
 import {
   IconUsers,
   IconStethoscope,
@@ -49,6 +49,8 @@ export default function MedicalProfessionalsAdminPage() {
   const [editFullName, setEditFullName] = useState('')
   const [editSpecialty, setEditSpecialty] = useState('')
   const [editRole, setEditRole] = useState('specialist')
+
+  const [showCreateModal, setShowCreateModal] = useState(false)
 
   const loadProfessionals = async () => {
     const token = getToken()
@@ -219,6 +221,7 @@ export default function MedicalProfessionalsAdminPage() {
       setFullName('')
       setLicenseNumber('')
       setSpecialty('')
+      setShowCreateModal(false)
 
       await loadProfessionals()
     } catch (e: any) {
@@ -280,11 +283,15 @@ export default function MedicalProfessionalsAdminPage() {
 
       {/* Existing Professionals */}
       <Card className="mb-6" padding={false}>
-        <div className="px-6 py-4 border-b border-surface-200">
+        <div className="px-6 py-4 border-b border-surface-200 flex items-center justify-between">
           <h2 className="text-base font-semibold text-surface-900 flex items-center gap-2">
             <IconStethoscope className="w-5 h-5 text-surface-400" />
             Médicos Existentes
           </h2>
+          <Button size="sm" variant="primary" onClick={() => setShowCreateModal(true)}>
+            <IconPlus className="w-4 h-4" />
+            Crear profesional
+          </Button>
         </div>
         {listLoading ? (
           <div className="flex items-center justify-center py-12">
@@ -386,12 +393,8 @@ export default function MedicalProfessionalsAdminPage() {
         )}
       </Card>
 
-      {/* Create Form */}
-      <Card>
-        <h2 className="text-base font-semibold text-surface-900 flex items-center gap-2 mb-4">
-          <IconPlus className="w-5 h-5 text-surface-400" />
-          Crear Nuevo Profesional
-        </h2>
+      {/* Create Modal */}
+      <Modal open={showCreateModal} onClose={() => setShowCreateModal(false)} title="Crear Nuevo Profesional">
         <form onSubmit={onCreate} className="space-y-4">
           <Input
             label="Email"
@@ -425,15 +428,20 @@ export default function MedicalProfessionalsAdminPage() {
             value={registrationToken}
             onChange={(e) => setRegistrationToken(e.target.value)}
           />
-          <Button type="submit" disabled={loading} className="w-full">
-            <IconPlus className="w-4 h-4" />
-            {loading ? 'Creando…' : 'Crear profesional'}
-          </Button>
+          <div className="flex items-center gap-3 pt-2">
+            <Button type="submit" disabled={loading} className="flex-1">
+              <IconPlus className="w-4 h-4" />
+              {loading ? 'Creando…' : 'Crear profesional'}
+            </Button>
+            <Button type="button" variant="secondary" onClick={() => setShowCreateModal(false)}>
+              Cancelar
+            </Button>
+          </div>
           <p className="text-xs text-surface-400">
             Al crear el profesional, el backend genera una contraseña temporal y la envía por email.
           </p>
         </form>
-      </Card>
+      </Modal>
     </SidebarLayout>
   )
 }
