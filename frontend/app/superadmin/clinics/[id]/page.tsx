@@ -215,7 +215,6 @@ export default function ClinicDetailPage() {
 
     return (
         <SidebarLayout
-            brand="Telemed"
             title={clinic.name}
             subtitle={`Clínica · ${clinic.clinic_id}`}
             navItems={navItems}

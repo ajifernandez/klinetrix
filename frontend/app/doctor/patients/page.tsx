@@ -166,7 +166,6 @@ export default function DoctorPatientsPage() {
 
   return (
     <SidebarLayout
-      brand="Telemed"
       title="Pacientes"
       subtitle="Búsqueda de pacientes"
       navItems={navItems}
