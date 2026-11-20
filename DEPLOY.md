@@ -29,6 +29,14 @@ ssh root@192.168.1.136 "cd /mnt/pool/stacks/telemed && docker compose build --no
 
 **Siempre usar `--no-cache`** para frontend y backend. Sin esta bandera, Docker puede reutilizar capas cacheadas y no incluir los cambios recientes.
 
+### 3.5. Reiniciar nginx (obligatorio después de rebuild)
+
+```bash
+ssh root@192.168.1.136 "docker restart telemed_nginx"
+```
+
+**Importante:** Al recrear los contenedores frontend/backend, Docker les asigna nuevas IPs en la red interna. Nginx mantiene las IPs antiguas en caché y devuelve 502 Bad Gateway hasta que se reinicia. Este paso es obligatorio después de cualquier `docker compose up -d frontend backend`.
+
 ### 4. Aplicar migraciones de base de datos (si hay cambios en modelos)
 
 ```bash
