@@ -75,7 +75,7 @@ export default function SuperadminPage() {
                 total_clinics: data.length,
                 active_clinics: active,
                 suspended_clinics: suspended,
-                total_revenue,
+                total_revenue: totalRevenue,
             })
         } catch (error) {
             console.error('Error loading clinics:', error)
