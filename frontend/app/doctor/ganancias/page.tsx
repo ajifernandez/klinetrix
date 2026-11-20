@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { getToken } from '@/lib/api'
 
 type PatientRevenue = {
   patient_id: number
@@ -54,9 +55,9 @@ export default function GainsPage() {
   const [endDate, setEndDate] = useState('')
 
   useEffect(() => {
-    const token = localStorage.getItem('access_token')
+    const token = getToken()
     if (!token) {
-      router.push('/doctor/login')
+      router.push('/login')
       return
     }
     fetchSummary()
@@ -64,7 +65,7 @@ export default function GainsPage() {
 
   async function fetchSummary() {
     setLoading(true)
-    const token = localStorage.getItem('access_token')
+    const token = getToken()
     if (!token) return
 
     let url = '/api/v1/financial/summary'
@@ -89,7 +90,7 @@ export default function GainsPage() {
   }
 
   function handleExportCSV() {
-    const token = localStorage.getItem('access_token')
+    const token = getToken()
     if (!token) return
 
     let url = '/api/v1/financial/export/csv'

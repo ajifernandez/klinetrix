@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
+import { getToken } from '@/lib/api'
 
 interface ClinicDetail {
     clinic_id: number
@@ -63,7 +64,7 @@ export default function ClinicDetailPage() {
         setImpersonating(true)
 
         try {
-            const token = localStorage.getItem('access_token')
+            const token = getToken()
             if (!token) return
 
             const res = await fetch('/api/v1/impersonation/impersonate-clinic', {
@@ -109,9 +110,9 @@ export default function ClinicDetailPage() {
 
     const loadClinic = async () => {
         try {
-            const token = localStorage.getItem('access_token')
+            const token = getToken()
             if (!token) {
-                router.push('/superadmin/login')
+                router.push('/login')
                 return
             }
 
@@ -122,8 +123,8 @@ export default function ClinicDetailPage() {
             })
 
             if (res.status === 401 || res.status === 403) {
-                localStorage.removeItem('access_token')
-                router.push('/superadmin/login')
+                localStorage.removeItem('superadmin_token')
+                router.push('/login')
                 return
             }
 

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { getToken } from '@/lib/api'
 
 interface ClinicAdmin {
     id: number
@@ -62,9 +63,9 @@ export default function ImpersonatePage() {
 
     const loadClinics = async (q?: string) => {
         try {
-            const token = localStorage.getItem('access_token')
+            const token = getToken()
             if (!token) {
-                router.push('/superadmin/login')
+                router.push('/login')
                 return
             }
 
@@ -76,8 +77,8 @@ export default function ImpersonatePage() {
             })
 
             if (res.status === 401 || res.status === 403) {
-                localStorage.removeItem('access_token')
-                router.push('/superadmin/login')
+                localStorage.removeItem('superadmin_token')
+                router.push('/login')
                 return
             }
 
@@ -101,7 +102,7 @@ export default function ImpersonatePage() {
         setImpersonatingClinicId(clinicId)
 
         try {
-            const token = localStorage.getItem('access_token')
+            const token = getToken()
             if (!token) return
 
             const res = await fetch('/api/v1/impersonation/impersonate-clinic', {
@@ -151,9 +152,9 @@ export default function ImpersonatePage() {
 
     const loadUsers = async (q?: string, clinicId?: string) => {
         try {
-            const token = localStorage.getItem('access_token')
+            const token = getToken()
             if (!token) {
-                router.push('/superadmin/login')
+                router.push('/login')
                 return
             }
 
@@ -166,8 +167,8 @@ export default function ImpersonatePage() {
             })
 
             if (res.status === 401 || res.status === 403) {
-                localStorage.removeItem('access_token')
-                router.push('/superadmin/login')
+                localStorage.removeItem('superadmin_token')
+                router.push('/login')
                 return
             }
 
@@ -190,7 +191,7 @@ export default function ImpersonatePage() {
         setImpersonating(true)
 
         try {
-            const token = localStorage.getItem('access_token')
+            const token = getToken()
             if (!token) return
 
             const res = await fetch('/api/v1/impersonation/impersonate', {
