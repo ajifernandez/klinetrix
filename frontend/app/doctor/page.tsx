@@ -4,6 +4,17 @@ import Link from 'next/link'
 import { useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { getApiBase } from '@/lib/api'
+import SidebarLayout from '@/components/ui/layout'
+import { Badge, Card, StatCard, Alert, EmptyState } from '@/components/ui/components'
+import {
+  IconHome,
+  IconUsers,
+  IconCalendar,
+  IconClipboard,
+  IconDollarSign,
+  IconClock,
+  IconTrendingUp,
+} from '@/components/ui/icons'
 
 type Consultation = {
   id: number
@@ -233,256 +244,199 @@ export default function DoctorDashboardPage() {
     router.push('/')
   }
 
-  return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100">
-      <header className="bg-white shadow-sm border-b border-gray-200">
-        <div className="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between">
-          <div>
-            <h1 className="text-2xl font-bold text-gray-900">🩺 Dashboard Médico</h1>
-            <p className="text-sm text-gray-600">
-              {new Date().toLocaleDateString('es-ES', { 
-                weekday: 'long', 
-                year: 'numeric', 
-                month: 'long', 
-                day: 'numeric' 
-              })}
-            </p>
-          </div>
-          <div className="flex items-center gap-4">
-            <Link href="/doctor/patients" className="text-sm text-blue-600 hover:text-blue-800 font-medium">
-              👥 Pacientes
-            </Link>
-            <Link href="/doctor/templates" className="text-sm text-blue-600 hover:text-blue-800 font-medium">
-              📋 Plantillas
-            </Link>
-            <Link href="/doctor/payments" className="text-sm text-blue-600 hover:text-blue-800 font-medium">
-              💰 Pagos
-            </Link>
-            <button onClick={logout} className="text-sm text-gray-600 hover:text-gray-900 font-medium">
-              Cerrar sesión
-            </button>
-          </div>
+  const doctorNavItems = [
+    { label: 'Dashboard', href: '/doctor', icon: IconHome },
+    { label: 'Pacientes', href: '/doctor/patients', icon: IconUsers },
+    { label: 'Agenda', href: '/doctor/agenda', icon: IconCalendar },
+    { label: 'Plantillas', href: '/doctor/templates', icon: IconClipboard },
+    { label: 'Pagos', href: '/doctor/payments', icon: IconDollarSign },
+    { label: 'Ganancias', href: '/doctor/ganancias', icon: IconTrendingUp },
+  ]
+
+  const getStatusBadge = (status: string) => {
+    switch (status) {
+      case 'scheduled': return 'info'
+      case 'confirmed': return 'success'
+      case 'in_progress': return 'warning'
+      case 'completed': return 'neutral'
+      case 'cancelled': return 'danger'
+      default: return 'neutral'
+    }
+  }
+
+  const getPaymentStatusBadge = (status: string) => {
+    switch (status) {
+      case 'pending': return 'warning'
+      case 'paid': case 'completed': return 'success'
+      case 'failed': return 'danger'
+      default: return 'neutral'
+    }
+  }
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-surface-50 flex items-center justify-center">
+        <div className="flex items-center gap-3 text-surface-500">
+          <div className="w-5 h-5 border-2 border-brand-500 border-t-transparent rounded-full animate-spin" />
+          <span className="text-sm">Cargando dashboard...</span>
         </div>
-      </header>
+      </div>
+    )
+  }
 
-      <main className="max-w-7xl mx-auto px-6 py-8">
-        {error && (
-          <div className="rounded-md bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700 mb-6">
-            {error}
-          </div>
-        )}
+  return (
+    <SidebarLayout
+      title="Dashboard Médico"
+      subtitle={new Date().toLocaleDateString('es-ES', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
+      navItems={doctorNavItems}
+      onLogout={logout}
+    >
+      {error && (
+        <Alert variant="error" className="mb-6">{error}</Alert>
+      )}
 
-        {loading ? (
-          <div className="bg-white rounded-lg shadow-md p-8 text-center">
-            <div className="inline-flex items-center">
-              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
-              <span className="ml-3 text-gray-600">Cargando dashboard...</span>
+      <div className="space-y-6">
+        {/* Stats */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <StatCard label="Total Pacientes" value={stats.totalPatients} icon={<IconUsers className="w-5 h-5" />} color="brand" />
+          <StatCard label="Total Consultas" value={stats.totalConsultations} icon={<IconCalendar className="w-5 h-5" />} color="success" />
+          <StatCard label="Ingresos Totales" value={`${stats.totalRevenue.toFixed(2)}€`} icon={<IconDollarSign className="w-5 h-5" />} color="brand" />
+          <StatCard label="Pagos Pendientes" value={stats.pendingPayments} icon={<IconClock className="w-5 h-5" />} color="warning" />
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          {/* Today's Agenda */}
+          <Card>
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="text-base font-semibold text-surface-900">Agenda del Día</h2>
+              <Badge variant="info">{todayConsultations.length} consultas</Badge>
             </div>
-          </div>
-        ) : (
-          <div className="space-y-6">
-            {/* Stats Cards */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-              <div className="bg-white rounded-lg shadow-md p-6">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm font-medium text-gray-600">Total Pacientes</p>
-                    <p className="text-2xl font-bold text-gray-900">{stats.totalPatients}</p>
-                  </div>
-                  <div className="text-3xl">👥</div>
-                </div>
-              </div>
-              <div className="bg-white rounded-lg shadow-md p-6">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm font-medium text-gray-600">Total Consultas</p>
-                    <p className="text-2xl font-bold text-gray-900">{stats.totalConsultations}</p>
-                  </div>
-                  <div className="text-3xl">📅</div>
-                </div>
-              </div>
-              <div className="bg-white rounded-lg shadow-md p-6">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm font-medium text-gray-600">Ingresos Totales</p>
-                    <p className="text-2xl font-bold text-gray-900">${stats.totalRevenue.toFixed(2)}</p>
-                  </div>
-                  <div className="text-3xl">💰</div>
-                </div>
-              </div>
-              <div className="bg-white rounded-lg shadow-md p-6">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm font-medium text-gray-600">Pagos Pendientes</p>
-                    <p className="text-2xl font-bold text-gray-900">{stats.pendingPayments}</p>
-                  </div>
-                  <div className="text-3xl">⏳</div>
-                </div>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              {/* Today's Agenda */}
-              <div className="bg-white rounded-lg shadow-md p-6">
-                <div className="flex items-center justify-between mb-4">
-                  <h2 className="text-lg font-semibold text-gray-900">📅 Agenda del Día</h2>
-                  <span className="text-sm text-gray-500">{todayConsultations.length} consultas</span>
-                </div>
-                <div className="space-y-3">
-                  {todayConsultations.length > 0 ? (
-                    todayConsultations.map((consultation) => (
-                      <div key={consultation.id} className="border-l-4 border-blue-500 pl-4 py-2">
-                        <div className="flex items-center justify-between mb-1">
-                          <div>
-                            <span className="text-sm font-medium text-gray-900">
-                              {consultation.patient?.full_name || 'Paciente'}
-                            </span>
-                            <span className={`ml-2 px-2 py-1 rounded-full text-xs font-medium ${getStatusColor(consultation.status)}`}>
-                              {consultation.status}
-                            </span>
-                          </div>
-                          <span className="text-xs text-gray-500">
-                            {formatTime(consultation.scheduled_at)}
-                          </span>
-                        </div>
-                        <div className="text-sm text-gray-600">
-                          {consultation.consultation_type || 'Consulta médica'}
-                        </div>
-                        <div className="flex items-center gap-2 mt-2">
-                          <Link
-                            href={`/doctor/consultations/${consultation.id}`}
-                            className="text-xs px-2 py-1 bg-blue-100 text-blue-700 rounded hover:bg-blue-200 transition-colors"
-                          >
-                            Ver
-                          </Link>
+            <div className="space-y-3">
+              {todayConsultations.length > 0 ? (
+                todayConsultations.map((consultation) => (
+                  <div key={consultation.id} className="flex items-start gap-3 p-3 rounded-lg border border-surface-100 hover:bg-surface-50 transition-colors">
+                    <div className="w-1 h-10 bg-brand-500 rounded-full flex-shrink-0" />
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-sm font-medium text-surface-900 truncate">
+                          {consultation.patient?.full_name || 'Paciente'}
+                        </span>
+                        <div className="flex items-center gap-2 flex-shrink-0">
+                          <Badge variant={getStatusBadge(consultation.status)}>{consultation.status}</Badge>
+                          <span className="text-xs text-surface-500">{formatTime(consultation.scheduled_at)}</span>
                         </div>
                       </div>
-                    ))
-                  ) : (
-                    <div className="text-center py-8 text-gray-500">
-                      <div className="text-4xl mb-2">📅</div>
-                      <div className="text-sm">No hay consultas programadas para hoy</div>
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              {/* Recent Patients */}
-              <div className="bg-white rounded-lg shadow-md p-6">
-                <div className="flex items-center justify-between mb-4">
-                  <h2 className="text-lg font-semibold text-gray-900">👥 Pacientes Recientes</h2>
-                  <Link href="/doctor/patients" className="text-sm text-blue-600 hover:text-blue-800 font-medium">
-                    Ver todos →
-                  </Link>
-                </div>
-                <div className="space-y-3">
-                  {recentPatients.map((patient) => (
-                    <div key={patient.id} className="flex items-center justify-between py-2 border-b border-gray-100 last:border-0">
-                      <div>
-                        <div className="text-sm font-medium text-gray-900">
-                          {patient.full_name || 'Sin nombre'}
-                        </div>
-                        <div className="text-xs text-gray-500">{patient.email}</div>
-                        <div className="text-xs text-gray-400">
-                          {patient.records_count} notas
-                        </div>
-                      </div>
+                      <p className="text-xs text-surface-500 mt-0.5">{consultation.consultation_type || 'Consulta médica'}</p>
                       <Link
-                        href={`/doctor/patients/${patient.id}`}
-                        className="text-xs px-3 py-1 bg-gray-100 text-gray-700 rounded hover:bg-gray-200 transition-colors"
+                        href={`/doctor/consultations/${consultation.id}`}
+                        className="inline-flex items-center gap-1 mt-2 text-xs font-medium text-brand-600 hover:text-brand-700 transition-colors"
                       >
-                        Ver
+                        Ver consulta
+                        <svg className="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="9,18 15,12 9,6" /></svg>
                       </Link>
                     </div>
-                  ))}
-                </div>
-              </div>
+                  </div>
+                ))
+              ) : (
+                <EmptyState title="Sin consultas hoy" description="No hay consultas programadas para hoy." />
+              )}
             </div>
+          </Card>
 
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              {/* Templates */}
-              <div className="bg-white rounded-lg shadow-md p-6">
-                <div className="flex items-center justify-between mb-4">
-                  <h2 className="text-lg font-semibold text-gray-900">📋 Plantillas Clínicas</h2>
-                  <Link href="/doctor/templates" className="text-sm text-blue-600 hover:text-blue-800 font-medium">
-                    Gestionar →
-                  </Link>
-                </div>
-                <div className="space-y-3">
-                  {templates.slice(0, 3).map((template) => (
-                    <div key={template.id} className="border-l-4 border-purple-500 pl-4 py-2">
-                      <div className="text-sm font-medium text-gray-900">{template.name}</div>
-                      <div className="text-xs text-gray-600">{template.description || 'Sin descripción'}</div>
-                    </div>
-                  ))}
-                  {templates.length > 3 && (
-                    <div className="text-center pt-2">
-                      <Link href="/doctor/templates" className="text-sm text-blue-600 hover:text-blue-800 font-medium">
-                        Ver {templates.length - 3} más plantillas →
-                      </Link>
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              {/* Recent Payments */}
-              <div className="bg-white rounded-lg shadow-md p-6">
-                <div className="flex items-center justify-between mb-4">
-                  <h2 className="text-lg font-semibold text-gray-900">💰 Pagos Recientes</h2>
-                  <Link href="/doctor/payments" className="text-sm text-blue-600 hover:text-blue-800 font-medium">
-                    Ver todos →
-                  </Link>
-                </div>
-                <div className="space-y-3">
-                  {recentPayments.map((payment) => (
-                    <div key={payment.id} className="flex items-center justify-between py-2 border-b border-gray-100 last:border-0">
-                      <div>
-                        <div className="text-sm font-medium text-gray-900">
-                          ${Number(payment.amount).toFixed(2)}
-                        </div>
-                        <div className="text-xs text-gray-500">
-                          {payment.consultation?.patient?.full_name || 'Paciente'}
-                        </div>
-                        <div className="text-xs text-gray-400">
-                          {formatDate(payment.created_at)}
-                        </div>
-                      </div>
-                      <span className={`px-2 py-1 rounded-full text-xs font-medium ${getPaymentStatusColor(payment.status)}`}>
-                        {payment.status}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
+          {/* Recent Patients */}
+          <Card>
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="text-base font-semibold text-surface-900">Pacientes Recientes</h2>
+              <Link href="/doctor/patients" className="text-xs font-medium text-brand-600 hover:text-brand-700 transition-colors">
+                Ver todos
+              </Link>
             </div>
-
-            {/* Quick Actions */}
-            <div className="bg-white rounded-lg shadow-md p-6">
-              <h2 className="text-lg font-semibold text-gray-900 mb-4">⚡ Acciones Rápidas</h2>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="space-y-1">
+              {recentPatients.map((patient) => (
                 <Link
-                  href="/doctor/patients"
-                  className="flex items-center justify-center px-4 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+                  key={patient.id}
+                  href={`/doctor/patients/${patient.id}`}
+                  className="flex items-center justify-between p-3 rounded-lg hover:bg-surface-50 transition-colors"
                 >
-                  👥 Buscar Pacientes
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium text-surface-900 truncate">{patient.full_name || 'Sin nombre'}</p>
+                    <p className="text-xs text-surface-500">{patient.email}</p>
+                  </div>
+                  <Badge variant="neutral">{patient.records_count} notas</Badge>
                 </Link>
-                <Link
-                  href="/doctor/templates"
-                  className="flex items-center justify-center px-4 py-3 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors"
-                >
-                  📋 Gestionar Plantillas
-                </Link>
-                <Link
-                  href="/doctor/payments"
-                  className="flex items-center justify-center px-4 py-3 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors"
-                >
-                  💰 Ver Pagos
-                </Link>
-              </div>
+              ))}
             </div>
+          </Card>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          {/* Templates */}
+          <Card>
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="text-base font-semibold text-surface-900">Plantillas Clínicas</h2>
+              <Link href="/doctor/templates" className="text-xs font-medium text-brand-600 hover:text-brand-700 transition-colors">
+                Gestionar
+              </Link>
+            </div>
+            <div className="space-y-2">
+              {templates.slice(0, 3).map((template) => (
+                <div key={template.id} className="flex items-start gap-3 p-3 rounded-lg border border-surface-100">
+                  <div className="w-1 h-10 bg-purple-500 rounded-full flex-shrink-0" />
+                  <div>
+                    <p className="text-sm font-medium text-surface-900">{template.name}</p>
+                    <p className="text-xs text-surface-500">{template.description || 'Sin descripción'}</p>
+                  </div>
+                </div>
+              ))}
+              {templates.length > 3 && (
+                <Link href="/doctor/templates" className="text-xs font-medium text-brand-600 hover:text-brand-700 transition-colors">
+                  Ver {templates.length - 3} más →
+                </Link>
+              )}
+            </div>
+          </Card>
+
+          {/* Recent Payments */}
+          <Card>
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="text-base font-semibold text-surface-900">Pagos Recientes</h2>
+              <Link href="/doctor/payments" className="text-xs font-medium text-brand-600 hover:text-brand-700 transition-colors">
+                Ver todos
+              </Link>
+            </div>
+            <div className="space-y-1">
+              {recentPayments.map((payment) => (
+                <div key={payment.id} className="flex items-center justify-between p-3 rounded-lg hover:bg-surface-50 transition-colors">
+                  <div>
+                    <p className="text-sm font-medium text-surface-900">{Number(payment.amount).toFixed(2)}€</p>
+                    <p className="text-xs text-surface-500">{payment.consultation?.patient?.full_name || 'Paciente'}</p>
+                  </div>
+                  <Badge variant={getPaymentStatusBadge(payment.status)}>{payment.status}</Badge>
+                </div>
+              ))}
+            </div>
+          </Card>
+        </div>
+
+        {/* Quick Actions */}
+        <Card>
+          <h2 className="text-base font-semibold text-surface-900 mb-4">Acciones Rápidas</h2>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <Link href="/doctor/patients" className="flex items-center justify-center gap-2 px-4 py-3 bg-brand-600 text-white text-sm font-medium rounded-lg hover:bg-brand-700 transition-colors">
+              <IconUsers className="w-4 h-4" />
+              Buscar Pacientes
+            </Link>
+            <Link href="/doctor/templates" className="flex items-center justify-center gap-2 px-4 py-3 bg-purple-600 text-white text-sm font-medium rounded-lg hover:bg-purple-700 transition-colors">
+              <IconClipboard className="w-4 h-4" />
+              Gestionar Plantillas
+            </Link>
+            <Link href="/doctor/payments" className="flex items-center justify-center gap-2 px-4 py-3 bg-success-600 text-white text-sm font-medium rounded-lg hover:bg-success-700 transition-colors">
+              <IconDollarSign className="w-4 h-4" />
+              Ver Pagos
+            </Link>
           </div>
-        )}
-      </main>
-    </div>
+        </Card>
+      </div>
+    </SidebarLayout>
   )
 }
