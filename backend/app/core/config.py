@@ -25,9 +25,18 @@ class Settings:
     # Demo seed
     SEED_DEMO_DATA: bool = os.getenv("SEED_DEMO_DATA", "0") == "1"
 
+    # CORS origins (comma-separated)
+    CORS_ORIGINS: list
+
     def __init__(self):
         self.SECRET_KEY = os.getenv("SECRET_KEY", "")
         self.ENCRYPTION_KEY = os.getenv("ENCRYPTION_KEY", "")
+        cors_raw = os.getenv(
+            "CORS_ORIGINS",
+            "http://localhost,http://localhost:3000,http://localhost:8080,"
+            "http://192.168.1.136:8080,http://192.168.1.136,https://yourdomain.com"
+        )
+        self.CORS_ORIGINS = [o.strip() for o in cors_raw.split(",") if o.strip()]
         self._validate_required()
 
     def _validate_required(self):
