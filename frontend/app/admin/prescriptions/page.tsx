@@ -156,7 +156,7 @@ export default function AdminPrescriptionsPage() {
       case 'cancelled':
         return <Badge variant="danger">Cancelada</Badge>
       default:
-        return <Badge variant="secondary">{status}</Badge>
+        return <Badge variant="neutral">{status}</Badge>
     }
   }
 

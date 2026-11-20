@@ -297,7 +297,7 @@ export default function AdminMonitoringPage() {
                       case 'cancelled':
                         return <Badge variant="danger">{s}</Badge>
                       default:
-                        return <Badge variant="secondary">{s}</Badge>
+                        return <Badge variant="neutral">{s}</Badge>
                     }
                   }
                   return (
