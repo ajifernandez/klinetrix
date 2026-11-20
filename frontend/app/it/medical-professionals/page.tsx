@@ -1,9 +1,20 @@
 'use client'
 
-
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { getApiBase, getToken } from '@/lib/api'
+import SidebarLayout from '@/components/ui/layout'
+import { Badge, Card, Alert, Input, Button, Select, EmptyState } from '@/components/ui/components'
+import {
+  IconUsers,
+  IconStethoscope,
+  IconActivity,
+  IconCheck,
+  IconX,
+  IconEdit,
+  IconPlus,
+  IconMail,
+} from '@/components/ui/icons'
 
 type MedicalProfessional = {
   id: number
@@ -134,8 +145,25 @@ export default function MedicalProfessionalsAdminPage() {
 
   const logout = () => {
     localStorage.removeItem('it_token')
+    localStorage.removeItem('impersonation_token')
+    localStorage.removeItem('impersonation_info')
     router.push('/login')
   }
+
+  const getRoleBadge = (role: string | null) => {
+    switch (role) {
+      case 'specialist': return <Badge variant="success">Especialista</Badge>
+      case 'medical_admin': return <Badge variant="info">Admin Médico</Badge>
+      case 'reception': return <Badge variant="neutral">Recepción</Badge>
+      case 'administration': return <Badge variant="warning">Administración</Badge>
+      case 'it_admin': return <Badge variant="neutral">IT Admin</Badge>
+      default: return <Badge variant="neutral">{role || 'N/A'}</Badge>
+    }
+  }
+
+  const navItems = [
+    { label: 'Profesionales', href: '/it/medical-professionals', icon: <IconUsers className="w-4 h-4" />, active: true },
+  ]
 
   const onCreate = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -235,186 +263,172 @@ export default function MedicalProfessionalsAdminPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      <header className="bg-white shadow-sm">
-        <div className="max-w-3xl mx-auto px-6 py-4 flex items-center justify-between">
-          <div>
-            <h1 className="text-xl font-bold text-gray-900">IT · Profesionales</h1>
-            <p className="text-sm text-gray-500">Alta de médicos (mock)</p>
-          </div>
-          <div className="flex items-center gap-4">
+    <SidebarLayout
+      brand="Telemed"
+      title="Profesionales Médicos"
+      subtitle="Gestión de personal médico"
+      navItems={navItems}
+      onLogout={logout}
+    >
+      {error && <Alert variant="error" className="mb-6">{error}</Alert>}
+      {success && <Alert variant="success" className="mb-6">{success}</Alert>}
 
-            <button onClick={logout} className="text-sm text-gray-600 hover:text-gray-900">
-              Cerrar sesión
-            </button>
-          </div>
+      {/* Existing Professionals */}
+      <Card className="mb-6" padding={false}>
+        <div className="px-6 py-4 border-b border-surface-200">
+          <h2 className="text-base font-semibold text-surface-900 flex items-center gap-2">
+            <IconStethoscope className="w-5 h-5 text-surface-400" />
+            Médicos Existentes
+          </h2>
         </div>
-      </header>
-
-      <main className="max-w-3xl mx-auto px-6 py-8">
-        <div className="bg-white rounded-lg shadow-md p-6 mb-6">
-          <h2 className="font-semibold mb-4">Médicos existentes</h2>
-          {listLoading ? (
-            <div className="text-sm text-gray-600">Cargando…</div>
-          ) : professionals.length ? (
-            <div className="space-y-3">
-              {professionals.map((p) => (
-                <div key={p.id} className="border rounded-md p-4 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
-                  <div>
-                    {editingId === p.id ? (
-                      <div className="space-y-2">
-                        <div className="text-xs text-gray-500">{p.email}</div>
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                          <div>
-                            <label className="block text-xs font-medium mb-1">Nombre</label>
-                            <input
-                              className="w-full border rounded-md px-3 py-2"
-                              value={editFullName}
-                              onChange={(e) => setEditFullName(e.target.value)}
-                            />
-                          </div>
-                          <div>
-                            <label className="block text-xs font-medium mb-1">Especialidad</label>
-                            <input
-                              className="w-full border rounded-md px-3 py-2"
-                              value={editSpecialty}
-                              onChange={(e) => setEditSpecialty(e.target.value)}
-                            />
-                          </div>
-                        </div>
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                          <div>
-                            <label className="block text-xs font-medium mb-1">Rol</label>
-                            <select
-                              className="w-full border rounded-md px-3 py-2"
-                              value={editRole}
-                              onChange={(e) => setEditRole(e.target.value)}
-                            >
-                              <option value="specialist">specialist</option>
-                              <option value="medical_admin">medical_admin</option>
-                              <option value="reception">reception</option>
-                              <option value="administration">administration</option>
-                              <option value="it_admin">it_admin</option>
-                            </select>
-                          </div>
-                          <div>
-                            <label className="block text-xs font-medium mb-1">Nº colegiado</label>
-                            <div className="px-3 py-2 border rounded-md text-sm text-gray-700 bg-gray-50">
-                              {p.license_number || '—'}
-                            </div>
-                          </div>
+        {listLoading ? (
+          <div className="flex items-center justify-center py-12">
+            <div className="inline-flex items-center gap-3">
+              <div className="animate-spin rounded-full h-5 w-5 border-2 border-brand-500 border-t-transparent"></div>
+              <span className="text-sm text-surface-500">Cargando…</span>
+            </div>
+          </div>
+        ) : professionals.length > 0 ? (
+          <div className="divide-y divide-surface-100">
+            {professionals.map((p) => (
+              <div key={p.id} className="px-6 py-4 hover:bg-surface-50 transition-colors">
+                {editingId === p.id ? (
+                  <div className="space-y-3">
+                    <div className="text-xs text-surface-400">{p.email}</div>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      <Input
+                        label="Nombre"
+                        value={editFullName}
+                        onChange={(e) => setEditFullName(e.target.value)}
+                      />
+                      <Input
+                        label="Especialidad"
+                        value={editSpecialty}
+                        onChange={(e) => setEditSpecialty(e.target.value)}
+                      />
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      <Select
+                        label="Rol"
+                        value={editRole}
+                        onChange={(e) => setEditRole(e.target.value)}
+                        options={[
+                          { value: 'specialist', label: 'Especialista' },
+                          { value: 'medical_admin', label: 'Admin Médico' },
+                          { value: 'reception', label: 'Recepción' },
+                          { value: 'administration', label: 'Administración' },
+                          { value: 'it_admin', label: 'IT Admin' },
+                        ]}
+                      />
+                      <div>
+                        <label className="block text-sm font-medium text-surface-700 mb-1.5">Nº colegiado</label>
+                        <div className="px-3 py-2 border border-surface-300 rounded-lg text-sm text-surface-500 bg-surface-50">
+                          {p.license_number || '—'}
                         </div>
                       </div>
-                    ) : (
-                      <>
-                        <div className="font-medium text-gray-900">{p.full_name || p.email}</div>
-                        <div className="text-sm text-gray-600">
-                          {p.specialty || '—'} · {p.license_number || '—'}
-                        </div>
-                        <div className="text-xs text-gray-500">role: {p.role || '—'} · active: {String(p.is_active)}</div>
-                      </>
-                    )}
-                  </div>
-                  <div>
+                    </div>
                     <div className="flex items-center gap-2">
-                      {editingId === p.id ? (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => saveEdit(p)}
-                            className="px-4 py-2 rounded-md bg-primary text-white hover:bg-opacity-90"
-                          >
-                            Guardar
-                          </button>
-                          <button
-                            type="button"
-                            onClick={cancelEdit}
-                            className="px-4 py-2 rounded-md border hover:bg-gray-50"
-                          >
-                            Cancelar
-                          </button>
-                        </>
-                      ) : (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => startEdit(p)}
-                            className="px-4 py-2 rounded-md border hover:bg-gray-50"
-                          >
-                            Editar
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => toggleActive(p)}
-                            className="px-4 py-2 rounded-md border hover:bg-gray-50"
-                          >
-                            {p.is_active ? 'Desactivar' : 'Activar'}
-                          </button>
-                        </>
-                      )}
+                      <Button size="sm" variant="primary" onClick={() => saveEdit(p)}>
+                        <IconCheck className="w-3.5 h-3.5" />
+                        Guardar
+                      </Button>
+                      <Button size="sm" variant="secondary" onClick={cancelEdit}>
+                        <IconX className="w-3.5 h-3.5" />
+                        Cancelar
+                      </Button>
                     </div>
                   </div>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div className="text-sm text-gray-600">No hay médicos todavía.</div>
-          )}
-        </div>
-
-        <div className="bg-white rounded-lg shadow-md p-6">
-          <form onSubmit={onCreate} className="space-y-4">
-            <div>
-              <label className="block text-sm font-medium mb-1">Email</label>
-              <input className="w-full border rounded-md px-3 py-2" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium mb-1">Nombre y apellidos</label>
-              <input className="w-full border rounded-md px-3 py-2" value={fullName} onChange={(e) => setFullName(e.target.value)} />
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-sm font-medium mb-1">Nº colegiado</label>
-                <input className="w-full border rounded-md px-3 py-2" value={licenseNumber} onChange={(e) => setLicenseNumber(e.target.value)} />
+                ) : (
+                  <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-full bg-brand-50 flex items-center justify-center">
+                        <IconStethoscope className="w-5 h-5 text-brand-600" />
+                      </div>
+                      <div>
+                        <div className="text-sm font-medium text-surface-900">{p.full_name || p.email}</div>
+                        <div className="flex items-center gap-2 text-xs text-surface-500">
+                          <span>{p.specialty || '—'}</span>
+                          {p.license_number && <span>· {p.license_number}</span>}
+                        </div>
+                        <div className="flex items-center gap-2 mt-1">
+                          {getRoleBadge(p.role)}
+                          <Badge variant={p.is_active ? 'success' : 'danger'}>
+                            {p.is_active ? 'Activo' : 'Inactivo'}
+                          </Badge>
+                        </div>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Button size="sm" variant="secondary" onClick={() => startEdit(p)}>
+                        <IconEdit className="w-3.5 h-3.5" />
+                        Editar
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant={p.is_active ? 'danger' : 'success'}
+                        onClick={() => toggleActive(p)}
+                      >
+                        {p.is_active ? 'Desactivar' : 'Activar'}
+                      </Button>
+                    </div>
+                  </div>
+                )}
               </div>
-              <div>
-                <label className="block text-sm font-medium mb-1">Especialidad</label>
-                <input className="w-full border rounded-md px-3 py-2" value={specialty} onChange={(e) => setSpecialty(e.target.value)} />
-              </div>
-            </div>
+            ))}
+          </div>
+        ) : (
+          <EmptyState title="Sin profesionales" description="No hay médicos registrados todavía." />
+        )}
+      </Card>
 
-            <div>
-              <label className="block text-sm font-medium mb-1">Registration token (mock)</label>
-              <input className="w-full border rounded-md px-3 py-2" value={registrationToken} onChange={(e) => setRegistrationToken(e.target.value)} />
-            </div>
-
-            {error && (
-              <div className="rounded-md bg-red-50 border border-red-200 px-3 py-2 text-sm text-red-700">
-                {error}
-              </div>
-            )}
-            {success && (
-              <div className="rounded-md bg-green-50 border border-green-200 px-3 py-2 text-sm text-green-800">
-                {success}
-              </div>
-            )}
-
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full bg-primary text-white py-2 rounded-md hover:bg-opacity-90 transition disabled:opacity-60"
-            >
-              {loading ? 'Creando…' : 'Crear médico'}
-            </button>
-
-            <p className="text-xs text-gray-500">
-              Al crear el médico, el backend genera contraseña temporal y la envía por email (o la imprime por consola en modo dev si no hay SendGrid).
-            </p>
-          </form>
-        </div>
-      </main>
-    </div>
+      {/* Create Form */}
+      <Card>
+        <h2 className="text-base font-semibold text-surface-900 flex items-center gap-2 mb-4">
+          <IconPlus className="w-5 h-5 text-surface-400" />
+          Crear Nuevo Profesional
+        </h2>
+        <form onSubmit={onCreate} className="space-y-4">
+          <Input
+            label="Email"
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="medico@clinica.es"
+          />
+          <Input
+            label="Nombre y apellidos"
+            value={fullName}
+            onChange={(e) => setFullName(e.target.value)}
+            placeholder="Dr. Juan García López"
+          />
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <Input
+              label="Nº colegiado"
+              value={licenseNumber}
+              onChange={(e) => setLicenseNumber(e.target.value)}
+              placeholder="M-12345"
+            />
+            <Input
+              label="Especialidad"
+              value={specialty}
+              onChange={(e) => setSpecialty(e.target.value)}
+              placeholder="Medicina General"
+            />
+          </div>
+          <Input
+            label="Registration token"
+            value={registrationToken}
+            onChange={(e) => setRegistrationToken(e.target.value)}
+          />
+          <Button type="submit" disabled={loading} className="w-full">
+            <IconPlus className="w-4 h-4" />
+            {loading ? 'Creando…' : 'Crear profesional'}
+          </Button>
+          <p className="text-xs text-surface-400">
+            Al crear el profesional, el backend genera una contraseña temporal y la envía por email.
+          </p>
+        </form>
+      </Card>
+    </SidebarLayout>
   )
 }
