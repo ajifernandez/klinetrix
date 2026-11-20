@@ -13,7 +13,7 @@ import {
   IconPhone,
   IconClipboard,
   IconActivity,
-  IconStethoscope,
+  IconCalendar,
   IconArrowRight,
 } from '@/components/ui/icons'
 
