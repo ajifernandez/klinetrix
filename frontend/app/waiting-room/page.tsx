@@ -83,70 +83,94 @@ export default function WaitingRoomPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center">
-      <div className="bg-white rounded-2xl shadow-xl p-8 max-w-md w-full mx-4 text-center">
-        {/* Icon */}
-        {status === 'waiting' && (
-          <div className="text-6xl mb-4 animate-pulse">⏳</div>
-        )}
-        {status === 'in_progress' && (
-          <div className="text-6xl mb-4">🎥</div>
-        )}
-        {status === 'cancelled' && (
-          <div className="text-6xl mb-4">❌</div>
-        )}
+    <div className="min-h-screen bg-surface-50 flex items-center justify-center px-4">
+      <div className="w-full max-w-lg">
+        {/* Card */}
+        <div className="bg-white rounded-xl border border-surface-200 shadow-sm p-8 text-center">
+          {/* Status Icon */}
+          {status === 'waiting' && (
+            <div className="w-16 h-16 mx-auto mb-6 rounded-full bg-brand-50 flex items-center justify-center">
+              <svg className="w-8 h-8 text-brand-600 animate-pulse" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="12" cy="12" r="10" />
+                <polyline points="12,6 12,12 16,14" />
+              </svg>
+            </div>
+          )}
+          {status === 'in_progress' && (
+            <div className="w-16 h-16 mx-auto mb-6 rounded-full bg-success-50 flex items-center justify-center">
+              <svg className="w-8 h-8 text-success-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                <polygon points="23,7 16,12 23,17" />
+                <rect x="1" y="5" width="15" height="14" rx="2" />
+              </svg>
+            </div>
+          )}
+          {status === 'cancelled' && (
+            <div className="w-16 h-16 mx-auto mb-6 rounded-full bg-danger-50 flex items-center justify-center">
+              <svg className="w-8 h-8 text-danger-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                <line x1="18" y1="6" x2="6" y2="18" />
+                <line x1="6" y1="6" x2="18" y2="18" />
+              </svg>
+            </div>
+          )}
 
-        <h1 className="text-2xl font-bold text-gray-900 mb-2">
-          {status === 'waiting' && 'Sala de Espera'}
-          {status === 'in_progress' && '¡Consulta en Curso!'}
-          {status === 'cancelled' && 'Consulta Cancelada'}
-          {!status && 'Sala de Espera'}
-        </h1>
+          <h1 className="text-xl font-semibold text-surface-900 mb-2">
+            {status === 'waiting' && 'Sala de Espera'}
+            {status === 'in_progress' && 'Consulta en Curso'}
+            {status === 'cancelled' && 'Consulta Cancelada'}
+            {!status && 'Sala de Espera'}
+          </h1>
 
-        <p className="text-gray-600 mb-6">{message}</p>
+          <p className="text-sm text-surface-600 mb-6">{message}</p>
 
-        {status === 'waiting' && (
-          <div className="bg-blue-50 rounded-lg p-4 mb-6 space-y-2">
-            <p className="text-lg font-semibold text-blue-700">
-              Posición: #{position}
-            </p>
-            <p className="text-sm text-gray-600">
-              Llevas esperando: {formatWaited(waitedSeconds)}
-            </p>
-            <p className="text-sm text-gray-600">
-              Tiempo estimado restante: ~{estimatedMinutes} min
-            </p>
-          </div>
-        )}
+          {status === 'waiting' && (
+            <div className="bg-surface-50 rounded-lg p-4 mb-6 space-y-3 border border-surface-100">
+              <div className="flex items-center justify-center gap-2">
+                <span className="text-sm text-surface-500">Tu posición en la cola:</span>
+                <span className="text-lg font-semibold text-brand-600">#{position}</span>
+              </div>
+              <div className="h-px bg-surface-200" />
+              <div className="grid grid-cols-2 gap-4 text-sm">
+                <div>
+                  <p className="text-surface-500">Tiempo esperado</p>
+                  <p className="font-medium text-surface-900">{formatWaited(waitedSeconds)}</p>
+                </div>
+                <div>
+                  <p className="text-surface-500">Tiempo estimado</p>
+                  <p className="font-medium text-surface-900">~{estimatedMinutes} min</p>
+                </div>
+              </div>
+            </div>
+          )}
 
-        {status === 'in_progress' && jitsiUrl && (
-          <button
-            onClick={handleJoinVideo}
-            className="w-full bg-green-600 text-white px-6 py-3 rounded-lg font-semibold hover:bg-green-700 transition mb-3"
-          >
-            Entrar a la Videoconsulta
-          </button>
-        )}
+          {status === 'in_progress' && jitsiUrl && (
+            <button
+              onClick={handleJoinVideo}
+              className="w-full bg-success-600 text-white px-6 py-3 rounded-lg text-sm font-medium hover:bg-success-700 transition-colors mb-3"
+            >
+              Entrar a la Videoconsulta
+            </button>
+          )}
 
-        {status === 'waiting' && (
-          <button
-            onClick={handleLeave}
-            className="w-full bg-red-500 text-white px-6 py-3 rounded-lg font-semibold hover:bg-red-600 transition"
-          >
-            Salir de la Sala de Espera
-          </button>
-        )}
+          {status === 'waiting' && (
+            <button
+              onClick={handleLeave}
+              className="w-full bg-danger-600 text-white px-6 py-3 rounded-lg text-sm font-medium hover:bg-danger-700 transition-colors"
+            >
+              Salir de la Sala de Espera
+            </button>
+          )}
 
-        {status === 'cancelled' && (
-          <button
-            onClick={() => router.push('/')}
-            className="w-full bg-blue-600 text-white px-6 py-3 rounded-lg font-semibold hover:bg-blue-700 transition"
-          >
-            Volver al Inicio
-          </button>
-        )}
+          {status === 'cancelled' && (
+            <button
+              onClick={() => router.push('/')}
+              className="w-full bg-brand-600 text-white px-6 py-3 rounded-lg text-sm font-medium hover:bg-brand-700 transition-colors"
+            >
+              Volver al Inicio
+            </button>
+          )}
+        </div>
 
-        <p className="text-xs text-gray-400 mt-6">
+        <p className="text-xs text-surface-400 text-center mt-6">
           La página se actualiza automáticamente cada 10 segundos.
         </p>
       </div>

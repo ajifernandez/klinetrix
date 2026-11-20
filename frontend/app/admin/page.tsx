@@ -3,6 +3,14 @@
 import Link from 'next/link'
 import { useEffect } from 'react'
 import { useRouter } from 'next/navigation'
+import SidebarLayout from '@/components/ui/layout'
+import { Card } from '@/components/ui/components'
+import {
+  IconUsers,
+  IconCalendar,
+  IconSettings,
+  IconHome,
+} from '@/components/ui/icons'
 
 export default function AdminHomePage() {
   const router = useRouter()
@@ -17,52 +25,63 @@ export default function AdminHomePage() {
     router.push('/')
   }
 
+  const navItems = [
+    { label: 'Dashboard', href: '/admin', icon: IconHome },
+    { label: 'Personal', href: '/it/medical-professionals', icon: IconUsers },
+    { label: 'Pacientes', href: '/admin/patients', icon: IconUsers },
+    { label: 'Consultas', href: '/admin/consultations', icon: IconCalendar },
+    { label: 'Configuración', href: '/admin', icon: IconSettings },
+  ]
+
+  const quickActions = [
+    {
+      title: 'Personal',
+      description: 'Altas, roles, especialidad, activar/desactivar',
+      href: '/it/medical-professionals',
+      icon: <IconUsers className="w-6 h-6" />,
+      color: 'bg-brand-50 text-brand-600',
+    },
+    {
+      title: 'Pacientes',
+      description: 'Listado y búsqueda por nombre/email',
+      href: '/admin/patients',
+      icon: <IconUsers className="w-6 h-6" />,
+      color: 'bg-success-50 text-success-600',
+    },
+    {
+      title: 'Citas / Consultas',
+      description: 'Lista por día, reasignación, estado',
+      href: '/admin/consultations',
+      icon: <IconCalendar className="w-6 h-6" />,
+      color: 'bg-warning-50 text-warning-600',
+    },
+  ]
+
   return (
-    <div className="min-h-screen bg-gray-50">
-      <header className="bg-white shadow-sm">
-        <div className="max-w-4xl mx-auto px-6 py-4 flex items-center justify-between">
-          <div>
-            <h1 className="text-xl font-bold text-gray-900">Administración clínica</h1>
-            <p className="text-sm text-gray-500">Gestión operativa (personal, pacientes, citas)</p>
-          </div>
-          <div className="flex items-center gap-4">
-            <Link href="/" className="text-sm text-primary hover:underline">
-              Inicio
-            </Link>
-            <button onClick={logout} className="text-sm text-gray-600 hover:text-gray-900">
-              Cerrar sesión
-            </button>
-          </div>
-        </div>
-      </header>
-
-      <main className="max-w-4xl mx-auto px-6 py-8">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <Link
-            href="/it/medical-professionals"
-            className="bg-white rounded-lg shadow-md p-6 hover:bg-gray-50 transition border"
-          >
-            <div className="font-semibold text-gray-900">Personal</div>
-            <div className="text-sm text-gray-600 mt-1">Altas, roles, especialidad, activar/desactivar</div>
+    <SidebarLayout
+      title="Administración Clínica"
+      subtitle="Gestión operativa"
+      navItems={navItems}
+      onLogout={logout}
+      rightActions={
+        <Link href="/" className="text-sm text-surface-600 hover:text-surface-900 transition-colors">
+          Inicio
+        </Link>
+      }
+    >
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        {quickActions.map((action) => (
+          <Link key={action.href} href={action.href}>
+            <Card className="hover:shadow-md transition-shadow cursor-pointer h-full">
+              <div className={`w-12 h-12 rounded-xl ${action.color} flex items-center justify-center mb-4`}>
+                {action.icon}
+              </div>
+              <h3 className="text-base font-semibold text-surface-900">{action.title}</h3>
+              <p className="text-sm text-surface-500 mt-1">{action.description}</p>
+            </Card>
           </Link>
-
-          <Link
-            href="/admin/patients"
-            className="bg-white rounded-lg shadow-md p-6 hover:bg-gray-50 transition border"
-          >
-            <div className="font-semibold text-gray-900">Pacientes</div>
-            <div className="text-sm text-gray-600 mt-1">Listado y búsqueda por nombre/email</div>
-          </Link>
-
-          <Link
-            href="/admin/consultations"
-            className="bg-white rounded-lg shadow-md p-6 hover:bg-gray-50 transition border"
-          >
-            <div className="font-semibold text-gray-900">Citas / Consultas</div>
-            <div className="text-sm text-gray-600 mt-1">Lista por día, reasignación, estado</div>
-          </Link>
-        </div>
-      </main>
-    </div>
+        ))}
+      </div>
+    </SidebarLayout>
   )
 }
