@@ -27,10 +27,17 @@ echo "📥 Pulling latest code..."
 git fetch origin main
 git reset --hard origin/main
 
-# Rebuild and restart
-echo "🔨 Rebuilding containers..."
+# Rebuild frontend without cache to avoid stale JS bundles
+echo "🔨 Rebuilding frontend (no cache)..."
+sudo docker compose build --no-cache frontend
+
+# Rebuild and restart all services
+echo "🔨 Rebuilding and restarting all services..."
 sudo docker compose up -d --build
 
 echo "✅ Update complete!"
 echo "   Check status: sudo docker compose ps"
 echo "   View logs:    sudo docker compose logs -f"
+echo ""
+echo "⚠️  IMPORTANT: Do a hard refresh in your browser (Ctrl+Shift+R or Ctrl+F5)"
+echo "   to clear the old frontend cache and load the updated version."

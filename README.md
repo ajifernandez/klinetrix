@@ -345,6 +345,14 @@ bash /mnt/pool/stacks/telemed/update-dockge.sh
 ```
 
 > **Nota:** Los datos de la base de datos (`postgres_data` volume) y la configuración de Jitsi (`prosody_config`) se conservan entre actualizaciones. Solo se actualiza el código.
+>
+> **Importante:** Después de actualizar, haz un **hard refresh** en el navegador (Ctrl+Shift+R o Ctrl+F5) para limpiar la caché del frontend antiguo. Si ves errores CORS después de actualizar, reconstruye el frontend sin caché:
+>
+> ```bash
+> cd /mnt/pool/stacks/telemed
+> sudo docker compose build --no-cache frontend
+> sudo docker compose up -d frontend
+> ```
 
 ## Desarrollo
 
@@ -385,6 +393,18 @@ docker exec -i telemed_db psql -U telemed_user telemed_db < restore.sql
 ```
 
 ## Solución de Problemas
+
+### Errores CORS después de actualizar
+
+Si después de actualizar ves errores CORS en la consola del navegador (`ERR_CONNECTION_REFUSED` o `No 'Access-Control-Allow-Origin' header`), el frontend está usando código antiguo compilado en caché:
+
+```bash
+cd /mnt/pool/stacks/telemed
+# Reconstruye el frontend sin caché
+sudo docker compose build --no-cache frontend
+sudo docker compose up -d frontend
+# Haz hard refresh en el navegador (Ctrl+Shift+R)
+```
 
 ### Backend no inicia
 ```bash
