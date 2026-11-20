@@ -5,8 +5,11 @@ import { Inter } from 'next/font/google'
 const inter = Inter({ subsets: ['latin'] })
 
 export const metadata: Metadata = {
-  title: 'Telemedicine Platform',
-  description: 'Secure Telemedicine for Professionals',
+  title: 'Telemed — Plataforma de Telemedicina',
+  description: 'Plataforma segura de telemedicina para profesionales sanitarios',
+  icons: {
+    icon: '/favicon.svg',
+  },
 }
 
 export default function RootLayout({
