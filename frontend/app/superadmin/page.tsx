@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import SidebarLayout from '@/components/ui/layout'
 import { Badge, Card, StatCard, Button, Input, Alert, EmptyState, ProgressBar } from '@/components/ui/components'
+import { getToken } from '@/lib/api'
 import {
   IconBuilding,
   IconUsers,
@@ -64,9 +65,9 @@ export default function SuperadminPage() {
 
     const loadClinics = async () => {
         try {
-            const token = localStorage.getItem('access_token')
+            const token = getToken()
             if (!token) {
-                router.push('/superadmin/login')
+                router.push('/login')
                 return
             }
 
@@ -77,8 +78,8 @@ export default function SuperadminPage() {
             })
 
             if (res.status === 401 || res.status === 403) {
-                localStorage.removeItem('access_token')
-                router.push('/superadmin/login')
+                localStorage.removeItem('superadmin_token')
+                router.push('/login')
                 return
             }
 
@@ -104,7 +105,8 @@ export default function SuperadminPage() {
 
     const handleSuspend = async (clinicId: number) => {
         if (!confirm('¿Estás seguro de suspender esta clínica?')) return
-        const token = localStorage.getItem('access_token')
+        const token = getToken()
+        if (!token) return
         try {
             await fetch(`/api/v1/billing/clinics/${clinicId}/suspend`, {
                 method: 'POST',
@@ -117,7 +119,8 @@ export default function SuperadminPage() {
     }
 
     const handleReactivate = async (clinicId: number) => {
-        const token = localStorage.getItem('access_token')
+        const token = getToken()
+        if (!token) return
         try {
             await fetch(`/api/v1/billing/clinics/${clinicId}/reactivate`, {
                 method: 'POST',
@@ -130,8 +133,8 @@ export default function SuperadminPage() {
     }
 
     const handleLogout = () => {
-        localStorage.removeItem('access_token')
-        router.push('/superadmin/login')
+        localStorage.removeItem('superadmin_token')
+        router.push('/login')
     }
 
     const filteredClinics = clinics.filter(c => {

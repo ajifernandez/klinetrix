@@ -143,6 +143,10 @@ export default function DoctorDashboardPage() {
     totalRevenue: 0,
     pendingPayments: 0
   })
+  const [userRole, setUserRole] = useState<string | null>(null)
+
+  // Financial data is only visible to owner and admin roles
+  const canSeeFinancial = userRole === 'owner' || userRole === 'medical_admin' || userRole === 'administration'
 
   const loadData = async () => {
     setError(null)
@@ -155,6 +159,15 @@ export default function DoctorDashboardPage() {
     }
 
     try {
+      // Get user role to determine what to show
+      const meRes = await fetch(`${apiBase}/auth/me`, {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+      if (meRes.ok) {
+        const meData = await meRes.json()
+        setUserRole(meData.role || null)
+      }
+
       // Load today's consultations
       const today = new Date().toISOString().split('T')[0]
       const consultationsRes = await fetch(`${apiBase}/doctor/consultations`, {
@@ -249,8 +262,10 @@ export default function DoctorDashboardPage() {
     { label: 'Pacientes', href: '/doctor/patients', icon: IconUsers },
     { label: 'Agenda', href: '/doctor/agenda', icon: IconCalendar },
     { label: 'Plantillas', href: '/doctor/templates', icon: IconClipboard },
-    { label: 'Pagos', href: '/doctor/payments', icon: IconDollarSign },
-    { label: 'Ganancias', href: '/doctor/ganancias', icon: IconTrendingUp },
+    ...(canSeeFinancial ? [
+      { label: 'Pagos', href: '/doctor/payments', icon: IconDollarSign },
+      { label: 'Ganancias', href: '/doctor/ganancias', icon: IconTrendingUp },
+    ] : []),
   ]
 
   const getStatusBadge = (status: string) => {
@@ -300,8 +315,12 @@ export default function DoctorDashboardPage() {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <StatCard label="Total Pacientes" value={stats.totalPatients} icon={<IconUsers className="w-5 h-5" />} color="brand" />
           <StatCard label="Total Consultas" value={stats.totalConsultations} icon={<IconCalendar className="w-5 h-5" />} color="success" />
-          <StatCard label="Ingresos Totales" value={`${stats.totalRevenue.toFixed(2)}€`} icon={<IconDollarSign className="w-5 h-5" />} color="brand" />
-          <StatCard label="Pagos Pendientes" value={stats.pendingPayments} icon={<IconClock className="w-5 h-5" />} color="warning" />
+          {canSeeFinancial && (
+            <>
+              <StatCard label="Ingresos Totales" value={`${stats.totalRevenue.toFixed(2)}€`} icon={<IconDollarSign className="w-5 h-5" />} color="brand" />
+              <StatCard label="Pagos Pendientes" value={stats.pendingPayments} icon={<IconClock className="w-5 h-5" />} color="warning" />
+            </>
+          )}
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -396,26 +415,28 @@ export default function DoctorDashboardPage() {
             </div>
           </Card>
 
-          {/* Recent Payments */}
-          <Card>
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-base font-semibold text-surface-900">Pagos Recientes</h2>
-              <Link href="/doctor/payments" className="text-xs font-medium text-brand-600 hover:text-brand-700 transition-colors">
-                Ver todos
-              </Link>
-            </div>
-            <div className="space-y-1">
-              {recentPayments.map((payment) => (
-                <div key={payment.id} className="flex items-center justify-between p-3 rounded-lg hover:bg-surface-50 transition-colors">
-                  <div>
-                    <p className="text-sm font-medium text-surface-900">{Number(payment.amount).toFixed(2)}€</p>
-                    <p className="text-xs text-surface-500">{payment.consultation?.patient?.full_name || 'Paciente'}</p>
+          {/* Recent Payments - only for owner/admin */}
+          {canSeeFinancial && (
+            <Card>
+              <div className="flex items-center justify-between mb-4">
+                <h2 className="text-base font-semibold text-surface-900">Pagos Recientes</h2>
+                <Link href="/doctor/payments" className="text-xs font-medium text-brand-600 hover:text-brand-700 transition-colors">
+                  Ver todos
+                </Link>
+              </div>
+              <div className="space-y-1">
+                {recentPayments.map((payment) => (
+                  <div key={payment.id} className="flex items-center justify-between p-3 rounded-lg hover:bg-surface-50 transition-colors">
+                    <div>
+                      <p className="text-sm font-medium text-surface-900">{Number(payment.amount).toFixed(2)}€</p>
+                      <p className="text-xs text-surface-500">{payment.consultation?.patient?.full_name || 'Paciente'}</p>
+                    </div>
+                    <Badge variant={getPaymentStatusBadge(payment.status)}>{payment.status}</Badge>
                   </div>
-                  <Badge variant={getPaymentStatusBadge(payment.status)}>{payment.status}</Badge>
-                </div>
-              ))}
-            </div>
-          </Card>
+                ))}
+              </div>
+            </Card>
+          )}
         </div>
 
         {/* Quick Actions */}
@@ -430,10 +451,12 @@ export default function DoctorDashboardPage() {
               <IconClipboard className="w-4 h-4" />
               Gestionar Plantillas
             </Link>
-            <Link href="/doctor/payments" className="flex items-center justify-center gap-2 px-4 py-3 bg-success-600 text-white text-sm font-medium rounded-lg hover:bg-success-700 transition-colors">
-              <IconDollarSign className="w-4 h-4" />
-              Ver Pagos
-            </Link>
+            {canSeeFinancial && (
+              <Link href="/doctor/payments" className="flex items-center justify-center gap-2 px-4 py-3 bg-success-600 text-white text-sm font-medium rounded-lg hover:bg-success-700 transition-colors">
+                <IconDollarSign className="w-4 h-4" />
+                Ver Pagos
+              </Link>
+            )}
           </div>
         </Card>
       </div>
