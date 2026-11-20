@@ -1,0 +1,397 @@
+"""Impersonation API endpoints for superadmin account emulation.
+
+Allows superadmins to impersonate any user for customer success and debugging.
+All impersonation actions are logged in the audit trail for RGPD compliance.
+"""
+from typing import Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
+
+from app.api.auth import get_current_user
+from app.db.session import get_db
+from app.core.security import create_access_token
+from app.models.user import User
+from app.services.audit import log_access
+from app.models.clinic import Clinic
+from app.services.impersonation import (
+    create_impersonation_session,
+    find_clinic_admin,
+    get_active_impersonations,
+    get_impersonation_history,
+    list_clinics_for_impersonation,
+    stop_impersonation_session,
+)
+
+router = APIRouter()
+
+
+class ImpersonateRequest(BaseModel):
+    target_user_id: int = Field(..., description="ID of the user to impersonate")
+    reason: Optional[str] = Field(None, description="Optional reason for impersonation")
+
+
+class ImpersonateClinicRequest(BaseModel):
+    clinic_id: int = Field(..., description="ID of the clinic to impersonate")
+    reason: Optional[str] = Field(None, description="Optional reason for impersonation")
+
+
+class ClinicForImpersonationOut(BaseModel):
+    id: int
+    name: str
+    status: str
+    plan_name: Optional[str] = None
+    admin_user: Optional[dict] = None
+    user_count: int
+
+
+class ImpersonationOut(BaseModel):
+    access_token: str
+    token_type: str
+    impersonator_email: str
+    target_user_id: int
+    target_user_email: str
+    target_clinic_id: Optional[int] = None
+    session_id: int
+    started_at: str
+
+
+class ImpersonationSessionOut(BaseModel):
+    id: int
+    impersonator_email: str
+    target_user_email: str
+    target_clinic_id: Optional[int] = None
+    reason: Optional[str] = None
+    is_active: bool
+    started_at: str
+    ended_at: Optional[str] = None
+
+
+# ─── Impersonate a user ─────────────────────────────────────────────────────
+
+@router.post("/impersonate", response_model=ImpersonationOut)
+def impersonate_user(
+    payload: ImpersonateRequest,
+    request: Request,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Start impersonating another user. Superadmin only."""
+    if not current_user.is_superuser:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only superadmins can impersonate users",
+        )
+
+    target_user = db.query(User).filter(User.id == payload.target_user_id).first()
+    if not target_user:
+        raise HTTPException(status_code=404, detail="Target user not found")
+
+    if not target_user.is_active:
+        raise HTTPException(status_code=400, detail="Cannot impersonate an inactive user")
+
+    # Create impersonation session
+    session = create_impersonation_session(
+        db=db,
+        impersonator=current_user,
+        target_user=target_user,
+        reason=payload.reason,
+        ip_address=request.client.host if request.client else None,
+        user_agent=request.headers.get("user-agent"),
+    )
+
+    # Log the impersonation start
+    log_access(
+        db,
+        "START_IMPERSONATION",
+        "User",
+        target_user.id,
+        user_id=current_user.id,
+        user_email=current_user.email,
+        clinic_id=target_user.clinic_id,
+        ip_address=request.client.host if request.client else None,
+        details=f"Impersonating {target_user.email}. Reason: {payload.reason or 'N/A'}",
+    )
+
+    # Create an access token for the target user with impersonation metadata
+    token_data = {
+        "sub": str(target_user.id),
+        "impersonated_by": str(current_user.id),
+        "impersonation_session": session.session_token,
+    }
+    access_token = create_access_token(data=token_data)
+
+    return ImpersonationOut(
+        access_token=access_token,
+        token_type="bearer",
+        impersonator_email=current_user.email,
+        target_user_id=target_user.id,
+        target_user_email=target_user.email,
+        target_clinic_id=target_user.clinic_id,
+        session_id=session.id,
+        started_at=session.started_at.isoformat(),
+    )
+
+
+# ─── Impersonate a clinic (as its admin) ────────────────────────────────────
+
+@router.post("/impersonate-clinic", response_model=ImpersonationOut)
+def impersonate_clinic(
+    payload: ImpersonateClinicRequest,
+    request: Request,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Start impersonating the admin of a clinic. Superadmin only.
+
+    Finds the medical_admin of the clinic automatically. Falls back to the
+    first active user if no admin exists.
+    """
+    if not current_user.is_superuser:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only superadmins can impersonate users",
+        )
+
+    clinic = db.query(Clinic).filter(Clinic.id == payload.clinic_id).first()
+    if not clinic:
+        raise HTTPException(status_code=404, detail="Clinic not found")
+
+    if not clinic.is_active:
+        raise HTTPException(status_code=400, detail="Cannot impersonate a suspended clinic")
+
+    target_user = find_clinic_admin(db, clinic.id)
+    if not target_user:
+        raise HTTPException(
+            status_code=404,
+            detail="No active users found in this clinic",
+        )
+
+    # Create impersonation session
+    session = create_impersonation_session(
+        db=db,
+        impersonator=current_user,
+        target_user=target_user,
+        reason=payload.reason or f"Impersonate clinic: {clinic.name}",
+        ip_address=request.client.host if request.client else None,
+        user_agent=request.headers.get("user-agent"),
+    )
+
+    # Log the impersonation start
+    log_access(
+        db,
+        "START_IMPERSONATION_CLINIC",
+        "Clinic",
+        clinic.id,
+        user_id=current_user.id,
+        user_email=current_user.email,
+        clinic_id=clinic.id,
+        ip_address=request.client.host if request.client else None,
+        details=f"Impersonating clinic '{clinic.name}' as {target_user.email}. Reason: {payload.reason or 'N/A'}",
+    )
+
+    # Create an access token for the target user with impersonation metadata
+    token_data = {
+        "sub": str(target_user.id),
+        "impersonated_by": str(current_user.id),
+        "impersonation_session": session.session_token,
+    }
+    access_token = create_access_token(data=token_data)
+
+    return ImpersonationOut(
+        access_token=access_token,
+        token_type="bearer",
+        impersonator_email=current_user.email,
+        target_user_id=target_user.id,
+        target_user_email=target_user.email,
+        target_clinic_id=clinic.id,
+        session_id=session.id,
+        started_at=session.started_at.isoformat(),
+    )
+
+
+# ─── List clinics for impersonation ─────────────────────────────────────────
+
+@router.get("/clinics", response_model=list[ClinicForImpersonationOut])
+def list_clinics_for_impersonation_endpoint(
+    q: Optional[str] = Query(None, description="Search by clinic name"),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """List active clinics with their admin info. Superadmin only."""
+    if not current_user.is_superuser:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only superadmins can list clinics for impersonation",
+        )
+
+    clinics = list_clinics_for_impersonation(db, search=q)
+    return clinics
+
+
+# ─── Stop impersonation ─────────────────────────────────────────────────────
+
+@router.post("/stop-impersonation", status_code=status.HTTP_200_OK)
+def stop_impersonation(
+    request: Request,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Stop the current impersonation session. Must be called while impersonating."""
+    # Check if the current user is being impersonated
+    # We need to get the impersonation session from the token
+    from jose import JWTError, jwt
+    from app.core.config import get_settings
+
+    settings = get_settings()
+
+    # Get the token from the request
+    token = request.headers.get("authorization", "")
+    if not token.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Invalid token format")
+    token = token[7:]
+
+    try:
+        payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
+        impersonation_session_token = payload.get("impersonation_session")
+
+        if not impersonation_session_token:
+            raise HTTPException(status_code=400, detail="Not currently impersonating")
+
+        stopped = stop_impersonation_session(db, impersonation_session_token)
+        if not stopped:
+            raise HTTPException(status_code=400, detail="Impersonation session not found or already stopped")
+
+        # Log the impersonation stop
+        impersonator_id = payload.get("impersonated_by")
+        log_access(
+            db,
+            "STOP_IMPERSONATION",
+            "User",
+            current_user.id,
+            user_id=int(impersonator_id) if impersonator_id else None,
+            clinic_id=current_user.clinic_id,
+            ip_address=request.client.host if request.client else None,
+            details=f"Impersonation stopped for {current_user.email}",
+        )
+
+        return {"message": "Impersonation stopped", "target_user_email": current_user.email}
+
+    except JWTError:
+        raise HTTPException(status_code=401, detail="Invalid token")
+
+
+# ─── List active impersonations (superadmin) ────────────────────────────────
+
+@router.get("/active-sessions", response_model=list[ImpersonationSessionOut])
+def list_active_impersonations(
+    limit: int = Query(100, ge=1, le=1000),
+    offset: int = Query(0, ge=0),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """List active impersonation sessions. Superadmin only."""
+    if not current_user.is_superuser:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only superadmins can view impersonation sessions",
+        )
+
+    sessions = get_active_impersonations(db, limit=limit, offset=offset)
+    return [
+        ImpersonationSessionOut(
+            id=s.id,
+            impersonator_email=s.impersonator_email,
+            target_user_email=s.target_user_email,
+            target_clinic_id=s.target_clinic_id,
+            reason=s.reason,
+            is_active=s.is_active,
+            started_at=s.started_at.isoformat(),
+            ended_at=s.ended_at.isoformat() if s.ended_at else None,
+        )
+        for s in sessions
+    ]
+
+
+# ─── Impersonation history (superadmin) ─────────────────────────────────────
+
+@router.get("/history", response_model=list[ImpersonationSessionOut])
+def list_impersonation_history(
+    target_user_id: Optional[int] = Query(None, description="Filter by target user"),
+    impersonator_id: Optional[int] = Query(None, description="Filter by impersonator"),
+    limit: int = Query(100, ge=1, le=1000),
+    offset: int = Query(0, ge=0),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Get impersonation history. Superadmin only."""
+    if not current_user.is_superuser:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only superadmins can view impersonation history",
+        )
+
+    sessions = get_impersonation_history(
+        db,
+        target_user_id=target_user_id,
+        impersonator_id=impersonator_id,
+        limit=limit,
+        offset=offset,
+    )
+    return [
+        ImpersonationSessionOut(
+            id=s.id,
+            impersonator_email=s.impersonator_email,
+            target_user_email=s.target_user_email,
+            target_clinic_id=s.target_clinic_id,
+            reason=s.reason,
+            is_active=s.is_active,
+            started_at=s.started_at.isoformat(),
+            ended_at=s.ended_at.isoformat() if s.ended_at else None,
+        )
+        for s in sessions
+    ]
+
+
+# ─── List users in a clinic (for impersonation target selection) ────────────
+
+@router.get("/users")
+def list_users_for_impersonation(
+    clinic_id: Optional[int] = Query(None, description="Filter by clinic"),
+    q: Optional[str] = Query(None, description="Search by name or email"),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """List users available for impersonation. Superadmin only."""
+    if not current_user.is_superuser:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only superadmins can list users for impersonation",
+        )
+
+    query = db.query(User).filter(User.is_active.is_(True))
+
+    if clinic_id:
+        query = query.filter(User.clinic_id == clinic_id)
+
+    if q:
+        term = f"%{q.strip()}%"
+        query = query.filter(
+            (User.email.ilike(term)) | (User.full_name.ilike(term))
+        )
+
+    users = query.order_by(User.full_name.asc()).limit(200).all()
+
+    return [
+        {
+            "id": u.id,
+            "email": u.email,
+            "full_name": u.full_name,
+            "role": u.role,
+            "clinic_id": u.clinic_id,
+            "is_active": u.is_active,
+            "is_medical_professional": u.is_medical_professional,
+        }
+        for u in users
+    ]

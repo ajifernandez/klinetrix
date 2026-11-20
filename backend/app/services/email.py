@@ -96,6 +96,47 @@ class EmailService:
         except Exception as e:
             return {"success": False, "error": str(e)}
 
+    def send_reminder_24h(self, to_email: str, full_name: str, consultation):
+        """Send 24h reminder email before consultation"""
+        message = Mail(from_email=(self.from_email, self.from_name), to_emails=to_email)
+        message.template_id = "d-consultation-reminder-template"
+
+        message.dynamic_template_data = {
+            "full_name": full_name,
+            "scheduled_at": getattr(consultation, "scheduled_at", None),
+            "specialty": getattr(consultation, "specialty", ""),
+            "jitsi_room_url": getattr(consultation, "jitsi_room_url", ""),
+            "support_email": "soporte@tuclinica.com",
+            "reminder_type": "24h",
+        }
+
+        try:
+            sg = SendGridAPIClient(self.api_key)
+            response = sg.send(message)
+            return {"success": True, "status_code": response.status_code}
+        except Exception as e:
+            return {"success": False, "error": str(e)}
+
+    def send_invoice_email(self, to_email: str, full_name: str, invoice_data: dict):
+        """Send invoice email after payment"""
+        message = Mail(from_email=(self.from_email, self.from_name), to_emails=to_email)
+        message.template_id = "d-invoice-template"
+
+        message.dynamic_template_data = {
+            "full_name": full_name,
+            "invoice_number": invoice_data.get("invoice_number", ""),
+            "amount": invoice_data.get("amount", ""),
+            "date": invoice_data.get("date", ""),
+            "support_email": "soporte@tuclinica.com",
+        }
+
+        try:
+            sg = SendGridAPIClient(self.api_key)
+            response = sg.send(message)
+            return {"success": True, "status_code": response.status_code}
+        except Exception as e:
+            return {"success": False, "error": str(e)}
+
 
 # Email templates for development (when SendGrid is not configured)
 class DevEmailService:
@@ -168,6 +209,49 @@ class DevEmailService:
         Saludos,
         El equipo de Tu Clínica Médica
         """
+
+    @staticmethod
+    def send_reminder_24h(to_email: str, full_name: str, consultation):
+        """Dev mode: print reminder email"""
+        scheduled_at = getattr(consultation, "scheduled_at", None)
+        specialty = getattr(consultation, "specialty", "")
+        room_url = getattr(consultation, "jitsi_room_url", "")
+
+        body = f"""
+        Hola {full_name},
+
+        Recordatorio: Tu videoconsulta de {specialty} es mañana.
+
+        Fecha/Hora: {scheduled_at}
+        Enlace de la sala (Jitsi): {room_url}
+
+        Saludos,
+        El equipo de Tu Clínica Médica
+        """
+        print("\n--- DEV EMAIL (24h reminder) ---")
+        print(f"To: {to_email}")
+        print(body)
+        print("--- END DEV EMAIL ---\n")
+
+    @staticmethod
+    def send_invoice_email(to_email: str, full_name: str, invoice_data: dict):
+        """Dev mode: print invoice email"""
+        body = f"""
+        Hola {full_name},
+
+        Tu factura ha sido generada.
+
+        Número: {invoice_data.get('invoice_number', '')}
+        Importe: {invoice_data.get('amount', '')}€
+        Fecha: {invoice_data.get('date', '')}
+
+        Saludos,
+        El equipo de Tu Clínica Médica
+        """
+        print("\n--- DEV EMAIL (invoice) ---")
+        print(f"To: {to_email}")
+        print(body)
+        print("--- END DEV EMAIL ---\n")
 
 
 def get_email_service():

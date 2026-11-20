@@ -10,9 +10,15 @@ from app.core.config import get_settings
 from app.core.security import get_password_hash
 from app.core.tenant_middleware import TenantMiddleware
 from app.db.session import Base, SessionLocal, engine
+from app.services.audit import log_access
 from app.models import consultation  # noqa: F401
+from app.models.audit import AuditLog  # noqa: F401
 from app.models.clinic import Clinic  # noqa: F401
+from app.models.consent import PatientConsent  # noqa: F401
 from app.models.plan import Plan, ClinicUsage, ClinicLimitOverride, Invoice  # noqa: F401
+from app.models.insurance import Insurance  # noqa: F401
+from app.models.prescription import Prescription, PrescriptionItem  # noqa: F401
+from app.models.impersonation import ImpersonationSession  # noqa: F401
 from app.models.user import User, Patient
 from app.models.history import ClinicalRecord
 from app.models.template import ClinicalTemplate

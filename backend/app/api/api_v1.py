@@ -7,9 +7,14 @@ from app.api.consultations import router as consultations_router
 from app.api.doctor import router as doctor_router
 from app.api.financial import router as financial_router
 from app.api.payments import router as payments_router
+from app.api.rgpd import router as rgpd_router
 from app.api.video import router as video_router
 from app.api.templates import router as templates_router
 from app.api.pdf_clinica import router as pdf_router
+from app.api.monitoring import router as monitoring_router
+from app.api.prescriptions import router as prescriptions_router
+from app.api.waiting_room import router as waiting_room_router
+from app.api.impersonation import router as impersonation_router
 
 api_router = APIRouter()
 
@@ -20,6 +25,11 @@ api_router.include_router(consultations_router, prefix="/consultations", tags=["
 api_router.include_router(doctor_router, prefix="/doctor", tags=["doctor"])
 api_router.include_router(financial_router, prefix="/financial", tags=["financial"])
 api_router.include_router(payments_router, prefix="/payments", tags=["payments"])
+api_router.include_router(rgpd_router, prefix="/rgpd", tags=["rgpd"])
+api_router.include_router(monitoring_router, prefix="/monitoring", tags=["monitoring"])
+api_router.include_router(prescriptions_router, prefix="/prescriptions", tags=["prescriptions"])
+api_router.include_router(waiting_room_router, prefix="/api", tags=["waiting-room"])
 api_router.include_router(video_router, prefix="/video", tags=["video"])
 api_router.include_router(templates_router, prefix="/templates", tags=["templates"])
 api_router.include_router(pdf_router, prefix="/pdf", tags=["pdf"])
+api_router.include_router(impersonation_router, prefix="/impersonation", tags=["impersonation"])

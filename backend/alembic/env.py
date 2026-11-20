@@ -1,0 +1,79 @@
+"""Alembic environment configuration."""
+import os
+import sys
+from logging.config import fileConfig
+
+from alembic import context
+from sqlalchemy import engine_from_config, pool
+
+# Add the backend directory to the path so we can import app modules
+sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
+
+from app.db.session import Base
+
+# Import all models so Alembic can detect them
+from app.models.user import User, Patient  # noqa: F401
+from app.models.clinic import Clinic  # noqa: F401
+from app.models.plan import Plan, ClinicUsage, ClinicLimitOverride, Invoice  # noqa: F401
+from app.models.consultation import Consultation, Payment  # noqa: F401
+from app.models.history import ClinicalRecord  # noqa: F401
+from app.models.template import ClinicalTemplate  # noqa: F401
+from app.models.audit import AuditLog  # noqa: F401
+from app.models.consent import PatientConsent  # noqa: F401
+from app.models.prescription import Prescription, PrescriptionItem  # noqa: F401
+from app.models.insurance import Insurance  # noqa: F401
+from app.models.impersonation import ImpersonationSession  # noqa: F401
+
+# Alembic Config object
+config = context.config
+
+# Override sqlalchemy.url from environment
+database_url = os.getenv(
+    "DATABASE_URL",
+    "postgresql://telemed_user:b4e8991c53e21f145e64890c9605733b@localhost:5432/telemed_db"
+)
+config.set_main_option("sqlalchemy.url", database_url)
+
+# Setup logging
+if config.config_file_name is not None:
+    fileConfig(config.config_file_name)
+
+target_metadata = Base.metadata
+
+
+def run_migrations_offline() -> None:
+    """Run migrations in 'offline' mode."""
+    url = config.get_main_option("sqlalchemy.url")
+    context.configure(
+        url=url,
+        target_metadata=target_metadata,
+        literal_binds=True,
+        dialect_opts={"paramstyle": "named"},
+    )
+
+    with context.begin_transaction():
+        context.run_migrations()
+
+
+def run_migrations_online() -> None:
+    """Run migrations in 'online' mode."""
+    connectable = engine_from_config(
+        config.get_section(config.config_ini_section, {}),
+        prefix="sqlalchemy.",
+        poolclass=pool.NullPool,
+    )
+
+    with connectable.connect() as connection:
+        context.configure(
+            connection=connection,
+            target_metadata=target_metadata,
+            transactional_ddl=False,  # Allow idempotent migrations with try/except
+        )
+
+        context.run_migrations()
+
+
+if context.is_offline_mode():
+    run_migrations_offline()
+else:
+    run_migrations_online()

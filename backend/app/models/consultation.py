@@ -18,6 +18,7 @@ from app.db.session import Base
 class ConsultationStatus(str, Enum):
     PENDING = "pending"
     CONFIRMED = "confirmed"
+    WAITING = "waiting"  # Patient in virtual waiting room
     IN_PROGRESS = "in_progress"
     COMPLETED = "completed"
     CANCELLED = "cancelled"
