@@ -1,140 +1,154 @@
-"""Automatic reminder service for consultations.
+"""Automatic consultation reminders.
 
-Sends email reminders 24h before consultations and supports
-WhatsApp integration via the whatsapp-reminder module.
+* Email 24h before: every clinic.
+* WhatsApp (24h + 1h): ONLY clinics with the `whatsapp_reminders` add-on enabled.
+  The add-on talks to a whatsapp-reminder instance (POST /api/mensaje {telefono, texto});
+  URL/template live in the clinic's add-on config, falling back to WHATSAPP_REMINDER_URL.
 """
+import json
 import os
+import urllib.request
 from datetime import datetime, timedelta
-from typing import Optional
 
 from sqlalchemy.orm import Session
 
+from app.core.permissions import clinic_has_addon
+from app.models.addon import ClinicAddon
 from app.models.consultation import Consultation, ConsultationStatus
-from app.models.user import Patient
 from app.services.email import get_email_service
+
+WHATSAPP_ADDON = "whatsapp_reminders"
+ACTIVE = [ConsultationStatus.CONFIRMED, ConsultationStatus.PENDING]
+
+DEFAULT_TEMPLATE = (
+    "Hola {nombre}, te recordamos tu cita de {especialidad} {cuando} a las {hora}. "
+    "{enlace}Si no puedes asistir, avísanos. ¡Gracias!"
+)
+
+
+def whatsapp_config(db: Session, clinic_id: int | None) -> dict:
+    row = (
+        db.query(ClinicAddon)
+        .filter(ClinicAddon.clinic_id == clinic_id, ClinicAddon.addon_code == WHATSAPP_ADDON)
+        .first()
+    )
+    cfg = json.loads(row.config) if row and row.config else {}
+    cfg.setdefault("url", os.getenv("WHATSAPP_REMINDER_URL", ""))
+    cfg.setdefault("template", DEFAULT_TEMPLATE)
+    return cfg
+
+
+def render_message(template: str, consultation: Consultation, when: str) -> str:
+    patient = consultation.patient
+    link = f"Enlace de la videoconsulta: {consultation.jitsi_room_url}. " if consultation.jitsi_room_url else ""
+    return template.format_map(_Safe(
+        nombre=(patient.full_name if patient else "") or "",
+        especialidad=consultation.specialty or "consulta",
+        cuando=when,
+        hora=consultation.scheduled_at.strftime("%H:%M") if consultation.scheduled_at else "",
+        fecha=consultation.scheduled_at.strftime("%d/%m/%Y") if consultation.scheduled_at else "",
+        enlace=link,
+    ))
+
+
+class _Safe(dict):
+    def __missing__(self, key):  # unknown {placeholders} stay visible instead of crashing
+        return "{" + key + "}"
+
+
+def send_whatsapp(url: str, phone: str, text: str) -> bool:
+    if not url or not phone:
+        return False
+    digits = "".join(ch for ch in phone if ch.isdigit())
+    if len(digits) == 9:  # Spanish national number -> international
+        digits = "34" + digits
+    body = json.dumps({"telefono": digits, "texto": text, "phone": digits, "message": text}).encode()
+    try:
+        req = urllib.request.Request(
+            url.rstrip("/") + "/api/mensaje" if not url.rstrip("/").endswith("/api/mensaje") else url,
+            data=body, headers={"Content-Type": "application/json"}, method="POST",
+        )
+        urllib.request.urlopen(req, timeout=8)
+        return True
+    except Exception:
+        return False  # WhatsApp is best-effort; never break the reminder loop
 
 
 def send_reminder_24h(db: Session) -> int:
-    """Send email reminders for consultations starting in the next 24 hours."""
+    """Email (all clinics) + WhatsApp (add-on clinics) for consultations in the next 24h."""
     now = datetime.utcnow()
-    tomorrow = now + timedelta(hours=24)
-
-    consultations = (
+    rows = (
         db.query(Consultation)
         .filter(
-            Consultation.scheduled_at >= now,
-            Consultation.scheduled_at <= tomorrow,
-            Consultation.status.in_([ConsultationStatus.CONFIRMED, ConsultationStatus.PENDING]),
+            Consultation.scheduled_at > now,
+            Consultation.scheduled_at <= now + timedelta(hours=24),
+            Consultation.status.in_(ACTIVE),
+            Consultation.reminder_24h_sent_at.is_(None),
         )
         .all()
     )
-
-    count = 0
     email_service = get_email_service()
-
-    for consultation in consultations:
-        patient = db.query(Patient).filter(Patient.id == consultation.patient_id).first()
+    count = 0
+    for c in rows:
+        patient = c.patient
         if not patient:
             continue
-
-        # Send email reminder
-        if hasattr(email_service, "send_reminder_24h"):
-            email_service.send_reminder_24h(
-                to_email=patient.email,
-                full_name=patient.full_name,
-                consultation=consultation,
-            )
-        elif hasattr(email_service, "send_consultation_confirmation"):
-            # Fallback: reuse confirmation template
-            email_service.send_consultation_confirmation(
-                to_email=patient.email,
-                full_name=patient.full_name,
-                consultation=consultation,
-            )
-
-        # Try WhatsApp reminder if configured
-        _send_whatsapp_reminder(patient, consultation)
-
+        # booked less than 24h ahead: the 1h reminder is enough
+        if c.created_at and (c.scheduled_at - c.created_at) < timedelta(hours=24):
+            c.reminder_24h_sent_at = now
+            continue
+        if patient.email and hasattr(email_service, "send_reminder_24h"):
+            try:
+                email_service.send_reminder_24h(to_email=patient.email, full_name=patient.full_name, consultation=c)
+            except Exception as exc:  # noqa: BLE001
+                print(f"Reminder email failed for consultation {c.id}: {exc}")
+        if clinic_has_addon(db, c.clinic_id, WHATSAPP_ADDON):
+            cfg = whatsapp_config(db, c.clinic_id)
+            send_whatsapp(cfg["url"], patient.phone, render_message(cfg["template"], c, "mañana"))
+        c.reminder_24h_sent_at = now
         count += 1
-
+    db.commit()
     return count
 
 
 def send_reminder_1h(db: Session) -> int:
-    """Send reminders for consultations starting in the next hour."""
+    """WhatsApp-only urgent reminder (add-on clinics)."""
     now = datetime.utcnow()
-    in_one_hour = now + timedelta(hours=1)
-
-    consultations = (
+    rows = (
         db.query(Consultation)
         .filter(
-            Consultation.scheduled_at >= now,
-            Consultation.scheduled_at <= in_one_hour,
-            Consultation.status.in_([ConsultationStatus.CONFIRMED, ConsultationStatus.PENDING, ConsultationStatus.WAITING]),
+            Consultation.scheduled_at > now,
+            Consultation.scheduled_at <= now + timedelta(hours=1),
+            Consultation.status.in_(ACTIVE + [ConsultationStatus.WAITING]),
+            Consultation.reminder_1h_sent_at.is_(None),
         )
         .all()
     )
-
     count = 0
-    for consultation in consultations:
-        patient = db.query(Patient).filter(Patient.id == consultation.patient_id).first()
-        if not patient:
+    for c in rows:
+        if not (c.patient and clinic_has_addon(db, c.clinic_id, WHATSAPP_ADDON)):
             continue
-
-        # WhatsApp reminder for 1h before
-        _send_whatsapp_reminder(patient, consultation, urgent=True)
-        count += 1
-
+        cfg = whatsapp_config(db, c.clinic_id)
+        if send_whatsapp(cfg["url"], c.patient.phone, "⚠️ " + render_message(cfg["template"], c, "en 1 hora")):
+            c.reminder_1h_sent_at = now
+            count += 1
+    db.commit()
     return count
-
-
-def _send_whatsapp_reminder(patient: Patient, consultation: Consultation, urgent: bool = False):
-    """Attempt to send WhatsApp reminder via whatsapp-reminder module."""
-    whatsapp_phone = os.getenv("WHATSAPP_REMINDER_URL")
-    if not whatsapp_phone or not patient.phone:
-        return
-
-    try:
-        import urllib.request
-        import json as json_mod
-
-        data = {
-            "phone": patient.phone,
-            "message": (
-                f"{'⚠️ ' if urgent else ''}Recordatorio: Tu consulta de {consultation.specialty} "
-                f"es {'en 1 hora' if urgent else 'mañana'} a las "
-                f"{consultation.scheduled_at.strftime('%H:%M') if consultation.scheduled_at else 'horario por confirmar'}. "
-                f"Enlace: {consultation.jitsi_room_url or 'por confirmar'}"
-            ),
-        }
-        req = urllib.request.Request(
-            whatsapp_phone,
-            data=json_mod.dumps(data).encode(),
-            headers={"Content-Type": "application/json"},
-            method="POST",
-        )
-        urllib.request.urlopen(req, timeout=5)
-    except Exception:
-        # WhatsApp is optional; don't fail the reminder
-        pass
 
 
 def get_upcoming_consultations(db: Session, hours: int = 48) -> list[dict]:
     """Get upcoming consultations for reminder scheduling."""
     now = datetime.utcnow()
-    future = now + timedelta(hours=hours)
-
     consultations = (
         db.query(Consultation)
         .filter(
             Consultation.scheduled_at >= now,
-            Consultation.scheduled_at <= future,
-            Consultation.status.in_([ConsultationStatus.CONFIRMED, ConsultationStatus.PENDING]),
+            Consultation.scheduled_at <= now + timedelta(hours=hours),
+            Consultation.status.in_(ACTIVE),
         )
         .order_by(Consultation.scheduled_at.asc())
         .all()
     )
-
     return [
         {
             "id": c.id,

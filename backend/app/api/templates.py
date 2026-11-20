@@ -3,6 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.api.auth import get_current_user
+from app.core.permissions import clinic_scoped, ensure_same_clinic, has_perm
 from app.db.session import get_db
 from app.models.template import ClinicalTemplate as ClinicalTemplateModel
 from app.models.user import User
@@ -16,9 +17,7 @@ router = APIRouter()
 
 
 def _require_medical_user(current_user: User):
-    role = getattr(current_user, "role", None)
-    allowed_roles = {"owner", "specialist", "medical_admin"}
-    if not current_user.is_superuser and role not in allowed_roles and not current_user.is_medical_professional:
+    if not has_perm(current_user, "templates.manage"):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized")
 
 
@@ -49,6 +48,7 @@ def create_template(
         medications=payload.medications,
         created_at=datetime.utcnow(),
         created_by_id=current_user.id,
+        clinic_id=current_user.clinic_id,
     )
     db.add(template)
     db.commit()
@@ -63,9 +63,9 @@ def get_template(
     db: Session = Depends(get_db),
 ):
     _require_medical_user(current_user)
-    template = db.query(ClinicalTemplateModel).filter(ClinicalTemplateModel.id == template_id).first()
-    if not template:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Template not found")
+    template = ensure_same_clinic(
+        db.query(ClinicalTemplateModel).filter(ClinicalTemplateModel.id == template_id).first(), current_user
+    )
     return template
 
 
@@ -77,9 +77,9 @@ def update_template(
     db: Session = Depends(get_db),
 ):
     _require_medical_user(current_user)
-    template = db.query(ClinicalTemplateModel).filter(ClinicalTemplateModel.id == template_id).first()
-    if not template:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Template not found")
+    template = ensure_same_clinic(
+        db.query(ClinicalTemplateModel).filter(ClinicalTemplateModel.id == template_id).first(), current_user
+    )
     update_data = payload.dict(exclude_unset=True)
     for field, value in update_data.items():
         setattr(template, field, value)
@@ -95,9 +95,9 @@ def delete_template(
     db: Session = Depends(get_db),
 ):
     _require_medical_user(current_user)
-    template = db.query(ClinicalTemplateModel).filter(ClinicalTemplateModel.id == template_id).first()
-    if not template:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Template not found")
+    template = ensure_same_clinic(
+        db.query(ClinicalTemplateModel).filter(ClinicalTemplateModel.id == template_id).first(), current_user
+    )
     db.delete(template)
     db.commit()
     return {"detail": "Template deleted"}

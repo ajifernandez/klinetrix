@@ -1,232 +1,177 @@
 'use client'
 
-import { useState, useCallback } from 'react'
+import { useState } from 'react'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
-import {
-  IconStethoscope,
-  IconUsers,
-  IconCalendar,
-  IconClipboard,
-  IconDollarSign,
-  IconSettings,
-  IconLogOut,
-  IconMenu,
-  IconChevronRight,
-  IconBuilding,
-  IconShield,
-  IconBarChart,
-  IconHome,
-  IconMask,
-  IconVideo,
-  IconFileText,
-  IconTrendingUp,
-} from './icons'
+import { usePathname } from 'next/navigation'
+import { IconStethoscope, IconLogOut, IconMenu, IconMask, IconAlertTriangle } from './icons'
+import { Button } from './components'
+import { useSession, can, logout } from '@/lib/session'
+import { buildNav, guardFor, isActive } from '@/lib/nav'
 
-export type NavItem = {
-  label: string
-  href: string
-  icon: React.ComponentType<{ className?: string }>
-  badge?: string
+const ROLE_LABEL: Record<string, string> = {
+  owner: 'Propietario', medical_admin: 'Admin médico', administration: 'Administración',
+  reception: 'Recepción', specialist: 'Médico', it_admin: 'Superadmin',
 }
 
 type SidebarLayoutProps = {
   children: React.ReactNode
   title: string
   subtitle?: string
-  navItems: NavItem[]
+  rightActions?: React.ReactNode
+  /** Legacy props: menu, logout and impersonation banner now come from the session, not from each page. */
+  navItems?: unknown
   logoHref?: string
   logoutHref?: string
   onLogout?: () => void
-  rightActions?: React.ReactNode
-  impersonationBanner?: {
-    impersonatorEmail: string
-    targetEmail: string
-    startedAt: string
-    onStop: () => void
+  impersonationBanner?: unknown
+}
+
+function readImpersonation(): { impersonator: string; target: string } | null {
+  if (typeof window === 'undefined' || !localStorage.getItem('impersonation_token')) return null
+  try {
+    const i = JSON.parse(localStorage.getItem('impersonation_info') || '{}')
+    return { impersonator: i.impersonator_email, target: i.target_user_email }
+  } catch {
+    return { impersonator: '', target: '' }
   }
 }
 
-export default function SidebarLayout({
-  children,
-  title,
-  subtitle,
-  navItems,
-  logoHref,
-  logoutHref,
-  onLogout,
-  rightActions,
-  impersonationBanner,
-}: SidebarLayoutProps) {
-  const router = useRouter()
-  const [sidebarOpen, setSidebarOpen] = useState(true)
-
-  const handleLogoClick = useCallback(() => {
-    // If explicit logoHref is provided, use it
-    if (logoHref) {
-      router.push(logoHref)
-      return
-    }
-    // Determine dashboard from stored token
-    if (typeof window === 'undefined') return
-    if (localStorage.getItem('superadmin_token')) {
-      router.push('/superadmin')
-    } else if (localStorage.getItem('admin_token')) {
-      router.push('/admin')
-    } else if (localStorage.getItem('doctor_token')) {
-      router.push('/doctor')
-    } else if (localStorage.getItem('impersonation_token')) {
-      // Check impersonation info for target role
-      const info = localStorage.getItem('impersonation_info')
-      if (info) {
-        try {
-          const parsed = JSON.parse(info)
-          const role = parsed?.target_user_role || parsed?.role
-          if (role === 'specialist') {
-            router.push('/doctor')
-          } else {
-            router.push('/admin')
-          }
-          return
-        } catch {
-          // fall through
-        }
-      }
-      router.push('/admin')
-    } else {
-      router.push('/')
-    }
-  }, [logoHref, router])
+/** The single application shell: every authenticated screen renders inside it. */
+export default function SidebarLayout({ children, title, subtitle, rightActions }: SidebarLayoutProps) {
+  const pathname = usePathname() || ''
+  const { session, loading } = useSession()
+  const [open, setOpen] = useState(true)
+  const [mobile, setMobile] = useState(false)
+  const sections = buildNav(session)
+  const flat = sections.flatMap((s) => s.items)
+  const imp = readImpersonation()
+  const guard = guardFor(pathname)
+  const allowed = !session || (can(session, guard?.perm) && (!guard?.addon || session.addons.includes(guard.addon) || session.is_superuser))
+  const brand = session?.clinic?.name || 'Telemed'
 
   return (
     <div className="min-h-screen bg-surface-50 flex">
-      {/* Sidebar */}
+      {mobile && <div className="fixed inset-0 bg-surface-900/50 z-30 lg:hidden" onClick={() => setMobile(false)} />}
       <aside
-        className={`${
-          sidebarOpen ? 'w-64' : 'w-20'
-        } bg-surface-900 text-white flex flex-col transition-all duration-300 ease-in-out flex-shrink-0`}
+        className={`${open ? 'w-64' : 'lg:w-20'} ${mobile ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'} fixed lg:static inset-y-0 left-0 z-40 w-64 bg-surface-900 text-white flex flex-col transition-all duration-200 flex-shrink-0`}
       >
-        {/* Logo */}
         <div className="h-16 flex items-center px-4 border-b border-surface-700">
-          <button onClick={handleLogoClick} className="flex items-center gap-3 flex-1 min-w-0 cursor-pointer">
+          <Link href={session?.home || '/'} className="flex items-center gap-3 flex-1 min-w-0">
             <div className="w-8 h-8 bg-brand-600 rounded-lg flex items-center justify-center flex-shrink-0">
               <IconStethoscope className="w-5 h-5 text-white" />
             </div>
-            {sidebarOpen && (
-              <span className="text-lg font-semibold truncate">Telemed</span>
+            {(open || mobile) && (
+              <div className="min-w-0">
+                <div className="text-sm font-semibold truncate">{brand}</div>
+                <div className="text-[10px] text-surface-400 truncate">Telemed</div>
+              </div>
             )}
-          </button>
+          </Link>
         </div>
 
-        {/* Navigation */}
-        <nav className="flex-1 py-4 overflow-y-auto">
-          <ul className="space-y-1 px-2">
-            {navItems.map((item) => (
-              <li key={item.href}>
-                <Link
-                  href={item.href}
-                  className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-colors group relative ${
-                    item.badge
-                      ? ''
-                      : ''
-                  }`}
-                  title={!sidebarOpen ? item.label : undefined}
-                >
-                  <item.icon className="w-5 h-5 text-surface-400 group-hover:text-white flex-shrink-0" />
-                  {sidebarOpen && (
-                    <>
-                      <span className="flex-1 truncate">{item.label}</span>
-                      {item.badge && (
-                        <span className="px-2 py-0.5 bg-brand-600 rounded-full text-xs">
-                          {item.badge}
-                        </span>
-                      )}
-                    </>
-                  )}
-                  {!sidebarOpen && item.badge && (
-                    <span className="absolute top-1 right-1 w-2 h-2 bg-brand-500 rounded-full" />
-                  )}
-                </Link>
-              </li>
-            ))}
-          </ul>
+        <nav className="flex-1 py-3 overflow-y-auto">
+          {loading && !session && <div className="px-5 py-3 text-xs text-surface-400">Cargando…</div>}
+          {sections.map((sec) => (
+            <div key={sec.title || 'home'} className="mb-2">
+              {sec.title && (open || mobile) && (
+                <div className="px-5 pt-3 pb-1 text-[10px] uppercase tracking-wider text-surface-500">{sec.title}</div>
+              )}
+              <ul className="space-y-0.5 px-2">
+                {sec.items.map((item) => {
+                  const active = isActive(pathname, item, flat)
+                  return (
+                    <li key={item.href}>
+                      <Link
+                        href={item.href}
+                        onClick={() => setMobile(false)}
+                        title={!open ? item.label : undefined}
+                        className={`flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors group ${
+                          active ? 'bg-brand-600 text-white' : 'text-surface-300 hover:bg-surface-800 hover:text-white'
+                        }`}
+                      >
+                        <item.icon className={`w-5 h-5 flex-shrink-0 ${active ? 'text-white' : 'text-surface-400 group-hover:text-white'}`} />
+                        {(open || mobile) && <span className="flex-1 truncate">{item.label}</span>}
+                      </Link>
+                    </li>
+                  )
+                })}
+              </ul>
+            </div>
+          ))}
         </nav>
 
-        {/* Toggle */}
-        <div className="border-t border-surface-700 p-2">
+        <div className="border-t border-surface-700 p-3">
+          {(open || mobile) && session && (
+            <div className="px-2 pb-2">
+              <div className="text-sm font-medium truncate">{session.full_name || session.email}</div>
+              <div className="text-xs text-surface-400 truncate">
+                {session.is_superuser ? 'Superadmin' : ROLE_LABEL[session.role || ''] || session.role}
+              </div>
+            </div>
+          )}
           <button
-            onClick={() => setSidebarOpen(!sidebarOpen)}
-            className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-surface-400 hover:text-white hover:bg-surface-800 transition-colors"
+            onClick={() => setOpen(!open)}
+            className="hidden lg:flex w-full items-center justify-center gap-2 px-3 py-2 rounded-lg text-surface-400 hover:text-white hover:bg-surface-800 transition-colors"
           >
             <IconMenu className="w-5 h-5" />
-            {sidebarOpen && <span className="text-sm">Colapsar</span>}
+            {open && <span className="text-sm">Colapsar</span>}
           </button>
         </div>
       </aside>
 
-      {/* Main content */}
       <div className="flex-1 flex flex-col min-w-0">
-        {/* Top bar */}
-        <header className="h-16 bg-white border-b border-surface-200 flex items-center justify-between px-6 flex-shrink-0">
-          <div>
-            <h1 className="text-lg font-semibold text-surface-900">{title}</h1>
-            {subtitle && (
-              <p className="text-xs text-surface-500 mt-0.5">{subtitle}</p>
-            )}
+        <header className="h-16 bg-white border-b border-surface-200 flex items-center justify-between px-4 sm:px-6 flex-shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
+            <button className="lg:hidden p-2 -ml-2 text-surface-600" onClick={() => setMobile(true)} aria-label="Menú">
+              <IconMenu className="w-5 h-5" />
+            </button>
+            <div className="min-w-0">
+              <h1 className="text-lg font-semibold text-surface-900 truncate">{title}</h1>
+              {subtitle && <p className="text-xs text-surface-500 mt-0.5 truncate">{subtitle}</p>}
+            </div>
           </div>
           <div className="flex items-center gap-3">
             {rightActions}
-            {onLogout && (
-              <button
-                onClick={onLogout}
-                className="flex items-center gap-2 px-3 py-2 text-sm text-surface-600 hover:text-surface-900 hover:bg-surface-100 rounded-lg transition-colors"
-              >
-                <IconLogOut className="w-4 h-4" />
-                <span>Cerrar sesión</span>
-              </button>
-            )}
-            {logoutHref && (
-              <Link
-                href={logoutHref}
-                onClick={() => onLogout && onLogout()}
-                className="flex items-center gap-2 px-3 py-2 text-sm text-surface-600 hover:text-surface-900 hover:bg-surface-100 rounded-lg transition-colors"
-              >
-                <IconLogOut className="w-4 h-4" />
-                <span>Cerrar sesión</span>
-              </Link>
-            )}
+            <button
+              onClick={() => logout(!!imp)}
+              className="flex items-center gap-2 px-3 py-2 text-sm text-surface-600 hover:text-surface-900 hover:bg-surface-100 rounded-lg transition-colors"
+            >
+              <IconLogOut className="w-4 h-4" />
+              <span className="hidden sm:inline">{imp ? 'Salir de la emulación' : 'Cerrar sesión'}</span>
+            </button>
           </div>
         </header>
 
-        {/* Impersonation banner */}
-        {impersonationBanner && (
-          <div className="bg-warning-100 border-b border-warning-500/20 px-6 py-3 flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <IconMask className="w-5 h-5 text-warning-600" />
-              <div className="text-sm">
-                <span className="font-medium text-warning-800">Emulación activa</span>
-                <span className="text-warning-600 mx-2">·</span>
-                <span className="text-warning-700">
-                  Actúas como <strong>{impersonationBanner.targetEmail}</strong>
-                </span>
-                <span className="text-warning-600 mx-2">·</span>
-                <span className="text-warning-600">
-                  Superadmin: <strong>{impersonationBanner.impersonatorEmail}</strong>
-                </span>
-              </div>
+        {imp && (
+          <div className="bg-warning-100 border-b border-warning-500/20 px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 text-sm min-w-0">
+              <IconMask className="w-5 h-5 text-warning-600 flex-shrink-0" />
+              <span className="font-medium text-warning-800">Emulación activa</span>
+              <span className="text-warning-700 truncate">
+                Actúas como <strong>{imp.target}</strong>
+              </span>
             </div>
-            <button
-              onClick={impersonationBanner.onStop}
-              className="px-3 py-1.5 bg-warning-600 text-white text-sm rounded-lg hover:bg-warning-700 transition-colors"
-            >
+            <Button size="sm" onClick={() => logout(true)} className="bg-warning-600 hover:bg-warning-700 focus:ring-warning-500">
               Detener emulación
-            </button>
+            </Button>
           </div>
         )}
 
-        {/* Page content */}
-        <main className="flex-1 p-6 overflow-y-auto">
-          {children}
+        <main className="flex-1 p-4 sm:p-6 overflow-y-auto">
+          {allowed ? (
+            children
+          ) : (
+            <div className="max-w-md mx-auto mt-16 text-center">
+              <IconAlertTriangle className="w-10 h-10 text-warning-500 mx-auto" />
+              <h2 className="mt-4 text-lg font-semibold text-surface-900">No tienes acceso a esta sección</h2>
+              <p className="mt-1 text-sm text-surface-500">
+                Tu rol no incluye este módulo{guard?.addon ? ' o tu clínica no tiene contratado el add-on' : ''}.
+              </p>
+              <Link href={session?.home || '/'} className="inline-block mt-5 text-sm text-brand-600 hover:underline">
+                Volver al inicio
+              </Link>
+            </div>
+          )}
         </main>
       </div>
     </div>

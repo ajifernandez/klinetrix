@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import or_
 
 from app.api.auth import get_current_user
+from app.core.permissions import clinic_scoped, ensure_same_clinic, has_perm, require_perm
 from app.db.session import get_db
 from app.models.audit import AuditLog
 from app.models.consent import PatientConsent
@@ -31,9 +32,13 @@ def get_audit_logs(
     db: Session = Depends(get_db),
 ):
     """Get audit logs. Requires admin role."""
-    role = getattr(current_user, "role", None)
-    if not current_user.is_superuser and role not in ("owner", "medical_admin"):
+    if not has_perm(current_user, "audit.view"):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized")
+
+    if not current_user.is_superuser:
+        clinic_id = current_user.clinic_id  # tenants can only read their own clinic's logs
+        if patient_id:
+            ensure_same_clinic(db.query(Patient).filter(Patient.id == patient_id).first(), current_user)
 
     if patient_id:
         logs = get_patient_audit_logs(db, patient_id, limit, offset)
@@ -78,10 +83,9 @@ def get_patient_audit_logs_endpoint(
     db: Session = Depends(get_db),
 ):
     """Get audit logs for a specific patient. Available to authorized users."""
-    role = getattr(current_user, "role", None)
-    allowed = {"owner", "medical_admin", "specialist"}
-    if not current_user.is_superuser and role not in allowed:
+    if not has_perm(current_user, "clinical.read"):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized")
+    ensure_same_clinic(db.query(Patient).filter(Patient.id == patient_id).first(), current_user)
 
     logs = get_patient_audit_logs(db, patient_id, limit, offset)
     return [
@@ -124,9 +128,9 @@ def record_consent(
     db: Session = Depends(get_db),
 ):
     """Record patient consent. Patient or authorized staff can create consent."""
-    patient = db.query(Patient).filter(Patient.id == patient_id).first()
-    if not patient:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Patient not found")
+    if not (has_perm(current_user, "patients.write") or has_perm(current_user, "clinical.write")):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized")
+    patient = ensure_same_clinic(db.query(Patient).filter(Patient.id == patient_id).first(), current_user)
 
     consent = PatientConsent(
         patient_id=patient_id,
@@ -161,6 +165,9 @@ def revoke_consent(
     db: Session = Depends(get_db),
 ):
     """Revoke patient consent."""
+    if not (has_perm(current_user, "patients.write") or has_perm(current_user, "clinical.write")):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized")
+    ensure_same_clinic(db.query(Patient).filter(Patient.id == patient_id).first(), current_user)
     consent = (
         db.query(PatientConsent)
         .filter(
@@ -195,6 +202,7 @@ def get_patient_consents(
     db: Session = Depends(get_db),
 ):
     """Get all consents for a patient."""
+    ensure_same_clinic(db.query(Patient).filter(Patient.id == patient_id).first(), current_user)
     consents = db.query(PatientConsent).filter(
         PatientConsent.patient_id == patient_id
     ).order_by(PatientConsent.consented_at.desc()).all()
@@ -221,14 +229,10 @@ def export_patient_data(
     db: Session = Depends(get_db),
 ):
     """Export all patient data in JSON format (data portability right)."""
-    patient = db.query(Patient).filter(Patient.id == patient_id).first()
-    if not patient:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Patient not found")
+    patient = ensure_same_clinic(db.query(Patient).filter(Patient.id == patient_id).first(), current_user)
 
-    # Authorize: patient themselves or authorized staff
-    role = getattr(current_user, "role", None)
-    allowed = {"owner", "medical_admin", "specialist"}
-    if not current_user.is_superuser and role not in allowed:
+    # Authorize: authorized staff
+    if not has_perm(current_user, "clinical.read"):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized")
 
     consultations = db.query(Consultation).filter(
@@ -305,18 +309,19 @@ def right_to_be_forgotten(
     db: Session = Depends(get_db),
 ):
     """Anonymize all patient data (right to be forgotten). Superadmin or admin only."""
-    role = getattr(current_user, "role", None)
-    if not current_user.is_superuser and role not in ("owner", "medical_admin"):
+    if not has_perm(current_user, "settings.manage") and not (
+        current_user.is_superuser or current_user.role == "medical_admin"
+    ):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized")
 
-    patient = db.query(Patient).filter(Patient.id == patient_id).first()
-    if not patient:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Patient not found")
+    patient = ensure_same_clinic(db.query(Patient).filter(Patient.id == patient_id).first(), current_user)
 
     # Anonymize patient data instead of hard delete (legal requirement)
     patient.full_name = f"ANON-{patient.id}"
     patient.email = f"anon-{patient.id}@deleted.local"
     patient.phone = None
+    patient.tax_id = None
+    patient.address = None
 
     # Anonymize related data
     db.query(Consultation).filter(Consultation.patient_id == patient_id).update(

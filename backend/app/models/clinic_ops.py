@@ -1,0 +1,85 @@
+"""Clinic-side operations: service tariffs, insurers, and patient invoicing."""
+from datetime import datetime
+
+from sqlalchemy import Boolean, Column, Date, DateTime, ForeignKey, Integer, Numeric, String, Text
+from sqlalchemy.orm import relationship
+
+from app.db.session import Base
+
+
+class ClinicService(Base):
+    """Billable service / tariff (e.g. 'Primera consulta', 'Revisión')."""
+    __tablename__ = "clinic_services"
+
+    id = Column(Integer, primary_key=True, index=True)
+    clinic_id = Column(Integer, ForeignKey("clinics.id"), nullable=False, index=True)
+    name = Column(String(150), nullable=False)
+    specialty = Column(String(100), nullable=True)
+    price = Column(Numeric(10, 2), nullable=False, default=0)
+    tax_pct = Column(Numeric(5, 2), nullable=False, default=0)
+    duration_minutes = Column(Integer, default=30)
+    is_active = Column(Boolean, default=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class InsuranceProvider(Base):
+    """Insurer (aseguradora) the clinic has an agreement with."""
+    __tablename__ = "insurance_providers"
+
+    id = Column(Integer, primary_key=True, index=True)
+    clinic_id = Column(Integer, ForeignKey("clinics.id"), nullable=False, index=True)
+    name = Column(String(200), nullable=False)
+    tax_id = Column(String(30), nullable=True)
+    email = Column(String(200), nullable=True)
+    phone = Column(String(50), nullable=True)
+    address = Column(String(300), nullable=True)
+    payment_days = Column(Integer, default=30)
+    default_coverage_pct = Column(Numeric(5, 2), default=100)
+    notes = Column(Text, nullable=True)
+    is_active = Column(Boolean, default=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class PatientInvoice(Base):
+    """Invoice issued BY the clinic to a patient or to an insurer."""
+    __tablename__ = "patient_invoices"
+
+    id = Column(Integer, primary_key=True, index=True)
+    clinic_id = Column(Integer, ForeignKey("clinics.id"), nullable=False, index=True)
+    number = Column(String(40), nullable=False, index=True)  # F-2026-0001
+    issue_date = Column(Date, nullable=False)
+    due_date = Column(Date, nullable=True)
+
+    patient_id = Column(Integer, ForeignKey("patients.id"), nullable=True, index=True)
+    consultation_id = Column(Integer, ForeignKey("consultations.id"), nullable=True, index=True)
+    payer_type = Column(String(10), nullable=False, default="patient")  # patient | insurer
+    insurer_id = Column(Integer, ForeignKey("insurance_providers.id"), nullable=True, index=True)
+
+    subtotal = Column(Numeric(10, 2), nullable=False, default=0)
+    tax_total = Column(Numeric(10, 2), nullable=False, default=0)
+    total = Column(Numeric(10, 2), nullable=False, default=0)
+    currency = Column(String(3), default="EUR")
+
+    status = Column(String(12), nullable=False, default="issued")  # issued | paid | cancelled
+    paid_at = Column(DateTime, nullable=True)
+    payment_method = Column(String(20), nullable=True)  # cash | card | transfer | insurance
+    notes = Column(Text, nullable=True)
+    created_by_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    lines = relationship("PatientInvoiceLine", back_populates="invoice", cascade="all, delete-orphan")
+    patient = relationship("Patient")
+    insurer = relationship("InsuranceProvider")
+
+
+class PatientInvoiceLine(Base):
+    __tablename__ = "patient_invoice_lines"
+
+    id = Column(Integer, primary_key=True, index=True)
+    invoice_id = Column(Integer, ForeignKey("patient_invoices.id"), nullable=False, index=True)
+    description = Column(String(300), nullable=False)
+    quantity = Column(Numeric(10, 2), nullable=False, default=1)
+    unit_price = Column(Numeric(10, 2), nullable=False, default=0)
+    tax_pct = Column(Numeric(5, 2), nullable=False, default=0)
+
+    invoice = relationship("PatientInvoice", back_populates="lines")

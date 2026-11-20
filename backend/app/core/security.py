@@ -61,6 +61,18 @@ def generate_password_reset_token(length: int = 32) -> str:
     return secrets.token_urlsafe(length)
 
 
+def blind_index(value: str) -> str | None:
+    """Deterministic keyed hash for equality lookups over encrypted fields."""
+    import hashlib
+    import hmac
+
+    if not value:
+        return None
+    return hmac.new(
+        settings.SECRET_KEY.encode(), value.strip().lower().encode(), hashlib.sha256
+    ).hexdigest()
+
+
 # Encryption for PII
 def encrypt_data(data: str) -> str:
     if not data:

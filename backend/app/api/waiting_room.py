@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.api.auth import get_current_user
+from app.core.permissions import clinic_scoped, ensure_same_clinic, has_perm, require_perm
 from app.db.session import get_db
 from app.models.consultation import Consultation, ConsultationStatus
 from app.models.user import User
@@ -20,9 +21,7 @@ def join_waiting_room(
     db: Session = Depends(get_db),
 ):
     """Patient joins the virtual waiting room. Changes status to WAITING."""
-    consultation = db.query(Consultation).filter(Consultation.id == consultation_id).first()
-    if not consultation:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Consultation not found")
+    consultation = ensure_same_clinic(db.query(Consultation).filter(Consultation.id == consultation_id).first(), current_user)
 
     # Only the patient's doctor can manage this, or staff
     role = getattr(current_user, "role", None)
@@ -63,9 +62,7 @@ def accept_from_waiting_room(
     db: Session = Depends(get_db),
 ):
     """Doctor accepts the patient from waiting room. Starts the consultation."""
-    consultation = db.query(Consultation).filter(Consultation.id == consultation_id).first()
-    if not consultation:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Consultation not found")
+    consultation = ensure_same_clinic(db.query(Consultation).filter(Consultation.id == consultation_id).first(), current_user)
 
     if consultation.doctor_id != current_user.id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized")
@@ -105,12 +102,11 @@ def get_doctor_waiting_queue(
     db: Session = Depends(get_db),
 ):
     """Get list of patients waiting for a specific doctor."""
-    role = getattr(current_user, "role", None)
-    if doctor_id != current_user.id and role not in ("owner", "medical_admin"):
+    if doctor_id != current_user.id and not has_perm(current_user, "consultations.manage"):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized")
 
     waiting = (
-        db.query(Consultation)
+        clinic_scoped(db.query(Consultation), Consultation, current_user)
         .filter(
             Consultation.doctor_id == doctor_id,
             Consultation.status == ConsultationStatus.WAITING,
@@ -147,9 +143,7 @@ def get_patient_waiting_status(
     db: Session = Depends(get_db),
 ):
     """Get waiting status for a patient's consultation."""
-    consultation = db.query(Consultation).filter(Consultation.id == consultation_id).first()
-    if not consultation:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Consultation not found")
+    consultation = ensure_same_clinic(db.query(Consultation).filter(Consultation.id == consultation_id).first(), current_user)
 
     if consultation.status == ConsultationStatus.WAITING:
         waited_seconds = (datetime.utcnow() - consultation.updated_at).total_seconds()
@@ -195,9 +189,7 @@ def leave_waiting_room(
     db: Session = Depends(get_db),
 ):
     """Patient leaves the waiting room. Cancels the consultation."""
-    consultation = db.query(Consultation).filter(Consultation.id == consultation_id).first()
-    if not consultation:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Consultation not found")
+    consultation = ensure_same_clinic(db.query(Consultation).filter(Consultation.id == consultation_id).first(), current_user)
 
     if consultation.status != ConsultationStatus.WAITING:
         raise HTTPException(

@@ -1,0 +1,109 @@
+import type { ComponentType } from 'react'
+import {
+  IconActivity, IconBarChart, IconBuilding, IconCalendar, IconClipboard, IconDollarSign,
+  IconFileText, IconHome, IconMail, IconMask, IconSettings, IconShield, IconStethoscope,
+  IconTrendingUp, IconUsers,
+} from '@/components/ui/icons'
+import { can, type Session } from './session'
+
+type Icon = ComponentType<{ className?: string }>
+
+export type NavDef = {
+  label: string
+  href: string
+  icon: Icon
+  perm?: string | string[]
+  addon?: string
+  /** also highlights/guards these extra path prefixes */
+  also?: string[]
+}
+
+export type NavSection = { title: string; items: NavDef[] }
+
+// One registry for every role: items appear only when the user holds the permission
+// (and, for add-ons, only on clinics the superadmin enabled it for).
+const CLINIC: NavSection[] = [
+  {
+    title: 'Atención',
+    items: [
+      { label: 'Agenda', href: '/doctor/agenda', icon: IconCalendar, perm: 'consultations.own', also: ['/doctor/consultations', '/doctor/new-consultation', '/waiting-room', '/video-room'] },
+      { label: 'Historias clínicas', href: '/doctor/patients', icon: IconStethoscope, perm: 'clinical.read' },
+      { label: 'Recetas', href: '/doctor/prescriptions', icon: IconFileText, perm: 'clinical.read', also: ['/admin/prescriptions'] },
+      { label: 'Plantillas', href: '/doctor/templates', icon: IconClipboard, perm: 'templates.manage' },
+      { label: 'Mis ganancias', href: '/doctor/ganancias', icon: IconTrendingUp, perm: 'earnings.own', also: ['/doctor/payments'] },
+    ],
+  },
+  {
+    title: 'Recepción',
+    items: [
+      { label: 'Citas de la clínica', href: '/admin/consultations', icon: IconCalendar, perm: 'consultations.manage' },
+      { label: 'Pacientes', href: '/admin/patients', icon: IconUsers, perm: 'patients.read' },
+    ],
+  },
+  {
+    title: 'Facturación',
+    items: [
+      { label: 'Facturas', href: '/admin/invoices', icon: IconFileText, perm: 'billing.view' },
+      { label: 'Cobros', href: '/admin/payments', icon: IconDollarSign, perm: 'billing.view' },
+      { label: 'Aseguradoras', href: '/admin/insurers', icon: IconShield, perm: ['insurance.manage', 'billing.view'] },
+      { label: 'Tarifas y servicios', href: '/admin/services', icon: IconClipboard, perm: 'services.manage' },
+      { label: 'Liquidaciones', href: '/admin/settlements', icon: IconBarChart, perm: 'settlements.view' },
+    ],
+  },
+  {
+    title: 'Clínica',
+    items: [
+      { label: 'Equipo', href: '/admin/personal', icon: IconUsers, perm: 'staff.manage' },
+      { label: 'Datos de la clínica', href: '/admin/settings', icon: IconBuilding, perm: 'settings.manage' },
+      { label: 'Suscripción y add-ons', href: '/admin/subscription', icon: IconSettings, perm: 'subscription.view' },
+      { label: 'Recordatorios WhatsApp', href: '/admin/whatsapp', icon: IconMail, perm: 'settings.manage', addon: 'whatsapp_reminders' },
+      { label: 'Auditoría RGPD', href: '/admin/audit-logs', icon: IconShield, perm: 'audit.view' },
+      { label: 'Monitorización', href: '/admin/monitoring', icon: IconActivity, perm: 'monitoring.view' },
+    ],
+  },
+]
+
+const PLATFORM: NavSection[] = [
+  {
+    title: 'Plataforma',
+    items: [
+      { label: 'Resumen', href: '/superadmin', icon: IconHome },
+      { label: 'Facturación', href: '/superadmin/billing', icon: IconDollarSign },
+      { label: 'Add-ons', href: '/superadmin/addons', icon: IconSettings },
+      { label: 'Emulación', href: '/superadmin/impersonate', icon: IconMask },
+    ],
+  },
+]
+
+/** Menu for this session. Superadmins get the platform menu only (clinic pages need impersonation). */
+export function buildNav(s: Session | null): NavSection[] {
+  if (!s) return []
+  if (s.is_superuser) return PLATFORM
+  const home: NavDef = { label: 'Inicio', href: s.home, icon: IconHome }
+  const clinic = CLINIC.map((sec) => ({
+    ...sec,
+    items: sec.items.filter((i) => can(s, i.perm) && (!i.addon || s.addons.includes(i.addon))),
+  })).filter((sec) => sec.items.length)
+  return [{ title: '', items: [home] }, ...clinic]
+}
+
+/** Required permission for a path (undefined = open to any logged-in user). */
+export function guardFor(pathname: string): { perm?: string | string[]; addon?: string } | undefined {
+  if (pathname.startsWith('/superadmin')) return undefined // enforced by the API (superuser only)
+  const all = CLINIC.flatMap((s) => s.items)
+  const hit = all
+    .flatMap((i) => [i.href, ...(i.also || [])].map((p) => ({ p, i })))
+    .filter(({ p }) => pathname === p || pathname.startsWith(p + '/'))
+    .sort((a, b) => b.p.length - a.p.length)[0]
+  if (hit) return { perm: hit.i.perm, addon: hit.i.addon }
+  if (pathname.startsWith('/doctor') && pathname !== '/doctor') return { perm: 'clinical.read' }
+  return undefined
+}
+
+export const isActive = (pathname: string, item: NavDef, siblings: NavDef[]) => {
+  const prefixes = [item.href, ...(item.also || [])]
+  const matches = prefixes.some((p) => pathname === p || (p !== '/' && pathname.startsWith(p + '/')))
+  if (!matches) return false
+  // a more specific sibling (e.g. /superadmin/billing vs /superadmin) wins
+  return !siblings.some((o) => o !== item && o.href.length > item.href.length && (pathname === o.href || pathname.startsWith(o.href + '/')) && o.href.startsWith(item.href))
+}

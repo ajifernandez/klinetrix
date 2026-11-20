@@ -13,6 +13,7 @@ class Insurance(Base):
     id = Column(Integer, primary_key=True, index=True)
     patient_id = Column(Integer, ForeignKey("patients.id"), nullable=False, index=True)
     clinic_id = Column(Integer, ForeignKey("clinics.id"), nullable=True, index=True)
+    provider_id = Column(Integer, ForeignKey("insurance_providers.id"), nullable=True)
 
     # Insurance details
     provider_name = Column(String(200), nullable=False)  # e.g., "Adeslas", "Sanitas"

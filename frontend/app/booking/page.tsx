@@ -1,232 +1,136 @@
 'use client'
 
+import { Suspense, useEffect, useState } from 'react'
 import Link from 'next/link'
-import { useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'next/navigation'
+import { Alert, Button, Card, Input, Spinner, inputCls } from '@/components/ui/components'
+import { IconCheck, IconStethoscope } from '@/components/ui/icons'
 import { getApiBase } from '@/lib/api'
 
-type PublicDoctor = {
-  id: number
-  full_name: string
-  specialty?: string | null
-}
+type Doctor = { id: number; full_name: string; specialty?: string | null }
 
-export default function BookingPage() {
-  const apiBase = getApiBase()
-
-  const [doctors, setDoctors] = useState<PublicDoctor[]>([])
-  const [loadingDoctors, setLoadingDoctors] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-
-  const [doctorId, setDoctorId] = useState<number | ''>('')
-  const [specialty, setSpecialty] = useState('')
-  const [reasonForVisit, setReasonForVisit] = useState('')
-  const [fullName, setFullName] = useState('')
-  const [email, setEmail] = useState('')
-  const [phone, setPhone] = useState('')
-  const [scheduledAtLocal, setScheduledAtLocal] = useState('')
-
-  const [submitting, setSubmitting] = useState(false)
-  const [successUrl, setSuccessUrl] = useState<string | null>(null)
+function Booking() {
+  const clinicParam = useSearchParams().get('clinic') || ''
+  const q = clinicParam ? `?clinic=${encodeURIComponent(clinicParam)}` : ''
+  const [clinic, setClinic] = useState<{ name: string; primary_color?: string | null } | null>(null)
+  const [doctors, setDoctors] = useState<Doctor[] | null>(null)
+  const [step, setStep] = useState(1)
+  const [doctor, setDoctor] = useState<Doctor | null>(null)
+  const [when, setWhen] = useState('')
+  const [f, setF] = useState({ name: '', email: '', phone: '', reason: '' })
+  const [privacy, setPrivacy] = useState(false)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [done, setDone] = useState<{ url: string | null } | null>(null)
 
   useEffect(() => {
-    let cancelled = false
-    const load = async () => {
-      try {
-        setLoadingDoctors(true)
-        const res = await fetch(`${apiBase}/consultations/public/doctors`)
-        if (!res.ok) throw new Error('No se pudo cargar la lista de médicos')
-        const data = (await res.json()) as PublicDoctor[]
-        if (cancelled) return
-        setDoctors(data)
-      } catch (e: any) {
-        if (cancelled) return
-        setError(e?.message || 'Error cargando médicos')
-      } finally {
-        if (cancelled) return
-        setLoadingDoctors(false)
-      }
-    }
+    const base = getApiBase()
+    fetch(`${base}/consultations/public/clinic${q}`).then((r) => (r.ok ? r.json() : null)).then(setClinic).catch(() => {})
+    fetch(`${base}/consultations/public/doctors${q}`).then((r) => (r.ok ? r.json() : [])).then(setDoctors).catch(() => setDoctors([]))
+  }, [q])
 
-    load()
-    return () => {
-      cancelled = true
-    }
-  }, [apiBase])
+  const minDate = new Date(Date.now() + 3600_000).toISOString().slice(0, 16)
 
-  useEffect(() => {
-    const selected = doctors.find((d) => d.id === doctorId)
-    if (selected?.specialty && !specialty) {
-      setSpecialty(selected.specialty)
-    }
-  }, [doctorId, doctors, specialty])
-
-  const onSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
-    setError(null)
-    setSuccessUrl(null)
-
-    if (!doctorId) {
-      setError('Selecciona un médico')
-      return
-    }
-    if (!fullName || !email || !scheduledAtLocal || !specialty) {
-      setError('Rellena nombre, email, especialidad y fecha/hora')
-      return
-    }
-
-    setSubmitting(true)
+  const submit = async () => {
+    setBusy(true)
+    setError('')
     try {
-      const scheduledAtIso = new Date(scheduledAtLocal).toISOString()
-
-      const res = await fetch(`${apiBase}/consultations/public/book`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+      const res = await fetch(`${getApiBase()}/consultations/public/book`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          doctor_id: doctorId,
-          patient: { full_name: fullName, email, phone: phone || null },
-          specialty,
-          reason_for_visit: reasonForVisit || null,
-          scheduled_at: scheduledAtIso,
-          duration_minutes: 30,
+          doctor_id: doctor!.id, patient: { full_name: f.name, email: f.email, phone: f.phone || null },
+          specialty: doctor!.specialty || 'Medicina general', reason_for_visit: f.reason || null,
+          scheduled_at: new Date(when).toISOString(), duration_minutes: 30, accept_privacy: privacy,
         }),
       })
-
-      if (!res.ok) {
-        const detail = await res.text()
-        throw new Error(detail || 'Error reservando la videoconsulta')
-      }
-
+      if (!res.ok) throw new Error((await res.json().catch(() => null))?.detail || 'No se pudo reservar')
       const data = await res.json()
-      setSuccessUrl(data?.jitsi_room_url || null)
+      setDone({ url: data.jitsi_room_url })
     } catch (e: any) {
-      setError(e?.message || 'Error reservando')
+      setError(e.message)
     } finally {
-      setSubmitting(false)
+      setBusy(false)
     }
   }
 
+  const steps = ['Médico', 'Fecha y hora', 'Tus datos']
   return (
-    <div className="min-h-screen bg-gray-50">
-      <header className="bg-white shadow-sm">
-        <div className="max-w-3xl mx-auto px-6 py-4 flex items-center justify-between">
-          <h1 className="text-xl font-bold text-gray-900">Reserva online</h1>
-          <Link href="/doctor/login" className="text-sm text-primary hover:underline">
-            Soy médico
-          </Link>
+    <div className="min-h-screen bg-surface-50">
+      <header className="bg-white border-b border-surface-200">
+        <div className="max-w-3xl mx-auto px-6 h-16 flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="w-8 h-8 bg-brand-600 rounded-lg flex items-center justify-center"><IconStethoscope className="w-5 h-5 text-white" /></div>
+            <span className="text-lg font-semibold text-surface-900">{clinic?.name || 'Reserva online'}</span>
+          </div>
+          <Link href="/login" className="text-sm text-surface-600 hover:text-surface-900">Acceso profesionales</Link>
         </div>
       </header>
 
       <main className="max-w-3xl mx-auto px-6 py-8">
-        <div className="bg-white rounded-lg shadow-md p-6">
-          <form onSubmit={onSubmit} className="space-y-4">
-            <div>
-              <label className="block text-sm font-medium mb-1">Médico</label>
-              <select
-                className="w-full border rounded-md px-3 py-2"
-                value={doctorId}
-                onChange={(e) => setDoctorId(e.target.value ? Number(e.target.value) : '')}
-                disabled={loadingDoctors}
-              >
-                <option value="">{loadingDoctors ? 'Cargando…' : 'Selecciona un médico'}</option>
-                {doctors.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.full_name}{d.specialty ? ` — ${d.specialty}` : ''}
-                  </option>
-                ))}
-              </select>
-            </div>
+        {done ? (
+          <Card className="text-center py-10">
+            <div className="w-12 h-12 rounded-full bg-success-100 text-success-600 flex items-center justify-center mx-auto"><IconCheck className="w-6 h-6" /></div>
+            <h1 className="mt-4 text-xl font-bold text-surface-900">¡Reserva confirmada!</h1>
+            <p className="mt-2 text-sm text-surface-600">{doctor?.full_name} · {new Date(when).toLocaleString('es-ES', { dateStyle: 'full', timeStyle: 'short' })}</p>
+            <p className="mt-1 text-sm text-surface-500">Te hemos enviado un email con el enlace a la videoconsulta.</p>
+            {done.url && <a href={done.url} target="_blank" rel="noreferrer" className="inline-block mt-5"><Button variant="secondary">Abrir sala de video</Button></a>}
+          </Card>
+        ) : (
+          <>
+            <ol className="flex items-center gap-2 mb-6">
+              {steps.map((s, i) => (
+                <li key={s} className="flex items-center gap-2 flex-1">
+                  <span className={`w-7 h-7 rounded-full text-xs font-semibold flex items-center justify-center ${step > i + 1 ? 'bg-success-600 text-white' : step === i + 1 ? 'bg-brand-600 text-white' : 'bg-surface-200 text-surface-500'}`}>{i + 1}</span>
+                  <span className={`text-sm ${step === i + 1 ? 'font-medium text-surface-900' : 'text-surface-500'}`}>{s}</span>
+                  {i < 2 && <span className="flex-1 h-px bg-surface-200" />}
+                </li>
+              ))}
+            </ol>
+            {error && <Alert variant="error" className="mb-4">{error}</Alert>}
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-sm font-medium mb-1">Nombre y apellidos</label>
-                <input
-                  className="w-full border rounded-md px-3 py-2"
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium mb-1">Email</label>
-                <input
-                  className="w-full border rounded-md px-3 py-2"
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-sm font-medium mb-1">Teléfono (opcional)</label>
-                <input
-                  className="w-full border rounded-md px-3 py-2"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium mb-1">Fecha y hora</label>
-                <input
-                  className="w-full border rounded-md px-3 py-2"
-                  type="datetime-local"
-                  value={scheduledAtLocal}
-                  onChange={(e) => setScheduledAtLocal(e.target.value)}
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium mb-1">Especialidad</label>
-              <input
-                className="w-full border rounded-md px-3 py-2"
-                value={specialty}
-                onChange={(e) => setSpecialty(e.target.value)}
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium mb-1">Motivo (opcional)</label>
-              <textarea
-                className="w-full border rounded-md px-3 py-2"
-                value={reasonForVisit}
-                onChange={(e) => setReasonForVisit(e.target.value)}
-                rows={3}
-              />
-            </div>
-
-            {error && (
-              <div className="rounded-md bg-red-50 border border-red-200 px-3 py-2 text-sm text-red-700">
-                {error}
-              </div>
-            )}
-
-            {successUrl && (
-              <div className="rounded-md bg-green-50 border border-green-200 px-3 py-2 text-sm text-green-800">
-                Reserva creada. Se ha enviado un correo con el enlace.
-                <div className="mt-2">
-                  <a
-                    className="text-primary underline"
-                    href={successUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    Abrir sala (para pruebas)
-                  </a>
+            {step === 1 && (
+              doctors === null ? <Spinner /> : doctors.length === 0 ? <Alert variant="warning">Esta clínica no tiene profesionales disponibles para reserva online.</Alert> : (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {doctors.map((d) => (
+                    <button key={d.id} onClick={() => { setDoctor(d); setStep(2) }} className="text-left bg-white border border-surface-200 rounded-xl p-4 hover:border-brand-500 hover:shadow-md transition">
+                      <div className="w-10 h-10 rounded-full bg-brand-100 text-brand-700 font-semibold flex items-center justify-center">{d.full_name[0]}</div>
+                      <div className="mt-3 font-medium text-surface-900">{d.full_name}</div>
+                      <div className="text-sm text-surface-500">{d.specialty || 'Medicina general'}</div>
+                    </button>
+                  ))}
                 </div>
-              </div>
+              )
             )}
 
-            <button
-              type="submit"
-              disabled={submitting}
-              className="w-full bg-primary text-white py-2 rounded-md hover:bg-opacity-90 transition disabled:opacity-60"
-            >
-              {submitting ? 'Reservando…' : 'Confirmar reserva (mock)'}
-            </button>
-          </form>
-        </div>
+            {step === 2 && (
+              <Card>
+                <p className="text-sm text-surface-600 mb-4">Consulta con <strong>{doctor?.full_name}</strong> · videoconsulta de 30 minutos</p>
+                <Input label="Fecha y hora" type="datetime-local" min={minDate} value={when} onChange={(e) => setWhen(e.target.value)} />
+                <div className="mt-6 flex justify-between"><Button variant="ghost" onClick={() => setStep(1)}>Atrás</Button><Button disabled={!when} onClick={() => setStep(3)}>Continuar</Button></div>
+              </Card>
+            )}
+
+            {step === 3 && (
+              <Card>
+                <div className="space-y-4">
+                  <Input label="Nombre y apellidos" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <Input label="Email" type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
+                    <Input label="Teléfono" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} />
+                  </div>
+                  <label className="block"><span className="block text-sm font-medium text-surface-700 mb-1.5">Motivo de la consulta (opcional)</span><textarea className={inputCls} rows={3} value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} /></label>
+                  <label className="flex items-start gap-2 text-sm text-surface-600"><input type="checkbox" className="mt-1" checked={privacy} onChange={(e) => setPrivacy(e.target.checked)} />Acepto el tratamiento de mis datos de salud para la gestión de mi consulta, conforme al RGPD.</label>
+                </div>
+                <div className="mt-6 flex justify-between"><Button variant="ghost" onClick={() => setStep(2)}>Atrás</Button><Button disabled={busy || !privacy || !f.name || !f.email} onClick={submit}>{busy ? 'Reservando…' : 'Confirmar reserva'}</Button></div>
+              </Card>
+            )}
+          </>
+        )}
       </main>
     </div>
   )
+}
+
+export default function BookingPage() {
+  return <Suspense fallback={<Spinner />}><Booking /></Suspense>
 }

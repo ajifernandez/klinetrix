@@ -1,14 +1,8 @@
 'use client'
 
 import { useEffect } from 'react'
-import { useRouter } from 'next/navigation'
 
-export default function ItLoginRedirect() {
-  const router = useRouter()
-
-  useEffect(() => {
-    router.replace('/login')
-  }, [router])
-
+export default function Redirect() {
+  useEffect(() => { window.location.replace('/login') }, [])
   return null
 }

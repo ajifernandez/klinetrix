@@ -4,6 +4,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { useRouter, useParams } from 'next/navigation'
 import { getApiBase, getToken } from '@/lib/api'
 import SidebarLayout from '@/components/ui/layout'
+import { PatientPrescriptions, SummaryAlerts } from '@/components/patient/PatientClinical'
+import { ConsentCard, InsuranceCard } from '@/components/patient/PatientAdmin'
 import { Card, Badge, Button, Input, Textarea, EmptyState } from '@/components/ui/components'
 import {
   IconUser,
@@ -61,16 +63,14 @@ type Patient = {
   created_at: string
 }
 
-type TabKey = 'summary' | 'antecedentes' | 'vitals' | 'diagnostics' | 'documents' | 'images' | 'notes'
+type TabKey = 'summary' | 'antecedentes' | 'notes' | 'prescriptions' | 'admin'
 
 const tabs: { key: TabKey; label: string; icon: any }[] = [
   { key: 'summary', label: 'Resumen', icon: IconActivity },
   { key: 'antecedentes', label: 'Antecedentes', icon: IconFileText },
-  { key: 'vitals', label: 'Signos vitales', icon: IconBarChart },
-  { key: 'diagnostics', label: 'Diagnósticos', icon: IconShield },
-  { key: 'documents', label: 'Documentos', icon: IconFileText },
-  { key: 'images', label: 'Imágenes', icon: IconVideo },
   { key: 'notes', label: 'Notas clínicas', icon: IconClipboard },
+  { key: 'prescriptions', label: 'Recetas', icon: IconFileText },
+  { key: 'admin', label: 'Seguro y consentimientos', icon: IconShield },
 ]
 
 function formatDateTime(iso: string) {
@@ -434,6 +434,7 @@ export default function DoctorPatientDetailPage() {
       </div>
 
       {/* Tab Content */}
+      {activeTab === 'summary' && <SummaryAlerts patientId={Number(patientId)} />}
       {activeTab === 'summary' && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Quick Stats */}
@@ -538,44 +539,13 @@ export default function DoctorPatientDetailPage() {
         </Card>
       )}
 
-      {activeTab === 'vitals' && (
-        <Card>
-          <h3 className="text-base font-semibold text-surface-900 mb-4">Signos vitales</h3>
-          <EmptyState
-            title="Signos vitales no registrados"
-            description="Los signos vitales se registrarán en las próximas versiones con dispositivos conectados."
-          />
-        </Card>
-      )}
+      {activeTab === 'prescriptions' && <PatientPrescriptions patientId={Number(patientId)} />}
 
-      {activeTab === 'diagnostics' && (
-        <Card>
-          <h3 className="text-base font-semibold text-surface-900 mb-4">Diagnósticos (ICD-9 / CIE-10)</h3>
-          <EmptyState
-            title="Sin diagnósticos registrados"
-            description="Los diagnósticos se asignarán al crear notas clínicas con códigos ICD-9."
-          />
-        </Card>
-      )}
-
-      {activeTab === 'documents' && (
-        <Card>
-          <h3 className="text-base font-semibold text-surface-900 mb-4">Documentos clínicos</h3>
-          <EmptyState
-            title="Sin documentos"
-            description="Los informes, partes y certificados aparecerán aquí cuando se generen."
-          />
-        </Card>
-      )}
-
-      {activeTab === 'images' && (
-        <Card>
-          <h3 className="text-base font-semibold text-surface-900 mb-4">Imágenes y radiografías</h3>
-          <EmptyState
-            title="Sin imágenes"
-            description="Las imágenes médicas, radiografías y dermatoscopías aparecerán aquí."
-          />
-        </Card>
+      {activeTab === 'admin' && (
+        <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+          <InsuranceCard patientId={Number(patientId)} />
+          <ConsentCard patientId={Number(patientId)} />
+        </div>
       )}
 
       {activeTab === 'notes' && (

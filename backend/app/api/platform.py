@@ -1,0 +1,256 @@
+"""Platform (superadmin) API: add-on catalog, per-clinic add-ons, clinic onboarding and
+revenue overview (what each clinic owes US for plan + seats + add-ons)."""
+import json
+import re
+from datetime import datetime, timedelta
+from decimal import Decimal
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import BaseModel, EmailStr, Field
+from sqlalchemy import case, func
+from sqlalchemy.orm import Session
+
+from app.api.auth import generate_temporary_password
+from app.api.billing import _require_superadmin
+from app.core.security import get_password_hash
+from app.db.session import get_db
+from app.models.addon import Addon, ClinicAddon
+from app.models.clinic import Clinic
+from app.models.plan import Invoice, Plan
+from app.models.user import User
+from app.services.billing import calculate_monthly_bill, clinic_seats
+
+router = APIRouter()
+
+
+# ─── Add-on catalog ────────────────────────────────────────────────────────
+
+class AddonIn(BaseModel):
+    code: str = Field(pattern=r"^[a-z0-9_]{2,60}$")
+    name: str
+    description: str | None = None
+    monthly_price: float = Field(0, ge=0)
+    pricing_model: str = Field("flat", pattern="^(flat|per_user)$")
+    is_active: bool = True
+
+
+class AddonUpdate(BaseModel):
+    name: str | None = None
+    description: str | None = None
+    monthly_price: float | None = Field(None, ge=0)
+    pricing_model: str | None = Field(None, pattern="^(flat|per_user)$")
+    is_active: bool | None = None
+
+
+def _addon_out(a: Addon, clinics_enabled: int | None = None) -> dict:
+    return {
+        "id": a.id, "code": a.code, "name": a.name, "description": a.description,
+        "monthly_price": float(a.monthly_price), "pricing_model": a.pricing_model,
+        "is_active": a.is_active, "clinics_enabled": clinics_enabled,
+    }
+
+
+@router.get("/addons")
+def list_addons(db: Session = Depends(get_db), _: User = Depends(_require_superadmin)):
+    counts = dict(
+        db.query(ClinicAddon.addon_code, func.count(ClinicAddon.id))
+        .filter(ClinicAddon.enabled.is_(True)).group_by(ClinicAddon.addon_code).all()
+    )
+    return [_addon_out(a, counts.get(a.code, 0)) for a in db.query(Addon).order_by(Addon.name).all()]
+
+
+@router.post("/addons", status_code=201)
+def create_addon(payload: AddonIn, db: Session = Depends(get_db), _: User = Depends(_require_superadmin)):
+    if db.query(Addon).filter(Addon.code == payload.code).first():
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Addon code already exists")
+    a = Addon(**payload.model_dump())
+    db.add(a)
+    db.commit()
+    db.refresh(a)
+    return _addon_out(a, 0)
+
+
+@router.patch("/addons/{code}")
+def update_addon(code: str, payload: AddonUpdate, db: Session = Depends(get_db), _: User = Depends(_require_superadmin)):
+    a = db.query(Addon).filter(Addon.code == code).first()
+    if not a:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Addon not found")
+    for k, v in payload.model_dump(exclude_unset=True).items():
+        setattr(a, k, v)
+    db.commit()
+    db.refresh(a)
+    return _addon_out(a)
+
+
+# ─── Per-clinic add-ons ────────────────────────────────────────────────────
+
+class ClinicAddonIn(BaseModel):
+    enabled: bool = True
+    custom_price: float | None = Field(None, ge=0)
+    expires_at: datetime | None = None
+    notes: str | None = None
+    config: dict | None = None
+
+
+def _clinic_or_404(db: Session, clinic_id: int) -> Clinic:
+    c = db.query(Clinic).filter(Clinic.id == clinic_id).first()
+    if not c:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Clinic not found")
+    return c
+
+
+@router.get("/clinics/{clinic_id}/addons")
+def clinic_addons(clinic_id: int, db: Session = Depends(get_db), _: User = Depends(_require_superadmin)):
+    _clinic_or_404(db, clinic_id)
+    mine = {r.addon_code: r for r in db.query(ClinicAddon).filter(ClinicAddon.clinic_id == clinic_id).all()}
+    out = []
+    for a in db.query(Addon).order_by(Addon.name).all():
+        r = mine.get(a.code)
+        out.append({
+            **_addon_out(a),
+            "enabled": bool(r and r.enabled),
+            "custom_price": float(r.custom_price) if r and r.custom_price is not None else None,
+            "expires_at": r.expires_at.isoformat() if r and r.expires_at else None,
+            "notes": r.notes if r else None,
+            "config": json.loads(r.config) if r and r.config else {},
+            "activated_at": r.activated_at.isoformat() if r and r.activated_at else None,
+        })
+    return out
+
+
+@router.put("/clinics/{clinic_id}/addons/{code}")
+def set_clinic_addon(
+    clinic_id: int, code: str, payload: ClinicAddonIn,
+    db: Session = Depends(get_db), _: User = Depends(_require_superadmin),
+):
+    _clinic_or_404(db, clinic_id)
+    if not db.query(Addon).filter(Addon.code == code).first():
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Addon not found")
+    r = db.query(ClinicAddon).filter(ClinicAddon.clinic_id == clinic_id, ClinicAddon.addon_code == code).first()
+    if not r:
+        r = ClinicAddon(clinic_id=clinic_id, addon_code=code)
+        db.add(r)
+    r.enabled = payload.enabled
+    r.custom_price = payload.custom_price
+    r.expires_at = payload.expires_at
+    r.notes = payload.notes
+    if payload.config is not None:
+        r.config = json.dumps(payload.config)
+    if payload.enabled and not r.activated_at:
+        r.activated_at = datetime.utcnow()
+    db.commit()
+    return {"detail": f"Add-on '{code}' {'enabled' if payload.enabled else 'disabled'} for clinic {clinic_id}"}
+
+
+# ─── Clinic onboarding ─────────────────────────────────────────────────────
+
+class ClinicCreate(BaseModel):
+    name: str = Field(min_length=2)
+    slug: str | None = Field(None, pattern=r"^[a-z0-9-]{2,40}$")
+    plan_id: int | None = None
+    trial_days: int = Field(0, ge=0, le=90)
+    owner_email: EmailStr
+    owner_name: str
+
+
+class ClinicPatch(BaseModel):
+    name: str | None = None
+    slug: str | None = Field(None, pattern=r"^[a-z0-9-]{2,40}$")
+    plan_id: int | None = None
+
+
+@router.post("/clinics", status_code=201)
+def create_clinic(payload: ClinicCreate, db: Session = Depends(get_db), _: User = Depends(_require_superadmin)):
+    """Create clinic + its owner account (temporary password returned once)."""
+    if db.query(User).filter(User.email == payload.owner_email).first():
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Owner email already registered")
+    slug = payload.slug or re.sub(r"[^a-z0-9]+", "-", payload.name.lower()).strip("-")[:40]
+    if db.query(Clinic).filter(Clinic.slug == slug).first():
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Slug already in use")
+    if payload.plan_id and not db.query(Plan).filter(Plan.id == payload.plan_id).first():
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Plan not found")
+
+    clinic = Clinic(
+        name=payload.name, slug=slug, plan_id=payload.plan_id,
+        status="trial" if payload.trial_days else "active",
+        trial_ends_at=datetime.utcnow() + timedelta(days=payload.trial_days) if payload.trial_days else None,
+    )
+    db.add(clinic)
+    db.flush()
+    temp = generate_temporary_password()
+    hashed = get_password_hash(temp)
+    owner = User(
+        email=payload.owner_email, full_name=payload.owner_name, role="owner", clinic_id=clinic.id,
+        hashed_password=hashed, temporary_password=hashed,
+        temporary_password_expires=datetime.utcnow() + timedelta(days=7), is_first_login=True,
+    )
+    db.add(owner)
+    db.commit()
+    return {"clinic_id": clinic.id, "slug": slug, "owner_id": owner.id, "owner_email": owner.email,
+            "temporary_password": temp}
+
+
+@router.patch("/clinics/{clinic_id}")
+def patch_clinic(clinic_id: int, payload: ClinicPatch, db: Session = Depends(get_db), _: User = Depends(_require_superadmin)):
+    c = _clinic_or_404(db, clinic_id)
+    data = payload.model_dump(exclude_unset=True)
+    if "slug" in data and data["slug"] and db.query(Clinic).filter(
+        Clinic.slug == data["slug"], Clinic.id != clinic_id
+    ).first():
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Slug already in use")
+    for k, v in data.items():
+        setattr(c, k, v)
+    db.commit()
+    return {"detail": "updated"}
+
+
+# ─── Revenue overview ──────────────────────────────────────────────────────
+
+@router.get("/overview")
+def overview(db: Session = Depends(get_db), _: User = Depends(_require_superadmin)):
+    """What every clinic owes us this month (plan + seats + add-ons) and invoiced history."""
+    month = datetime.utcnow().strftime("%Y-%m")
+    rows, addon_rev = [], {}
+    for c in db.query(Clinic).order_by(Clinic.name).all():
+        bill = calculate_monthly_bill(c.id, month, db)
+        billable = c.status != "suspended" and c.plan is not None
+        rows.append({
+            "clinic_id": c.id, "name": c.name, "status": c.status,
+            "plan": c.plan.name if c.plan else None, "seats": bill["seats"],
+            "plan_price": bill["plan_base_price"],
+            "excess": bill["excess_charges"], "addons": bill["addons_charges"],
+            "total": bill["total_amount"] if billable else 0.0,
+            "addon_list": [l["concept"].removeprefix("Add-on: ") for l in bill["lines"] if l["concept"].startswith("Add-on:")],
+        })
+        if billable:
+            for l in bill["lines"]:
+                if l["concept"].startswith("Add-on:"):
+                    k = l["concept"].removeprefix("Add-on: ")
+                    addon_rev[k] = addon_rev.get(k, 0) + l["amount"]
+
+    history = []
+    for m, tot, paid in (
+        db.query(
+            Invoice.month, func.sum(Invoice.total_amount),
+            func.sum(case((Invoice.status == "paid", Invoice.total_amount), else_=0)),
+        ).group_by(Invoice.month).order_by(Invoice.month.desc()).limit(12).all()
+    ):
+        history.append({"month": m, "invoiced": float(tot or 0), "paid": float(paid or 0)})
+    history.reverse()
+
+    unpaid = (
+        db.query(func.coalesce(func.sum(Invoice.total_amount), 0))
+        .filter(Invoice.status.in_(["sent", "overdue"])).scalar()
+    )
+    return {
+        "month": month,
+        "mrr": round(sum(r["total"] for r in rows), 2),
+        "clinics": len(rows),
+        "active_clinics": sum(1 for r in rows if r["status"] != "suspended"),
+        "seats": sum(r["seats"] for r in rows),
+        "addons_mrr": round(sum(r["addons"] for r in rows if r["total"]), 2),
+        "unpaid": float(unpaid or 0),
+        "rows": rows,
+        "addon_revenue": [{"addon": k, "amount": round(v, 2)} for k, v in sorted(addon_rev.items())],
+        "history": history,
+    }

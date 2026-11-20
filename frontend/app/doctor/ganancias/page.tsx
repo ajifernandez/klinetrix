@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import SidebarLayout from '@/components/ui/layout'
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { getToken } from '@/lib/api'
@@ -104,65 +105,43 @@ export default function GainsPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <div className="text-gray-500">Cargando resumen de ganancias...</div>
+      <div className="min-h-screen bg-surface-50 flex items-center justify-center">
+        <div className="text-surface-500">Cargando resumen de ganancias...</div>
       </div>
     )
   }
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      {/* Header */}
-      <div className="bg-white shadow">
-        <div className="max-w-7xl mx-auto px-4 py-6">
-          <div className="flex items-center justify-between">
-            <div>
-              <h1 className="text-2xl font-bold text-gray-900">
-                Resumen de Ganancias
-              </h1>
-              <p className="text-sm text-gray-500 mt-1">
-                Vista financiera de tus consultas y pagos
-              </p>
-            </div>
-            <Link
-              href="/doctor"
-              className="text-sm text-blue-600 hover:text-blue-800"
-            >
-              ← Volver al dashboard
-            </Link>
-          </div>
-        </div>
-      </div>
-
-      <div className="max-w-7xl mx-auto px-4 py-8">
+    <SidebarLayout title="Mis ganancias" subtitle="Vista financiera de tus consultas y cobros">
+      <div>
         {/* Filters */}
         <div className="bg-white rounded-lg shadow p-4 mb-6">
           <div className="flex flex-wrap items-end gap-4">
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
+              <label className="block text-sm font-medium text-surface-700 mb-1">
                 Desde
               </label>
               <input
                 type="date"
                 value={startDate}
                 onChange={(e) => setStartDate(e.target.value)}
-                className="border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="border border-surface-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
               />
             </div>
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
+              <label className="block text-sm font-medium text-surface-700 mb-1">
                 Hasta
               </label>
               <input
                 type="date"
                 value={endDate}
                 onChange={(e) => setEndDate(e.target.value)}
-                className="border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="border border-surface-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
               />
             </div>
             <button
               onClick={handleExportCSV}
-              className="bg-green-600 text-white px-4 py-2 rounded-md text-sm hover:bg-green-700 transition-colors"
+              className="bg-success-600 text-white px-4 py-2 rounded-md text-sm hover:bg-success-700 transition-colors"
             >
               Exportar CSV
             </button>
@@ -174,26 +153,26 @@ export default function GainsPage() {
           <>
             <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-8">
               <div className="bg-white rounded-lg shadow p-6">
-                <p className="text-sm text-gray-500">Ingresos totales</p>
-                <p className="text-2xl font-bold text-green-600 mt-1">
+                <p className="text-sm text-surface-500">Ingresos totales</p>
+                <p className="text-2xl font-bold text-success-600 mt-1">
                   {formatCurrency(summary.total_revenue)}
                 </p>
               </div>
               <div className="bg-white rounded-lg shadow p-6">
-                <p className="text-sm text-gray-500">Pendiente de cobro</p>
-                <p className="text-2xl font-bold text-yellow-600 mt-1">
+                <p className="text-sm text-surface-500">Pendiente de cobro</p>
+                <p className="text-2xl font-bold text-warning-600 mt-1">
                   {formatCurrency(summary.pending_revenue)}
                 </p>
               </div>
               <div className="bg-white rounded-lg shadow p-6">
-                <p className="text-sm text-gray-500">Consultas completadas</p>
-                <p className="text-2xl font-bold text-blue-600 mt-1">
+                <p className="text-sm text-surface-500">Consultas completadas</p>
+                <p className="text-2xl font-bold text-brand-600 mt-1">
                   {summary.completed_consultations}
                 </p>
               </div>
               <div className="bg-white rounded-lg shadow p-6">
-                <p className="text-sm text-gray-500">Consultas pendientes</p>
-                <p className="text-2xl font-bold text-gray-600 mt-1">
+                <p className="text-sm text-surface-500">Consultas pendientes</p>
+                <p className="text-2xl font-bold text-surface-600 mt-1">
                   {summary.pending_consultations}
                 </p>
               </div>
@@ -202,27 +181,27 @@ export default function GainsPage() {
             {/* Monthly Revenue */}
             {summary.monthly_revenue.length > 0 && (
               <div className="bg-white rounded-lg shadow mb-8">
-                <div className="px-6 py-4 border-b border-gray-200">
-                  <h2 className="text-lg font-semibold text-gray-900">
+                <div className="px-6 py-4 border-b border-surface-200">
+                  <h2 className="text-lg font-semibold text-surface-900">
                     Ingresos por mes
                   </h2>
                 </div>
-                <div className="divide-y divide-gray-200">
+                <div className="divide-y divide-surface-200">
                   {summary.monthly_revenue.map((item) => (
                     <div
                       key={item.month}
                       className="px-6 py-4 flex items-center justify-between"
                     >
                       <div>
-                        <p className="font-medium text-gray-900">
+                        <p className="font-medium text-surface-900">
                           {formatDate(item.month)}
                         </p>
-                        <p className="text-sm text-gray-500">
+                        <p className="text-sm text-surface-500">
                           {item.consultation_count} consulta
                           {item.consultation_count !== 1 ? 's' : ''}
                         </p>
                       </div>
-                      <p className="text-lg font-semibold text-green-600">
+                      <p className="text-lg font-semibold text-success-600">
                         {formatCurrency(item.total_amount)}
                       </p>
                     </div>
@@ -234,36 +213,36 @@ export default function GainsPage() {
             {/* Patient Revenue */}
             {summary.patient_revenue.length > 0 && (
               <div className="bg-white rounded-lg shadow">
-                <div className="px-6 py-4 border-b border-gray-200">
-                  <h2 className="text-lg font-semibold text-gray-900">
+                <div className="px-6 py-4 border-b border-surface-200">
+                  <h2 className="text-lg font-semibold text-surface-900">
                     Ingresos por paciente
                   </h2>
                 </div>
                 <div className="overflow-x-auto">
                   <table className="w-full">
-                    <thead className="bg-gray-50">
+                    <thead className="bg-surface-50">
                       <tr>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                        <th className="px-6 py-3 text-left text-xs font-medium text-surface-500 uppercase tracking-wider">
                           Paciente
                         </th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                        <th className="px-6 py-3 text-left text-xs font-medium text-surface-500 uppercase tracking-wider">
                           Consultas
                         </th>
-                        <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
+                        <th className="px-6 py-3 text-right text-xs font-medium text-surface-500 uppercase tracking-wider">
                           Total
                         </th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-gray-200">
+                    <tbody className="divide-y divide-surface-200">
                       {summary.patient_revenue.map((item) => (
                         <tr key={item.patient_id}>
-                          <td className="px-6 py-4 text-sm text-gray-900">
+                          <td className="px-6 py-4 text-sm text-surface-900">
                             {item.patient_name}
                           </td>
-                          <td className="px-6 py-4 text-sm text-gray-500">
+                          <td className="px-6 py-4 text-sm text-surface-500">
                             {item.consultation_count}
                           </td>
-                          <td className="px-6 py-4 text-sm text-right font-medium text-green-600">
+                          <td className="px-6 py-4 text-sm text-right font-medium text-success-600">
                             {formatCurrency(item.total_amount)}
                           </td>
                         </tr>
@@ -278,7 +257,7 @@ export default function GainsPage() {
             {summary.patient_revenue.length === 0 &&
               summary.monthly_revenue.length === 0 && (
                 <div className="bg-white rounded-lg shadow p-12 text-center">
-                  <p className="text-gray-500">
+                  <p className="text-surface-500">
                     No hay datos financieros para el período seleccionado.
                   </p>
                 </div>
@@ -286,6 +265,6 @@ export default function GainsPage() {
           </>
         )}
       </div>
-    </div>
+    </SidebarLayout>
   )
 }

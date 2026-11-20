@@ -100,11 +100,11 @@ interface StatCardProps {
 }
 
 export function StatCard({ label, value, icon, trend, color = 'brand' }: StatCardProps) {
-  const colorMap: Record<string, { icon: string; trend: string }> = {
-    brand: { icon: 'text-brand-600', trend: 'text-brand-600' },
-    success: { icon: 'text-success-600', trend: 'text-success-600' },
-    warning: { icon: 'text-warning-600', trend: 'text-warning-600' },
-    danger: { icon: 'text-danger-600', trend: 'text-danger-600' },
+  const colorMap: Record<string, { icon: string; trend: string; bg: string }> = {
+    brand: { icon: 'text-brand-600', trend: 'text-brand-600', bg: 'bg-brand-50' },
+    success: { icon: 'text-success-600', trend: 'text-success-600', bg: 'bg-success-50' },
+    warning: { icon: 'text-warning-600', trend: 'text-warning-600', bg: 'bg-warning-50' },
+    danger: { icon: 'text-danger-600', trend: 'text-danger-600', bg: 'bg-danger-50' },
   }
 
   return (
@@ -115,12 +115,12 @@ export function StatCard({ label, value, icon, trend, color = 'brand' }: StatCar
           <p className="text-2xl font-semibold text-surface-900 mt-1">{value}</p>
           {trend && (
             <p className={`text-xs mt-2 ${colorMap[color].trend}`}>
-              {trend.value > 0 ? '↑' : '↓'} {trend.label}
+              {trend.value > 0 ? '↑ ' : trend.value < 0 ? '↓ ' : ''}{trend.label}
             </p>
           )}
         </div>
         {icon && (
-          <div className={`w-10 h-10 rounded-lg bg-${color}-50 flex items-center justify-center ${colorMap[color].icon}`}>
+          <div className={`w-10 h-10 rounded-lg ${colorMap[color].bg} flex items-center justify-center ${colorMap[color].icon}`}>
             {icon}
           </div>
         )}
@@ -341,3 +341,95 @@ export function Modal({ open, onClose, title, children }: ModalProps) {
     </div>
   )
 }
+
+// ─── Spinner ───────────────────────────────────────────────────────────────
+
+export function Spinner({ label }: { label?: string }) {
+  return (
+    <div className="flex items-center justify-center gap-3 py-12 text-sm text-surface-500">
+      <div className="animate-spin rounded-full h-5 w-5 border-2 border-brand-600 border-t-transparent" />
+      {label}
+    </div>
+  )
+}
+
+// ─── Toggle ────────────────────────────────────────────────────────────────
+
+export function Toggle({ checked, onChange, disabled, label }: { checked: boolean; onChange: (v: boolean) => void; disabled?: boolean; label?: string }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      disabled={disabled}
+      onClick={() => onChange(!checked)}
+      className={`relative inline-flex h-6 w-11 flex-shrink-0 rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2 disabled:opacity-50 ${checked ? 'bg-brand-600' : 'bg-surface-300'}`}
+    >
+      <span className={`inline-block h-5 w-5 mt-0.5 rounded-full bg-white shadow transition-transform ${checked ? 'translate-x-[22px]' : 'translate-x-0.5'}`} />
+    </button>
+  )
+}
+
+// ─── Table ─────────────────────────────────────────────────────────────────
+
+export function Table({ head, children, empty }: { head: (string | { label: string; right?: boolean; center?: boolean })[]; children: React.ReactNode; empty?: React.ReactNode }) {
+  const rows = React.Children.count(children)
+  if (!rows && empty) return <>{empty}</>
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-sm">
+        <thead>
+          <tr className="border-b border-surface-200">
+            {head.map((h, i) => {
+              const o = typeof h === 'string' ? { label: h } : h
+              return (
+                <th key={i} className={`py-3 px-4 font-medium text-surface-500 ${(o as any).right ? 'text-right' : (o as any).center ? 'text-center' : 'text-left'}`}>
+                  {o.label}
+                </th>
+              )
+            })}
+          </tr>
+        </thead>
+        <tbody>{children}</tbody>
+      </table>
+    </div>
+  )
+}
+
+export const Tr = ({ children, onClick }: { children: React.ReactNode; onClick?: () => void }) => (
+  <tr onClick={onClick} className={`border-b border-surface-100 hover:bg-surface-50 ${onClick ? 'cursor-pointer' : ''}`}>{children}</tr>
+)
+export const Td = ({ children, right, center, className = '' }: { children?: React.ReactNode; right?: boolean; center?: boolean; className?: string }) => (
+  <td className={`py-3 px-4 text-surface-700 ${right ? 'text-right' : center ? 'text-center' : ''} ${className}`}>{children}</td>
+)
+
+// ─── Status badges (shared vocabulary across all screens) ──────────────────
+
+const STATUS: Record<string, [BadgeVariant, string]> = {
+  paid: ['success', 'Cobrada'], issued: ['warning', 'Pendiente'], cancelled: ['neutral', 'Anulada'],
+  completed: ['success', 'Completado'], pending: ['warning', 'Pendiente'], processing: ['info', 'Procesando'],
+  failed: ['danger', 'Fallido'], refunded: ['neutral', 'Reembolsado'],
+  confirmed: ['info', 'Confirmada'], waiting: ['warning', 'En espera'], in_progress: ['info', 'En curso'],
+  no_show: ['danger', 'No asistió'], active: ['success', 'Activa'], suspended: ['danger', 'Suspendida'],
+  trial: ['warning', 'Prueba'], draft: ['neutral', 'Borrador'], sent: ['info', 'Enviada'], overdue: ['danger', 'Vencida'],
+}
+
+export function StatusBadge({ status }: { status: string }) {
+  const [variant, label] = STATUS[status] || ['neutral', status]
+  return <Badge variant={variant}>{label}</Badge>
+}
+
+// ─── Field helpers ─────────────────────────────────────────────────────────
+
+export function Field({ label, children, hint }: { label: string; children: React.ReactNode; hint?: string }) {
+  return (
+    <label className="block">
+      <span className="block text-sm font-medium text-surface-700 mb-1.5">{label}</span>
+      {children}
+      {hint && <span className="block mt-1 text-xs text-surface-500">{hint}</span>}
+    </label>
+  )
+}
+
+export const inputCls = 'w-full px-3 py-2 border border-surface-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500'

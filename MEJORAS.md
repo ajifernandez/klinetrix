@@ -234,7 +234,8 @@ Integrar el recordatorio de citas de whatsapp-reminder como módulo dentro de Te
 | **Fase 1** | Plataforma base (video, historial, pagos, citas) | ✓ | Completado |
 | **Fase 2** | Arquitectura SaaS (multi-tenencia, planes, billing) | ✓ | Completado (Nov 2026) |
 | **Fase 3** | RGPD + sala de espera + prescripciones + recordatorios + seguros + monitorización | ✓ | Completado (Nov 2026) |
-| **V1.5** | Agenda compartida + facturación PDF + backup | Pendiente | |
+| **Fase 4** | Roles y permisos por rol, aislamiento por clínica, UI unificada, facturación de la clínica (facturas, aseguradoras, tarifas, liquidaciones), add-ons y facturación de plataforma, recordatorios automáticos | ✓ | Completado (Nov 2026) |
+| **V1.5** | Agenda con huecos libres + backup + VeriFactu | Pendiente | |
 | **V2.0** | Laboratorios + FHIR + escalabilidad | Pendiente | |
 
 ### Fase 3 — Detalles implementados

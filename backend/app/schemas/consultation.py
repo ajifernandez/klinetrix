@@ -252,6 +252,7 @@ class PublicBookingCreate(BaseModel):
     reason_for_visit: Optional[str] = None
     scheduled_at: datetime
     duration_minutes: int = 30
+    accept_privacy: bool = False  # RGPD consent captured at booking (stored with timestamp)
 
 
 class StaffConsultationCreate(BaseModel):
@@ -263,6 +264,8 @@ class StaffConsultationCreate(BaseModel):
     reason_for_visit: Optional[str] = None
     scheduled_at: datetime
     duration_minutes: int = 30
+    service_id: Optional[int] = None
+    price: Optional[Decimal] = None
 
 
 class PublicBookingResponse(BaseModel):

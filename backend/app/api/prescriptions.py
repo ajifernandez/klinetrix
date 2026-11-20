@@ -6,9 +6,11 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.api.auth import get_current_user
+from app.core.permissions import clinic_scoped, ensure_same_clinic, has_perm, require_perm
 from app.db.session import get_db
+from app.models.consultation import Consultation
 from app.models.prescription import Prescription, PrescriptionItem
-from app.models.user import User
+from app.models.user import Patient, User
 from app.services.audit import log_access
 
 router = APIRouter()
@@ -58,6 +60,9 @@ class PrescriptionResponse(BaseModel):
 
 # --- Endpoints ---
 
+# nginx redirects single-segment API paths to their trailing-slash form (redirect_slashes is off here),
+# so root routes are registered both ways.
+@router.post("/", response_model=dict, include_in_schema=False)
 @router.post("", response_model=dict)
 def create_prescription(
     payload: PrescriptionCreate,
@@ -65,22 +70,15 @@ def create_prescription(
     db: Session = Depends(get_db),
 ):
     """Create a new prescription. Doctor only."""
-    role = getattr(current_user, "role", None)
-    if role not in ("owner", "specialist", "medical_admin") and not current_user.is_medical_professional:
+    if not has_perm(current_user, "clinical.write"):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only doctors can create prescriptions")
 
     # Verify patient exists
-    from app.models.user import Patient
-    patient = db.query(Patient).filter(Patient.id == payload.patient_id).first()
-    if not patient:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Patient not found")
+    patient = ensure_same_clinic(db.query(Patient).filter(Patient.id == payload.patient_id).first(), current_user)
 
     # If consultation_id provided, verify it belongs to the doctor
     if payload.consultation_id:
-        from app.models.consultation import Consultation
-        consultation = db.query(Consultation).filter(Consultation.id == payload.consultation_id).first()
-        if not consultation:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Consultation not found")
+        consultation = ensure_same_clinic(db.query(Consultation).filter(Consultation.id == payload.consultation_id).first(), current_user)
         if consultation.doctor_id != current_user.id:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized for this consultation")
 
@@ -126,6 +124,90 @@ def create_prescription(
     }
 
 
+def _rx_out(p: Prescription) -> dict:
+    return {
+        "id": p.id,
+        "patient_id": p.patient_id,
+        "patient_name": p.patient.full_name if p.patient else "Unknown",
+        "prescription_date": p.prescription_date.isoformat() if p.prescription_date else None,
+        "diagnosis": p.diagnosis,
+        "status": p.status,
+        "doctor_id": p.doctor_id,
+        "doctor_name": p.doctor.full_name if p.doctor else "Unknown",
+        "items": [
+            {
+                "medication_name": i.medication_name, "dosage": i.dosage,
+                "frequency": i.frequency, "duration": i.duration,
+            }
+            for i in p.items
+        ],
+    }
+
+
+@router.get("/", include_in_schema=False)
+@router.get("")
+def list_prescriptions(
+    limit: int = 200,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Prescriptions of the clinic (doctors only see their own)."""
+    if not has_perm(current_user, "clinical.read"):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized")
+    q = clinic_scoped(db.query(Prescription), Prescription, current_user)
+    if current_user.role == "specialist":
+        q = q.filter(Prescription.doctor_id == current_user.id)
+    rows = q.order_by(Prescription.created_at.desc()).limit(min(limit, 500)).all()
+    return [_rx_out(p) for p in rows]
+
+
+@router.get("/{prescription_id}/pdf")
+def prescription_pdf(
+    prescription_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Printable prescription (clinic header, items, doctor signature line)."""
+    from html import escape
+
+    from fastapi.responses import Response
+    from weasyprint import HTML
+
+    if not has_perm(current_user, "clinical.read"):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized")
+    p = ensure_same_clinic(
+        db.query(Prescription).filter(Prescription.id == prescription_id).first(), current_user
+    )
+    clinic = p.clinic
+    rows = "".join(
+        f"<tr><td>{escape(i.medication_name)}</td><td>{escape(i.dosage)}</td>"
+        f"<td>{escape(i.frequency)}</td><td>{escape(i.duration or '')}</td>"
+        f"<td>{escape(i.instructions or '')}</td></tr>"
+        for i in p.items
+    )
+    html = f"""<html><body style="font-family:Helvetica,Arial,sans-serif;font-size:11pt;color:#0f172a">
+    <h2 style="margin:0">{escape(clinic.name if clinic else 'Telemed')}</h2>
+    <div style="color:#64748b;font-size:9pt">{escape((clinic.address or '') if clinic else '')}</div>
+    <hr/><h3>Receta médica #{p.id}</h3>
+    <p><b>Paciente:</b> {escape(p.patient.full_name or '') if p.patient else ''}<br/>
+    <b>Fecha:</b> {p.prescription_date}<br/>
+    <b>Diagnóstico:</b> {escape(p.diagnosis or '-')}</p>
+    <table style="width:100%;border-collapse:collapse" border="1" cellpadding="6">
+    <tr style="background:#f1f5f9"><th>Medicamento</th><th>Dosis</th><th>Pauta</th><th>Duración</th><th>Indicaciones</th></tr>
+    {rows}</table>
+    <p>{escape(p.notes or '')}</p>
+    <div style="margin-top:80px;border-top:1px solid #0f172a;width:260px;padding-top:4px">
+    Dr/a. {escape(p.doctor.full_name or '') if p.doctor else ''}<br/>
+    <span style="font-size:9pt;color:#64748b">Nº colegiado: {escape((p.doctor.license_number or '-') if p.doctor else '-')}</span></div>
+    {'<p style="color:#dc2626"><b>RECETA ANULADA</b></p>' if p.status == 'cancelled' else ''}
+    </body></html>"""
+    return Response(
+        content=HTML(string=html).write_pdf(),
+        media_type="application/pdf",
+        headers={"Content-Disposition": f"inline; filename=receta_{p.id}.pdf"},
+    )
+
+
 @router.get("/patient/{patient_id}")
 def list_patient_prescriptions(
     patient_id: int,
@@ -133,10 +215,9 @@ def list_patient_prescriptions(
     db: Session = Depends(get_db),
 ):
     """List all prescriptions for a patient."""
-    role = getattr(current_user, "role", None)
-    allowed = {"owner", "specialist", "medical_admin"}
-    if not current_user.is_medical_professional and not current_user.is_superuser and role not in allowed:
+    if not has_perm(current_user, "clinical.read"):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized")
+    ensure_same_clinic(db.query(Patient).filter(Patient.id == patient_id).first(), current_user)
 
     prescriptions = (
         db.query(Prescription)
@@ -174,9 +255,7 @@ def get_prescription(
     db: Session = Depends(get_db),
 ):
     """Get a specific prescription with all items."""
-    prescription = db.query(Prescription).filter(Prescription.id == prescription_id).first()
-    if not prescription:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Prescription not found")
+    prescription = ensure_same_clinic(db.query(Prescription).filter(Prescription.id == prescription_id).first(), current_user)
 
     # Authorize
     if prescription.doctor_id != current_user.id:
@@ -218,9 +297,7 @@ def cancel_prescription(
     db: Session = Depends(get_db),
 ):
     """Cancel a prescription."""
-    prescription = db.query(Prescription).filter(Prescription.id == prescription_id).first()
-    if not prescription:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Prescription not found")
+    prescription = ensure_same_clinic(db.query(Prescription).filter(Prescription.id == prescription_id).first(), current_user)
 
     if prescription.doctor_id != current_user.id:
         role = getattr(current_user, "role", None)

@@ -1,179 +1,59 @@
 'use client'
 
 import Link from 'next/link'
-import { useEffect, useState } from 'react'
-import { useRouter } from 'next/navigation'
-import { getApiBase, getToken } from '@/lib/api'
 import SidebarLayout from '@/components/ui/layout'
-import { Card } from '@/components/ui/components'
-import {
-  IconUsers,
-  IconCalendar,
-  IconHome,
-  IconDollarSign,
-  IconFileText,
-  IconShield,
-  IconActivity,
-  IconClipboard,
-} from '@/components/ui/icons'
+import { Card, Spinner, StatCard, StatusBadge } from '@/components/ui/components'
+import { IconCalendar, IconDollarSign, IconUsers, IconClock } from '@/components/ui/icons'
+import { fmtDateTime, money } from '@/lib/api'
+import { useLoad } from '@/lib/hooks'
+import { buildNav } from '@/lib/nav'
+import { can, useSession } from '@/lib/session'
+
+const today = () => new Date().toISOString().slice(0, 10)
 
 export default function AdminHomePage() {
-  const router = useRouter()
-  const apiBase = getApiBase()
-  const [impersonationInfo, setImpersonationInfo] = useState<{
-    impersonatorEmail: string
-    targetEmail: string
-    startedAt: string
-  } | null>(null)
+  const { session } = useSession()
+  const agenda = useLoad<any[]>(can(session, 'consultations.manage') ? `/admin/consultations?day=${today()}` : null)
+  const patients = useLoad<any[]>(can(session, 'patients.read') ? '/admin/patients' : null)
+  const billing = useLoad<any>(can(session, 'billing.view') ? '/clinic/billing/summary' : null)
+  const plan = useLoad<any>(can(session, 'subscription.view') ? '/billing/my-plan' : null)
 
-  useEffect(() => {
-    const token = getToken()
-    if (!token) router.push('/login')
-    // Check if we're impersonating
-    const info = localStorage.getItem('impersonation_info')
-    if (info) {
-      try {
-        const parsed = JSON.parse(info)
-        setImpersonationInfo({
-          impersonatorEmail: parsed.impersonator_email,
-          targetEmail: parsed.target_user_email,
-          startedAt: parsed.started_at,
-        })
-      } catch {
-        // ignore
-      }
-    }
-  }, [router])
-
-  const handleStopImpersonation = async () => {
-    const token = getToken()
-    if (!token) return
-    try {
-      await fetch(`${apiBase}/impersonation/stop-impersonation`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-      })
-    } catch {
-      // ignore
-    }
-    localStorage.removeItem('impersonation_token')
-    localStorage.removeItem('impersonation_info')
-    setImpersonationInfo(null)
-    window.location.href = '/superadmin'
-  }
-
-  const logout = () => {
-    if (impersonationInfo) {
-      handleStopImpersonation()
-    } else {
-      localStorage.removeItem('admin_token')
-      localStorage.removeItem('impersonation_token')
-      localStorage.removeItem('impersonation_info')
-      router.push('/login')
-    }
-  }
-
-  const navItems = [
-    { label: 'Dashboard', href: '/admin', icon: IconHome, active: true },
-    { label: 'Personal', href: '/admin/personal', icon: IconUsers },
-    { label: 'Pacientes', href: '/admin/patients', icon: IconUsers },
-    { label: 'Consultas', href: '/admin/consultations', icon: IconCalendar },
-    { label: 'Pagos', href: '/admin/payments', icon: IconDollarSign },
-    { label: 'Prescripciones', href: '/admin/prescriptions', icon: IconFileText },
-    { label: 'Plantillas', href: '/doctor/templates', icon: IconClipboard },
-    { label: 'Audit Logs', href: '/admin/audit-logs', icon: IconShield },
-    { label: 'Monitorización', href: '/admin/monitoring', icon: IconActivity },
-  ]
-
-  const quickActions = [
-    {
-      title: 'Personal',
-      description: 'Altas, roles, especialidad, activar/desactivar',
-      href: '/admin/personal',
-      icon: <IconUsers className="w-6 h-6" />,
-      color: 'bg-brand-50 text-brand-600',
-    },
-    {
-      title: 'Pacientes',
-      description: 'Listado y búsqueda por nombre/email',
-      href: '/admin/patients',
-      icon: <IconUsers className="w-6 h-6" />,
-      color: 'bg-success-50 text-success-600',
-    },
-    {
-      title: 'Consultas',
-      description: 'Citas por día, reasignación, estado',
-      href: '/admin/consultations',
-      icon: <IconCalendar className="w-6 h-6" />,
-      color: 'bg-warning-50 text-warning-600',
-    },
-    {
-      title: 'Pagos',
-      description: 'Transacciones, cobros y pendientes',
-      href: '/admin/payments',
-      icon: <IconDollarSign className="w-6 h-6" />,
-      color: 'bg-brand-50 text-brand-600',
-    },
-    {
-      title: 'Prescripciones',
-      description: 'Recetas electrónicas y medicamentos',
-      href: '/admin/prescriptions',
-      icon: <IconFileText className="w-6 h-6" />,
-      color: 'bg-success-50 text-success-600',
-    },
-    {
-      title: 'Plantillas clínicas',
-      description: 'Plantillas de historia clínica reutilizables',
-      href: '/doctor/templates',
-      icon: <IconClipboard className="w-6 h-6" />,
-      color: 'bg-brand-50 text-brand-600',
-    },
-    {
-      title: 'Audit Logs',
-      description: 'Registro de auditoría RGPD',
-      href: '/admin/audit-logs',
-      icon: <IconShield className="w-6 h-6" />,
-      color: 'bg-warning-50 text-warning-600',
-    },
-    {
-      title: 'Monitorización',
-      description: 'Métricas del sistema y uso',
-      href: '/admin/monitoring',
-      icon: <IconActivity className="w-6 h-6" />,
-      color: 'bg-danger-50 text-danger-600',
-    },
-  ]
+  const links = buildNav(session).flatMap((s) => s.items).filter((i) => i.href !== session?.home && i.href !== '/doctor/agenda')
 
   return (
-    <SidebarLayout
-      title="Administración Clínica"
-      subtitle="Gestión operativa"
-      navItems={navItems}
-      onLogout={logout}
-      impersonationBanner={impersonationInfo ? {
-        impersonatorEmail: impersonationInfo.impersonatorEmail,
-        targetEmail: impersonationInfo.targetEmail,
-        startedAt: impersonationInfo.startedAt,
-        onStop: handleStopImpersonation,
-      } : undefined}
-      rightActions={
-        <Link href="/" className="text-sm text-surface-600 hover:text-surface-900 transition-colors">
-          Inicio
-        </Link>
-      }
-    >
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-        {quickActions.map((action) => (
-          <Link key={action.href} href={action.href}>
-            <Card className="hover:shadow-md transition-shadow cursor-pointer h-full">
-              <div className={`w-12 h-12 rounded-xl ${action.color} flex items-center justify-center mb-4`}>
-                {action.icon}
-              </div>
-              <h3 className="text-base font-semibold text-surface-900">{action.title}</h3>
-              <p className="text-sm text-surface-500 mt-1">{action.description}</p>
-            </Card>
-          </Link>
-        ))}
+    <SidebarLayout title={`Hola, ${session?.full_name?.split(' ')[0] || ''}`} subtitle={session?.clinic?.name}>
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
+        {agenda.data && <StatCard label="Citas hoy" value={agenda.data.length} icon={<IconCalendar className="w-5 h-5" />} />}
+        {patients.data && <StatCard label="Pacientes" value={patients.data.length} color="success" icon={<IconUsers className="w-5 h-5" />} />}
+        {billing.data && <StatCard label="Pendiente de cobro" value={money(billing.data.pending)} color="warning" icon={<IconClock className="w-5 h-5" />} />}
+        {billing.data && <StatCard label="Cobrado" value={money(billing.data.collected)} color="success" icon={<IconDollarSign className="w-5 h-5" />} />}
+        {plan.data && <StatCard label={`Plan ${plan.data.plan_name}`} value={`${plan.data.consultations_used}/${plan.data.consultations_limit} consultas`} color={plan.data.warning_level === 'red' ? 'danger' : plan.data.warning_level === 'yellow' ? 'warning' : 'brand'} />}
+      </div>
+
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
+        {can(session, 'consultations.manage') && (
+          <Card className="xl:col-span-2" padding={false}>
+            <div className="px-6 py-4 border-b border-surface-200 flex items-center justify-between"><h2 className="text-base font-semibold text-surface-900">Agenda de hoy</h2><Link href="/admin/consultations" className="text-sm text-brand-600 hover:underline">Ver todas</Link></div>
+            {agenda.loading ? <Spinner /> : (agenda.data || []).length === 0 ? <p className="p-6 text-sm text-surface-500">No hay citas para hoy.</p> : (
+              <ul className="divide-y divide-surface-100">
+                {agenda.data!.map((c) => (
+                  <li key={c.id} className="px-6 py-3 flex items-center justify-between text-sm">
+                    <div><div className="font-medium text-surface-900">{c.patient?.full_name || c.patient?.email}</div><div className="text-xs text-surface-500">{fmtDateTime(c.scheduled_at)} · {c.doctor?.full_name} · {c.specialty}</div></div>
+                    <StatusBadge status={c.status} />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+        )}
+        <Card>
+          <h2 className="text-base font-semibold text-surface-900 mb-3">Accesos rápidos</h2>
+          <div className="grid grid-cols-1 gap-1">
+            {links.map((l) => (
+              <Link key={l.href} href={l.href} className="flex items-center gap-3 px-3 py-2 rounded-lg text-sm text-surface-700 hover:bg-surface-100"><l.icon className="w-4 h-4 text-surface-400" />{l.label}</Link>
+            ))}
+          </div>
+        </Card>
       </div>
     </SidebarLayout>
   )

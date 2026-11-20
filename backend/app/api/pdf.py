@@ -11,6 +11,7 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 
 from app.api.auth import get_current_user
+from app.core.permissions import clinic_scoped, ensure_same_clinic, has_perm, require_perm
 from app.api.doctor import _require_medical_user
 from app.db.session import get_db
 from app.models.user import Patient, User
@@ -109,9 +110,7 @@ def export_patient_history_pdf(
 ):
     _require_medical_user(current_user)
     
-    patient = db.query(Patient).filter(Patient.id == patient_id).first()
-    if not patient:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Patient not found")
+    patient = ensure_same_clinic(db.query(Patient).filter(Patient.id == patient_id).first(), current_user)
     
     records = (
         db.query(ClinicalRecord)
@@ -194,9 +193,7 @@ def export_consultation_pdf(
 ):
     _require_medical_user(current_user)
     
-    consultation = db.query(Consultation).filter(Consultation.id == consultation_id).first()
-    if not consultation:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Consultation not found")
+    consultation = ensure_same_clinic(db.query(Consultation).filter(Consultation.id == consultation_id).first(), current_user)
     
     patient = consultation.patient
     doctor = consultation.staff

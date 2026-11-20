@@ -7,7 +7,9 @@ from sqlalchemy.orm import Session
 from sqlalchemy.orm import joinedload
 
 from app.api.auth import get_current_user
+from app.core.permissions import clinic_scoped, ensure_same_clinic, has_perm, require_perm
 from app.db.session import get_db
+from app.models.clinic_ops import ClinicService
 from app.models.consultation import Consultation, ConsultationStatus
 from app.models.user import Patient, User
 from app.schemas.consultation import (
@@ -18,6 +20,8 @@ from app.schemas.consultation import (
     PublicBookingResponse,
     StaffConsultationCreate,
 )
+from app.models.clinic import Clinic
+from app.services import patients as patient_svc
 from app.services.email import get_email_service
 from app.services.limit_checker import check_consultation_limit
 from app.services.usage_tracker import track_consultation
@@ -25,10 +29,26 @@ from app.services.usage_tracker import track_consultation
 router = APIRouter()
 
 
+def _resolve_public_clinic(db: Session, clinic: str | None) -> Clinic:
+    """Public pages pick the clinic by slug or id (?clinic=); default: the first active clinic."""
+    q = db.query(Clinic).filter(Clinic.status != "suspended", Clinic.is_active.is_(True))
+    if clinic:
+        row = q.filter(Clinic.slug == clinic).first() or (
+            q.filter(Clinic.id == int(clinic)).first() if clinic.isdigit() else None
+        )
+    else:
+        row = q.order_by(Clinic.id.asc()).first()
+    if not row:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Clinic not found")
+    return row
+
+
 @router.get("/public/doctors", response_model=list[PublicDoctor])
-def list_public_doctors(db: Session = Depends(get_db)):
+def list_public_doctors(clinic: str | None = None, db: Session = Depends(get_db)):
+    c = _resolve_public_clinic(db, clinic)
     doctors = (
         db.query(User)
+        .filter(User.clinic_id == c.id)
         .filter(User.is_active.is_(True))
         .filter(User.is_medical_professional.is_(True))
         .order_by(User.full_name.asc())
@@ -45,6 +65,13 @@ def list_public_doctors(db: Session = Depends(get_db)):
     ]
 
 
+@router.get("/public/clinic")
+def public_clinic_info(clinic: str | None = None, db: Session = Depends(get_db)):
+    """Branding for public pages (name, logo, color)."""
+    c = _resolve_public_clinic(db, clinic)
+    return {"id": c.id, "name": c.name, "slug": c.slug, "logo_url": c.logo_url, "primary_color": c.primary_color}
+
+
 def _generate_jitsi_room(consultation_id: int) -> tuple[str, str]:
     room_name = f"Telemed_{consultation_id}_{secrets.token_hex(4)}"
     jitsi_domain = os.getenv("JITSI_DOMAIN", "meet.jit.si")
@@ -54,22 +81,27 @@ def _generate_jitsi_room(consultation_id: int) -> tuple[str, str]:
 
 @router.post("/public/book", response_model=PublicBookingResponse)
 def public_book_consultation(payload: PublicBookingCreate, db: Session = Depends(get_db)):
-    patient = db.query(Patient).filter(Patient.email == payload.patient.email).first()
+    doctor = (
+        db.query(User)
+        .filter(User.id == payload.doctor_id, User.is_active.is_(True), User.is_medical_professional.is_(True))
+        .first()
+    )
+    if not doctor:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail="Doctor not found"
+        )
+
+    patient = patient_svc.find_by_email(db, doctor.clinic_id, payload.patient.email)
     if not patient:
         patient = Patient(
             full_name=payload.patient.full_name,
             email=payload.patient.email,
             phone=payload.patient.phone,
+            clinic_id=doctor.clinic_id,
         )
         db.add(patient)
         db.commit()
         db.refresh(patient)
-
-    doctor = db.query(User).filter(User.id == payload.doctor_id).first()
-    if not doctor:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST, detail="Doctor not found"
-        )
 
     # Check clinic consultation limit
     clinic_id = doctor.clinic_id
@@ -80,6 +112,22 @@ def public_book_consultation(payload: PublicBookingCreate, db: Session = Depends
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail=limit_check.message,
             )
+
+    if payload.accept_privacy:
+        from app.models.consent import PatientConsent
+
+        already = db.query(PatientConsent).filter(
+            PatientConsent.patient_id == patient.id,
+            PatientConsent.consent_type == "data_processing",
+            PatientConsent.is_active.is_(True),
+        ).first()
+        if not already:
+            db.add(PatientConsent(
+                patient_id=patient.id, clinic_id=doctor.clinic_id, consent_type="data_processing",
+                version="1.0", is_active=True, consented_at=datetime.utcnow(),
+                notes="Aceptado en la reserva online",
+            ))
+            db.commit()
 
     consultation = Consultation(
         patient_id=patient.id,
@@ -103,6 +151,9 @@ def public_book_consultation(payload: PublicBookingCreate, db: Session = Depends
     db.commit()
     db.refresh(consultation)
 
+    if doctor.clinic_id:
+        track_consultation(doctor.clinic_id, db)
+
     email_service = get_email_service()
     if hasattr(email_service, "send_consultation_confirmation"):
         email_service.send_consultation_confirmation(
@@ -120,6 +171,7 @@ def public_book_consultation(payload: PublicBookingCreate, db: Session = Depends
     }
 
 
+@router.post("/", response_model=PublicBookingResponse, include_in_schema=False)  # nginx adds the trailing slash
 @router.post("", response_model=PublicBookingResponse)
 def create_consultation_staff(
     payload: StaffConsultationCreate,
@@ -127,21 +179,21 @@ def create_consultation_staff(
     db: Session = Depends(get_db),
 ):
     role = getattr(current_user, "role", None)
-    allowed_roles = {"owner", "specialist", "medical_admin", "administration", "reception"}
-    if not current_user.is_superuser and role not in allowed_roles:
+    if not (has_perm(current_user, "consultations.manage") or has_perm(current_user, "consultations.own")):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized")
 
     patient = None
     if payload.patient_id is not None:
-        patient = db.query(Patient).filter(Patient.id == payload.patient_id).first()
+        patient = clinic_scoped(db.query(Patient), Patient, current_user).filter(Patient.id == payload.patient_id).first()
 
     if not patient and payload.patient is not None:
-        patient = db.query(Patient).filter(Patient.email == payload.patient.email).first()
+        patient = patient_svc.find_by_email(db, current_user.clinic_id, payload.patient.email)
         if not patient:
             patient = Patient(
                 full_name=payload.patient.full_name,
                 email=payload.patient.email,
                 phone=payload.patient.phone,
+                clinic_id=current_user.clinic_id,
             )
             db.add(patient)
             db.commit()
@@ -160,7 +212,7 @@ def create_consultation_staff(
     if not doctor_id:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Doctor not provided")
 
-    doctor = db.query(User).filter(User.id == doctor_id).first()
+    doctor = clinic_scoped(db.query(User), User, current_user).filter(User.id == doctor_id).first()
     if not doctor:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Doctor not found")
 
@@ -174,10 +226,21 @@ def create_consultation_staff(
                 detail=limit_check.message,
             )
 
+    price = payload.price
+    if price is None and payload.service_id:
+        svc = (
+            clinic_scoped(db.query(ClinicService), ClinicService, current_user)
+            .filter(ClinicService.id == payload.service_id)
+            .first()
+        )
+        price = svc.price if svc else None
+
     consultation = Consultation(
         patient_id=patient.id,
         doctor_id=doctor.id,
         clinic_id=doctor.clinic_id,
+        service_id=payload.service_id,
+        price=price,
         consultation_type=payload.consultation_type.value,
         specialty=payload.specialty,
         reason_for_visit=payload.reason_for_visit,
@@ -212,9 +275,7 @@ def list_my_consultations(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    role = getattr(current_user, "role", None)
-    allowed_roles = {"owner", "specialist", "medical_admin"}
-    if not current_user.is_superuser and role not in allowed_roles and not current_user.is_medical_professional:
+    if not (has_perm(current_user, "consultations.own") or has_perm(current_user, "consultations.manage")):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Not authorized",

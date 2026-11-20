@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.api.auth import get_current_user
+from app.core.permissions import clinic_scoped, ensure_same_clinic, has_perm, require_perm
 from app.db.session import get_db
 from app.models.consultation import Consultation
 from app.models.user import User
@@ -21,13 +22,7 @@ def start_video_consultation(
 ):
     """Start video consultation and generate Jitsi room"""
 
-    consultation = (
-        db.query(Consultation).filter(Consultation.id == consultation_id).first()
-    )
-    if not consultation:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Consultation not found"
-        )
+    consultation = ensure_same_clinic(db.query(Consultation).filter(Consultation.id == consultation_id).first(), current_user)
 
     # Check permissions
     if consultation.doctor_id != current_user.id:
@@ -70,13 +65,7 @@ def end_video_consultation(
 ):
     """End video consultation"""
 
-    consultation = (
-        db.query(Consultation).filter(Consultation.id == consultation_id).first()
-    )
-    if not consultation:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Consultation not found"
-        )
+    consultation = ensure_same_clinic(db.query(Consultation).filter(Consultation.id == consultation_id).first(), current_user)
 
     # Check permissions
     if consultation.doctor_id != current_user.id:
@@ -101,13 +90,7 @@ def get_video_info(
 ):
     """Get video consultation information"""
 
-    consultation = (
-        db.query(Consultation).filter(Consultation.id == consultation_id).first()
-    )
-    if not consultation:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Consultation not found"
-        )
+    consultation = ensure_same_clinic(db.query(Consultation).filter(Consultation.id == consultation_id).first(), current_user)
 
     # Check permissions (doctor or patient)
     if consultation.doctor_id != current_user.id and not hasattr(

@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { getApiBase, getToken } from '@/lib/api'
+import SidebarLayout from '@/components/ui/layout'
 
 type ConsultationType = 'video' | 'phone' | 'in_person'
 
@@ -81,22 +82,7 @@ export default function NewConsultationPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      <header className="bg-white shadow-sm">
-        <div className="max-w-3xl mx-auto px-6 py-4 flex items-center justify-between">
-          <div>
-            <h1 className="text-xl font-bold text-gray-900">Nueva cita</h1>
-            <p className="text-sm text-gray-500">Creación interna (médico/recepción)</p>
-          </div>
-          <div className="flex items-center gap-4">
-            <Link href="/doctor/agenda" className="text-sm text-primary hover:underline">
-              Volver a agenda
-            </Link>
-          </div>
-        </div>
-      </header>
-
-      <main className="max-w-3xl mx-auto px-6 py-8">
+    <SidebarLayout title="Nueva cita" subtitle="Creación interna (médico/recepción)">
         <div className="bg-white rounded-lg shadow-md p-6">
           <form onSubmit={onSubmit} className="space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -174,7 +160,7 @@ export default function NewConsultationPage() {
             </div>
 
             {error && (
-              <div className="rounded-md bg-red-50 border border-red-200 px-3 py-2 text-sm text-red-700">
+              <div className="rounded-md bg-danger-50 border border-danger-200 px-3 py-2 text-sm text-danger-700">
                 {error}
               </div>
             )}
@@ -182,13 +168,12 @@ export default function NewConsultationPage() {
             <button
               type="submit"
               disabled={loading}
-              className="w-full bg-primary text-white py-2 rounded-md hover:bg-opacity-90 transition disabled:opacity-60"
+              className="w-full bg-brand-600 text-white py-2 rounded-md hover:bg-opacity-90 transition disabled:opacity-60"
             >
               {loading ? 'Creando…' : 'Crear cita'}
             </button>
           </form>
         </div>
-      </main>
-    </div>
+      </SidebarLayout>
   )
 }

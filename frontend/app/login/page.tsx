@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { getApiBase } from '@/lib/api'
+import { clearSession, getApiBase } from '@/lib/api'
 
 export default function UnifiedLoginPage() {
   const router = useRouter()
@@ -27,37 +27,20 @@ export default function UnifiedLoginPage() {
       })
 
       if (!res.ok) {
-        const detail = await res.text()
-        throw new Error(detail || 'Credenciales inválidas')
+        const j = await res.json().catch(() => null)
+        throw new Error(res.status === 401 ? 'Email o contraseña incorrectos' : j?.detail || 'No se pudo iniciar sesión')
       }
 
       const data = await res.json()
-      const { access_token, dashboard_url } = data
+      const { access_token, dashboard_url, requires_password_change } = data
 
-      const target = dashboard_url || '/admin'
+      const target = requires_password_change ? '/change-password' : dashboard_url || '/'
 
-      // Clear ALL tokens and impersonation state before login
-      // This prevents leftover impersonation state from a previous session leaking
-      localStorage.removeItem('superadmin_token')
-      localStorage.removeItem('admin_token')
-      localStorage.removeItem('doctor_token')
-      localStorage.removeItem('default_token')
-      localStorage.removeItem('access_token')
-      localStorage.removeItem('impersonation_token')
-      localStorage.removeItem('impersonation_info')
+      // New session replaces any previous one (including leftover impersonation state)
+      clearSession()
+      localStorage.setItem('access_token', access_token)
 
-      // Store token in appropriate storage based on dashboard
-      if (target.startsWith('/admin')) {
-        localStorage.setItem('admin_token', access_token)
-      } else if (target.startsWith('/doctor')) {
-        localStorage.setItem('doctor_token', access_token)
-      } else if (target.startsWith('/superadmin')) {
-        localStorage.setItem('superadmin_token', access_token)
-      } else {
-        localStorage.setItem('default_token', access_token)
-      }
-
-      // Use window.location for reliable cross-page redirect after login
+      // Full reload so every page starts with a clean session cache
       window.location.href = target
     } catch (e: any) {
       setError(e?.message || 'Error al iniciar sesión')

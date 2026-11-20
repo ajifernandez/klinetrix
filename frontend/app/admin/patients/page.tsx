@@ -1,192 +1,71 @@
 'use client'
 
+import { useMemo, useState } from 'react'
 import Link from 'next/link'
-import { useEffect, useState } from 'react'
-import { useRouter } from 'next/navigation'
-import { getApiBase, getToken } from '@/lib/api'
 import SidebarLayout from '@/components/ui/layout'
-import { Badge, Card, Alert, Input, Button, EmptyState } from '@/components/ui/components'
-import {
-  IconUsers,
-  IconSearch,
-  IconMail,
-  IconPhone,
-  IconArrowLeft,
-  IconHome,
-  IconCalendar,
-  IconDollarSign,
-  IconFileText,
-  IconShield,
-  IconClipboard,
-  IconActivity,
-} from '@/components/ui/icons'
+import { Alert, Button, Card, EmptyState, Input, Modal, Spinner, Table, Td, Tr } from '@/components/ui/components'
+import { IconPlus, IconSearch } from '@/components/ui/icons'
+import { api } from '@/lib/api'
+import { useAction, useLoad } from '@/lib/hooks'
+import { can, useSession } from '@/lib/session'
 
-type Patient = {
-  id: number
-  full_name?: string | null
-  email: string
-  phone?: string | null
-}
+const EMPTY = { full_name: '', email: '', phone: '', tax_id: '', address: '' }
 
 export default function AdminPatientsPage() {
-  const router = useRouter()
-
-  const apiBase = getApiBase()
-
+  const { session } = useSession()
+  const { data, loading, reload } = useLoad<any[]>('/admin/patients')
   const [q, setQ] = useState('')
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-  const [patients, setPatients] = useState<Patient[]>([])
+  const [creating, setCreating] = useState(false)
+  const [form, setForm] = useState(EMPTY)
+  const act = useAction()
 
-  const load = async () => {
-    const token = getToken()
-    if (!token) {
-      router.push('/login')
-      return
-    }
+  const rows = useMemo(() => {
+    const t = q.trim().toLowerCase()
+    return (data || []).filter((p) => !t || `${p.full_name} ${p.email} ${p.phone}`.toLowerCase().includes(t))
+  }, [data, q])
 
-    setLoading(true)
-    setError(null)
-    try {
-      const url = new URL(`${apiBase}/admin/patients`, window.location.origin)
-      if (q.trim()) url.searchParams.set('q', q.trim())
-      const res = await fetch(url.toString(), {
-        headers: { Authorization: `Bearer ${token}` },
-      })
-      if (res.status === 401) {
-        localStorage.removeItem('admin_token')
-        localStorage.removeItem('impersonation_token')
-        localStorage.removeItem('impersonation_info')
-        router.push('/login')
-        return
-      }
-      if (!res.ok) {
-        const detail = await res.text()
-        throw new Error(detail || 'Error cargando pacientes')
-      }
-      setPatients((await res.json()) as Patient[])
-    } catch (e: any) {
-      setError(e?.message || 'Error cargando pacientes')
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  useEffect(() => {
-    load()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-
-  const logout = () => {
-    localStorage.removeItem('admin_token')
-    localStorage.removeItem('impersonation_token')
-    localStorage.removeItem('impersonation_info')
-    router.push('/login')
-  }
-
-  const navItems = [
-    { label: 'Dashboard', href: '/admin', icon: IconHome },
-    { label: 'Personal', href: '/admin/personal', icon: IconUsers },
-    { label: 'Pacientes', href: '/admin/patients', icon: IconUsers, active: true },
-    { label: 'Consultas', href: '/admin/consultations', icon: IconCalendar },
-    { label: 'Pagos', href: '/admin/payments', icon: IconDollarSign },
-    { label: 'Prescripciones', href: '/admin/prescriptions', icon: IconFileText },
-    { label: 'Plantillas', href: '/doctor/templates', icon: IconClipboard },
-    { label: 'Audit Logs', href: '/admin/audit-logs', icon: IconShield },
-    { label: 'Monitorización', href: '/admin/monitoring', icon: IconActivity },
-  ]
+  const create = () => act.run(async () => {
+    await api('/admin/patients', { method: 'POST', json: Object.fromEntries(Object.entries(form).map(([k, v]) => [k, v || null])) })
+    setCreating(false)
+    setForm(EMPTY)
+    reload()
+  })
 
   return (
-    <SidebarLayout
-      title="Pacientes"
-      subtitle="Gestión de pacientes"
-      navItems={navItems}
-      onLogout={logout}
-      rightActions={
-        <Link href="/admin" className="flex items-center gap-1.5 text-sm text-surface-600 hover:text-surface-900 transition-colors">
-          <IconArrowLeft className="w-4 h-4" />
-          Dashboard
-        </Link>
-      }
-    >
-      {error && (
-        <Alert variant="error" className="mb-6">{error}</Alert>
-      )}
-
-      <Card className="mb-6">
-        <div className="flex flex-col md:flex-row gap-3">
-          <div className="flex-1">
-            <Input
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder="Buscar por nombre o email..."
-            />
-          </div>
-          <div className="md:pt-0">
-            <Button onClick={load} disabled={loading}>
-              <IconSearch className="w-4 h-4" />
-              Buscar
-            </Button>
-          </div>
-        </div>
+    <SidebarLayout title="Pacientes" subtitle="Alta, datos de contacto, seguros y consentimientos"
+      rightActions={can(session, 'patients.write') && <Button size="sm" onClick={() => setCreating(true)}><IconPlus className="w-4 h-4" />Nuevo paciente</Button>}>
+      <div className="relative mb-4 max-w-md">
+        <IconSearch className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-surface-400" />
+        <Input className="pl-10" placeholder="Buscar por nombre, email o teléfono…" value={q} onChange={(e) => setQ(e.target.value)} />
+      </div>
+      <Card padding={false}>
+        {loading ? <Spinner /> : (
+          <Table head={['Paciente', 'Email', 'Teléfono', '']}
+            empty={<EmptyState title="Sin pacientes" description="Da de alta al primer paciente o comparte el enlace de reservas." />}>
+            {rows.map((p) => (
+              <Tr key={p.id}>
+                <Td><Link href={`/admin/patients/${p.id}`} className="font-medium text-brand-600 hover:underline">{p.full_name || '—'}</Link></Td>
+                <Td>{p.email}</Td>
+                <Td>{p.phone || '—'}</Td>
+                <Td right><Link href={`/admin/patients/${p.id}`}><Button size="sm" variant="secondary">Ficha</Button></Link></Td>
+              </Tr>
+            ))}
+          </Table>
+        )}
       </Card>
-
-      {loading ? (
-        <div className="flex items-center justify-center py-12">
-          <div className="inline-flex items-center gap-3">
-            <div className="animate-spin rounded-full h-5 w-5 border-2 border-brand-500 border-t-transparent"></div>
-            <span className="text-sm text-surface-500">Cargando pacientes…</span>
+      <Modal open={creating} onClose={() => setCreating(false)} title="Nuevo paciente">
+        <div className="space-y-4">
+          {act.error && <Alert variant="error">{act.error}</Alert>}
+          <Input label="Nombre completo" value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} />
+          <Input label="Email" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
+          <div className="grid grid-cols-2 gap-3">
+            <Input label="Teléfono" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
+            <Input label="NIF (para facturar)" value={form.tax_id} onChange={(e) => setForm({ ...form, tax_id: e.target.value })} />
           </div>
+          <Input label="Dirección" value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} />
+          <div className="flex justify-end gap-2"><Button variant="secondary" onClick={() => setCreating(false)}>Cancelar</Button><Button onClick={create} disabled={act.busy || !form.full_name || !form.email}>Crear</Button></div>
         </div>
-      ) : patients.length > 0 ? (
-        <Card padding={false}>
-          <div className="overflow-x-auto">
-            <table className="min-w-full">
-              <thead>
-                <tr className="border-b border-surface-200 bg-surface-50">
-                  <th className="px-6 py-3 text-left text-xs font-medium text-surface-500 uppercase tracking-wider">Nombre</th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-surface-500 uppercase tracking-wider">Email</th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-surface-500 uppercase tracking-wider">Teléfono</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-surface-100">
-                {patients.map((p) => (
-                  <tr key={p.id} className="hover:bg-surface-50 transition-colors">
-                    <td className="px-6 py-4">
-                      <div className="flex items-center gap-3">
-                        <div className="w-8 h-8 rounded-full bg-brand-50 flex items-center justify-center">
-                          <IconUsers className="w-4 h-4 text-brand-600" />
-                        </div>
-                        <div>
-                          <div className="text-sm font-medium text-surface-900">{p.full_name || '—'}</div>
-                          <div className="text-xs text-surface-400">ID: {p.id}</div>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="px-6 py-4">
-                      <div className="flex items-center gap-2 text-sm text-surface-600">
-                        <IconMail className="w-3.5 h-3.5 text-surface-400" />
-                        {p.email}
-                      </div>
-                    </td>
-                    <td className="px-6 py-4">
-                      <div className="flex items-center gap-2 text-sm text-surface-600">
-                        <IconPhone className="w-3.5 h-3.5 text-surface-400" />
-                        {p.phone || '—'}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </Card>
-      ) : (
-        <EmptyState
-          title="Sin pacientes"
-          description="No se encontraron pacientes con los criterios de búsqueda."
-        />
-      )}
+      </Modal>
     </SidebarLayout>
   )
 }
