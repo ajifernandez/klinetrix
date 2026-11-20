@@ -1,9 +1,23 @@
 'use client'
 
 import Link from 'next/link'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { getApiBase, getToken } from '@/lib/api'
+import SidebarLayout from '@/components/ui/layout'
+import { Badge, Card, Alert, Button, Input, Textarea, EmptyState } from '@/components/ui/components'
+import {
+  IconFileText,
+  IconCalendar,
+  IconUsers,
+  IconActivity,
+  IconPlus,
+  IconTrash,
+  IconCopy,
+  IconArrowLeft,
+  IconCheck,
+  IconX,
+} from '@/components/ui/icons'
 
 type ClinicalTemplate = {
   id: number
@@ -24,6 +38,7 @@ export default function DoctorTemplatesPage() {
 
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [success, setSuccess] = useState<string | null>(null)
   const [templates, setTemplates] = useState<ClinicalTemplate[]>([])
   const [showCreateForm, setShowCreateForm] = useState(false)
   const [createForm, setCreateForm] = useState({
@@ -51,6 +66,8 @@ export default function DoctorTemplatesPage() {
       })
       if (res.status === 401) {
         localStorage.removeItem('doctor_token')
+        localStorage.removeItem('impersonation_token')
+        localStorage.removeItem('impersonation_info')
         router.push('/login')
         return
       }
@@ -73,8 +90,13 @@ export default function DoctorTemplatesPage() {
   }, [])
 
   const handleCreate = async () => {
+    if (!createForm.name.trim()) {
+      setError('El nombre de la plantilla es obligatorio')
+      return
+    }
     setSaving(true)
     setError(null)
+    setSuccess(null)
     const token = getToken()
     if (!token) {
       router.push('/login')
@@ -96,6 +118,7 @@ export default function DoctorTemplatesPage() {
         const detail = await res.text()
         throw new Error(detail || 'Error creando plantilla')
       }
+      setSuccess('Plantilla creada correctamente')
       await loadTemplates()
       setShowCreateForm(false)
       setCreateForm({
@@ -115,8 +138,8 @@ export default function DoctorTemplatesPage() {
     }
   }
 
-  const handleDelete = async (templateId: number) => {
-    if (!confirm('¿Seguro que quieres eliminar esta plantilla?')) return
+  const handleDelete = async (templateId: number, templateName: string) => {
+    if (!confirm(`¿Seguro que quieres eliminar la plantilla "${templateName}"?`)) return
     const token = getToken()
     if (!token) {
       router.push('/login')
@@ -131,6 +154,7 @@ export default function DoctorTemplatesPage() {
         const detail = await res.text()
         throw new Error(detail || 'Error eliminando plantilla')
       }
+      setSuccess('Plantilla eliminada correctamente')
       await loadTemplates()
     } catch (e: any) {
       setError(e?.message || 'Error eliminando plantilla')
@@ -139,192 +163,329 @@ export default function DoctorTemplatesPage() {
 
   const logout = () => {
     localStorage.removeItem('doctor_token')
+    localStorage.removeItem('impersonation_token')
+    localStorage.removeItem('impersonation_info')
     router.push('/login')
   }
 
+  const templateFields = [
+    { key: 'chief_complaint', label: 'Motivo de consulta', icon: IconFileText },
+    { key: 'background', label: 'Antecedentes', icon: IconFileText },
+    { key: 'assessment', label: 'Valoración', icon: IconFileText },
+    { key: 'plan', label: 'Plan', icon: IconFileText },
+    { key: 'allergies', label: 'Alergias', icon: IconFileText },
+    { key: 'medications', label: 'Medicación', icon: IconFileText },
+  ]
+
+  const filledFieldsCount = (t: ClinicalTemplate) =>
+    templateFields.filter(f => t[f.key as keyof ClinicalTemplate]?.trim()).length
+
+  const navItems = [
+    { label: 'Dashboard', href: '/doctor', icon: IconActivity },
+    { label: 'Agenda', href: '/doctor/agenda', icon: IconCalendar },
+    { label: 'Pacientes', href: '/doctor/patients', icon: IconUsers },
+    { label: 'Plantillas', href: '/doctor/templates', icon: IconFileText, active: true },
+  ]
+
   return (
-    <div className="min-h-screen bg-gray-50">
-      <header className="bg-white shadow-sm">
-        <div className="max-w-5xl mx-auto px-6 py-4 flex items-center justify-between">
-          <div>
-            <h1 className="text-xl font-bold text-gray-900">Plantillas clínicas</h1>
-            <p className="text-sm text-gray-500">Gestiona tus plantillas para notas</p>
-          </div>
-          <div className="flex items-center gap-4">
-            <Link href="/doctor" className="text-sm text-blue-600 hover:text-blue-800 font-medium">
-              🏠 Dashboard
-            </Link>
-            <Link href="/doctor/patients" className="text-sm text-primary hover:underline">
-              Pacientes
-            </Link>
-            <button onClick={logout} className="text-sm text-gray-600 hover:text-gray-900">
-              Cerrar sesión
-            </button>
-          </div>
+    <SidebarLayout
+      title="Plantillas clínicas"
+      subtitle="Gestiona tus plantillas para notas médicas"
+      navItems={navItems}
+      onLogout={logout}
+      rightActions={
+        <div className="flex items-center gap-3">
+          <Link href="/doctor" className="flex items-center gap-1.5 text-sm text-surface-600 hover:text-surface-900 transition-colors">
+            <IconArrowLeft className="w-4 h-4" />
+            Dashboard
+          </Link>
         </div>
-      </header>
+      }
+    >
+      {error && (
+        <Alert variant="error" className="mb-4">{error}</Alert>
+      )}
+      {success && (
+        <Alert variant="success" className="mb-4">{success}</Alert>
+      )}
 
-      <main className="max-w-5xl mx-auto px-6 py-8">
-        {error && (
-          <div className="rounded-md bg-red-50 border border-red-200 px-3 py-2 text-sm text-red-700 mb-4">
-            {error}
-          </div>
-        )}
-
-        <div className="bg-white rounded-lg shadow-md p-6 mb-6">
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="font-semibold text-lg">Plantillas</h2>
-            <button
-              type="button"
-              onClick={() => setShowCreateForm(true)}
-              className="text-xs px-3 py-1 rounded-md bg-primary text-white hover:bg-opacity-90"
-            >
+      {/* Create form toggle */}
+      <div className="flex items-center justify-between mb-6">
+        <div>
+          <h2 className="text-lg font-semibold text-surface-900">
+            Mis plantillas
+          </h2>
+          <p className="text-sm text-surface-500 mt-0.5">
+            {templates.length} plantilla{templates.length !== 1 ? 's' : ''} disponible
+            {templates.length !== 1 ? 's' : ''}
+          </p>
+        </div>
+        <Button
+          variant={showCreateForm ? 'secondary' : 'primary'}
+          size="sm"
+          onClick={() => {
+            setShowCreateForm(!showCreateForm)
+            setError(null)
+            setSuccess(null)
+          }}
+        >
+          {showCreateForm ? (
+            <>
+              <IconX className="w-4 h-4" />
+              Cancelar
+            </>
+          ) : (
+            <>
+              <IconPlus className="w-4 h-4" />
               Nueva plantilla
-            </button>
-          </div>
+            </>
+          )}
+        </Button>
+      </div>
 
-          {showCreateForm && (
-            <div className="border rounded-lg p-4 mb-4 bg-gray-50">
-              <h3 className="font-medium text-sm mb-2">Nueva plantilla</h3>
-              <div className="space-y-2">
-                <input
-                  className="w-full border rounded-md px-3 py-2 text-sm"
-                  placeholder="Nombre de la plantilla"
-                  value={createForm.name}
-                  onChange={(e) => setCreateForm({ ...createForm, name: e.target.value })}
-                />
-                <input
-                  className="w-full border rounded-md px-3 py-2 text-sm"
-                  placeholder="Descripción (opcional)"
-                  value={createForm.description}
-                  onChange={(e) => setCreateForm({ ...createForm, description: e.target.value })}
-                />
-                <input
-                  className="w-full border rounded-md px-3 py-2 text-sm"
-                  placeholder="Motivo de consulta"
+      {/* Create form */}
+      {showCreateForm && (
+        <Card className="mb-6">
+          <div className="flex items-center gap-2 mb-4">
+            <IconPlus className="w-5 h-5 text-brand-600" />
+            <h3 className="font-semibold text-surface-900">Nueva plantilla</h3>
+          </div>
+          <div className="space-y-4">
+            <div>
+              <label className="block text-sm font-medium text-surface-700 mb-1">
+                Nombre <span className="text-danger-500">*</span>
+              </label>
+              <Input
+                placeholder="Ej: Consulta general, Control de diabetes..."
+                value={createForm.name}
+                onChange={(e) => setCreateForm({ ...createForm, name: e.target.value })}
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-surface-700 mb-1">
+                Descripción
+              </label>
+              <Input
+                placeholder="Breve descripción de la plantilla (opcional)"
+                value={createForm.description}
+                onChange={(e) => setCreateForm({ ...createForm, description: e.target.value })}
+              />
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-sm font-medium text-surface-700 mb-1">
+                  Motivo de consulta
+                </label>
+                <Textarea
+                  placeholder="Motivo de consulta predeterminado..."
                   value={createForm.chief_complaint}
                   onChange={(e) => setCreateForm({ ...createForm, chief_complaint: e.target.value })}
-                />
-                <textarea
-                  className="w-full border rounded-md px-3 py-2 text-sm"
                   rows={2}
-                  placeholder="Antecedentes"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-surface-700 mb-1">
+                  Antecedentes
+                </label>
+                <Textarea
+                  placeholder="Antecedentes clínicos predeterminados..."
                   value={createForm.background}
                   onChange={(e) => setCreateForm({ ...createForm, background: e.target.value })}
-                />
-                <textarea
-                  className="w-full border rounded-md px-3 py-2 text-sm"
                   rows={2}
-                  placeholder="Valoración"
+                />
+              </div>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-sm font-medium text-surface-700 mb-1">
+                  Valoración
+                </label>
+                <Textarea
+                  placeholder="Valoración clínica predeterminada..."
                   value={createForm.assessment}
                   onChange={(e) => setCreateForm({ ...createForm, assessment: e.target.value })}
-                />
-                <textarea
-                  className="w-full border rounded-md px-3 py-2 text-sm"
                   rows={2}
-                  placeholder="Plan"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-surface-700 mb-1">
+                  Plan
+                </label>
+                <Textarea
+                  placeholder="Plan de tratamiento predeterminado..."
                   value={createForm.plan}
                   onChange={(e) => setCreateForm({ ...createForm, plan: e.target.value })}
+                  rows={2}
                 />
-                <input
-                  className="w-full border rounded-md px-3 py-2 text-sm"
-                  placeholder="Alergias"
+              </div>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-sm font-medium text-surface-700 mb-1">
+                  Alergias
+                </label>
+                <Input
+                  placeholder="Alergias predeterminadas..."
                   value={createForm.allergies}
                   onChange={(e) => setCreateForm({ ...createForm, allergies: e.target.value })}
                 />
-                <input
-                  className="w-full border rounded-md px-3 py-2 text-sm"
-                  placeholder="Medicación"
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-surface-700 mb-1">
+                  Medicación
+                </label>
+                <Input
+                  placeholder="Medicación predeterminada..."
                   value={createForm.medications}
                   onChange={(e) => setCreateForm({ ...createForm, medications: e.target.value })}
                 />
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={handleCreate}
-                    disabled={saving}
-                    className="text-xs px-3 py-1 rounded-md bg-primary text-white hover:bg-opacity-90 disabled:opacity-60"
-                  >
-                    {saving ? 'Guardando…' : 'Guardar'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setShowCreateForm(false)}
-                    className="text-xs px-3 py-1 rounded-md border hover:bg-gray-50"
-                  >
-                    Cancelar
-                  </button>
-                </div>
               </div>
             </div>
-          )}
+            <div className="flex items-center gap-3 pt-2">
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={handleCreate}
+                disabled={saving || !createForm.name.trim()}
+              >
+                {saving ? (
+                  <>
+                    <div className="animate-spin rounded-full h-4 w-4 border-2 border-white border-t-transparent mr-2"></div>
+                    Guardando...
+                  </>
+                ) : (
+                  <>
+                    <IconCheck className="w-4 h-4" />
+                    Guardar plantilla
+                  </>
+                )}
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setShowCreateForm(false)
+                  setCreateForm({
+                    name: '',
+                    description: '',
+                    chief_complaint: '',
+                    background: '',
+                    assessment: '',
+                    plan: '',
+                    allergies: '',
+                    medications: '',
+                  })
+                }}
+              >
+                Cancelar
+              </Button>
+            </div>
+          </div>
+        </Card>
+      )}
 
-          {loading ? (
-            <div className="text-sm text-gray-600">Cargando…</div>
-          ) : templates.length ? (
-            <div className="space-y-4">
-              {templates.map((t) => (
-                <div key={t.id} className="border rounded-lg p-4">
-                  <div className="flex items-start justify-between mb-2">
-                    <div>
-                      <h3 className="font-medium text-sm text-gray-900">{t.name}</h3>
-                      {t.description && <p className="text-xs text-gray-500">{t.description}</p>}
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleDelete(t.id)}
-                      className="text-xs px-3 py-1 rounded-md border border-red-300 text-red-600 hover:bg-red-50"
-                    >
-                      Eliminar
-                    </button>
+      {/* Templates list */}
+      {loading ? (
+        <div className="flex items-center justify-center py-12">
+          <div className="inline-flex items-center gap-3">
+            <div className="animate-spin rounded-full h-5 w-5 border-2 border-brand-500 border-t-transparent"></div>
+            <span className="text-sm text-surface-500">Cargando plantillas…</span>
+          </div>
+        </div>
+      ) : templates.length > 0 ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {templates.map((t) => (
+            <Card key={t.id} className="hover:shadow-md transition-shadow">
+              <div className="flex items-start justify-between mb-3">
+                <div className="flex items-start gap-3 flex-1 min-w-0">
+                  <div className="w-10 h-10 rounded-lg bg-brand-50 flex items-center justify-center flex-shrink-0">
+                    <IconFileText className="w-5 h-5 text-brand-600" />
                   </div>
+                  <div className="min-w-0 flex-1">
+                    <h3 className="font-semibold text-surface-900 truncate">{t.name}</h3>
+                    {t.description && (
+                      <p className="text-xs text-surface-500 mt-0.5 truncate">{t.description}</p>
+                    )}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleDelete(t.id, t.name)}
+                  className="p-1.5 rounded-md text-surface-400 hover:text-danger-600 hover:bg-danger-50 transition-colors"
+                  title="Eliminar plantilla"
+                >
+                  <IconTrash className="w-4 h-4" />
+                </button>
+              </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs text-gray-700">
+              {/* Fields preview */}
+              <div className="flex flex-wrap gap-1.5 mb-3">
+                <Badge variant="neutral">
+                  {filledFieldsCount(t)}/{templateFields.length} campos
+                </Badge>
+                {t.chief_complaint && <Badge variant="info">Motivo</Badge>}
+                {t.background && <Badge variant="info">Antecedentes</Badge>}
+                {t.assessment && <Badge variant="info">Valoración</Badge>}
+                {t.plan && <Badge variant="info">Plan</Badge>}
+                {t.allergies && <Badge variant="warning">Alergias</Badge>}
+                {t.medications && <Badge variant="success">Medicación</Badge>}
+              </div>
+
+              {/* Expandable content */}
+              {filledFieldsCount(t) > 0 && (
+                <details className="group">
+                  <summary className="cursor-pointer text-xs text-surface-500 hover:text-brand-600 transition-colors select-none">
+                    Ver contenido completo
+                  </summary>
+                  <div className="mt-3 space-y-2 text-xs">
                     {t.chief_complaint && (
-                      <div>
-                        <div className="font-medium">Motivo:</div>
-                        <div>{t.chief_complaint}</div>
+                      <div className="p-2 bg-surface-50 rounded">
+                        <div className="font-medium text-surface-600 mb-0.5">Motivo de consulta</div>
+                        <div className="text-surface-700 whitespace-pre-wrap">{t.chief_complaint}</div>
                       </div>
                     )}
                     {t.background && (
-                      <div>
-                        <div className="font-medium">Antecedentes:</div>
-                        <div>{t.background}</div>
+                      <div className="p-2 bg-surface-50 rounded">
+                        <div className="font-medium text-surface-600 mb-0.5">Antecedentes</div>
+                        <div className="text-surface-700 whitespace-pre-wrap">{t.background}</div>
                       </div>
                     )}
                     {t.assessment && (
-                      <div>
-                        <div className="font-medium">Valoración:</div>
-                        <div>{t.assessment}</div>
+                      <div className="p-2 bg-surface-50 rounded">
+                        <div className="font-medium text-surface-600 mb-0.5">Valoración</div>
+                        <div className="text-surface-700 whitespace-pre-wrap">{t.assessment}</div>
                       </div>
                     )}
                     {t.plan && (
-                      <div>
-                        <div className="font-medium">Plan:</div>
-                        <div>{t.plan}</div>
+                      <div className="p-2 bg-surface-50 rounded">
+                        <div className="font-medium text-surface-600 mb-0.5">Plan</div>
+                        <div className="text-surface-700 whitespace-pre-wrap">{t.plan}</div>
                       </div>
                     )}
                     {t.allergies && (
-                      <div>
-                        <div className="font-medium">Alergias:</div>
-                        <div>{t.allergies}</div>
+                      <div className="p-2 bg-warning-50 rounded">
+                        <div className="font-medium text-warning-700 mb-0.5">Alergias</div>
+                        <div className="text-warning-800">{t.allergies}</div>
                       </div>
                     )}
                     {t.medications && (
-                      <div>
-                        <div className="font-medium">Medicación:</div>
-                        <div>{t.medications}</div>
+                      <div className="p-2 bg-success-50 rounded">
+                        <div className="font-medium text-success-700 mb-0.5">Medicación</div>
+                        <div className="text-success-800">{t.medications}</div>
                       </div>
                     )}
                   </div>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div className="text-sm text-gray-600">Sin plantillas.</div>
-          )}
+                </details>
+              )}
+            </Card>
+          ))}
         </div>
-      </main>
-    </div>
+      ) : (
+        <EmptyState
+          title="Sin plantillas clínicas"
+          description="Crea tu primera plantilla para agilizar la creación de notas médicas."
+        />
+      )}
+    </SidebarLayout>
   )
 }
