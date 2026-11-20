@@ -158,10 +158,10 @@ export default function DoctorPatientsPage() {
   const filtered = items
 
   const navItems = [
-    { label: 'Dashboard', href: '/doctor', icon: <IconActivity className="w-4 h-4" /> },
-    { label: 'Pacientes', href: '/doctor/patients', icon: <IconUsers className="w-4 h-4" />, active: true },
-    { label: 'Agenda', href: '/doctor/agenda', icon: <IconCalendar className="w-4 h-4" /> },
-    { label: 'Plantillas', href: '/doctor/templates', icon: <IconClipboard className="w-4 h-4" /> },
+    { label: 'Dashboard', href: '/doctor', icon: IconActivity },
+    { label: 'Pacientes', href: '/doctor/patients', icon: IconUsers, active: true },
+    { label: 'Agenda', href: '/doctor/agenda', icon: IconCalendar },
+    { label: 'Plantillas', href: '/doctor/templates', icon: IconClipboard },
   ]
 
   return (

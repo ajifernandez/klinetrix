@@ -154,10 +154,10 @@ export default function AdminConsultationsPage() {
   }
 
   const navItems = [
-    { label: 'Dashboard', href: '/admin', icon: <IconActivity className="w-4 h-4" /> },
-    { label: 'Personal', href: '/it/medical-professionals', icon: <IconUsers className="w-4 h-4" /> },
-    { label: 'Pacientes', href: '/admin/patients', icon: <IconUsers className="w-4 h-4" /> },
-    { label: 'Consultas', href: '/admin/consultations', icon: <IconCalendar className="w-4 h-4" />, active: true },
+    { label: 'Dashboard', href: '/admin', icon: IconActivity },
+    { label: 'Personal', href: '/it/medical-professionals', icon: IconUsers },
+    { label: 'Pacientes', href: '/admin/patients', icon: IconUsers },
+    { label: 'Consultas', href: '/admin/consultations', icon: IconCalendar, active: true },
   ]
 
   return (
