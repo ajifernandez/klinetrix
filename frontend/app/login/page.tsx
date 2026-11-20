@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { getApiBase } from '@/lib/api'
 
 export default function UnifiedLoginPage() {
   const router = useRouter()
@@ -10,7 +11,7 @@ export default function UnifiedLoginPage() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
 
-  const apiBase = process.env.NEXT_PUBLIC_API_BASE || 'http://localhost:8000/api/v1'
+  const apiBase = getApiBase()
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault()

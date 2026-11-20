@@ -1,28 +1,35 @@
-# Telemed - Sistema de Citas Médicas
+# Telemed - Plataforma de Telemedicina
 
-Un sistema completo de gestión de citas médicas con consultas por video, diseñado para ser desplegado de forma independiente y cumplir con RGPD/GDPR.
+Plataforma completa de telemedicina con consultas por video, historial clínico, pagos y panel de ganancias. Diseñada para ser auto-alojada, cumplir RGPD y soportar múltiples clínicas (multi-tenencia).
 
 ## Características Principales
 
-✅ **Sistema Multi-Rol** - Paneles separados para IT Admin, Admin Médico y Doctores  
-✅ **Autenticación Segura** - Registro con contraseñas temporales y gestión de roles  
-✅ **Consultas por Video** - Integración con Jitsi Meet y gestión de salas  
-✅ **Historial Clínico** - Registros médicos completos con plantillas personalizables  
-✅ **Generación de PDFs** - Exportación de historiales y consultas  
-✅ **Cumplimiento RGPD** - Cifrado AES-256 para datos de pacientes  
-✅ **Procesamiento de Pagos** - Integración con Stripe y webhooks  
-✅ **Notificaciones por Email** - Emails transaccionales con SendGrid  
-✅ **Gestión de Consultas** - Sistema completo de reservas y programación  
-✅ **Reservas Públicas** - Sistema de reserva de citas para pacientes  
-✅ **Basado en Docker** - Fácil despliegue y mantenimiento  
-✅ **Auto-alojado** - Control total sobre tus datos  
+✅ **Sistema Multi-Rol** - IT Admin, Admin Médico y Doctor con paneles dedicados  
+✅ **Autenticación Segura** - JWT con refresh tokens, contraseñas temporales, RBAC  
+✅ **Consultas por Video** - Jitsi Meet auto-alojado con salas efímeras  
+✅ **Historial Clínico** - Registros médicos con plantillas reutilizables  
+✅ **Panel de Ganancias** - Resumen financiero con filtros y exportación CSV  
+✅ **Cifrado RGPD** - Datos PII cifrados AES-256 en base de datos  
+✅ **Multi-tenencia** - Modelo Clinic para servir múltiples clínicas  
+✅ **Pagos con Stripe** - Checkout, webhooks y gestión de pagos  
+✅ **Emails con SendGrid** - Confirmaciones y notificaciones automáticas  
+✅ **Tests Automatizados** - 38 tests de seguridad, auth y negocio  
+✅ **Docker Compose** - Despliegue simple con un comando  
+✅ **Auto-alojado** - Control total sobre datos e infraestructura
 
 ## Stack Tecnológico
 
-- **Backend**: FastAPI (Python 3.11+), SQLAlchemy, PostgreSQL
-- **Frontend**: Next.js 14 (App Router), Tailwind CSS, TypeScript
-- **Infraestructura**: Docker Compose, Nginx, Certbot
-- **Seguridad**: Fernet (AES-256), JWT, bcrypt
+| Capa | Tecnología |
+|------|------------|
+| **Backend** | FastAPI, Python 3.11+, SQLAlchemy, Alembic |
+| **Frontend** | Next.js 14 (App Router), TypeScript, Tailwind CSS |
+| **Base de datos** | PostgreSQL 15 con cifrado AES-256 (Fernet) |
+| **Video** | Jitsi Meet auto-alojado (Prosody + Jicofo + JVB) |
+| **Proxy** | Nginx con TLS (Certbot) |
+| **Pagos** | Stripe (checkout + webhooks) |
+| **Email** | SendGrid |
+| **Tests** | pytest, httpx, factory-boy |
+| **Infra** | Docker Compose, Dockge compatible |
 
 ## Inicio Rápido
 
@@ -59,6 +66,7 @@ make deploy
 - **Panel IT**: http://localhost:8080/it/medical-professionals (Gestión de profesionales)
 - **Panel Admin**: http://localhost:8080/admin (Gestión de pacientes y consultas)
 - **Panel Doctor**: http://localhost:8080/doctor (Dashboard médico)
+- **Panel de Ganancias**: http://localhost:8080/doctor/ganancias (Resumen financiero)
 - **Reserva de Citas**: http://localhost:8080/reserva o http://localhost:8080/booking
 - **API Docs**: http://localhost:8080/api/docs
 
@@ -69,20 +77,25 @@ make deploy
 ├── backend/           # Aplicación FastAPI
 │   ├── app/
 │   │   ├── api/       # Endpoints API
-│   │   │   ├── auth.py          # Autenticación y login
+│   │   │   ├── auth.py          # Autenticación, login, refresh tokens
 │   │   │   ├── admin.py         # Gestión administrativa
 │   │   │   ├── doctor.py        # Endpoints para doctores
 │   │   │   ├── consultations.py # Gestión de consultas
+│   │   │   ├── financial.py     # Resumen financiero y exportación CSV
 │   │   │   ├── payments.py      # Integración Stripe
 │   │   │   ├── video.py         # Integración Jitsi
-│   │   │   ├── templates.py    # Plantillas clínicas
-│   │   │   ├── pdf_clinica.py  # Generación de PDFs
-│   │   │   └── pdf.py          # PDFs alternativos
-│   │   ├── core/      # Seguridad, configuración
+│   │   │   ├── templates.py     # Plantillas clínicas
+│   │   │   ├── pdf_clinica.py   # Generación de PDFs
+│   │   │   └── pdf.py           # PDFs alternativos
+│   │   ├── core/      # Seguridad, configuración, cifrado
+│   │   │   ├── config.py        # Settings con validación de claves
+│   │   │   ├── security.py      # JWT, bcrypt, Fernet encryption
+│   │   │   └── encrypted_type.py # TypeDecorator para PII fields
 │   │   ├── db/        # Sesión de base de datos
 │   │   ├── models/    # Modelos SQLAlchemy
-│   │   │   ├── user.py          # Usuarios y pacientes
-│   │   │   ├── consultation.py # Consultas y pagos
+│   │   │   ├── user.py          # Usuarios y pacientes (con PII cifrado)
+│   │   │   ├── clinic.py        # Multi-tenencia por clínica
+│   │   │   ├── consultation.py  # Consultas y pagos
 │   │   │   ├── history.py      # Historial clínico
 │   │   │   └── template.py     # Plantillas clínicas
 │   │   ├── schemas/   # Schemas Pydantic
@@ -99,11 +112,12 @@ make deploy
 │   │   ├── admin/             # Panel administrativo
 │   │   ├── doctor/            # Panel médico
 │   │   │   ├── page.tsx       # Dashboard principal
-│   │   │   ├── patients/      # Gestión de pacientes
+│   │   │   ├── pacientes/     # Gestión de pacientes
 │   │   │   ├── consultations/ # Gestión de consultas
 │   │   │   ├── agenda/        # Agenda médica
-│   │   │   ├── templates/    # Plantillas clínicas
-│   │   │   └── payments/      # Pagos recibidos
+│   │   │   ├── templates/     # Plantillas clínicas
+│   │   │   ├── payments/      # Pagos recibidos
+│   │   │   └── ganancias/     # Panel de resumen financiero
 │   │   ├── it/                # Panel IT
 │   │   │   └── medical-professionals/ # Gestión de profesionales
 │   │   ├── dashboard/         # Dashboard alternativo
@@ -145,25 +159,34 @@ make debug-db        # Iniciar solo la base de datos
 make multidebug      # Iniciar db + backend debug + frontend dev
 ```
 
-## Características de Seguridad
+## Seguridad
 
-### Cifrado en Reposo
-- Nombres, emails y teléfonos de pacientes cifrados con AES-256 (Fernet)
-- Clave de cifrado almacenada en variables de entorno
-- TypeDecorator personalizado SQLAlchemy para cifrado/descifrado transparente
+### Claves obligatorias
+La aplicación **no inicia** sin `SECRET_KEY` y `ENCRYPTION_KEY` configuradas correctamente. Los valores por defecto o placeholder son rechazados.
 
-### Cifrado en Tránsito
-- HTTPS/TLS para todo el tráfico web
-- Jitsi Meet usa DTLS-SRTP para streams de video
+### Cifrado en reposo
+- Campos PII de pacientes (`full_name`, `email`, `phone`) cifrados con AES-256 (Fernet)
+- `EncryptedString` TypeDecorator para cifrado/descifrado transparente en SQLAlchemy
+- Clave de cifrado gestionada vía variable de entorno
 
-### Control de Acceso
-- Autenticación basada en JWT
-- Hashing de contraseñas con bcrypt
-- Control de acceso basado en roles (RBAC)
-- **Roles del Sistema**:
-  - `it_admin`: Administrador IT (gestión de profesionales médicos)
-  - `medical_admin` / `admin`: Administrador médico (gestión de pacientes y consultas)
-  - `specialist` / `doctor`: Profesional médico (acceso a pacientes y consultas propias)
+### Cifrado en tránsito
+- HTTPS/TLS para todo el tráfico web (Nginx + Certbot)
+- Jitsi Meet con DTLS-SRTP para streams de video
+
+### JWT con refresh tokens
+- Access tokens de corta duración (30 min por defecto)
+- Refresh tokens de larga duración (7 días)
+- Endpoint `/api/v1/auth/refresh` para renovar sin re-autenticar
+
+### Control de acceso (RBAC)
+- `it_admin`: Administrador IT (gestión de profesionales)
+- `medical_admin` / `admin`: Administrador médico (pacientes y consultas)
+- `specialist` / `doctor`: Profesional médico (consultas propias)
+
+### Multi-tenencia
+- Modelo `Clinic` para servir múltiples clínicas desde un solo despliegue
+- Campo `clinic_id` en User, Patient y Consultation
+- Preparado para detección por subdominio en el futuro
 
 ## Características Adicionales
 
@@ -235,13 +258,56 @@ NEXT_PUBLIC_JITSI_DOMAIN=meet.yourdomain.com
 NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=pk_test_...
 ```
 
+## Despliegue con Dockge
+
+Si usas [Dockge](https://github.com/louislam/dockge) en tu servidor (TrueNAS, Ubuntu, etc.), puedes gestionar telemed junto a tus otros servicios:
+
+### Opción rápida: Script de despliegue
+
+```bash
+cd telemed
+./deploy-dockge.sh
+```
+
+El script copia automáticamente backend, frontend, Nginx y configuración al servidor TrueNAS y prepara el stack en `/mnt/pool/stacks/telemed/`.
+
+### Opción manual
+
+1. **Copia los archivos** al directorio de stacks de Dockge:
+   ```bash
+   # En TrueNAS, los stacks viven en /mnt/pool/stacks/
+   mkdir -p /mnt/pool/stacks/telemed
+   rsync -avz backend/ /mnt/pool/stacks/telemed/backend/
+   rsync -avz frontend/ /mnt/pool/stacks/telemed/frontend/
+   rsync -avz infra/nginx/ /mnt/pool/stacks/telemed/infra/nginx/
+   cp docker-compose.dockge.yml /mnt/pool/stacks/telemed/compose.yaml
+   cp .env.dockge /mnt/pool/stacks/telemed/.env
+   ```
+
+2. **Arranca el stack** desde Dockge o por CLI:
+   ```bash
+   # Desde Dockge UI: http://tu-servidor:5001/ → Deploy
+   # O por CLI:
+   sudo docker compose -f /mnt/pool/stacks/telemed/compose.yaml up -d
+   ```
+
+3. **Accede a la plataforma**:
+   - **Frontend + API**: `http://tu-servidor:8080`
+   - **Jitsi Video**: `http://tu-servidor:8888`
+   - **Dockge UI**: `http://tu-servidor:5001`
+
+> **Puertos necesarios:** 8080 (web), 8888 (Jitsi web), 10000/UDP (Jitsi video).
+> **Credenciales de demo:** Doctor `beatrizjc87@gmail.com` / `ChangeMe123!`, IT Admin `agustinjf87@gmail.com` / `ChangeMe123!`
+
 ## Desarrollo
 
-### Backend
+### Backend (con uv)
 ```bash
 cd backend
-pip install -r requirements.txt
-uvicorn app.main:app --reload
+make venv              # Crear entorno virtual
+make requirements      # Instalar dependencias
+make unit-tests        # Ejecutar tests
+make debug             # Ejecutar con debugpy (puerto 5678)
 ```
 
 ### Frontend
@@ -249,6 +315,11 @@ uvicorn app.main:app --reload
 cd frontend
 npm install
 npm run dev
+```
+
+### Desarrollo completo (db + backend + frontend)
+```bash
+make multidebug        # Inicia PostgreSQL, backend debugger y Next.js dev
 ```
 
 ## Backup y Recuperación

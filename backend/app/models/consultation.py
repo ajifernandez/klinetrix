@@ -38,6 +38,7 @@ class Consultation(Base):
     id = Column(Integer, primary_key=True, index=True)
     patient_id = Column(Integer, ForeignKey("patients.id"), nullable=False)
     doctor_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    clinic_id = Column(Integer, ForeignKey("clinics.id"), nullable=True)
 
     # Consultation details
     consultation_type = Column(String, default="video")  # video, phone, in-person
@@ -64,6 +65,7 @@ class Consultation(Base):
     patient = relationship("Patient", back_populates="consultations")
     doctor = relationship("User", back_populates="consultations")
     payment = relationship("Payment", back_populates="consultation", uselist=False)
+    clinic = relationship("Clinic", back_populates="consultations")
 
 
 class Payment(Base):

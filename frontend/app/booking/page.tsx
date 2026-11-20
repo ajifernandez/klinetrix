@@ -2,6 +2,7 @@
 
 import Link from 'next/link'
 import { useEffect, useMemo, useState } from 'react'
+import { getApiBase } from '@/lib/api'
 
 type PublicDoctor = {
   id: number
@@ -10,12 +11,7 @@ type PublicDoctor = {
 }
 
 export default function BookingPage() {
-  const apiBase = useMemo(() => {
-    return (
-      process.env.NEXT_PUBLIC_API_BASE ||
-      'http://localhost:8000/api/v1'
-    )
-  }, [])
+  const apiBase = getApiBase()
 
   const [doctors, setDoctors] = useState<PublicDoctor[]>([])
   const [loadingDoctors, setLoadingDoctors] = useState(true)

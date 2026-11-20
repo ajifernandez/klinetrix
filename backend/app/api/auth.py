@@ -6,7 +6,13 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
 
-from app.core.security import create_access_token, get_password_hash, verify_password
+from app.core.security import (
+    create_access_token,
+    create_refresh_token,
+    get_password_hash,
+    verify_password,
+)
+from app.core.config import get_settings
 from app.db.session import get_db
 from app.models.user import User
 from app.schemas.user import (
@@ -26,7 +32,7 @@ from app.services.email import get_email_service
 router = APIRouter()
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login")
 
-ACCESS_TOKEN_EXPIRE_MINUTES = 30
+settings = get_settings()
 TEMPORARY_PASSWORD_LENGTH = 12
 RESET_TOKEN_EXPIRE_HOURS = 1
 
@@ -46,10 +52,8 @@ def generate_reset_token():
 def get_current_user(
     token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)
 ):
-    """Get current authenticated user"""
+    """Get current authenticated user from access token."""
     from jose import JWTError, jwt
-
-    from app.core.security import ALGORITHM, SECRET_KEY
 
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
@@ -58,9 +62,12 @@ def get_current_user(
     )
 
     try:
-        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
         user_id: int = payload.get("sub")
+        token_type = payload.get("type", "access")
         if user_id is None:
+            raise credentials_exception
+        if token_type != "access":
             raise credentials_exception
     except JWTError:
         raise credentials_exception
@@ -69,6 +76,27 @@ def get_current_user(
     if user is None:
         raise credentials_exception
 
+    return user
+
+
+def get_current_user_from_refresh(
+    token: str, db: Session
+):
+    """Validate a refresh token and return the user."""
+    from jose import JWTError, jwt
+
+    try:
+        payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
+        user_id: int = payload.get("sub")
+        token_type = payload.get("type", "access")
+        if user_id is None or token_type != "refresh":
+            return None
+    except JWTError:
+        return None
+
+    user = db.query(User).filter(User.id == user_id).first()
+    if not user or not user.is_active:
+        return None
     return user
 
 
@@ -93,10 +121,11 @@ def login(user_credentials: UserLogin, db: Session = Depends(get_db)):
     user.last_login = datetime.utcnow()
     db.commit()
 
-    access_token_expires = timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
+    access_token_expires = timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
     access_token = create_access_token(
         data={"sub": str(user.id)}, expires_delta=access_token_expires
     )
+    refresh_token = create_refresh_token(data={"sub": str(user.id)})
 
     # Determine dashboard URL based on user role
     dashboard_url = "/"  # default fallback to landing page
@@ -112,6 +141,7 @@ def login(user_credentials: UserLogin, db: Session = Depends(get_db)):
 
     return {
         "access_token": access_token,
+        "refresh_token": refresh_token,
         "token_type": "bearer",
         "user": user,
         "requires_password_change": user.is_first_login,
@@ -148,13 +178,15 @@ def login_with_temporary_password(
             detail="Invalid temporary password",
         )
 
-    access_token_expires = timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
+    access_token_expires = timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
     access_token = create_access_token(
         data={"sub": str(user.id)}, expires_delta=access_token_expires
     )
+    refresh_token = create_refresh_token(data={"sub": str(user.id)})
 
     return {
         "access_token": access_token,
+        "refresh_token": refresh_token,
         "token_type": "bearer",
         "user": user,
         "requires_password_change": True,
@@ -322,6 +354,31 @@ def register_medical_professional(
     return {
         "message": "Medical professional registered successfully",
         "user_id": user.id,
+    }
+
+
+@router.post("/refresh")
+def refresh_access_token(request: UserLogin, db: Session = Depends(get_db)):
+    """Refresh access token using a refresh token."""
+    # We reuse the UserLogin schema but treat password as the refresh token
+    refresh_token_str = request.password
+    user = get_current_user_from_refresh(refresh_token_str, db)
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired refresh token",
+        )
+
+    access_token_expires = timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
+    access_token = create_access_token(
+        data={"sub": str(user.id)}, expires_delta=access_token_expires
+    )
+    new_refresh_token = create_refresh_token(data={"sub": str(user.id)})
+
+    return {
+        "access_token": access_token,
+        "refresh_token": new_refresh_token,
+        "token_type": "bearer",
     }
 
 

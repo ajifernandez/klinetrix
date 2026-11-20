@@ -43,6 +43,7 @@ class UserLogin(BaseModel):
 
 class UserLoginResponse(BaseModel):
     access_token: str
+    refresh_token: Optional[str] = None
     token_type: str
     user: User
     requires_password_change: bool

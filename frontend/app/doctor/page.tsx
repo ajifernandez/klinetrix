@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { getApiBase } from '@/lib/api'
 
 type Consultation = {
   id: number
@@ -117,9 +118,7 @@ function getPaymentStatusColor(status: string) {
 export default function DoctorDashboardPage() {
   const router = useRouter()
 
-  const apiBase = useMemo(() => {
-    return process.env.NEXT_PUBLIC_API_BASE || 'http://localhost:8000/api/v1'
-  }, [])
+  const apiBase = getApiBase()
 
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)

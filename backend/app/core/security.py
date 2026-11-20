@@ -1,4 +1,3 @@
-import os
 from datetime import datetime, timedelta
 from typing import Union
 
@@ -6,17 +5,15 @@ from cryptography.fernet import Fernet
 from jose import jwt
 from passlib.context import CryptContext
 
-# Configuration
-SECRET_KEY = os.getenv("SECRET_KEY", "your-secret-key-keep-it-secret")
-ALGORITHM = "HS256"
-ACCESS_TOKEN_EXPIRE_MINUTES = 30
-ENCRYPTION_KEY = os.getenv("ENCRYPTION_KEY", Fernet.generate_key().decode())
+from app.core.config import get_settings
+
+settings = get_settings()
 
 pwd_context = CryptContext(
     schemes=["pbkdf2_sha256"],
     deprecated="auto",
 )
-cipher_suite = Fernet(ENCRYPTION_KEY.encode())
+cipher_suite = Fernet(settings.ENCRYPTION_KEY.encode())
 
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
@@ -32,9 +29,18 @@ def create_access_token(data: dict, expires_delta: Union[timedelta, None] = None
     if expires_delta:
         expire = datetime.utcnow() + expires_delta
     else:
-        expire = datetime.utcnow() + timedelta(minutes=15)
-    to_encode.update({"exp": expire})
-    encoded_jwt = jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
+        expire = datetime.utcnow() + timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
+    to_encode.update({"exp": expire, "type": "access"})
+    encoded_jwt = jwt.encode(to_encode, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
+    return encoded_jwt
+
+
+def create_refresh_token(data: dict) -> str:
+    """Create a long-lived refresh token for getting new access tokens."""
+    to_encode = data.copy()
+    expire = datetime.utcnow() + timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS)
+    to_encode.update({"exp": expire, "type": "refresh"})
+    encoded_jwt = jwt.encode(to_encode, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
     return encoded_jwt
 
 

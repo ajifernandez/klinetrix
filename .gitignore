@@ -46,3 +46,4 @@ Thumbs.db
 *.key
 *.crt
 infra/nginx/certbot/
+backend/test_telemed.db

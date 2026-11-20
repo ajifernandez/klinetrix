@@ -717,17 +717,15 @@ def _generate_consultation_pdf(consultation: Consultation, patient: Patient) -> 
             </div>
         </div>''' if consultation.diagnosis or consultation.treatment else ''}
 
-        {f'''<div class="section">
+        {'''<div class="section">
             <div class="section-header">Seguimiento</div>
             <div class="info-card full-width">
                 <div class="info-label">📋 Requiere Seguimiento</div>
-                <div class="info-value">{'Sí' if consultation.follow_up_required else 'No'}</div>
-            </div>
-            {f'''<div class="info-card full-width">
+                <div class="info-value">Sí</div>
+            </div>''' + ('''<div class="info-card full-width">
                 <div class="info-label">📝 Notas de Seguimiento</div>
-                <div class="info-value">{consultation.follow_up_notes or 'No hay notas'}</div>
-            </div>''' if consultation.follow_up_required and consultation.follow_up_notes else ''}
-        </div>''' if consultation.follow_up_required else ''}
+                <div class="info-value">''' + (consultation.follow_up_notes or 'No hay notas') + '''</div>
+            </div>''' if consultation.follow_up_notes else '') + '''</div>''' if consultation.follow_up_required else ''}
 
         <div class="section" style="margin-top: 30px;">
             <div style="text-align: center; color: #999; font-size: 8pt;">
