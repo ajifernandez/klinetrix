@@ -38,21 +38,35 @@ def _create_tables():
         ensure_columns(engine)
 
 
+ADDON_CATALOG = [
+    # code, name, description, price, model, released
+    ("whatsapp_reminders", "Recordatorios por WhatsApp", "Marca en la agenda a qué pacientes recordar la cita; se envía WhatsApp 24 h y 1 h antes.", "29.00", "flat", True),
+    ("online_booking", "Reserva online", "Página pública de reserva con huecos libres de cada médico (/booking?clinic=...).", "19.00", "flat", True),
+    ("waiting_room", "Sala de espera virtual", "Cola de pacientes en espera con posición y tiempo estimado.", "19.00", "flat", True),
+    ("patient_portal", "Portal del paciente", "Acceso del paciente a sus citas, recetas, documentos y facturas, y gestión online de su cuenta.", "39.00", "flat", False),
+    ("video_consultation", "Videoconsulta", "Consultas por vídeo seguras (Jitsi) integradas en la cita.", "35.00", "flat", True),
+    ("lab_integration", "Integración con laboratorios", "Pedir analíticas y recibir resultados dentro de la historia clínica.", "49.00", "flat", False),
+    ("medical_imaging", "Imagen médica", "Almacenamiento y visor de radiografías y dermatoscopías.", "59.00", "flat", False),
+    ("calendar_sync", "Sincronización de calendarios", "Google Calendar / iCal para médicos y pacientes.", "9.00", "per_user", False),
+    ("e_signature", "Firma electrónica", "Firma con validez legal de recetas, partes y consentimientos.", "19.00", "flat", False),
+    ("fhir_export", "Interoperabilidad FHIR", "Exportación e integración con sistemas de historia clínica regionales.", "49.00", "flat", False),
+]
+
+
 def _seed_addons():
     """Add-on catalog. New add-ons = new row here (or via /platform/addons); gating is by code."""
     from decimal import Decimal
 
     db = SessionLocal()
     try:
-        if not db.query(Addon).filter(Addon.code == "whatsapp_reminders").first():
-            db.add(Addon(
-                code="whatsapp_reminders",
-                name="Recordatorios por WhatsApp",
-                description="Envía recordatorios automáticos de cita (24h y 1h antes) por WhatsApp a los pacientes.",
-                monthly_price=Decimal("29.00"),
-                pricing_model="flat",
-            ))
-            db.commit()
+        for code, name, desc, price, model, released in ADDON_CATALOG:
+            row = db.query(Addon).filter(Addon.code == code).first()
+            if not row:
+                db.add(Addon(code=code, name=name, description=desc, monthly_price=Decimal(price),
+                             pricing_model=model, released=released))
+            elif row.released is None:
+                row.released = released
+        db.commit()
     finally:
         db.close()
 

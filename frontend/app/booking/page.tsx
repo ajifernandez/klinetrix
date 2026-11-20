@@ -16,7 +16,10 @@ function Booking() {
   const [doctors, setDoctors] = useState<Doctor[] | null>(null)
   const [step, setStep] = useState(1)
   const [doctor, setDoctor] = useState<Doctor | null>(null)
-  const [when, setWhen] = useState('')
+  const [day, setDay] = useState('')
+  const [slot, setSlot] = useState('')
+  const [slots, setSlots] = useState<string[] | null>(null)
+  const when = day && slot ? `${day}T${slot}` : ''
   const [f, setF] = useState({ name: '', email: '', phone: '', reason: '' })
   const [privacy, setPrivacy] = useState(false)
   const [error, setError] = useState('')
@@ -29,7 +32,14 @@ function Booking() {
     fetch(`${base}/consultations/public/doctors${q}`).then((r) => (r.ok ? r.json() : [])).then(setDoctors).catch(() => setDoctors([]))
   }, [q])
 
-  const minDate = new Date(Date.now() + 3600_000).toISOString().slice(0, 16)
+  const minDate = new Date().toISOString().slice(0, 10)
+  useEffect(() => {
+    if (!doctor || !day) return
+    setSlots(null)
+    setSlot('')
+    fetch(`${getApiBase()}/consultations/public/availability?doctor_id=${doctor.id}&day=${day}`)
+      .then((r) => (r.ok ? r.json() : { slots: [] })).then((d) => setSlots(d.slots)).catch(() => setSlots([]))
+  }, [doctor, day])
 
   const submit = async () => {
     setBusy(true)
@@ -72,8 +82,8 @@ function Booking() {
             <div className="w-12 h-12 rounded-full bg-success-100 text-success-600 flex items-center justify-center mx-auto"><IconCheck className="w-6 h-6" /></div>
             <h1 className="mt-4 text-xl font-bold text-surface-900">¡Reserva confirmada!</h1>
             <p className="mt-2 text-sm text-surface-600">{doctor?.full_name} · {new Date(when).toLocaleString('es-ES', { dateStyle: 'full', timeStyle: 'short' })}</p>
-            <p className="mt-1 text-sm text-surface-500">Te hemos enviado un email con el enlace a la videoconsulta.</p>
-            {done.url && <a href={done.url} target="_blank" rel="noreferrer" className="inline-block mt-5"><Button variant="secondary">Abrir sala de video</Button></a>}
+            <p className="mt-1 text-sm text-surface-500">Te hemos enviado un email de confirmación.</p>
+            {done.url && <a href={done.url} target="_blank" rel="noreferrer" className="inline-block mt-5"><Button variant="secondary">Abrir sala de vídeo</Button></a>}
           </Card>
         ) : (
           <>
@@ -104,8 +114,16 @@ function Booking() {
 
             {step === 2 && (
               <Card>
-                <p className="text-sm text-surface-600 mb-4">Consulta con <strong>{doctor?.full_name}</strong> · videoconsulta de 30 minutos</p>
-                <Input label="Fecha y hora" type="datetime-local" min={minDate} value={when} onChange={(e) => setWhen(e.target.value)} />
+                <p className="text-sm text-surface-600 mb-4">Consulta con <strong>{doctor?.full_name}</strong></p>
+                <Input label="Día" type="date" min={minDate} value={day} onChange={(e) => setDay(e.target.value)} />
+                {day && (
+                  <div className="mt-4">
+                    <div className="text-sm font-medium text-surface-700 mb-2">Huecos libres</div>
+                    {slots === null ? <Spinner /> : slots.length === 0 ? <p className="text-sm text-surface-500">No quedan huecos este día. Prueba otro.</p> : (
+                      <div className="flex flex-wrap gap-2">{slots.map((s) => <button key={s} onClick={() => setSlot(s)} className={`px-3 py-1.5 rounded-lg text-sm border ${slot === s ? 'bg-brand-600 text-white border-brand-600' : 'bg-white border-surface-300 hover:border-brand-500'}`}>{s}</button>)}</div>
+                    )}
+                  </div>
+                )}
                 <div className="mt-6 flex justify-between"><Button variant="ghost" onClick={() => setStep(1)}>Atrás</Button><Button disabled={!when} onClick={() => setStep(3)}>Continuar</Button></div>
               </Card>
             )}

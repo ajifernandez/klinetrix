@@ -112,6 +112,16 @@ class InvoiceOut(BaseModel):
     total_amount: float
     currency: str
     status: str
+    kind: str = "invoice"
+    name: Optional[str] = None
+    number: Optional[int] = None
+    net_total: float = 0.0
+    vat_rate: float = 0.0
+    vat_total: float = 0.0
+    payment_attempts: int = 0
+    refunded: float = 0.0
+    gateway_status: Optional[str] = None
+    refund_of_id: Optional[int] = None
     due_date: datetime
     paid_at: Optional[datetime] = None
     pdf_url: Optional[str] = None
@@ -130,6 +140,16 @@ class InvoiceOut(BaseModel):
             except ValueError:
                 return []
         return v
+
+    @field_validator("kind", mode="before")
+    @classmethod
+    def _kind(cls, v):
+        return v or "invoice"
+
+    @field_validator("net_total", "vat_rate", "vat_total", "payment_attempts", "refunded", mode="before")
+    @classmethod
+    def _zero(cls, v):
+        return v or 0
 
     @field_validator("excess_users", "addons_charges", mode="before")
     @classmethod

@@ -2,6 +2,7 @@ from datetime import datetime
 from enum import Enum
 
 from sqlalchemy import (
+    Boolean,
     Column,
     DateTime,
     ForeignKey,
@@ -57,6 +58,7 @@ class Consultation(Base):
     price = Column(Numeric(10, 2), nullable=True)
 
     # Reminder bookkeeping (so the scheduler never double-sends)
+    remind_whatsapp = Column(Boolean, default=False)  # patient marked for WhatsApp reminders (add-on)
     reminder_24h_sent_at = Column(DateTime, nullable=True)
     reminder_1h_sent_at = Column(DateTime, nullable=True)
 

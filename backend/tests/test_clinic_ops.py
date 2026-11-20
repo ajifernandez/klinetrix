@@ -56,6 +56,15 @@ def world(db_session):
     return w
 
 
+def enable(db, clinic, code, **kw):
+    """Switch an add-on on for a clinic (creating the catalog row if needed)."""
+    if not db.query(Addon).filter(Addon.code == code).first():
+        db.add(Addon(code=code, name=code, monthly_price=Decimal("10")))
+        db.flush()
+    db.add(ClinicAddon(clinic_id=clinic.id, addon_code=code, enabled=True, **kw))
+    db.commit()
+
+
 def make_consultation(w, price="60"):
     db = w["db"]
     c = Consultation(patient_id=w["pat_a"].id, doctor_id=w["doc_a"].id, clinic_id=w["a"].id,
@@ -108,12 +117,15 @@ def test_patient_search_works_on_encrypted_fields(client, world):
 
 
 def test_public_booking_dedupes_patient_and_sets_clinic(client, world):
+    enable(world["db"], world["a"], "online_booking")
+    enable(world["db"], world["b"], "online_booking")
     body = {
         "patient": {"full_name": "Nuevo", "email": "nuevo@x.es", "phone": "611111111"},
         "doctor_id": world["doc_a"].id, "specialty": "General",
         "scheduled_at": (datetime.utcnow() + timedelta(days=2)).isoformat(), "duration_minutes": 30,
     }
     assert client.post("/api/v1/consultations/public/book", json=body).status_code == 200
+    body["scheduled_at"] = (datetime.utcnow() + timedelta(days=3)).isoformat()
     assert client.post("/api/v1/consultations/public/book", json=body).status_code == 200
     rows = world["db"].query(Patient).filter(Patient.email_hash.isnot(None)).all()
     mine = [p for p in rows if p.email == "nuevo@x.es"]
@@ -283,11 +295,15 @@ def test_whatsapp_reminders_only_for_addon_clinics(world, db_session, monkeypatc
     for clinic, doc, pat in ((world["a"], world["doc_a"], world["pat_a"]), (world["b"], world["doc_b"], world["pat_b"])):
         db.add(Consultation(patient_id=pat.id, doctor_id=doc.id, clinic_id=clinic.id, specialty="General",
                             scheduled_at=datetime.utcnow() + timedelta(hours=10), status="confirmed",
-                            created_at=datetime.utcnow() - timedelta(days=3)))
+                            remind_whatsapp=True, created_at=datetime.utcnow() - timedelta(days=3)))
+    # an unmarked appointment of the add-on clinic must NOT be messaged
+    db.add(Consultation(patient_id=world["pat_a"].id, doctor_id=world["doc_a"].id, clinic_id=world["a"].id, specialty="General",
+                        scheduled_at=datetime.utcnow() + timedelta(hours=11), status="confirmed",
+                        remind_whatsapp=False, created_at=datetime.utcnow() - timedelta(days=3)))
     db.commit()
     sent = []
     monkeypatch.setattr(reminder, "send_whatsapp", lambda url, phone, text: sent.append((url, phone, text)) or True)
-    assert reminder.send_reminder_24h(db) == 2
+    assert reminder.send_reminder_24h(db) == 3
     assert [s[1] for s in sent] == ["600000001"]            # only clinic A has the add-on
     assert "Ana A" in sent[0][2]
     assert reminder.send_reminder_24h(db) == 0              # never double-sent

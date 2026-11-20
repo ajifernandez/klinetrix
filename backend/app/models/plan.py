@@ -126,6 +126,22 @@ class Invoice(Base):
     excess_users = Column(Integer, default=0)
     addons_charges = Column(Numeric(10, 2), nullable=False, default=0.0)
     lines = Column(Text, nullable=True)  # JSON breakdown [{concept, qty, unit, amount}]
+
+    # Registered document (Plytix-style): sequential number per issuer+year, party snapshots, VAT, payment
+    kind = Column(String(12), nullable=True, default="invoice")  # invoice | credit_note
+    refund_of_id = Column(Integer, nullable=True)
+    number = Column(Integer, nullable=True)
+    name = Column(String(40), nullable=True, index=True)  # TM-2026-000001
+    buyer_info = Column(Text, nullable=True)  # JSON snapshot
+    seller_info = Column(Text, nullable=True)  # JSON snapshot
+    vat_rate = Column(Numeric(5, 2), nullable=True, default=0)
+    vat_total = Column(Numeric(10, 2), nullable=True, default=0)
+    net_total = Column(Numeric(10, 2), nullable=True, default=0)
+    payment_attempts = Column(Integer, nullable=True, default=0)
+    refunded = Column(Numeric(10, 2), nullable=True, default=0)
+    gateway_id = Column(String, nullable=True)
+    gateway_status = Column(Text, nullable=True)
+    billing_date = Column(DateTime, nullable=True)
     total_amount = Column(Numeric(10, 2), nullable=False, default=0.0)
     currency = Column(String(3), default="EUR")
 

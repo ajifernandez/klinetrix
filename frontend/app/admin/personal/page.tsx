@@ -27,6 +27,7 @@ export default function StaffPage() {
   const [creating, setCreating] = useState(false)
   const [form, setForm] = useState({ email: '', full_name: '', role: 'specialist', specialty: '', license_number: '' })
   const [temp, setTemp] = useState<{ email: string; password: string } | null>(null)
+  const [fiscal, setFiscal] = useState<any>(null)
   const act = useAction()
   const isOwner = session?.role === 'owner' || session?.is_superuser
 
@@ -70,6 +71,7 @@ export default function StaffPage() {
                   <Td center>{u.is_active ? <Badge variant="success">Activo</Badge> : <Badge variant="danger">Inactivo</Badge>}</Td>
                   <Td right>
                     <div className="flex gap-2 justify-end">
+                      {u.is_medical_professional && <Button size="sm" variant="ghost" onClick={() => setFiscal({ ...u })}>Datos fiscales</Button>}
                       <Button size="sm" variant="ghost" onClick={() => reset(u)}>Nueva contraseña</Button>
                       {!me && <Button size="sm" variant={u.is_active ? 'ghost' : 'secondary'} onClick={() => patch(u, { is_active: !u.is_active })}>{u.is_active ? 'Desactivar' : 'Activar'}</Button>}
                     </div>
@@ -99,6 +101,20 @@ export default function StaffPage() {
           )}
           <div className="flex justify-end gap-2"><Button variant="secondary" onClick={() => setCreating(false)}>Cancelar</Button><Button onClick={create} disabled={act.busy || !form.email || !form.full_name}>Crear usuario</Button></div>
         </div>
+      </Modal>
+
+      <Modal open={!!fiscal} onClose={() => setFiscal(null)} title={`Datos fiscales — ${fiscal?.full_name || ''}`}>
+        {fiscal && (
+          <div className="space-y-4">
+            <p className="text-xs text-surface-500">Se usan en las autofacturas que la clínica emite en nombre del profesional.</p>
+            <Input label="NIF" value={fiscal.tax_id || ''} onChange={(e) => setFiscal({ ...fiscal, tax_id: e.target.value })} />
+            <Input label="Dirección fiscal" value={fiscal.address || ''} onChange={(e) => setFiscal({ ...fiscal, address: e.target.value })} />
+            <Input label="Nº colegiado" value={fiscal.license_number || ''} onChange={(e) => setFiscal({ ...fiscal, license_number: e.target.value })} />
+            <Input label="Retención IRPF %" type="number" value={fiscal.irpf_pct ?? ''} onChange={(e) => setFiscal({ ...fiscal, irpf_pct: e.target.value === '' ? null : Number(e.target.value) })} />
+            <div className="flex justify-end gap-2"><Button variant="secondary" onClick={() => setFiscal(null)}>Cancelar</Button>
+              <Button disabled={act.busy} onClick={() => act.run(async () => { await api(`/clinic/staff/${fiscal.id}`, { method: 'PATCH', json: { tax_id: fiscal.tax_id || null, address: fiscal.address || null, license_number: fiscal.license_number || null, irpf_pct: fiscal.irpf_pct } }); setFiscal(null); reload() })}>Guardar</Button></div>
+          </div>
+        )}
       </Modal>
 
       <Modal open={!!temp} onClose={() => setTemp(null)} title="Contraseña temporal">

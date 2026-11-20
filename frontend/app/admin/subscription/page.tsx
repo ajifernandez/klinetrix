@@ -1,33 +1,89 @@
 'use client'
 
+import { useEffect, useState } from 'react'
 import SidebarLayout from '@/components/ui/layout'
-import { Badge, Card, ProgressBar, Spinner, StatCard, StatusBadge, Table, Td, Tr } from '@/components/ui/components'
+import { Alert, Badge, Button, Card, Input, ProgressBar, Spinner, StatCard, StatusBadge, Table, Td, Tr } from '@/components/ui/components'
 import { IconLock } from '@/components/ui/icons'
-import { fmtDate, money } from '@/lib/api'
-import { useLoad } from '@/lib/hooks'
+import { api, fmtDate, money, openFile } from '@/lib/api'
+import { useAction, useLoad } from '@/lib/hooks'
+import { can, useSession } from '@/lib/session'
+
+const FIELDS: [string, string][] = [['company_name', 'Razón social'], ['vat_name', 'CIF / NIF'], ['address', 'Dirección'], ['city', 'Ciudad'], ['zip_code', 'Código postal'], ['email', 'Email de facturación']]
 
 export default function SubscriptionPage() {
-  const { data: s, loading } = useLoad<any>('/clinic/subscription')
+  const { session } = useSession()
+  const { data: s, loading, reload } = useLoad<any>('/clinic/subscription')
+  const info = useLoad<any>('/clinic/billing/info')
+  const invoices = useLoad<any[]>('/clinic/billing/invoices')
+  const [form, setForm] = useState<any>({})
+  const [msg, setMsg] = useState('')
+  const act = useAction()
+  const owner = can(session, 'settings.manage')
+  useEffect(() => { if (info.data) setForm(info.data) }, [info.data])
+
+  // back from Stripe's hosted page: confirm the saved card
+  useEffect(() => {
+    const p = new URLSearchParams(window.location.search)
+    const sid = p.get('card_session')
+    if (sid) {
+      act.run(async () => { await api(`/clinic/billing/card/confirm?session_id=${encodeURIComponent(sid)}`, { method: 'POST' }); setMsg('Tarjeta guardada correctamente.'); info.reload() })
+      window.history.replaceState({}, '', '/admin/subscription')
+    } else if (p.get('card') === 'cancelled') setMsg('Has cancelado el alta de la tarjeta.')
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  const saveInfo = () => act.run(async () => { await api('/clinic/billing/info', { method: 'PUT', json: Object.fromEntries(FIELDS.map(([k]) => [k, form[k] || null])) }); setMsg('Datos de facturación guardados.') })
+  const addCard = () => act.run(async () => { const r = await api<any>(`/clinic/billing/card/setup?return_url=${encodeURIComponent(window.location.origin + '/admin/subscription')}`, { method: 'POST' }); window.location.href = r.url })
+  const pay = (id: number) => act.run(async () => { const r = await api<any>(`/clinic/billing/invoices/${id}/pay`, { method: 'POST' }); setMsg(r.success ? 'Pago realizado.' : 'El pago no se pudo completar: ' + (r.message || '')); invoices.reload(); reload() })
+
+  const pending = (invoices.data || []).filter((i) => ['sent', 'overdue'].includes(i.status) && i.kind !== 'credit_note')
 
   return (
-    <SidebarLayout title="Suscripción y add-ons" subtitle="Lo que tu clínica paga por usar Telemed">
+    <SidebarLayout title="Suscripción y add-ons" subtitle="Lo que tu clínica paga por usar Telemed (solo tarjeta)">
       {loading || !s ? <Spinner /> : (
         <div className="space-y-6">
+          {act.error && <Alert variant="error">{act.error}</Alert>}
+          {msg && <Alert variant="info">{msg}</Alert>}
+          {pending.length > 0 && <Alert variant="warning">Tienes {pending.length} factura(s) pendiente(s) de pago por {money(pending.reduce((t, i) => t + i.total_amount, 0))}.</Alert>}
+
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <StatCard label="Plan contratado" value={s.plan?.name || 'Sin plan'} />
-            <StatCard label={`Estimación ${s.estimate.month}`} value={money(s.estimate.total_amount)} color="warning" />
+            <StatCard label={`Estimación ${s.estimate.month} (sin IVA)`} value={money(s.estimate.total_amount)} color="warning" />
             <StatCard label="Usuarios activos (asientos)" value={`${s.seats} / ${s.plan?.included_users ?? '—'} incluidos`} />
           </div>
 
+          <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+            <Card>
+              <h2 className="text-base font-semibold text-surface-900 mb-1">Método de pago</h2>
+              <p className="text-sm text-surface-500 mb-4">Cobramos con tarjeta. Stripe confirma el pago y la factura se marca como cobrada automáticamente.</p>
+              {info.data?.card ? (
+                <div className="flex items-center justify-between border border-surface-200 rounded-lg px-4 py-3">
+                  <div className="text-sm"><span className="font-medium capitalize">{info.data.card.brand}</span> •••• {info.data.card.last4}<div className="text-xs text-surface-500">Caduca {info.data.card.exp}</div></div>
+                  {owner && <Button size="sm" variant="secondary" onClick={addCard} disabled={act.busy}>Cambiar tarjeta</Button>}
+                </div>
+              ) : (
+                <div className="flex items-center justify-between"><span className="text-sm text-warning-700">Sin tarjeta guardada</span>{owner && <Button onClick={addCard} disabled={act.busy}>Añadir tarjeta</Button>}</div>
+              )}
+            </Card>
+
+            <Card>
+              <h2 className="text-base font-semibold text-surface-900 mb-3">Datos de facturación</h2>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {FIELDS.map(([k, label]) => <Input key={k} label={label} disabled={!owner} value={form[k] ?? ''} onChange={(e) => setForm({ ...form, [k]: e.target.value })} />)}
+              </div>
+              {owner && <div className="mt-4"><Button onClick={saveInfo} disabled={act.busy}>Guardar</Button></div>}
+            </Card>
+          </div>
+
           <Card>
-            <h2 className="text-base font-semibold text-surface-900 mb-4">Desglose del mes</h2>
+            <h2 className="text-base font-semibold text-surface-900 mb-4">Desglose del mes (sin IVA)</h2>
             <Table head={['Concepto', { label: 'Cant.', right: true }, { label: 'Precio', right: true }, { label: 'Importe', right: true }]}>
               {s.estimate.lines.map((l: any, i: number) => (
                 <Tr key={i}><Td>{l.concept}</Td><Td right>{l.qty}</Td><Td right>{money(l.unit)}</Td><Td right className="font-medium">{money(l.amount)}</Td></Tr>
               ))}
               <Tr><Td className="font-bold">Total</Td><Td /><Td /><Td right className="font-bold">{money(s.estimate.total_amount)}</Td></Tr>
             </Table>
-            {s.plan && <div className="mt-4 max-w-md"><p className="text-xs text-surface-500 mb-1">Médicos (límite del plan: {s.plan.doctors_limit}) · Consultas/mes: {s.plan.consultations_limit}</p><ProgressBar value={s.seats} max={Math.max(s.plan.included_users, s.seats)} color={s.seats > s.plan.included_users ? 'warning' : 'success'} /></div>}
+            {s.plan && <div className="mt-4 max-w-md"><p className="text-xs text-surface-500 mb-1">Asientos usados vs incluidos · médicos incluidos: {s.plan.doctors_limit} · consultas/mes: {s.plan.consultations_limit}</p><ProgressBar value={s.seats} max={Math.max(s.plan.included_users, s.seats)} color={s.seats > s.plan.included_users ? 'warning' : 'success'} /></div>}
           </Card>
 
           <Card>
@@ -36,9 +92,9 @@ export default function SubscriptionPage() {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {s.addons.map((a: any) => (
                 <div key={a.code} className={`border rounded-lg p-4 ${a.enabled ? 'border-success-200 bg-success-50' : 'border-surface-200'}`}>
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-2">
                     <div className="font-medium text-surface-900">{a.name}</div>
-                    {a.enabled ? <Badge variant="success">Activo</Badge> : <Badge><IconLock className="w-3 h-3 mr-1" />No contratado</Badge>}
+                    {a.enabled ? <Badge variant="success">Activo</Badge> : !a.released ? <Badge variant="warning">Próximamente</Badge> : <Badge><IconLock className="w-3 h-3 mr-1" />No contratado</Badge>}
                   </div>
                   <p className="text-sm text-surface-600 mt-1">{a.description}</p>
                   <p className="text-sm font-medium text-surface-800 mt-2">{money(a.price)} / mes{a.pricing_model === 'per_user' ? ' por usuario' : ''}</p>
@@ -49,9 +105,20 @@ export default function SubscriptionPage() {
 
           <Card padding={false}>
             <div className="px-6 py-4 border-b border-surface-200"><h2 className="text-base font-semibold text-surface-900">Facturas de Telemed</h2></div>
-            <Table head={['Mes', 'Vencimiento', { label: 'Importe', right: true }, { label: 'Estado', center: true }]}
+            <Table head={['Factura', 'Periodo', 'Vencimiento', { label: 'Total (IVA incl.)', right: true }, { label: 'Estado', center: true }, '']}
               empty={<p className="text-sm text-surface-500 p-6">Aún no hay facturas emitidas.</p>}>
-              {s.invoices.map((i: any) => <Tr key={i.id}><Td>{i.month}</Td><Td>{fmtDate(i.due_date)}</Td><Td right>{money(i.total_amount)}</Td><Td center><StatusBadge status={i.status} /></Td></Tr>)}
+              {(invoices.data || []).map((i) => (
+                <Tr key={i.id}>
+                  <Td className="font-medium">{i.name}{i.kind === 'credit_note' && <Badge className="ml-2" variant="info">Abono</Badge>}</Td>
+                  <Td>{i.month}</Td><Td>{fmtDate(i.due_date)}</Td>
+                  <Td right>{money(i.total_amount)}</Td>
+                  <Td center><StatusBadge status={i.status} /></Td>
+                  <Td right><div className="flex gap-2 justify-end">
+                    <Button size="sm" variant="secondary" onClick={() => openFile(`/clinic/billing/invoices/${i.id}/pdf`)}>PDF</Button>
+                    {owner && ['sent', 'overdue'].includes(i.status) && i.kind !== 'credit_note' && <Button size="sm" onClick={() => pay(i.id)} disabled={act.busy || !info.data?.card}>Pagar ahora</Button>}
+                  </div></Td>
+                </Tr>
+              ))}
             </Table>
           </Card>
         </div>

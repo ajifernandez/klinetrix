@@ -259,7 +259,7 @@ class StaffConsultationCreate(BaseModel):
     patient_id: Optional[int] = None
     patient: Optional[PatientCreate] = None
     doctor_id: Optional[int] = None
-    consultation_type: ConsultationType = ConsultationType.VIDEO
+    consultation_type: ConsultationType = ConsultationType.IN_PERSON  # video is an add-on
     specialty: str
     reason_for_visit: Optional[str] = None
     scheduled_at: datetime

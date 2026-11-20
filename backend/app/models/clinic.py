@@ -1,7 +1,7 @@
 """Clinic model for multi-tenancy support."""
 from datetime import datetime
 
-from sqlalchemy import Boolean, Column, DateTime, Enum, ForeignKey, Integer, Numeric, String, Text
+from sqlalchemy import Boolean, Column, DateTime, Enum, ForeignKey, Integer, LargeBinary, Numeric, String, Text
 from sqlalchemy.orm import relationship
 
 from app.db.session import Base
@@ -28,6 +28,13 @@ class Clinic(Base):
     email = Column(String, nullable=True)
     invoice_prefix = Column(String, nullable=True, default="F")
     default_tax_pct = Column(Numeric(5, 2), nullable=True, default=0)
+    # Logo (served by /clinic/logo/{id}); stored in DB so no extra volume is needed
+    logo_data = Column(LargeBinary, nullable=True)
+    logo_mime = Column(String, nullable=True)
+    # Agenda grid
+    agenda_start_hour = Column(Integer, nullable=True, default=8)
+    agenda_end_hour = Column(Integer, nullable=True, default=21)
+    slot_minutes = Column(Integer, nullable=True, default=30)
 
     # SaaS billing
     plan_id = Column(Integer, ForeignKey("plans.id"), nullable=True)

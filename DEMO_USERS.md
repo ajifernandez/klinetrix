@@ -40,17 +40,37 @@ Definida en `backend/app/core/permissions.py` (única fuente de verdad; `/auth/m
 
 Aislamiento: toda consulta se filtra por `clinic_id` del usuario; acceder por id al dato de otra clínica devuelve 404.
 
+## Agenda
+
+`/admin/agenda` (recepción/administración: todos los médicos, filtro por médico) y `/doctor/agenda` (solo la suya): semana completa o día, horas en vertical,
+clic en un hueco = nueva cita, arrastrar = mover, avisos de solape (409), línea de "ahora", color por médico. Horas y tamaño de hueco se configuran en
+*Datos de la clínica*. Cobro siempre en la clínica (efectivo o tarjeta) desde la propia cita ("Facturar").
+
 ## Add-ons (solo para las clínicas que indiquemos)
 
 1. `/superadmin/addons` → catálogo (código, precio, fijo por clínica o por usuario). Para vender uno nuevo basta una fila nueva.
 2. `/superadmin/clinics/{id}` → interruptor por clínica (+ precio pactado opcional).
 3. Código gated con `require_addon("codigo")` (backend) y `addon` en `lib/nav.ts` (menú). Sin el add-on: API 402 y sin menú.
-4. Ya incluido: **whatsapp_reminders** (recordatorios 24 h / 1 h vía la app `whatsapp-reminder`; config por clínica en `/admin/whatsapp`).
+4. Catálogo sembrado (`main.py → ADDON_CATALOG`; los marcados *próximamente* se pueden activar y facturar igual):
+
+| Código | Qué desbloquea | Estado |
+|---|---|---|
+| `whatsapp_reminders` | Interruptor 💬 por cita en la agenda + "Enviar ahora"; solo se avisa a los pacientes marcados | disponible |
+| `online_booking` | Reserva online con huecos libres (`/booking?clinic=slug`) | disponible |
+| `waiting_room` | Sala de espera virtual (cola, posición, tiempo estimado) | disponible |
+| `patient_portal` | Acceso del paciente a sus citas, recetas, documentos y facturas | próximamente |
+| `video_consultation` | Citas de tipo vídeo con sala Jitsi | disponible |
+| `lab_integration`, `medical_imaging`, `calendar_sync`, `e_signature`, `fhir_export` | — | próximamente |
 
 ## Facturación (dos niveles)
 
 * **La clínica → pacientes/aseguradoras/médicos:** `/admin/invoices` (numeración `F-2026-0001`, split aseguradora/copago, imprimir/PDF), `/admin/payments`, `/admin/insurers` (liquidación por mutua), `/admin/settlements` (% de cada médico, CSV).
-* **Nosotros → clínica:** plan base + asientos (usuarios activos sobre los incluidos) + consultas/médicos extra + add-ons. Estimación en vivo en `/admin/subscription`; facturas mensuales en `/superadmin/billing`; MRR por clínica en `/superadmin`.
+* **La clínica → médicos (autofacturas):** `/admin/self-invoices`: una por profesional y mes con lo cobrado × su %, IRPF configurable (datos fiscales en Equipo), PDF con logo.
+* **Nosotros → clínica (modelo Plytix, solo tarjeta):** plan base + asientos + extras + add-ons, + IVA. Factura registrada con nº correlativo (`TM-2026-000001`), datos de emisor/cliente congelados, email, cobro off-session con la tarjeta guardada en Stripe (Checkout en modo `setup`), 3 reintentos diarios, vencimiento → morosidad → suspensión, abonos (reembolso + nota de crédito), recibo en PDF. Superadmin: `/superadmin/billing` (ejecutar, cobrar, abonar, intentos) y `/superadmin/issuer` (datos fiscales nuestros). Clínica: `/admin/subscription` (tarjeta, datos fiscales, facturas, pagar ahora). Sin `STRIPE_SECRET_KEY` real usa un gateway simulado. El cron diario se activa con `SAAS_BILLING_AUTO=1`; mientras tanto se lanza a mano.
+
+## Documentos clínicos y logo
+
+Pestaña **Documentos** de la historia: parte de baja, certificado de asistencia, informe (plantillas editables con variables) → PDF con el logo de la clínica y firma. El logo se sube en *Datos de la clínica* y se usa en la app, facturas y documentos.
 
 ## Notas
 

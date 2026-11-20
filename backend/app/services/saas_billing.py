@@ -1,0 +1,197 @@
+"""Platform -> clinic invoicing (Plytix-style): register -> notify -> charge card -> retry -> overdue.
+
+Lifecycle of an Invoice row (status values reuse the existing enum):
+  draft   = generated, not registered (no number yet)
+  sent    = registered (numbered, party snapshots frozen) and awaiting payment   (Plytix PENDING / KO while retrying)
+  paid    = Stripe confirmed the charge                                          (Plytix OK)
+  overdue = grace period expired / retries exhausted
+Credit notes are separate rows (kind='credit_note', negative amounts, refund_of_id).
+"""
+import json
+from datetime import datetime, timedelta
+from decimal import Decimal
+
+from sqlalchemy import func
+from sqlalchemy.orm import Session
+
+from app.models.clinic import Clinic
+from app.models.plan import Invoice
+from app.models.saas import ClinicBilling, InvoiceIssuer, InvoicePaymentAttempt
+from app.services.billing import calculate_monthly_bill, generate_invoice
+from app.services.gateway import get_gateway
+
+MAX_AUTO_ATTEMPTS = 3
+RETRY_EVERY = timedelta(days=1)
+D = lambda v: Decimal(str(v or 0))  # noqa: E731
+CENT = Decimal("0.01")
+
+
+def get_issuer(db: Session) -> InvoiceIssuer:
+    issuer = db.query(InvoiceIssuer).first()
+    if not issuer:
+        issuer = InvoiceIssuer()
+        db.add(issuer)
+        db.commit()
+        db.refresh(issuer)
+    return issuer
+
+
+def get_billing(db: Session, clinic_id: int) -> ClinicBilling:
+    b = db.query(ClinicBilling).filter(ClinicBilling.clinic_id == clinic_id).first()
+    if not b:
+        clinic = db.query(Clinic).filter(Clinic.id == clinic_id).first()
+        b = ClinicBilling(
+            clinic_id=clinic_id, company_name=clinic.legal_name or clinic.name if clinic else None,
+            vat_name=clinic.tax_id if clinic else None, address=clinic.address if clinic else None,
+            email=clinic.email if clinic else None,
+        )
+        db.add(b)
+        db.commit()
+        db.refresh(b)
+    return b
+
+
+def _party(obj, fields) -> str:
+    return json.dumps({f: getattr(obj, f, None) for f in fields})
+
+
+def register_invoice(db: Session, inv: Invoice) -> Invoice:
+    """Give the invoice its sequential number (per issuer series + year), freeze VAT and parties."""
+    if inv.number:
+        return inv
+    issuer = get_issuer(db)
+    year = (inv.created_at or datetime.utcnow()).year
+    last = (
+        db.query(func.max(Invoice.number))
+        .filter(Invoice.name.like(f"{issuer.series_prefix}-{year}-%"))
+        .scalar()
+        or 0
+    )
+    inv.number = last + 1
+    inv.name = f"{issuer.series_prefix}-{year}-{inv.number:06d}"
+    billing = get_billing(db, inv.clinic_id)
+    rate = Decimal(0) if billing.vat_excluded else D(issuer.vat_rate)
+    net = D(inv.total_amount)  # until now total_amount held the net amount
+    vat = (net * rate / 100).quantize(CENT)
+    inv.net_total, inv.vat_rate, inv.vat_total = net, rate, vat
+    inv.total_amount = net + vat
+    inv.seller_info = _party(issuer, ["company_name", "vat_name", "address", "city", "zip_code", "country", "email", "phone", "bank_details"])
+    inv.buyer_info = _party(billing, ["company_name", "vat_name", "address", "city", "zip_code", "country", "email"])
+    inv.billing_date = datetime.utcnow()
+    inv.status = "sent"
+    inv.due_date = datetime.utcnow() + timedelta(days=issuer.grace_days)
+    db.commit()
+    _notify(db, inv)
+    return inv
+
+
+def _notify(db: Session, inv: Invoice) -> None:
+    from app.services.email import get_email_service
+
+    billing = get_billing(db, inv.clinic_id)
+    if not billing.email:
+        return
+    try:
+        get_email_service().send_invoice_email(
+            billing.email, billing.company_name or "", {
+                "invoice_number": inv.name, "amount": float(inv.total_amount),
+                "date": inv.billing_date.strftime("%d/%m/%Y") if inv.billing_date else "",
+            })
+    except Exception as exc:  # noqa: BLE001 - never block billing on email
+        print(f"Invoice email failed for {inv.name}: {exc}")
+
+
+def charge_invoice(db: Session, inv: Invoice, *, manual: bool = False) -> InvoicePaymentAttempt:
+    """One charge attempt against the clinic's saved card. Stripe's answer decides paid or not."""
+    if inv.status == "paid":
+        raise ValueError("Invoice already paid")
+    if not inv.number:
+        register_invoice(db, inv)
+    billing = get_billing(db, inv.clinic_id)
+    attempt = InvoicePaymentAttempt(invoice_id=inv.id, manual=manual, amount=inv.total_amount, card_last4=billing.card_last4)
+    db.add(attempt)
+    if not billing.payment_method_id or not billing.stripe_customer_id:
+        attempt.gateway_status = "No hay tarjeta guardada"
+        attempt.success = False
+    else:
+        res = get_gateway().charge(
+            customer_id=billing.stripe_customer_id, payment_method_id=billing.payment_method_id,
+            amount=float(inv.total_amount), currency=inv.currency or "EUR", description=f"Telemed {inv.name}",
+            idempotency_key=f"inv{inv.id}-att{(inv.payment_attempts or 0) + 1}",
+            metadata={"invoice_id": str(inv.id), "clinic_id": str(inv.clinic_id)},
+        )
+        attempt.success, attempt.gateway_id, attempt.gateway_status = res.success, res.gateway_id, res.status
+    inv.payment_attempts = (inv.payment_attempts or 0) + 1
+    inv.gateway_id = attempt.gateway_id or inv.gateway_id
+    inv.gateway_status = attempt.gateway_status
+    if attempt.success:
+        inv.status, inv.paid_at = "paid", datetime.utcnow()
+        clinic = db.query(Clinic).filter(Clinic.id == inv.clinic_id).first()
+        if clinic:
+            clinic.payment_failures = max(0, (clinic.payment_failures or 0) - 1)
+    db.commit()
+    return attempt
+
+
+def credit_note(db: Session, inv: Invoice, amount: float | None = None, reason: str = "") -> Invoice:
+    """Refund (full or partial) a paid invoice: refunds the card and registers a credit note."""
+    if inv.kind == "credit_note" or inv.status != "paid":
+        raise ValueError("Only paid invoices can be credited")
+    total = D(inv.total_amount)
+    amt = D(amount) if amount else total - D(inv.refunded)
+    if amt <= 0 or amt > total - D(inv.refunded):
+        raise ValueError("Invalid credit amount")
+    if inv.gateway_id and not get_gateway().refund(inv.gateway_id, float(amt)):
+        raise ValueError("The gateway could not refund this payment")
+    rate = D(inv.vat_rate)
+    net = (amt / (1 + rate / 100)).quantize(CENT)
+    note = Invoice(
+        clinic_id=inv.clinic_id, month=inv.month, kind="credit_note", refund_of_id=inv.id,
+        plan_base_price=0, excess_charges=0, addons_charges=0, total_amount=-amt, net_total=-net,
+        vat_rate=rate, vat_total=-(amt - net), currency=inv.currency, status="paid", paid_at=datetime.utcnow(),
+        due_date=datetime.utcnow(), lines=json.dumps([{"concept": f"Abono de {inv.name}. {reason}".strip(), "qty": 1, "unit": float(-net), "amount": float(-net)}]),
+        seller_info=inv.seller_info, buyer_info=inv.buyer_info, billing_date=datetime.utcnow(),
+    )
+    db.add(note)
+    db.flush()
+    issuer = get_issuer(db)
+    year = datetime.utcnow().year
+    last = db.query(func.max(Invoice.number)).filter(Invoice.name.like(f"{issuer.series_prefix}-{year}-%")).scalar() or 0
+    note.number, note.name = last + 1, f"{issuer.series_prefix}-{year}-{last + 1:06d}"
+    inv.refunded = D(inv.refunded) + amt
+    db.commit()
+    db.refresh(note)
+    return note
+
+
+def run_billing(db: Session, month: str, now: datetime | None = None) -> dict:
+    """Idempotent daily job. 1) invoice the month for every billable clinic that has none, 2) register,
+    3) charge sent invoices whose retry window opened, 4) flag overdue ones (feeds auto-suspension)."""
+    now = now or datetime.utcnow()
+    out = {"generated": 0, "paid": 0, "failed": 0, "overdue": 0}
+    for clinic in db.query(Clinic).filter(Clinic.status == "active").all():
+        if not clinic.plan:
+            continue
+        had = db.query(Invoice).filter(Invoice.clinic_id == clinic.id, Invoice.month == month, Invoice.kind != "credit_note").first()
+        if not had and calculate_monthly_bill(clinic.id, month, db)["total_amount"] > 0:
+            inv = generate_invoice(clinic.id, month, db)
+            if inv:
+                register_invoice(db, inv)
+                out["generated"] += 1
+    pending = db.query(Invoice).filter(Invoice.status == "sent", Invoice.kind != "credit_note").all()
+    for inv in pending:
+        last = (
+            db.query(func.max(InvoicePaymentAttempt.created_at)).filter(InvoicePaymentAttempt.invoice_id == inv.id).scalar()
+        )
+        if (inv.payment_attempts or 0) < MAX_AUTO_ATTEMPTS and (not last or now - last >= RETRY_EVERY):
+            if get_billing(db, inv.clinic_id).payment_method_id:
+                att = charge_invoice(db, inv)
+                out["paid" if att.success else "failed"] += 1
+        if inv.status == "sent" and inv.due_date and inv.due_date < now:
+            inv.status = "overdue"
+            clinic = db.query(Clinic).filter(Clinic.id == inv.clinic_id).first()
+            if clinic:
+                clinic.payment_failures = (clinic.payment_failures or 0) + 1
+            out["overdue"] += 1
+    db.commit()
+    return out

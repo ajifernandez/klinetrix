@@ -19,6 +19,10 @@ from app.api.impersonation import router as impersonation_router
 from app.api.addons import router as addons_router
 from app.api.clinic import router as clinic_router
 from app.api.platform import router as platform_router
+from app.api.agenda import router as agenda_router
+from app.api.documents import router as documents_router
+from app.core.permissions import require_addon
+from fastapi import Depends
 
 api_router = APIRouter()
 
@@ -32,11 +36,16 @@ api_router.include_router(payments_router, prefix="/payments", tags=["payments"]
 api_router.include_router(rgpd_router, prefix="/rgpd", tags=["rgpd"])
 api_router.include_router(monitoring_router, prefix="/monitoring", tags=["monitoring"])
 api_router.include_router(prescriptions_router, prefix="/prescriptions", tags=["prescriptions"])
-api_router.include_router(waiting_room_router, prefix="/api", tags=["waiting-room"])
-api_router.include_router(video_router, prefix="/video", tags=["video"])
+# Add-on gated modules: waiting room and video (online booking is gated inside consultations.py)
+api_router.include_router(waiting_room_router, prefix="/api", tags=["waiting-room"],
+                          dependencies=[Depends(require_addon("waiting_room"))])
+api_router.include_router(video_router, prefix="/video", tags=["video"],
+                          dependencies=[Depends(require_addon("video_consultation"))])
 api_router.include_router(templates_router, prefix="/templates", tags=["templates"])
 api_router.include_router(pdf_router, prefix="/pdf", tags=["pdf"])
 api_router.include_router(impersonation_router, prefix="/impersonation", tags=["impersonation"])
 api_router.include_router(clinic_router, prefix="/clinic", tags=["clinic"])
 api_router.include_router(platform_router, prefix="/platform", tags=["platform"])
 api_router.include_router(addons_router, prefix="/addons", tags=["addons"])
+api_router.include_router(agenda_router, prefix="/agenda", tags=["agenda"])
+api_router.include_router(documents_router, prefix="/documents", tags=["documents"])

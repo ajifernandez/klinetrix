@@ -1,0 +1,204 @@
+'use client'
+
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import Link from 'next/link'
+import SidebarLayout from '@/components/ui/layout'
+import { Alert, Button, Input, Modal, Select, StatusBadge, Toggle } from '@/components/ui/components'
+import { IconChevronRight, IconPlus } from '@/components/ui/icons'
+import { api, money } from '@/lib/api'
+import { useAction, useLoad } from '@/lib/hooks'
+import { can, useSession } from '@/lib/session'
+import WeekCalendar, { AgendaItem, iso, startOfWeek } from './WeekCalendar'
+
+const STATUS_FLOW: [string, string][] = [
+  ['confirmed', 'Confirmada'], ['waiting', 'Ha llegado'], ['in_progress', 'En consulta'],
+  ['completed', 'Finalizada'], ['no_show', 'No vino'], ['cancelled', 'Cancelar'],
+]
+
+/** Weekly/daily agenda shared by reception (all doctors) and doctors (own column). */
+export default function AgendaView({ title, subtitle }: { title: string; subtitle?: string }) {
+  const { session } = useSession()
+  const [view, setView] = useState<'week' | 'day'>('week')
+  const [cursor, setCursor] = useState(() => new Date())
+  const [doctor, setDoctor] = useState('')
+  const weekStart = view === 'week' ? startOfWeek(cursor) : new Date(new Date(cursor).setHours(0, 0, 0, 0))
+  const days = view === 'week' ? 7 : 1
+  const to = new Date(weekStart); to.setDate(to.getDate() + days - 1)
+  const qs = `from=${iso(weekStart)}&to=${iso(to)}${doctor ? '&doctor_id=' + doctor : ''}`
+  const data = useLoad<any>(`/agenda?${qs}`)
+  const [sel, setSel] = useState<AgendaItem | null>(null)
+  const [create, setCreate] = useState<{ date: string; time: string } | null>(null)
+  const act = useAction()
+  const cfg = data.data?.config || { start_hour: 8, end_hour: 21, slot_minutes: 30 }
+  const doctors: any[] = data.data?.doctors || []
+  const doctorIndex = useMemo(() => Object.fromEntries(doctors.map((d, i) => [d.id, i])), [doctors])
+  const manage = can(session, 'consultations.manage')
+
+  // refresh every minute: other users book while the agenda is open
+  useEffect(() => { const t = setInterval(() => data.reload(), 60_000); return () => clearInterval(t) }, [data.reload])
+
+  const shift = (dir: number) => { const d = new Date(cursor); d.setDate(d.getDate() + dir * days); setCursor(d) }
+  const label = view === 'week'
+    ? `${weekStart.toLocaleDateString('es-ES', { day: 'numeric', month: 'short' })} – ${to.toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' })}`
+    : weekStart.toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+
+  const patch = useCallback((id: number, body: any) => act.run(async () => {
+    const r = await api<AgendaItem>(`/agenda/appointments/${id}`, { method: 'PATCH', json: body })
+    data.reload()
+    return r
+  }), [act, data])
+
+  const onMove = (item: AgendaItem, date: string, time: string) => {
+    if (!manage && false) return
+    patch(item.id, { start: `${date}T${time}:00` })
+  }
+
+  return (
+    <SidebarLayout title={title} subtitle={subtitle}
+      rightActions={<Button size="sm" onClick={() => setCreate({ date: iso(new Date()), time: '09:00' })}><IconPlus className="w-4 h-4" />Nueva cita</Button>}>
+      <div className="flex flex-wrap items-center gap-3 mb-4">
+        <div className="flex items-center gap-1">
+          <Button size="sm" variant="secondary" onClick={() => shift(-1)}><IconChevronRight className="w-4 h-4 rotate-180" /></Button>
+          <Button size="sm" variant="secondary" onClick={() => setCursor(new Date())}>Hoy</Button>
+          <Button size="sm" variant="secondary" onClick={() => shift(1)}><IconChevronRight className="w-4 h-4" /></Button>
+        </div>
+        <div className="text-base font-semibold text-surface-900 capitalize">{label}</div>
+        <div className="ml-auto flex items-center gap-3">
+          {manage && doctors.length > 1 && (
+            <div className="w-56"><Select value={doctor} onChange={(e) => setDoctor(e.target.value)} options={[{ value: '', label: 'Todos los médicos' }, ...doctors.map((d) => ({ value: String(d.id), label: d.name }))]} /></div>
+          )}
+          <div className="inline-flex rounded-lg border border-surface-300 overflow-hidden text-sm">
+            {(['week', 'day'] as const).map((v) => (
+              <button key={v} onClick={() => setView(v)} className={`px-3 py-1.5 ${view === v ? 'bg-brand-600 text-white' : 'bg-white text-surface-600 hover:bg-surface-50'}`}>{v === 'week' ? 'Semana' : 'Día'}</button>
+            ))}
+          </div>
+        </div>
+      </div>
+      {act.error && <Alert variant="error" className="mb-3">{act.error}</Alert>}
+      {data.error && <Alert variant="error" className="mb-3">{data.error}</Alert>}
+      {manage && !doctor && doctors.length > 1 && (
+        <div className="flex flex-wrap gap-3 mb-3 text-xs text-surface-600">
+          {doctors.map((d, i) => <span key={d.id} className="inline-flex items-center gap-1.5"><span className={`w-3 h-3 rounded-sm border-l-4 ${['bg-brand-100 border-brand-500','bg-success-100 border-success-500','bg-warning-100 border-warning-500','bg-danger-100 border-danger-400','bg-surface-200 border-surface-500'][i % 5]}`} />{d.name}</span>)}
+        </div>
+      )}
+
+      <WeekCalendar weekStart={weekStart} days={days} items={data.data?.items || []} startHour={cfg.start_hour} endHour={cfg.end_hour}
+        slotMinutes={cfg.slot_minutes} colorByDoctor={manage && !doctor && doctors.length > 1} doctorIndex={doctorIndex}
+        onSlot={(date, time) => setCreate({ date, time })} onSelect={setSel} onMove={onMove} />
+      <p className="text-xs text-surface-500 mt-2">Haz clic en un hueco para crear una cita · arrastra una cita para moverla · 💬 = recordatorio WhatsApp · € = facturada</p>
+
+      {sel && <Details item={sel} doctors={doctors} addons={data.data?.addons || {}} onClose={() => setSel(null)}
+        onChanged={() => { setSel(null); data.reload() }} />}
+      {create && <Create init={create} doctors={doctors} addons={data.data?.addons || {}} defaultDoctor={doctor} manage={manage}
+        onClose={() => setCreate(null)} onDone={() => { setCreate(null); data.reload() }} />}
+    </SidebarLayout>
+  )
+}
+
+function Details({ item, doctors, addons, onClose, onChanged }: { item: AgendaItem; doctors: any[]; addons: any; onClose: () => void; onChanged: () => void }) {
+  const { session } = useSession()
+  const act = useAction()
+  const [msg, setMsg] = useState('')
+  const [when, setWhen] = useState(item.start.slice(0, 16))
+  const [doc, setDoc] = useState(String(item.doctor_id))
+  const [wa, setWa] = useState(item.remind_whatsapp)
+  const manage = can(session, 'consultations.manage')
+  const patch = (body: any) => act.run(async () => { await api(`/agenda/appointments/${item.id}`, { method: 'PATCH', json: body }); onChanged() })
+
+  return (
+    <Modal open onClose={onClose} title={item.patient_name || 'Cita'}>
+      <div className="space-y-4 text-sm">
+        {act.error && <Alert variant="error">{act.error}</Alert>}
+        {msg && <Alert variant="success">{msg}</Alert>}
+        <div className="flex items-center justify-between">
+          <div><div className="font-medium text-surface-900">{item.doctor_name}</div><div className="text-surface-500">{item.specialty}{item.reason ? ' · ' + item.reason : ''}</div></div>
+          <StatusBadge status={item.status} />
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {STATUS_FLOW.filter(([s]) => s !== item.status).map(([s, l]) => (
+            <Button key={s} size="sm" variant={s === 'cancelled' || s === 'no_show' ? 'ghost' : 'secondary'} disabled={act.busy} onClick={() => patch({ status: s })}>{l}</Button>
+          ))}
+        </div>
+        <div className="grid grid-cols-2 gap-3 items-end">
+          <Input label="Fecha y hora" type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} />
+          {manage ? <Select label="Médico" value={doc} onChange={(e) => setDoc(e.target.value)} options={doctors.map((d) => ({ value: String(d.id), label: d.name }))} /> : <div />}
+        </div>
+        <Button size="sm" disabled={act.busy || (when === item.start.slice(0, 16) && doc === String(item.doctor_id))}
+          onClick={() => patch({ start: when + ':00', doctor_id: Number(doc) })}>Reprogramar</Button>
+        {addons.whatsapp && (
+          <div className="flex items-center justify-between border-t border-surface-200 pt-3">
+            <div><div className="font-medium text-surface-800">Recordar por WhatsApp</div><div className="text-xs text-surface-500">{item.patient_phone || 'Sin teléfono'}</div></div>
+            <div className="flex items-center gap-3">
+              <Button size="sm" variant="ghost" disabled={!item.patient_phone || act.busy}
+                onClick={() => act.run(async () => { await api(`/addons/whatsapp/send/${item.id}`, { method: 'POST' }); setMsg('WhatsApp enviado.') })}>Enviar ahora</Button>
+              <Toggle checked={wa} onChange={(v) => { setWa(v); patch({ remind_whatsapp: v }) }} label="WhatsApp" />
+            </div>
+          </div>
+        )}
+        <div className="flex justify-between items-center border-t border-surface-200 pt-3">
+          <div className="flex gap-2">
+            {can(session, 'billing.manage') && !item.invoiced && item.price != null && (
+              <Button size="sm" variant="secondary" disabled={act.busy}
+                onClick={() => act.run(async () => { const r = await api<any[]>(`/clinic/invoices/from-consultation/${item.id}`, { method: 'POST' }); setMsg('Factura emitida: ' + r.map((i) => `${i.number} (${money(i.total)})`).join(' + ')) })}>
+                Facturar {money(item.price)}</Button>
+            )}
+            {item.room_url && <a href={item.room_url} target="_blank" rel="noreferrer"><Button size="sm" variant="secondary">Sala de vídeo</Button></a>}
+          </div>
+          <div className="flex gap-2">
+            {can(session, 'clinical.read') && <Link href={`/doctor/patients/${item.patient_id}`}><Button size="sm">Historia</Button></Link>}
+            {can(session, 'patients.read') && <Link href={`/admin/patients/${item.patient_id}`}><Button size="sm" variant="secondary">Ficha</Button></Link>}
+          </div>
+        </div>
+      </div>
+    </Modal>
+  )
+}
+
+function Create({ init, doctors, addons, defaultDoctor, manage, onClose, onDone }: { init: { date: string; time: string }; doctors: any[]; addons: any; defaultDoctor: string; manage: boolean; onClose: () => void; onDone: () => void }) {
+  const patients = useLoad<any[]>('/admin/patients')
+  const services = useLoad<any[]>('/clinic/services')
+  const [f, setF] = useState({ patient_id: '', name: '', email: '', phone: '', doctor_id: defaultDoctor || String(doctors[0]?.id || ''), service_id: '', date: init.date, time: init.time, type: 'in_person', reason: '', wa: !!addons.whatsapp })
+  const [newPatient, setNewPatient] = useState(false)
+  const act = useAction()
+  const svc = services.data?.find((s) => String(s.id) === f.service_id)
+
+  const submit = () => act.run(async () => {
+    await api('/agenda/appointments', { method: 'POST', json: {
+      doctor_id: manage ? Number(f.doctor_id) : undefined, patient_id: newPatient ? undefined : Number(f.patient_id),
+      patient_name: newPatient ? f.name : undefined, patient_email: newPatient ? f.email : undefined, patient_phone: newPatient ? f.phone || undefined : undefined,
+      start: `${f.date}T${f.time}:00`, service_id: svc ? svc.id : undefined, type: f.type, reason: f.reason || undefined, remind_whatsapp: addons.whatsapp && f.wa,
+    } })
+    onDone()
+  })
+
+  return (
+    <Modal open onClose={onClose} title="Nueva cita">
+      <div className="space-y-4">
+        {act.error && <Alert variant="error">{act.error}</Alert>}
+        <div>
+          {!newPatient ? (
+            <Select label="Paciente" value={f.patient_id} onChange={(e) => setF({ ...f, patient_id: e.target.value })} options={[{ value: '', label: 'Selecciona…' }, ...(patients.data || []).map((p) => ({ value: String(p.id), label: p.full_name || p.email }))]} />
+          ) : (
+            <div className="grid grid-cols-2 gap-3">
+              <Input label="Nombre" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
+              <Input label="Email" type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
+              <Input label="Teléfono" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} />
+            </div>
+          )}
+          <button className="text-xs text-brand-600 mt-1" onClick={() => setNewPatient(!newPatient)}>{newPatient ? 'Elegir paciente existente' : '+ Paciente nuevo'}</button>
+        </div>
+        {manage && <Select label="Médico" value={f.doctor_id} onChange={(e) => setF({ ...f, doctor_id: e.target.value })} options={doctors.map((d) => ({ value: String(d.id), label: `${d.name}${d.specialty ? ' — ' + d.specialty : ''}` }))} />}
+        <Select label="Servicio / tarifa" value={f.service_id} onChange={(e) => setF({ ...f, service_id: e.target.value })} options={[{ value: '', label: 'Sin tarifa' }, ...(services.data || []).filter((s) => s.is_active).map((s) => ({ value: String(s.id), label: `${s.name} — ${money(s.price)} · ${s.duration_minutes} min` }))]} />
+        <div className="grid grid-cols-3 gap-3">
+          <Input label="Día" type="date" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} />
+          <Input label="Hora" type="time" step={300} value={f.time} onChange={(e) => setF({ ...f, time: e.target.value })} />
+          <Select label="Tipo" value={f.type} onChange={(e) => setF({ ...f, type: e.target.value })} options={[{ value: 'in_person', label: 'Presencial' }, { value: 'phone', label: 'Teléfono' }, ...(addons.video ? [{ value: 'video', label: 'Videoconsulta' }] : [])]} />
+        </div>
+        <Input label="Motivo" value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} />
+        {addons.whatsapp && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.wa} onChange={(e) => setF({ ...f, wa: e.target.checked })} />Recordar por WhatsApp</label>}
+        <div className="flex justify-end gap-2"><Button variant="secondary" onClick={onClose}>Cancelar</Button>
+          <Button onClick={submit} disabled={act.busy || (newPatient ? !f.name || !f.email : !f.patient_id) || (manage && !f.doctor_id)}>Crear cita</Button></div>
+      </div>
+    </Modal>
+  )
+}

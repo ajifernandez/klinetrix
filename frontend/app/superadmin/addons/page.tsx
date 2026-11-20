@@ -7,8 +7,8 @@ import { IconPlus } from '@/components/ui/icons'
 import { api, money } from '@/lib/api'
 import { useAction, useLoad } from '@/lib/hooks'
 
-type Addon = { code: string; name: string; description: string | null; monthly_price: number; pricing_model: string; is_active: boolean; clinics_enabled: number }
-const NEW: Partial<Addon> = { code: '', name: '', description: '', monthly_price: 0, pricing_model: 'flat', is_active: true }
+type Addon = { released?: boolean; code: string; name: string; description: string | null; monthly_price: number; pricing_model: string; is_active: boolean; clinics_enabled: number }
+const NEW: Partial<Addon> = { code: '', name: '', description: '', monthly_price: 0, pricing_model: 'flat', is_active: true, released: true }
 
 export default function AddonsPage() {
   const { data, loading, reload } = useLoad<Addon[]>('/platform/addons')
@@ -16,9 +16,9 @@ export default function AddonsPage() {
   const act = useAction()
 
   const save = () => act.run(async () => {
-    const { code, name, description, monthly_price, pricing_model, is_active, isNew } = edit!
-    if (isNew) await api('/platform/addons', { method: 'POST', json: { code, name, description, monthly_price, pricing_model, is_active } })
-    else await api(`/platform/addons/${code}`, { method: 'PATCH', json: { name, description, monthly_price, pricing_model, is_active } })
+    const { code, name, description, monthly_price, pricing_model, is_active, released, isNew } = edit!
+    if (isNew) await api('/platform/addons', { method: 'POST', json: { code, name, description, monthly_price, pricing_model, is_active, released } })
+    else await api(`/platform/addons/${code}`, { method: 'PATCH', json: { name, description, monthly_price, pricing_model, is_active, released } })
     setEdit(null)
     reload()
   })
@@ -37,7 +37,7 @@ export default function AddonsPage() {
                 <Td right className="font-medium">{money(a.monthly_price)}/mes</Td>
                 <Td>{a.pricing_model === 'per_user' ? 'Por usuario' : 'Fijo por clínica'}</Td>
                 <Td right>{a.clinics_enabled}</Td>
-                <Td center>{a.is_active ? <Badge variant="success">En venta</Badge> : <Badge>Retirado</Badge>}</Td>
+                <Td center>{!a.is_active ? <Badge>Retirado</Badge> : a.released === false ? <Badge variant="warning">Próximamente</Badge> : <Badge variant="success">En venta</Badge>}</Td>
                 <Td right><Button size="sm" variant="secondary" onClick={() => setEdit(a)}>Editar</Button></Td>
               </Tr>
             ))}
@@ -55,7 +55,8 @@ export default function AddonsPage() {
               <Input label="Precio mensual (€)" type="number" step="0.01" value={edit.monthly_price ?? 0} onChange={(e) => setEdit({ ...edit, monthly_price: Number(e.target.value) })} />
               <Select label="Modelo de precio" value={edit.pricing_model} onChange={(e) => setEdit({ ...edit, pricing_model: e.target.value })} options={[{ value: 'flat', label: 'Fijo por clínica' }, { value: 'per_user', label: 'Por usuario activo' }]} />
             </div>
-            <div className="flex items-center gap-3 text-sm"><Toggle checked={!!edit.is_active} onChange={(v) => setEdit({ ...edit, is_active: v })} />En venta</div>
+            <div className="flex items-center gap-3 text-sm"><Toggle checked={!!edit.is_active} onChange={(v) => setEdit({ ...edit, is_active: v })} />Visible en el catálogo</div>
+            <div className="flex items-center gap-3 text-sm"><Toggle checked={edit.released !== false} onChange={(v) => setEdit({ ...edit, released: v })} />Funcionalidad ya disponible (desmárcalo si está en desarrollo → “Próximamente”)</div>
             <div className="flex justify-end gap-2"><Button variant="secondary" onClick={() => setEdit(null)}>Cancelar</Button><Button onClick={save} disabled={act.busy || !edit.code || !edit.name}>Guardar</Button></div>
           </div>
         )}

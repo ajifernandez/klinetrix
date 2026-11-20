@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.orm import joinedload
 
 from app.api.auth import get_current_user
-from app.core.permissions import clinic_scoped, ensure_same_clinic, has_perm, require_perm
+from app.core.permissions import clinic_has_addon, clinic_scoped, ensure_same_clinic, has_perm, require_perm
 from app.db.session import get_db
 from app.models.clinic_ops import ClinicService
 from app.models.consultation import Consultation, ConsultationStatus
@@ -20,6 +20,7 @@ from app.schemas.consultation import (
     PublicBookingResponse,
     StaffConsultationCreate,
 )
+from app.api.agenda import assert_free, compute_slots
 from app.models.clinic import Clinic
 from app.services import patients as patient_svc
 from app.services.email import get_email_service
@@ -40,6 +41,9 @@ def _resolve_public_clinic(db: Session, clinic: str | None) -> Clinic:
         row = q.order_by(Clinic.id.asc()).first()
     if not row:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Clinic not found")
+    # online booking is part of the "online_booking" add-on: only clinics that have it expose a public page
+    if not clinic_has_addon(db, row.id, "online_booking"):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Reserva online no disponible")
     return row
 
 
@@ -91,6 +95,8 @@ def public_book_consultation(payload: PublicBookingCreate, db: Session = Depends
             status_code=status.HTTP_400_BAD_REQUEST, detail="Doctor not found"
         )
 
+    if not clinic_has_addon(db, doctor.clinic_id, "online_booking"):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Reserva online no disponible")
     patient = patient_svc.find_by_email(db, doctor.clinic_id, payload.patient.email)
     if not patient:
         patient = Patient(
@@ -129,27 +135,30 @@ def public_book_consultation(payload: PublicBookingCreate, db: Session = Depends
             ))
             db.commit()
 
+    has_video = clinic_has_addon(db, doctor.clinic_id, "video_consultation")
     consultation = Consultation(
         patient_id=patient.id,
         doctor_id=doctor.id,
         clinic_id=doctor.clinic_id,
-        consultation_type=ConsultationType.VIDEO.value,
+        consultation_type=ConsultationType.VIDEO.value if has_video else ConsultationType.IN_PERSON.value,
         specialty=payload.specialty,
         reason_for_visit=payload.reason_for_visit,
         scheduled_at=payload.scheduled_at,
         duration_minutes=payload.duration_minutes,
         status=ConsultationStatus.CONFIRMED,
     )
+    assert_free(db, doctor.id, payload.scheduled_at, payload.duration_minutes)
     db.add(consultation)
     db.commit()
     db.refresh(consultation)
 
-    room_name, room_url = _generate_jitsi_room(consultation.id)
-    consultation.jitsi_room_name = room_name
-    consultation.jitsi_room_url = room_url
-    consultation.updated_at = datetime.utcnow()
-    db.commit()
-    db.refresh(consultation)
+    if has_video:
+        room_name, room_url = _generate_jitsi_room(consultation.id)
+        consultation.jitsi_room_name = room_name
+        consultation.jitsi_room_url = room_url
+        consultation.updated_at = datetime.utcnow()
+        db.commit()
+        db.refresh(consultation)
 
     if doctor.clinic_id:
         track_consultation(doctor.clinic_id, db)
@@ -169,6 +178,19 @@ def public_book_consultation(payload: PublicBookingCreate, db: Session = Depends
         "consultation": consultation,
         "jitsi_room_url": consultation.jitsi_room_url,
     }
+
+
+@router.get("/public/availability")
+def public_availability(doctor_id: int, day: str, db: Session = Depends(get_db)):
+    """Free slots of a doctor on a day (public booking page)."""
+    doctor = db.query(User).filter(User.id == doctor_id, User.is_active.is_(True), User.is_medical_professional.is_(True)).first()
+    if not doctor or not clinic_has_addon(db, doctor.clinic_id, "online_booking"):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
+    try:
+        d = datetime.strptime(day, "%Y-%m-%d").date()
+    except ValueError:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid day")
+    return {"slots": compute_slots(db, doctor, d)}
 
 
 @router.post("/", response_model=PublicBookingResponse, include_in_schema=False)  # nginx adds the trailing slash
@@ -226,6 +248,9 @@ def create_consultation_staff(
                 detail=limit_check.message,
             )
 
+    if payload.consultation_type == ConsultationType.VIDEO and not clinic_has_addon(db, doctor.clinic_id, "video_consultation"):
+        raise HTTPException(status_code=status.HTTP_402_PAYMENT_REQUIRED, detail="La videoconsulta es un add-on no contratado")
+    assert_free(db, doctor.id, payload.scheduled_at, payload.duration_minutes)
     price = payload.price
     if price is None and payload.service_id:
         svc = (
