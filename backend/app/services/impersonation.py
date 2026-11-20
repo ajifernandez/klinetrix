@@ -138,7 +138,7 @@ def find_clinic_admin(db: Session, clinic_id: int) -> Optional[User]:
         .filter(
             User.clinic_id == clinic_id,
             User.is_active.is_(True),
-            User.role.in_("owner", "medical_admin"),
+            User.role.in_(["owner", "medical_admin"]),
         )
         .order_by(User.role == "owner")
         .first()
