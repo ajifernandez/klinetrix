@@ -1,9 +1,21 @@
 'use client'
 
 import Link from 'next/link'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { getApiBase, getToken } from '@/lib/api'
+import SidebarLayout from '@/components/ui/layout'
+import { Badge, Card, Alert, Input, Button, EmptyState } from '@/components/ui/components'
+import {
+  IconCalendar,
+  IconClock,
+  IconUsers,
+  IconStethoscope,
+  IconArrowLeft,
+  IconActivity,
+  IconCheck,
+  IconX,
+} from '@/components/ui/icons'
 
 type Patient = {
   id: number
@@ -65,6 +77,8 @@ export default function AdminConsultationsPage() {
       })
       if (res.status === 401) {
         localStorage.removeItem('admin_token')
+        localStorage.removeItem('impersonation_token')
+        localStorage.removeItem('impersonation_info')
         router.push('/login')
         return
       }
@@ -100,6 +114,8 @@ export default function AdminConsultationsPage() {
 
       if (res.status === 401) {
         localStorage.removeItem('admin_token')
+        localStorage.removeItem('impersonation_token')
+        localStorage.removeItem('impersonation_info')
         router.push('/login')
         return
       }
@@ -120,116 +136,158 @@ export default function AdminConsultationsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  const logout = () => {
+    localStorage.removeItem('admin_token')
+    localStorage.removeItem('impersonation_token')
+    localStorage.removeItem('impersonation_info')
+    router.push('/login')
+  }
+
+  const getStatusBadge = (status: string) => {
+    switch (status) {
+      case 'confirmed': return <Badge variant="success">Confirmada</Badge>
+      case 'cancelled': return <Badge variant="danger">Cancelada</Badge>
+      case 'completed': return <Badge variant="info">Completada</Badge>
+      case 'scheduled': return <Badge variant="warning">Programada</Badge>
+      default: return <Badge variant="neutral">{status}</Badge>
+    }
+  }
+
+  const navItems = [
+    { label: 'Dashboard', href: '/admin', icon: <IconActivity className="w-4 h-4" /> },
+    { label: 'Personal', href: '/it/medical-professionals', icon: <IconUsers className="w-4 h-4" /> },
+    { label: 'Pacientes', href: '/admin/patients', icon: <IconUsers className="w-4 h-4" /> },
+    { label: 'Consultas', href: '/admin/consultations', icon: <IconCalendar className="w-4 h-4" />, active: true },
+  ]
+
   return (
-    <div className="min-h-screen bg-gray-50">
-      <header className="bg-white shadow-sm">
-        <div className="max-w-6xl mx-auto px-6 py-4 flex items-center justify-between">
+    <SidebarLayout
+      brand="Telemed"
+      title="Consultas"
+      subtitle="Gestión de citas"
+      navItems={navItems}
+      onLogout={logout}
+      rightActions={
+        <Link href="/admin" className="flex items-center gap-1.5 text-sm text-surface-600 hover:text-surface-900 transition-colors">
+          <IconArrowLeft className="w-4 h-4" />
+          Dashboard
+        </Link>
+      }
+    >
+      {error && (
+        <Alert variant="error" className="mb-6">{error}</Alert>
+      )}
+
+      <Card className="mb-6">
+        <div className="flex flex-col md:flex-row gap-3 md:items-end">
+          <div className="flex-1">
+            <Input
+              type="date"
+              value={day}
+              onChange={(e) => setDay(e.target.value)}
+            />
+          </div>
           <div>
-            <h1 className="text-xl font-bold text-gray-900">Citas / Consultas</h1>
-            <p className="text-sm text-gray-500">Administración clínica</p>
-          </div>
-          <div className="flex items-center gap-4">
-            <Link href="/admin" className="text-sm text-primary hover:underline">
-              Volver
-            </Link>
+            <Button onClick={load} disabled={loading}>
+              <IconCalendar className="w-4 h-4" />
+              Cargar
+            </Button>
           </div>
         </div>
-      </header>
+      </Card>
 
-      <main className="max-w-6xl mx-auto px-6 py-8">
-        <div className="bg-white rounded-lg shadow-md p-6">
-          <div className="flex flex-col md:flex-row gap-3 md:items-end md:justify-between">
-            <div>
-              <label className="block text-sm font-medium mb-1">Día</label>
-              <input
-                type="date"
-                className="border rounded-md px-3 py-2"
-                value={day}
-                onChange={(e) => setDay(e.target.value)}
-              />
-            </div>
-            <div>
-              <button
-                type="button"
-                onClick={load}
-                className="px-4 py-2 rounded-md bg-primary text-white hover:bg-opacity-90"
-              >
-                Cargar
-              </button>
-            </div>
+      {loading ? (
+        <div className="flex items-center justify-center py-12">
+          <div className="inline-flex items-center gap-3">
+            <div className="animate-spin rounded-full h-5 w-5 border-2 border-brand-500 border-t-transparent"></div>
+            <span className="text-sm text-surface-500">Cargando consultas…</span>
           </div>
-
-          {error && (
-            <div className="mt-4 rounded-md bg-red-50 border border-red-200 px-3 py-2 text-sm text-red-700">
-              {error}
-            </div>
-          )}
-
-          <div className="mt-6">
-            {loading ? (
-              <div className="text-sm text-gray-600">Cargando…</div>
-            ) : items.length ? (
-              <div className="overflow-x-auto">
-                <table className="min-w-full text-sm">
-                  <thead>
-                    <tr className="text-left text-gray-500">
-                      <th className="py-2">Hora</th>
-                      <th className="py-2">Paciente</th>
-                      <th className="py-2">Médico</th>
-                      <th className="py-2">Tipo</th>
-                      <th className="py-2">Estado</th>
-                      <th className="py-2">Acción</th>
+        </div>
+      ) : items.length > 0 ? (
+        <Card padding={false}>
+          <div className="overflow-x-auto">
+            <table className="min-w-full">
+              <thead>
+                <tr className="border-b border-surface-200 bg-surface-50">
+                  <th className="px-6 py-3 text-left text-xs font-medium text-surface-500 uppercase tracking-wider">Hora</th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-surface-500 uppercase tracking-wider">Paciente</th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-surface-500 uppercase tracking-wider">Médico</th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-surface-500 uppercase tracking-wider">Tipo</th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-surface-500 uppercase tracking-wider">Estado</th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-surface-500 uppercase tracking-wider">Acciones</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-surface-100">
+                {items.map((c) => {
+                  const time = new Date(c.scheduled_at).toLocaleTimeString([], {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  })
+                  return (
+                    <tr key={c.id} className="hover:bg-surface-50 transition-colors">
+                      <td className="px-6 py-4">
+                        <div className="flex items-center gap-2">
+                          <IconClock className="w-4 h-4 text-surface-400" />
+                          <span className="text-sm font-medium text-surface-900">{time}</span>
+                        </div>
+                      </td>
+                      <td className="px-6 py-4">
+                        <div className="flex items-center gap-3">
+                          <div className="w-8 h-8 rounded-full bg-brand-50 flex items-center justify-center">
+                            <IconUsers className="w-4 h-4 text-brand-600" />
+                          </div>
+                          <div>
+                            <div className="text-sm font-medium text-surface-900">{c.patient.full_name || c.patient.email}</div>
+                            <div className="text-xs text-surface-400">{c.patient.phone || '—'}</div>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-6 py-4">
+                        <div className="flex items-center gap-3">
+                          <div className="w-8 h-8 rounded-full bg-success-50 flex items-center justify-center">
+                            <IconStethoscope className="w-4 h-4 text-success-600" />
+                          </div>
+                          <div>
+                            <div className="text-sm font-medium text-surface-900">{c.doctor.full_name || c.doctor.email}</div>
+                            <div className="text-xs text-surface-400">{c.doctor.specialty || '—'}</div>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-6 py-4">
+                        <Badge variant="neutral">{c.consultation_type}</Badge>
+                      </td>
+                      <td className="px-6 py-4">
+                        {getStatusBadge(c.status)}
+                      </td>
+                      <td className="px-6 py-4">
+                        <div className="flex items-center gap-2">
+                          {c.status !== 'confirmed' && (
+                            <Button size="sm" variant="success" onClick={() => setStatus(c.id, 'confirmed')}>
+                              <IconCheck className="w-3.5 h-3.5" />
+                              Confirmar
+                            </Button>
+                          )}
+                          {c.status !== 'cancelled' && (
+                            <Button size="sm" variant="danger" onClick={() => setStatus(c.id, 'cancelled')}>
+                              <IconX className="w-3.5 h-3.5" />
+                              Cancelar
+                            </Button>
+                          )}
+                        </div>
+                      </td>
                     </tr>
-                  </thead>
-                  <tbody>
-                    {items.map((c) => {
-                      const time = new Date(c.scheduled_at).toLocaleTimeString([], {
-                        hour: '2-digit',
-                        minute: '2-digit',
-                      })
-                      return (
-                        <tr key={c.id} className="border-t">
-                          <td className="py-2 pr-4 font-medium text-gray-900">{time}</td>
-                          <td className="py-2 pr-4">
-                            <div className="font-medium text-gray-900">{c.patient.full_name || c.patient.email}</div>
-                            <div className="text-xs text-gray-500">{c.patient.phone || '—'}</div>
-                          </td>
-                          <td className="py-2 pr-4">
-                            <div className="font-medium text-gray-900">{c.doctor.full_name || c.doctor.email}</div>
-                            <div className="text-xs text-gray-500">{c.doctor.specialty || '—'}</div>
-                          </td>
-                          <td className="py-2 pr-4">{c.consultation_type}</td>
-                          <td className="py-2 pr-4">{c.status}</td>
-                          <td className="py-2 pr-4">
-                            <div className="flex items-center gap-2">
-                              <button
-                                type="button"
-                                onClick={() => setStatus(c.id, 'confirmed')}
-                                className="px-3 py-1 rounded-md border hover:bg-gray-50"
-                              >
-                                Confirmar
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setStatus(c.id, 'cancelled')}
-                                className="px-3 py-1 rounded-md border hover:bg-gray-50"
-                              >
-                                Cancelar
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      )
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <div className="text-sm text-gray-600">No hay citas para este día.</div>
-            )}
+                  )
+                })}
+              </tbody>
+            </table>
           </div>
-        </div>
-      </main>
-    </div>
+        </Card>
+      ) : (
+        <EmptyState
+          title="Sin consultas"
+          description="No hay citas programadas para este día."
+        />
+      )}
+    </SidebarLayout>
   )
 }

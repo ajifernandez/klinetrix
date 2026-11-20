@@ -4,6 +4,20 @@ import { useEffect, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { getToken } from '@/lib/api'
+import SidebarLayout from '@/components/ui/layout'
+import { Badge, Card, Alert, Button, ProgressBar, EmptyState } from '@/components/ui/components'
+import {
+  IconBuilding,
+  IconArrowLeft,
+  IconUsers,
+  IconCalendar,
+  IconVideo,
+  IconDollarSign,
+  IconShield,
+  IconActivity,
+  IconClipboard,
+  IconMask,
+} from '@/components/ui/icons'
 
 interface ClinicDetail {
     clinic_id: number
@@ -98,7 +112,6 @@ export default function ClinicDetailPage() {
 
             setImpersonateSuccess(`Ahora emulas a ${data.target_user_email}. Redirigiendo...`)
             setTimeout(() => {
-                // Redirect to the appropriate dashboard based on the impersonated user's role
                 const role = data.target_user_role
                 if (role === 'specialist' || role === 'doctor') {
                     router.push('/doctor')
@@ -146,210 +159,234 @@ export default function ClinicDetailPage() {
         }
     }
 
+    const logout = () => {
+        localStorage.removeItem('superadmin_token')
+        router.push('/login')
+    }
+
+    const getUsageColor = (used: number, limit: number) => {
+        const pct = limit === 0 ? 0 : (used / limit) * 100
+        if (pct >= 90) return 'danger'
+        if (pct >= 70) return 'warning'
+        return 'success'
+    }
+
+    const getStatusBadge = (status: string) => {
+        switch (status) {
+            case 'active': return <Badge variant="success">Activa</Badge>
+            case 'suspended': return <Badge variant="danger">Suspendida</Badge>
+            case 'trial': return <Badge variant="warning">Trial</Badge>
+            default: return <Badge variant="neutral">{status}</Badge>
+        }
+    }
+
+    const getWarningBadge = (level: string) => {
+        switch (level) {
+            case 'red': return <Badge variant="danger">Crítico</Badge>
+            case 'yellow': return <Badge variant="warning">Advertencia</Badge>
+            case 'green': return <Badge variant="success">Normal</Badge>
+            default: return <Badge variant="neutral">{level}</Badge>
+        }
+    }
+
     if (loading) {
         return (
-            <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-                <div className="text-gray-500">Cargando...</div>
+            <div className="min-h-screen bg-surface-50 flex items-center justify-center">
+                <div className="inline-flex items-center gap-3">
+                    <div className="animate-spin rounded-full h-5 w-5 border-2 border-brand-500 border-t-transparent"></div>
+                    <span className="text-sm text-surface-500">Cargando...</span>
+                </div>
             </div>
         )
     }
 
     if (!clinic) {
         return (
-            <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-                <div className="text-gray-500">Clínica no encontrada</div>
+            <div className="min-h-screen bg-surface-50 flex items-center justify-center">
+                <EmptyState title="Clínica no encontrada" description="La clínica que buscas no existe o ha sido eliminada." />
             </div>
         )
     }
 
-    const getUsagePercentage = (used: number, limit: number) => {
-        if (limit === 0) return 0
-        return Math.min(100, (used / limit) * 100)
-    }
-
-    const getStatusBadge = (status: string) => {
-        switch (status) {
-            case 'active': return 'bg-green-100 text-green-800'
-            case 'suspended': return 'bg-red-100 text-red-800'
-            case 'trial': return 'bg-blue-100 text-blue-800'
-            default: return 'bg-gray-100 text-gray-800'
-        }
-    }
+    const navItems = [
+        { label: 'Dashboard', href: '/superadmin', icon: <IconActivity className="w-4 h-4" /> },
+        { label: 'Clínicas', href: '/superadmin', icon: <IconBuilding className="w-4 h-4" />, active: true },
+    ]
 
     return (
-        <div className="min-h-screen bg-gray-50">
-            <header className="bg-white shadow">
-                <div className="max-w-7xl mx-auto px-4 py-4 flex items-center justify-between">
-                    <div className="flex items-center gap-4">
-                        <Link
-                            href="/superadmin"
-                            className="text-sm text-gray-600 hover:text-gray-900"
-                        >
-                            ← Volver
-                        </Link>
-                        <h1 className="text-2xl font-bold text-gray-900">{clinic.name}</h1>
-                        <span className={`px-2 py-1 rounded-full text-xs font-medium ${getStatusBadge(clinic.status)}`}>
-                            {clinic.status}
-                        </span>
-                    </div>
-                    <div>
-                        <button
-                            onClick={handleImpersonateClinic}
-                            disabled={impersonating || clinic.status === 'suspended'}
-                            className="px-4 py-2 bg-purple-600 text-white rounded-lg text-sm hover:bg-purple-700 disabled:opacity-50 disabled:cursor-not-allowed"
-                        >
-                            {impersonating ? 'Emulando...' : '🎭 Emular como admin'}
-                        </button>
-                    </div>
+        <SidebarLayout
+            brand="Telemed"
+            title={clinic.name}
+            subtitle={`Clínica · ${clinic.clinic_id}`}
+            navItems={navItems}
+            onLogout={logout}
+            rightActions={
+                <div className="flex items-center gap-3">
+                    {getStatusBadge(clinic.status)}
+                    <Button
+                        size="sm"
+                        variant="primary"
+                        onClick={handleImpersonateClinic}
+                        disabled={impersonating || clinic.status === 'suspended'}
+                    >
+                        <IconMask className="w-4 h-4" />
+                        {impersonating ? 'Emulando...' : 'Emular como admin'}
+                    </Button>
                 </div>
-            </header>
-
+            }
+        >
             {impersonateError && (
-                <div className="max-w-7xl mx-auto px-4 mt-4">
-                    <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-600">
-                        {impersonateError}
-                    </div>
-                </div>
+                <Alert variant="error" className="mb-6">{impersonateError}</Alert>
             )}
             {impersonateSuccess && (
-                <div className="max-w-7xl mx-auto px-4 mt-4">
-                    <div className="p-3 bg-green-50 border border-green-200 rounded-lg text-sm text-green-600">
-                        {impersonateSuccess}
-                    </div>
-                </div>
+                <Alert variant="success" className="mb-6">{impersonateSuccess}</Alert>
             )}
 
-            <main className="max-w-7xl mx-auto px-4 py-8">
-                {/* Info General */}
-                <div className="bg-white rounded-lg shadow p-6 mb-6">
-                    <h2 className="text-lg font-semibold mb-4">Información General</h2>
-                    <div className="grid grid-cols-2 gap-4">
-                        <div>
-                            <div className="text-sm text-gray-500">Plan</div>
-                            <div className="font-medium">{clinic.plan_name || 'Sin plan'}</div>
-                        </div>
-                        <div>
-                            <div className="text-sm text-gray-500">Dominio</div>
-                            <div className="font-medium">{clinic.domain || '-'}</div>
-                        </div>
-                        <div>
-                            <div className="text-sm text-gray-500">Fallos de pago</div>
-                            <div className="font-medium">{clinic.payment_failures}</div>
-                        </div>
-                        <div>
-                            <div className="text-sm text-gray-500">Ingresos del mes</div>
-                            <div className="font-medium">{clinic.monthly_revenue.toFixed(2)}€</div>
-                        </div>
-                    </div>
-                    {clinic.suspension_reason && (
-                        <div className="mt-4 p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-600">
-                            <strong>Motivo de suspensión:</strong> {clinic.suspension_reason}
-                        </div>
-                    )}
+            {/* Info General */}
+            <Card className="mb-6">
+                <div className="flex items-center gap-2 mb-4">
+                    <IconBuilding className="w-5 h-5 text-surface-400" />
+                    <h2 className="text-base font-semibold text-surface-900">Información General</h2>
                 </div>
-
-                {/* Límites y Uso */}
-                <div className="bg-white rounded-lg shadow p-6 mb-6">
-                    <h2 className="text-lg font-semibold mb-4">Límites y Uso</h2>
-                    <div className="space-y-4">
-                        <div>
-                            <div className="flex justify-between text-sm mb-1">
-                                <span>Consultas</span>
-                                <span>{clinic.consultations_used}/{clinic.consultations_limit}</span>
-                            </div>
-                            <div className="w-full bg-gray-200 rounded-full h-2">
-                                <div
-                                    className="h-2 rounded-full bg-blue-500"
-                                    style={{ width: `${getUsagePercentage(clinic.consultations_used, clinic.consultations_limit)}%` }}
-                                />
-                            </div>
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
+                    <div>
+                        <div className="flex items-center gap-1.5 text-xs text-surface-500 mb-1">
+                            <IconClipboard className="w-3.5 h-3.5" />
+                            Plan
                         </div>
-                        <div>
-                            <div className="flex justify-between text-sm mb-1">
-                                <span>Doctores</span>
-                                <span>{clinic.doctors_used}/{clinic.doctors_limit}</span>
-                            </div>
-                            <div className="w-full bg-gray-200 rounded-full h-2">
-                                <div
-                                    className="h-2 rounded-full bg-blue-500"
-                                    style={{ width: `${getUsagePercentage(clinic.doctors_used, clinic.doctors_limit)}%` }}
-                                />
-                            </div>
-                        </div>
-                        <div>
-                            <div className="flex justify-between text-sm mb-1">
-                                <span>Gabinetes</span>
-                                <span>{clinic.rooms_used}/{clinic.rooms_limit}</span>
-                            </div>
-                            <div className="w-full bg-gray-200 rounded-full h-2">
-                                <div
-                                    className="h-2 rounded-full bg-blue-500"
-                                    style={{ width: `${getUsagePercentage(clinic.rooms_used, clinic.rooms_limit)}%` }}
-                                />
-                            </div>
-                        </div>
+                        <div className="text-sm font-medium text-surface-900">{clinic.plan_name || 'Sin plan'}</div>
                     </div>
-                    <div className="mt-4 text-sm text-gray-500">
-                        Minutos de video: {clinic.video_minutes} | Almacenamiento: {clinic.storage_mb}MB
+                    <div>
+                        <div className="flex items-center gap-1.5 text-xs text-surface-500 mb-1">
+                            <IconShield className="w-3.5 h-3.5" />
+                            Nivel
+                        </div>
+                        <div>{getWarningBadge(clinic.warning_level)}</div>
+                    </div>
+                    <div>
+                        <div className="flex items-center gap-1.5 text-xs text-surface-500 mb-1">
+                            <IconDollarSign className="w-3.5 h-3.5" />
+                            Ingresos del mes
+                        </div>
+                        <div className="text-sm font-medium text-surface-900">{clinic.monthly_revenue.toFixed(2)}€</div>
+                    </div>
+                    <div>
+                        <div className="flex items-center gap-1.5 text-xs text-surface-500 mb-1">
+                            Fallos de pago
+                        </div>
+                        <div className="text-sm font-medium text-surface-900">{clinic.payment_failures}</div>
                     </div>
                 </div>
+                {clinic.suspension_reason && (
+                    <Alert variant="error" className="mt-4">
+                        <strong>Motivo de suspensión:</strong> {clinic.suspension_reason}
+                    </Alert>
+                )}
+            </Card>
 
-                {/* Overrides */}
-                {clinic.overrides.length > 0 && (
-                    <div className="bg-white rounded-lg shadow p-6 mb-6">
-                        <h2 className="text-lg font-semibold mb-4">Overrides Activos</h2>
-                        <table className="min-w-full divide-y divide-gray-200">
+            {/* Límites y Uso */}
+            <Card className="mb-6">
+                <div className="flex items-center gap-2 mb-4">
+                    <IconActivity className="w-5 h-5 text-surface-400" />
+                    <h2 className="text-base font-semibold text-surface-900">Límites y Uso</h2>
+                </div>
+                <div className="space-y-5">
+                    <ProgressBar
+                        value={clinic.consultations_used}
+                        max={clinic.consultations_limit}
+                        color={getUsageColor(clinic.consultations_used, clinic.consultations_limit)}
+                        showLabel={true}
+                    />
+                    <ProgressBar
+                        value={clinic.doctors_used}
+                        max={clinic.doctors_limit}
+                        color={getUsageColor(clinic.doctors_used, clinic.doctors_limit)}
+                        showLabel={true}
+                    />
+                    <ProgressBar
+                        value={clinic.rooms_used}
+                        max={clinic.rooms_limit}
+                        color={getUsageColor(clinic.rooms_used, clinic.rooms_limit)}
+                        showLabel={true}
+                    />
+                </div>
+                <div className="mt-5 flex items-center gap-4 text-xs text-surface-500">
+                    <span className="flex items-center gap-1.5">
+                        <IconVideo className="w-3.5 h-3.5" />
+                        {clinic.video_minutes} min video
+                    </span>
+                    <span>Almacenamiento: {clinic.storage_mb}MB</span>
+                </div>
+            </Card>
+
+            {/* Overrides */}
+            {clinic.overrides.length > 0 && (
+                <Card className="mb-6" padding={false}>
+                    <div className="px-6 py-4 border-b border-surface-200">
+                        <h2 className="text-base font-semibold text-surface-900">Overrides Activos</h2>
+                    </div>
+                    <div className="overflow-x-auto">
+                        <table className="min-w-full">
                             <thead>
-                                <tr>
-                                    <th className="text-left text-xs font-medium text-gray-500 uppercase">Tipo</th>
-                                    <th className="text-left text-xs font-medium text-gray-500 uppercase">Extra</th>
-                                    <th className="text-left text-xs font-medium text-gray-500 uppercase">Expira</th>
-                                    <th className="text-left text-xs font-medium text-gray-500 uppercase">Motivo</th>
+                                <tr className="bg-surface-50">
+                                    <th className="px-6 py-3 text-left text-xs font-medium text-surface-500 uppercase tracking-wider">Tipo</th>
+                                    <th className="px-6 py-3 text-left text-xs font-medium text-surface-500 uppercase tracking-wider">Extra</th>
+                                    <th className="px-6 py-3 text-left text-xs font-medium text-surface-500 uppercase tracking-wider">Expira</th>
+                                    <th className="px-6 py-3 text-left text-xs font-medium text-surface-500 uppercase tracking-wider">Motivo</th>
                                 </tr>
                             </thead>
-                            <tbody className="divide-y divide-gray-200">
+                            <tbody className="divide-y divide-surface-100">
                                 {clinic.overrides.map(o => (
-                                    <tr key={o.id}>
-                                        <td className="py-2 text-sm">{o.override_type}</td>
-                                        <td className="py-2 text-sm">+{o.extra_limit}</td>
-                                        <td className="py-2 text-sm">{new Date(o.expires_at).toLocaleDateString()}</td>
-                                        <td className="py-2 text-sm">{o.reason || '-'}</td>
+                                    <tr key={o.id} className="hover:bg-surface-50 transition-colors">
+                                        <td className="px-6 py-3 text-sm">{o.override_type}</td>
+                                        <td className="px-6 py-3 text-sm">+{o.extra_limit}</td>
+                                        <td className="px-6 py-3 text-sm">{new Date(o.expires_at).toLocaleDateString('es-ES')}</td>
+                                        <td className="px-6 py-3 text-sm text-surface-500">{o.reason || '—'}</td>
                                     </tr>
                                 ))}
                             </tbody>
                         </table>
                     </div>
-                )}
+                </Card>
+            )}
 
-                {/* Facturas */}
-                {clinic.invoices.length > 0 && (
-                    <div className="bg-white rounded-lg shadow p-6 mb-6">
-                        <h2 className="text-lg font-semibold mb-4">Historial de Facturas</h2>
-                        <table className="min-w-full divide-y divide-gray-200">
+            {/* Facturas */}
+            {clinic.invoices.length > 0 && (
+                <Card padding={false}>
+                    <div className="px-6 py-4 border-b border-surface-200">
+                        <h2 className="text-base font-semibold text-surface-900">Historial de Facturas</h2>
+                    </div>
+                    <div className="overflow-x-auto">
+                        <table className="min-w-full">
                             <thead>
-                                <tr>
-                                    <th className="text-left text-xs font-medium text-gray-500 uppercase">Mes</th>
-                                    <th className="text-left text-xs font-medium text-gray-500 uppercase">Monto</th>
-                                    <th className="text-left text-xs font-medium text-gray-500 uppercase">Estado</th>
-                                    <th className="text-left text-xs font-medium text-gray-500 uppercase">Vence</th>
-                                    <th className="text-left text-xs font-medium text-gray-500 uppercase">Pagada</th>
+                                <tr className="bg-surface-50">
+                                    <th className="px-6 py-3 text-left text-xs font-medium text-surface-500 uppercase tracking-wider">Mes</th>
+                                    <th className="px-6 py-3 text-left text-xs font-medium text-surface-500 uppercase tracking-wider">Monto</th>
+                                    <th className="px-6 py-3 text-left text-xs font-medium text-surface-500 uppercase tracking-wider">Estado</th>
+                                    <th className="px-6 py-3 text-left text-xs font-medium text-surface-500 uppercase tracking-wider">Vence</th>
+                                    <th className="px-6 py-3 text-left text-xs font-medium text-surface-500 uppercase tracking-wider">Pagada</th>
                                 </tr>
                             </thead>
-                            <tbody className="divide-y divide-gray-200">
+                            <tbody className="divide-y divide-surface-100">
                                 {clinic.invoices.map(inv => (
-                                    <tr key={inv.id}>
-                                        <td className="py-2 text-sm">{inv.month}</td>
-                                        <td className="py-2 text-sm font-medium">{inv.total_amount.toFixed(2)}€</td>
-                                        <td className="py-2 text-sm">{inv.status}</td>
-                                        <td className="py-2 text-sm">{new Date(inv.due_date).toLocaleDateString()}</td>
-                                        <td className="py-2 text-sm">{inv.paid_at ? new Date(inv.paid_at).toLocaleDateString() : '-'}</td>
+                                    <tr key={inv.id} className="hover:bg-surface-50 transition-colors">
+                                        <td className="px-6 py-3 text-sm">{inv.month}</td>
+                                        <td className="px-6 py-3 text-sm font-medium text-surface-900">{inv.total_amount.toFixed(2)}€</td>
+                                        <td className="px-6 py-3">
+                                            {inv.status === 'paid' ? <Badge variant="success">Pagada</Badge> :
+                                             inv.status === 'pending' ? <Badge variant="warning">Pendiente</Badge> :
+                                             inv.status === 'overdue' ? <Badge variant="danger">Vencida</Badge> :
+                                             <Badge variant="neutral">{inv.status}</Badge>}
+                                        </td>
+                                        <td className="px-6 py-3 text-sm text-surface-500">{new Date(inv.due_date).toLocaleDateString('es-ES')}</td>
+                                        <td className="px-6 py-3 text-sm text-surface-500">{inv.paid_at ? new Date(inv.paid_at).toLocaleDateString('es-ES') : '—'}</td>
                                     </tr>
                                 ))}
                             </tbody>
                         </table>
                     </div>
-                )}
-            </main>
-        </div>
+                </Card>
+            )}
+        </SidebarLayout>
     )
 }
