@@ -350,7 +350,7 @@ export default function MedicalProfessionalsAdminPage() {
                           {p.license_number && <span>· {p.license_number}</span>}
                         </div>
                         <div className="flex items-center gap-2 mt-1">
-                          {getRoleBadge(p.role)}
+                          {getRoleBadge(p.role ?? null)}
                           <Badge variant={p.is_active ? 'success' : 'danger'}>
                             {p.is_active ? 'Activo' : 'Inactivo'}
                           </Badge>
