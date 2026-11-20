@@ -1,0 +1,104 @@
+"""Tenant middleware for multi-tenancy detection and filtering."""
+from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.requests import Request
+from starlette.responses import Response, JSONResponse
+from starlette.status import HTTP_403_FORBIDDEN
+
+from app.db.session import SessionLocal
+from app.models.clinic import Clinic
+from app.models.user import User
+
+
+class TenantMiddleware(BaseHTTPMiddleware):
+    """Detect clinic from request and attach clinic_id to request.state.
+    
+    Detection order:
+    1. X-Clinic-Id header (for direct API calls)
+    2. Authenticated user's clinic_id (fallback)
+    
+    Superadmin users bypass tenant filtering.
+    Suspended clinics get 403 responses.
+    """
+
+    async def dispatch(self, request: Request, call_next) -> Response:
+        # Skip tenant check for public endpoints
+        public_paths = [
+            "/api/health",
+            "/api/docs",
+            "/api/redoc",
+            "/api/openapi.json",
+        ]
+        if request.url.path in public_paths:
+            return await call_next(request)
+
+        # Skip for static files
+        if request.url.path.startswith("/static/"):
+            return await call_next(request)
+
+        db = SessionLocal()
+        try:
+            # Try to detect clinic from header first
+            clinic_id = request.headers.get("x-clinic-id")
+
+            # If no header, try to get from authenticated user
+            if not clinic_id:
+                token = request.headers.get("authorization", "")
+                if token.startswith("Bearer "):
+                    token = token[7:]
+                    user = self._get_user_from_token(token, db)
+                    if user:
+                        clinic_id = str(user.clinic_id) if user.clinic_id else None
+                        # Superadmin bypasses tenant filtering
+                        if user.is_superuser:
+                            request.state.is_superuser = True
+                            request.state.current_user = user
+                            response = await call_next(request)
+                            return response
+
+            if clinic_id:
+                try:
+                    clinic_id_int = int(clinic_id)
+                    clinic = db.query(Clinic).filter(Clinic.id == clinic_id_int).first()
+
+                    if clinic:
+                        # Check if clinic is suspended
+                        if clinic.status == "suspended":
+                            return JSONResponse(
+                                status_code=HTTP_403_FORBIDDEN,
+                                content={
+                                    "detail": "Clinic access suspended. Please contact support.",
+                                    "suspension_reason": clinic.suspension_reason,
+                                },
+                            )
+                        request.state.clinic_id = clinic_id_int
+                        request.state.clinic = clinic
+                    else:
+                        # Clinic not found, but continue request (might be unassigned user)
+                        pass
+                except (ValueError, TypeError):
+                    pass
+
+            response = await call_next(request)
+            return response
+
+        finally:
+            db.close()
+
+    def _get_user_from_token(self, token: str, db) -> User:
+        """Decode JWT token and return user."""
+        try:
+            from jose import JWTError, jwt
+            from app.core.config import get_settings
+
+            settings = get_settings()
+            payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
+            user_id = payload.get("sub")
+            token_type = payload.get("type", "access")
+
+            if user_id is None or token_type != "access":
+                return None
+
+            user = db.query(User).filter(User.id == int(user_id)).first()
+            return user
+        except (JWTError, ValueError, TypeError):
+            return None

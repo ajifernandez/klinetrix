@@ -8,9 +8,11 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api.api_v1 import api_router
 from app.core.config import get_settings
 from app.core.security import get_password_hash
+from app.core.tenant_middleware import TenantMiddleware
 from app.db.session import Base, SessionLocal, engine
 from app.models import consultation  # noqa: F401
 from app.models.clinic import Clinic  # noqa: F401
+from app.models.plan import Plan, ClinicUsage, ClinicLimitOverride, Invoice  # noqa: F401
 from app.models.user import User, Patient
 from app.models.history import ClinicalRecord
 from app.models.template import ClinicalTemplate
@@ -56,6 +58,95 @@ def _seed_it_admin():
             existing.role = "it_admin"
             existing.is_superuser = True
             db.commit()
+    finally:
+        db.close()
+
+
+def _seed_default_plan():
+    """Create default SaaS plans if they don't exist."""
+    db = SessionLocal()
+    try:
+        existing = db.query(Plan).count()
+        if existing > 0:
+            print(f"Plans already exist ({existing}), skipping plan seed")
+            db.close()
+            return
+
+        from decimal import Decimal
+
+        default_plans = [
+            Plan(
+                name="Starter",
+                description="Plan básico para clínicas pequeñas",
+                monthly_price=Decimal("99.00"),
+                currency="EUR",
+                consultations_limit=50,
+                doctors_limit=3,
+                rooms_limit=2,
+                storage_limit_gb=5,
+                excess_consultation_price=Decimal("2.00"),
+                excess_doctor_price=Decimal("15.00"),
+                excess_room_price=Decimal("10.00"),
+            ),
+            Plan(
+                name="Professional",
+                description="Plan para clínicas en crecimiento",
+                monthly_price=Decimal("199.00"),
+                currency="EUR",
+                consultations_limit=200,
+                doctors_limit=10,
+                rooms_limit=5,
+                storage_limit_gb=20,
+                excess_consultation_price=Decimal("1.50"),
+                excess_doctor_price=Decimal("12.00"),
+                excess_room_price=Decimal("8.00"),
+            ),
+            Plan(
+                name="Enterprise",
+                description="Plan para grandes clínicas y grupos médicos",
+                monthly_price=Decimal("499.00"),
+                currency="EUR",
+                consultations_limit=1000,
+                doctors_limit=50,
+                rooms_limit=20,
+                storage_limit_gb=100,
+                excess_consultation_price=Decimal("1.00"),
+                excess_doctor_price=Decimal("10.00"),
+                excess_room_price=Decimal("5.00"),
+            ),
+        ]
+        for plan in default_plans:
+            db.add(plan)
+        db.commit()
+        print(f"Created {len(default_plans)} default plans")
+    except Exception as e:
+        print(f"Error seeding default plans: {e}")
+        db.rollback()
+    finally:
+        db.close()
+
+
+def _assign_plan_to_clinic():
+    """Assign the Starter plan to the default demo clinic if not already assigned."""
+    db = SessionLocal()
+    try:
+        clinic = db.query(Clinic).first()
+        if not clinic:
+            db.close()
+            return
+        if clinic.plan_id:
+            print(f"Clinic {clinic.id} already has plan {clinic.plan_id}")
+            db.close()
+            return
+        starter_plan = db.query(Plan).filter(Plan.name == "Starter").first()
+        if starter_plan:
+            clinic.plan_id = starter_plan.id
+            clinic.status = "active"
+            db.commit()
+            print(f"Assigned 'Starter' plan to clinic '{clinic.name}'")
+    except Exception as e:
+        print(f"Error assigning plan to clinic: {e}")
+        db.rollback()
     finally:
         db.close()
 
@@ -122,6 +213,7 @@ def _seed_demo_consultations(doctor_id: int):
             consultation = Consultation(
                 patient_id=patient.id,
                 doctor_id=doctor_id,
+                clinic_id=doctor.clinic_id,
                 consultation_type=random.choice(consultation_types),
                 specialty=random.choice(specialties),
                 reason_for_visit=random.choice(reasons),
@@ -146,6 +238,7 @@ def _seed_demo_consultations(doctor_id: int):
                 )
                 payment = Payment(
                     consultation_id=consultation.id,
+                    clinic_id=doctor.clinic_id,
                     amount=amount,
                     currency="EUR",
                     status=payment_status,
@@ -394,7 +487,9 @@ async def lifespan(app: FastAPI):
     # Startup
     _create_tables()
     _seed_it_admin()
+    _seed_default_plan()
     _seed_demo_data()
+    _assign_plan_to_clinic()
     print("Telemed backend started successfully")
     yield
     # Shutdown
@@ -410,6 +505,8 @@ app = FastAPI(
     redirect_slashes=False,
 )
 
+
+app.add_middleware(TenantMiddleware)
 
 app.add_middleware(
     CORSMiddleware,

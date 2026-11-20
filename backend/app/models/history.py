@@ -11,6 +11,7 @@ class ClinicalRecord(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     patient_id = Column(Integer, ForeignKey("patients.id"), nullable=False, index=True)
+    clinic_id = Column(Integer, ForeignKey("clinics.id"), nullable=True)
 
     chief_complaint = Column(Text, nullable=True)
     background = Column(Text, nullable=True)
@@ -22,3 +23,4 @@ class ClinicalRecord(Base):
     created_at = Column(DateTime, default=datetime.utcnow)
 
     patient = relationship("Patient", back_populates="clinical_records")
+    clinic = relationship("Clinic")

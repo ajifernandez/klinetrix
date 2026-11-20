@@ -18,6 +18,8 @@ class ClinicalTemplate(Base):
     medications = Column(Text, nullable=True)
     created_at = Column(DateTime, nullable=False)
     created_by_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    clinic_id = Column(Integer, ForeignKey("clinics.id"), nullable=True)
 
     # Relationships
     created_by = relationship("User", foreign_keys=[created_by_id])
+    clinic = relationship("Clinic")

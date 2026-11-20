@@ -19,6 +19,8 @@ from app.schemas.consultation import (
     StaffConsultationCreate,
 )
 from app.services.email import get_email_service
+from app.services.limit_checker import check_consultation_limit
+from app.services.usage_tracker import track_consultation
 
 router = APIRouter()
 
@@ -69,9 +71,20 @@ def public_book_consultation(payload: PublicBookingCreate, db: Session = Depends
             status_code=status.HTTP_400_BAD_REQUEST, detail="Doctor not found"
         )
 
+    # Check clinic consultation limit
+    clinic_id = doctor.clinic_id
+    if clinic_id:
+        limit_check = check_consultation_limit(clinic_id, db)
+        if not limit_check.allowed:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=limit_check.message,
+            )
+
     consultation = Consultation(
         patient_id=patient.id,
         doctor_id=doctor.id,
+        clinic_id=doctor.clinic_id,
         consultation_type=ConsultationType.VIDEO.value,
         specialty=payload.specialty,
         reason_for_visit=payload.reason_for_visit,
@@ -151,9 +164,20 @@ def create_consultation_staff(
     if not doctor:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Doctor not found")
 
+    # Check clinic consultation limit
+    clinic_id = doctor.clinic_id
+    if clinic_id:
+        limit_check = check_consultation_limit(clinic_id, db)
+        if not limit_check.allowed:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=limit_check.message,
+            )
+
     consultation = Consultation(
         patient_id=patient.id,
         doctor_id=doctor.id,
+        clinic_id=doctor.clinic_id,
         consultation_type=payload.consultation_type.value,
         specialty=payload.specialty,
         reason_for_visit=payload.reason_for_visit,
@@ -164,6 +188,10 @@ def create_consultation_staff(
     db.add(consultation)
     db.commit()
     db.refresh(consultation)
+
+    # Track usage
+    if doctor.clinic_id:
+        track_consultation(doctor.clinic_id, db)
 
     if payload.consultation_type == ConsultationType.VIDEO:
         room_name, room_url = _generate_jitsi_room(consultation.id)
