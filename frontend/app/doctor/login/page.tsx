@@ -3,16 +3,12 @@
 import Link from 'next/link'
 import { useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { getApiBase } from '@/lib/api'
 
 export default function DoctorLoginPage() {
   const router = useRouter()
 
-  const apiBase = useMemo(() => {
-    return (
-      process.env.NEXT_PUBLIC_API_BASE ||
-      'http://localhost:8000/api/v1'
-    )
-  }, [])
+  const apiBase = getApiBase()
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')

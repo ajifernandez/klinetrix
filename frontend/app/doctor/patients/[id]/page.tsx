@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { useEffect, useMemo, useState } from 'react'
 import { useRouter, useParams } from 'next/navigation'
+import { getApiBase } from '@/lib/api'
 
 type ClinicalRecord = {
   id: number
@@ -58,9 +59,7 @@ export default function DoctorPatientDetailPage() {
   const params = useParams()
   const patientId = params?.id as string
 
-  const apiBase = useMemo(() => {
-    return process.env.NEXT_PUBLIC_API_BASE || 'http://localhost:8000/api/v1'
-  }, [])
+  const apiBase = getApiBase()
 
   const [loadingPatient, setLoadingPatient] = useState(true)
   const [loadingHistory, setLoadingHistory] = useState(true)

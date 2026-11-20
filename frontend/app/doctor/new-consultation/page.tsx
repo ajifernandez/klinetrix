@@ -3,15 +3,14 @@
 import Link from 'next/link'
 import { useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { getApiBase } from '@/lib/api'
 
 type ConsultationType = 'video' | 'phone' | 'in_person'
 
 export default function NewConsultationPage() {
   const router = useRouter()
 
-  const apiBase = useMemo(() => {
-    return process.env.NEXT_PUBLIC_API_BASE || 'http://localhost:8000/api/v1'
-  }, [])
+  const apiBase = getApiBase()
 
   const [consultationType, setConsultationType] = useState<ConsultationType>('video')
   const [specialty, setSpecialty] = useState('')
