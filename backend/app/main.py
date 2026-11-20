@@ -478,7 +478,15 @@ def _seed_demo_data():
         db.close()
 
     # Seed demo consultations and payments (separate DB session)
-    _seed_demo_consultations(doctor.id)
+    # Re-query the doctor ID since the previous session is closed
+    db2 = SessionLocal()
+    try:
+        doctor_email = os.getenv("DEFAULT_DOCTOR_EMAIL", "beatrizjc87@gmail.com")
+        doctor = db2.query(User).filter(User.email == doctor_email).first()
+        if doctor:
+            _seed_demo_consultations(doctor.id)
+    finally:
+        db2.close()
 
 
 @asynccontextmanager
