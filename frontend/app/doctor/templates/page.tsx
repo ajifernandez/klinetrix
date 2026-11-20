@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { getApiBase } from '@/lib/api'
+import { getApiBase, getToken } from '@/lib/api'
 
 type ClinicalTemplate = {
   id: number
@@ -39,9 +39,9 @@ export default function DoctorTemplatesPage() {
   const [saving, setSaving] = useState(false)
 
   const loadTemplates = async () => {
-    const token = localStorage.getItem('doctor_token')
+    const token = getToken()
     if (!token) {
-      router.push('/doctor/login')
+      router.push('/login')
       return
     }
     setLoading(true)
@@ -51,7 +51,7 @@ export default function DoctorTemplatesPage() {
       })
       if (res.status === 401) {
         localStorage.removeItem('doctor_token')
-        router.push('/doctor/login')
+        router.push('/login')
         return
       }
       if (!res.ok) {
@@ -75,9 +75,9 @@ export default function DoctorTemplatesPage() {
   const handleCreate = async () => {
     setSaving(true)
     setError(null)
-    const token = localStorage.getItem('doctor_token')
+    const token = getToken()
     if (!token) {
-      router.push('/doctor/login')
+      router.push('/login')
       return
     }
     try {
@@ -117,9 +117,9 @@ export default function DoctorTemplatesPage() {
 
   const handleDelete = async (templateId: number) => {
     if (!confirm('¿Seguro que quieres eliminar esta plantilla?')) return
-    const token = localStorage.getItem('doctor_token')
+    const token = getToken()
     if (!token) {
-      router.push('/doctor/login')
+      router.push('/login')
       return
     }
     try {
@@ -139,7 +139,7 @@ export default function DoctorTemplatesPage() {
 
   const logout = () => {
     localStorage.removeItem('doctor_token')
-    router.push('/')
+    router.push('/login')
   }
 
   return (

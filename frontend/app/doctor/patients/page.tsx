@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { getApiBase } from '@/lib/api'
+import { getApiBase, getToken } from '@/lib/api'
 
 type ClinicalRecord = {
   id: number
@@ -43,9 +43,9 @@ export default function DoctorPatientsPage() {
     setError(null)
     setLoading(true)
 
-    const token = localStorage.getItem('doctor_token')
+    const token = getToken()
     if (!token) {
-      router.push('/')
+      router.push('/login')
       return
     }
 
@@ -56,7 +56,7 @@ export default function DoctorPatientsPage() {
 
       if (res.status === 401) {
         localStorage.removeItem('doctor_token')
-        router.push('/')
+        router.push('/login')
         return
       }
 
@@ -81,7 +81,7 @@ export default function DoctorPatientsPage() {
 
   const logout = () => {
     localStorage.removeItem('doctor_token')
-    router.push('/')
+    router.push('/login')
   }
 
   const handleSearch = async (searchQuery: string) => {
@@ -97,9 +97,9 @@ export default function DoctorPatientsPage() {
     setLoading(true)
     setHasSearched(true)
 
-    const token = localStorage.getItem('doctor_token')
+    const token = getToken()
     if (!token) {
-      router.push('/')
+      router.push('/login')
       return
     }
 
@@ -110,7 +110,7 @@ export default function DoctorPatientsPage() {
 
       if (res.status === 401) {
         localStorage.removeItem('doctor_token')
-        router.push('/')
+        router.push('/login')
         return
       }
 

@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useEffect, useMemo, useState } from 'react'
 import { useRouter, useParams } from 'next/navigation'
-import { getApiBase } from '@/lib/api'
+import { getApiBase, getToken } from '@/lib/api'
 
 type ClinicalRecord = {
   id: number
@@ -92,9 +92,9 @@ export default function DoctorPatientDetailPage() {
   })
 
   const loadPatient = async () => {
-    const token = localStorage.getItem('doctor_token')
+    const token = getToken()
     if (!token) {
-      router.push('/doctor/login')
+      router.push('/login')
       return
     }
 
@@ -105,7 +105,7 @@ export default function DoctorPatientDetailPage() {
       })
       if (res.status === 401) {
         localStorage.removeItem('doctor_token')
-        router.push('/doctor/login')
+        router.push('/login')
         return
       }
       if (!res.ok) {
@@ -126,9 +126,9 @@ export default function DoctorPatientDetailPage() {
   }
 
   const loadHistory = async () => {
-    const token = localStorage.getItem('doctor_token')
+    const token = getToken()
     if (!token) {
-      router.push('/doctor/login')
+      router.push('/login')
       return
     }
 
@@ -138,7 +138,7 @@ export default function DoctorPatientDetailPage() {
       })
       if (res.status === 401) {
         localStorage.removeItem('doctor_token')
-        router.push('/doctor/login')
+        router.push('/login')
         return
       }
       if (!res.ok) {
@@ -155,9 +155,9 @@ export default function DoctorPatientDetailPage() {
   }
 
   const loadTemplates = async () => {
-    const token = localStorage.getItem('doctor_token')
+    const token = getToken()
     if (!token) {
-      router.push('/doctor/login')
+      router.push('/login')
       return
     }
     setLoadingTemplates(true)
@@ -167,7 +167,7 @@ export default function DoctorPatientDetailPage() {
       })
       if (res.status === 401) {
         localStorage.removeItem('doctor_token')
-        router.push('/doctor/login')
+        router.push('/login')
         return
       }
       if (!res.ok) {
@@ -242,9 +242,9 @@ export default function DoctorPatientDetailPage() {
   const handleCreate = async () => {
     setSaving(true)
     setError(null)
-    const token = localStorage.getItem('doctor_token')
+    const token = getToken()
     if (!token) {
-      router.push('/doctor/login')
+      router.push('/login')
       return
     }
     try {
@@ -282,9 +282,9 @@ export default function DoctorPatientDetailPage() {
 
   const handleDelete = async (recordId: number) => {
     if (!confirm('¿Seguro que quieres eliminar esta nota?')) return
-    const token = localStorage.getItem('doctor_token')
+    const token = getToken()
     if (!token) {
-      router.push('/doctor/login')
+      router.push('/login')
       return
     }
     try {
@@ -304,9 +304,9 @@ export default function DoctorPatientDetailPage() {
 
   const exportHistory = async () => {
     if (!patient) return
-    const token = localStorage.getItem('doctor_token')
+    const token = getToken()
     if (!token) {
-      router.push('/doctor/login')
+      router.push('/login')
       return
     }
 
@@ -333,9 +333,9 @@ export default function DoctorPatientDetailPage() {
 
   const exportComplaint = async (complaint: string) => {
     if (!patient) return
-    const token = localStorage.getItem('doctor_token')
+    const token = getToken()
     if (!token) {
-      router.push('/doctor/login')
+      router.push('/login')
       return
     }
 
@@ -365,7 +365,7 @@ export default function DoctorPatientDetailPage() {
 
   const logout = () => {
     localStorage.removeItem('doctor_token')
-    router.push('/')
+    router.push('/login')
   }
 
   const openRecordModal = (record: ClinicalRecord) => {
@@ -398,9 +398,9 @@ export default function DoctorPatientDetailPage() {
     if (!selectedRecord) return
     setSaving(true)
     setError(null)
-    const token = localStorage.getItem('doctor_token')
+    const token = getToken()
     if (!token) {
-      router.push('/doctor/login')
+      router.push('/login')
       return
     }
     try {

@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { getApiBase } from '@/lib/api'
+import { getApiBase, getToken } from '@/lib/api'
 import SidebarLayout from '@/components/ui/layout'
 import { Badge, Card, StatCard, Alert, EmptyState } from '@/components/ui/components'
 import {
@@ -144,6 +144,11 @@ export default function DoctorDashboardPage() {
     pendingPayments: 0
   })
   const [userRole, setUserRole] = useState<string | null>(null)
+  const [impersonationInfo, setImpersonationInfo] = useState<{
+    impersonatorEmail: string
+    targetEmail: string
+    startedAt: string
+  } | null>(null)
 
   // Financial data is only visible to owner and admin roles
   const canSeeFinancial = userRole === 'owner' || userRole === 'medical_admin' || userRole === 'administration'
@@ -152,9 +157,9 @@ export default function DoctorDashboardPage() {
     setError(null)
     setLoading(true)
 
-    const token = localStorage.getItem('doctor_token')
+    const token = getToken()
     if (!token) {
-      router.push('/')
+      router.push('/login')
       return
     }
 
@@ -176,7 +181,9 @@ export default function DoctorDashboardPage() {
 
       if (consultationsRes.status === 401) {
         localStorage.removeItem('doctor_token')
-        router.push('/')
+        localStorage.removeItem('impersonation_token')
+        localStorage.removeItem('impersonation_info')
+        router.push('/login')
         return
       }
 
@@ -249,12 +256,48 @@ export default function DoctorDashboardPage() {
 
   useEffect(() => {
     loadData()
+    // Check if we're impersonating
+    const info = localStorage.getItem('impersonation_info')
+    if (info) {
+      try {
+        const parsed = JSON.parse(info)
+        setImpersonationInfo({
+          impersonatorEmail: parsed.impersonator_email,
+          targetEmail: parsed.target_user_email,
+          startedAt: parsed.started_at,
+        })
+      } catch {
+        // ignore parse errors
+      }
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  const handleStopImpersonation = async () => {
+    const token = getToken()
+    if (!token) return
+    try {
+      await fetch(`${apiBase}/impersonation/stop-impersonation`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      })
+    } catch {
+      // ignore errors
+    }
+    localStorage.removeItem('impersonation_token')
+    localStorage.removeItem('impersonation_info')
+    setImpersonationInfo(null)
+    // Redirect back to superadmin
+    window.location.href = '/superadmin'
+  }
+
   const logout = () => {
-    localStorage.removeItem('doctor_token')
-    router.push('/')
+    if (impersonationInfo) {
+      handleStopImpersonation()
+    } else {
+      localStorage.removeItem('doctor_token')
+      router.push('/login')
+    }
   }
 
   const doctorNavItems = [
@@ -305,6 +348,12 @@ export default function DoctorDashboardPage() {
       subtitle={new Date().toLocaleDateString('es-ES', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
       navItems={doctorNavItems}
       onLogout={logout}
+      impersonationBanner={impersonationInfo ? {
+        impersonatorEmail: impersonationInfo.impersonatorEmail,
+        targetEmail: impersonationInfo.targetEmail,
+        startedAt: impersonationInfo.startedAt,
+        onStop: handleStopImpersonation,
+      } : undefined}
     >
       {error && (
         <Alert variant="error" className="mb-6">{error}</Alert>

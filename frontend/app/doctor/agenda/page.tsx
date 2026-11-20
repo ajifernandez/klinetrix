@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { getApiBase } from '@/lib/api'
+import { getApiBase, getToken } from '@/lib/api'
 
 type Patient = {
   id: number
@@ -48,9 +48,9 @@ export default function DoctorAgendaPage() {
       setError(null)
       setLoading(true)
 
-      const token = localStorage.getItem('doctor_token')
+      const token = getToken()
       if (!token) {
-        router.push('/doctor/login')
+        router.push('/login')
         return
       }
 
@@ -63,7 +63,7 @@ export default function DoctorAgendaPage() {
 
         if (res.status === 401) {
           localStorage.removeItem('doctor_token')
-          router.push('/doctor/login')
+          router.push('/login')
           return
         }
 
@@ -92,7 +92,7 @@ export default function DoctorAgendaPage() {
 
   const logout = () => {
     localStorage.removeItem('doctor_token')
-    router.push('/doctor/login')
+    router.push('/login')
   }
 
   return (

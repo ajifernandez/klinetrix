@@ -3,7 +3,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { getApiBase } from '@/lib/api'
+import { getApiBase, getToken } from '@/lib/api'
 
 type MedicalProfessional = {
   id: number
@@ -40,9 +40,9 @@ export default function MedicalProfessionalsAdminPage() {
   const [editRole, setEditRole] = useState('specialist')
 
   const loadProfessionals = async () => {
-    const token = localStorage.getItem('it_token')
+    const token = getToken()
     if (!token) {
-      router.push('/')
+      router.push('/login')
       return
     }
 
@@ -53,7 +53,7 @@ export default function MedicalProfessionalsAdminPage() {
       })
       if (res.status === 401) {
         localStorage.removeItem('it_token')
-        router.push('/')
+        router.push('/login')
         return
       }
       if (!res.ok) {
@@ -87,9 +87,9 @@ export default function MedicalProfessionalsAdminPage() {
     setError(null)
     setSuccess(null)
 
-    const token = localStorage.getItem('it_token')
+    const token = getToken()
     if (!token) {
-      router.push('/')
+      router.push('/login')
       return
     }
 
@@ -110,7 +110,7 @@ export default function MedicalProfessionalsAdminPage() {
 
       if (res.status === 401) {
         localStorage.removeItem('it_token')
-        router.push('/')
+        router.push('/login')
         return
       }
 
@@ -134,7 +134,7 @@ export default function MedicalProfessionalsAdminPage() {
 
   const logout = () => {
     localStorage.removeItem('it_token')
-    router.push('/')
+    router.push('/login')
   }
 
   const onCreate = async (e: React.FormEvent) => {
@@ -142,9 +142,9 @@ export default function MedicalProfessionalsAdminPage() {
     setError(null)
     setSuccess(null)
 
-    const token = localStorage.getItem('it_token')
+    const token = getToken()
     if (!token) {
-      router.push('/')
+      router.push('/login')
       return
     }
 
@@ -172,7 +172,7 @@ export default function MedicalProfessionalsAdminPage() {
 
       if (res.status === 401) {
         localStorage.removeItem('it_token')
-        router.push('/')
+        router.push('/login')
         return
       }
 
@@ -200,9 +200,9 @@ export default function MedicalProfessionalsAdminPage() {
     setError(null)
     setSuccess(null)
 
-    const token = localStorage.getItem('it_token')
+    const token = getToken()
     if (!token) {
-      router.push('/')
+      router.push('/login')
       return
     }
 
@@ -218,7 +218,7 @@ export default function MedicalProfessionalsAdminPage() {
 
       if (res.status === 401) {
         localStorage.removeItem('it_token')
-        router.push('/')
+        router.push('/login')
         return
       }
 

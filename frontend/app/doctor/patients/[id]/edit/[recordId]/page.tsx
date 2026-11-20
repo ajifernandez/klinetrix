@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useEffect, useMemo, useState } from 'react'
 import { useRouter, useParams } from 'next/navigation'
-import { getApiBase } from '@/lib/api'
+import { getApiBase, getToken } from '@/lib/api'
 
 type ClinicalRecord = {
   id: number
@@ -39,9 +39,9 @@ export default function DoctorEditRecordPage() {
   const [saving, setSaving] = useState(false)
 
   const loadRecord = async () => {
-    const token = localStorage.getItem('doctor_token')
+    const token = getToken()
     if (!token) {
-      router.push('/doctor/login')
+      router.push('/login')
       return
     }
 
@@ -51,7 +51,7 @@ export default function DoctorEditRecordPage() {
       })
       if (res.status === 401) {
         localStorage.removeItem('doctor_token')
-        router.push('/doctor/login')
+        router.push('/login')
         return
       }
       if (!res.ok) {
@@ -88,9 +88,9 @@ export default function DoctorEditRecordPage() {
   const handleSave = async () => {
     setSaving(true)
     setError(null)
-    const token = localStorage.getItem('doctor_token')
+    const token = getToken()
     if (!token) {
-      router.push('/doctor/login')
+      router.push('/login')
       return
     }
     try {

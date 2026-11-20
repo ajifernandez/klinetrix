@@ -52,6 +52,7 @@ class ImpersonationOut(BaseModel):
     impersonator_email: str
     target_user_id: int
     target_user_email: str
+    target_user_role: Optional[str] = None
     target_clinic_id: Optional[int] = None
     session_id: int
     started_at: str
@@ -128,6 +129,7 @@ def impersonate_user(
         impersonator_email=current_user.email,
         target_user_id=target_user.id,
         target_user_email=target_user.email,
+        target_user_role=target_user.role,
         target_clinic_id=target_user.clinic_id,
         session_id=session.id,
         started_at=session.started_at.isoformat(),
@@ -205,6 +207,7 @@ def impersonate_clinic(
         impersonator_email=current_user.email,
         target_user_id=target_user.id,
         target_user_email=target_user.email,
+        target_user_role=target_user.role,
         target_clinic_id=clinic.id,
         session_id=session.id,
         started_at=session.started_at.isoformat(),
