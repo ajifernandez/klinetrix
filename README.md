@@ -43,8 +43,8 @@ Plataforma completa de telemedicina con consultas por video, historial clínico,
 ### Instalación
 
 ```bash
-# 1. Clonar repositorio
-git clone https://github.com/ajifernandez/telemed.git
+# 1. Clonar repositorio (necesitas un PAT para clonar, es un repo privado)
+git clone https://<TU_TOKEN>@github.com/ajifernandez/telemed.git
 cd telemed
 
 # 2. Generar secrets y archivo .env
@@ -260,44 +260,91 @@ NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=pk_test_...
 
 ## Despliegue con Dockge
 
-Si usas [Dockge](https://github.com/louislam/dockge) en tu servidor (TrueNAS, Ubuntu, etc.), puedes gestionar telemed junto a tus otros servicios:
+Si usas [Dockge](https://github.com/louislam/dockge) en tu servidor (TrueNAS, Ubuntu, etc.), puedes gestionar telemed junto a tus otros servicios. El despliegue se hace directamente desde el repositorio GitHub privado.
 
-### Opción rápida: Script de despliegue
+### Paso 1: Generar un Token de GitHub
+
+Necesitas un **Personal Access Token (PAT)** para que Dockge pueda clonar el repositorio privado:
+
+1. Ve a **GitHub → Settings → Developer settings → Personal access tokens → Fine-grained tokens**
+2. Crea un token con acceso de **read** al repositorio `ajifernandez/telemed`
+3. Copia el token generado (lo necesitarás en el paso 2)
+
+### Paso 2: Clonar el repositorio en tu servidor
 
 ```bash
-cd telemed
-./deploy-dockge.sh
+# SSH a tu servidor TrueNAS
+ssh root@tu-servidor
+
+# Clona el repositorio en la carpeta de stacks de Dockge
+mkdir -p /mnt/pool/stacks/telemed
+cd /mnt/pool/stacks/telemed
+git clone https://<TU_TOKEN>@github.com/ajifernandez/telemed.git .
 ```
 
-El script copia automáticamente backend, frontend, Nginx y configuración al servidor TrueNAS y prepara el stack en `/mnt/pool/stacks/telemed/`.
+### Paso 3: Configurar variables de entorno
 
-### Opción manual
+Copia el archivo de ejemplo y edítalo con tus claves:
 
-1. **Copia los archivos** al directorio de stacks de Dockge:
-   ```bash
-   # En TrueNAS, los stacks viven en /mnt/pool/stacks/
-   mkdir -p /mnt/pool/stacks/telemed
-   rsync -avz backend/ /mnt/pool/stacks/telemed/backend/
-   rsync -avz frontend/ /mnt/pool/stacks/telemed/frontend/
-   rsync -avz infra/nginx/ /mnt/pool/stacks/telemed/infra/nginx/
-   cp docker-compose.dockge.yml /mnt/pool/stacks/telemed/compose.yaml
-   cp .env.dockge /mnt/pool/stacks/telemed/.env
-   ```
+```bash
+cp .env.dockge .env
+nano .env
+```
 
-2. **Arranca el stack** desde Dockge o por CLI:
-   ```bash
-   # Desde Dockge UI: http://tu-servidor:5001/ → Deploy
-   # O por CLI:
-   sudo docker compose -f /mnt/pool/stacks/telemed/compose.yaml up -d
-   ```
+Las variables **obligatorias** son:
 
-3. **Accede a la plataforma**:
-   - **Frontend + API**: `http://tu-servidor:8080`
-   - **Jitsi Video**: `http://tu-servidor:8888`
-   - **Dockge UI**: `http://tu-servidor:5001`
+| Variable | Descripción |
+|----------|-------------|
+| `SECRET_KEY` | Clave secreta para JWT (genera con `python -c "import secrets; print(secrets.token_hex(32))"`) |
+| `ENCRYPTION_KEY` | Clave para cifrado AES-256 (genera con `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`) |
+| `POSTGRES_PASSWORD` | Contraseña de la base de datos |
+| `STRIPE_SECRET_KEY` | API key de Stripe |
+| `STRIPE_PUBLISHABLE_KEY` | API key pública de Stripe |
+| `JITSI_DOMAIN` | Dominio o IP para video (ej: `192.168.1.136:8888`) |
+
+El resto de variables tienen valores por defecto en `.env.dockge`. Consulta ese archivo para ver todas las opciones.
+
+### Paso 4: Arrancar desde Dockge
+
+1. Abre la UI de Dockge: `http://tu-servidor:5001`
+2. El stack `telemed` aparecerá automáticamente (Dockge detecta `compose.yaml`)
+3. Haz clic en **Compose Again** para arrancar todos los servicios
+4. Espera a que los contenedores se construyan (primera vez tarda ~5 min)
+
+### Acceder a la plataforma
+
+- **Frontend + API**: `http://tu-servidor:8080`
+- **Jitsi Video**: `http://tu-servidor:8888`
+- **Dockge UI**: `http://tu-servidor:5001`
 
 > **Puertos necesarios:** 8080 (web), 8888 (Jitsi web), 10000/UDP (Jitsi video).
-> **Credenciales de demo:** Doctor `beatrizjc87@gmail.com` / `ChangeMe123!`, IT Admin `agustinjf87@gmail.com` / `ChangeMe123!`
+
+### Actualizar a la última versión
+
+Cuando haya nuevas versiones en GitHub, actualiza en 2 pasos:
+
+```bash
+# SSH a tu servidor
+ssh root@tu-servidor
+
+# Actualiza el código y reconstruye
+cd /mnt/pool/stacks/telemed
+git pull origin main
+sudo docker compose up -d --build
+```
+
+O usa el script automático:
+
+```bash
+# Edita el token en el script la primera vez
+nano /mnt/pool/stacks/telemed/update-dockge.sh
+# Reemplaza <GH_TOKEN> con tu token
+
+# Ejecuta la actualización
+bash /mnt/pool/stacks/telemed/update-dockge.sh
+```
+
+> **Nota:** Los datos de la base de datos (`postgres_data` volume) y la configuración de Jitsi (`prosody_config`) se conservan entre actualizaciones. Solo se actualiza el código.
 
 ## Desarrollo
 
