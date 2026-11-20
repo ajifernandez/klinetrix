@@ -32,7 +32,7 @@ export function getToken(): string | null {
     fallbackKeys.push('access_token')
   } else if (path.startsWith('/it')) {
     primaryKeys.push('it_token')
-    fallbackKeys.push('access_token')
+    fallbackKeys.push('admin_token', 'access_token')
   } else {
     // Default fallback keys
     primaryKeys.push('default_token')

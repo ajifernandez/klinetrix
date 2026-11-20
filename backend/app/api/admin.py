@@ -53,7 +53,7 @@ def list_medical_professionals(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    _require_it_admin(current_user)
+    _require_admin_clinic(current_user)
 
     return (
         db.query(User)
@@ -70,7 +70,7 @@ def update_medical_professional(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    _require_it_admin(current_user)
+    _require_admin_clinic(current_user)
 
     user = db.query(User).filter(User.id == user_id).first()
     if not user or not user.is_medical_professional:
