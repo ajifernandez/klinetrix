@@ -75,8 +75,6 @@ export default function SidebarLayout({
       router.push('/admin')
     } else if (localStorage.getItem('doctor_token')) {
       router.push('/doctor')
-    } else if (localStorage.getItem('it_token')) {
-      router.push('/it/medical-professionals')
     } else if (localStorage.getItem('impersonation_token')) {
       // Check impersonation info for target role
       const info = localStorage.getItem('impersonation_info')
@@ -86,8 +84,6 @@ export default function SidebarLayout({
           const role = parsed?.target_user_role || parsed?.role
           if (role === 'specialist') {
             router.push('/doctor')
-          } else if (role === 'it_admin') {
-            router.push('/it/medical-professionals')
           } else {
             router.push('/admin')
           }

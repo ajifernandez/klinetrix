@@ -17,7 +17,6 @@ Se accede desde `/login` — el sistema redirige automáticamente al dashboard s
 | `owner.demo@telemed.es` | **owner** | `/admin` | Propietario de Demo Clínica, acceso completo |
 | `admin.demo@telemed.es` | **medical_admin** | `/admin` | Admin médico, gestiona personal y pacientes |
 | `recepcion.demo@telemed.es` | **reception** | `/admin` | Recepción, gestiona citas y datos básicos |
-| `it.demo@telemed.es` | **it_admin** | `/it/medical-professionals` | IT admin, gestiona profesionales |
 | `carlos.demo@telemed.es` | **specialist** | `/doctor` | Médico especialista |
 | `beatrizjc87@gmail.com` | **specialist** | `/doctor` | Médico especialista |
 
@@ -25,7 +24,6 @@ Se accede desde `/login` — el sistema redirige automáticamente al dashboard s
 
 - **owner** — Propietario, acceso total a su clínica (pacientes, consultas, finanzas, prescripciones, historial, plantillas, monitorización, audit logs, sala de espera)
 - **medical_admin** — Admin médico, gestiona personal, pacientes y consultas
-- **it_admin** — IT, gestiona profesionales médicos (no accede a datos de pacientes)
 - **specialist** — Médico especialista, atiende pacientes y consulta su agenda
 - **reception** — Recepción, gestiona citas y datos básicos de pacientes
 - **administration** — Administración, soporte de gestión

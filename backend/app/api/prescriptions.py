@@ -66,7 +66,7 @@ def create_prescription(
 ):
     """Create a new prescription. Doctor only."""
     role = getattr(current_user, "role", None)
-    if role not in ("owner", "specialist", "it_admin", "medical_admin") and not current_user.is_medical_professional:
+    if role not in ("owner", "specialist", "medical_admin") and not current_user.is_medical_professional:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only doctors can create prescriptions")
 
     # Verify patient exists
@@ -134,7 +134,7 @@ def list_patient_prescriptions(
 ):
     """List all prescriptions for a patient."""
     role = getattr(current_user, "role", None)
-    allowed = {"owner", "specialist", "it_admin", "medical_admin"}
+    allowed = {"owner", "specialist", "medical_admin"}
     if not current_user.is_medical_professional and not current_user.is_superuser and role not in allowed:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized")
 
@@ -181,7 +181,7 @@ def get_prescription(
     # Authorize
     if prescription.doctor_id != current_user.id:
         role = getattr(current_user, "role", None)
-        if role not in ("owner", "it_admin", "medical_admin"):
+        if role not in ("owner", "medical_admin"):
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized")
 
     return {
@@ -224,7 +224,7 @@ def cancel_prescription(
 
     if prescription.doctor_id != current_user.id:
         role = getattr(current_user, "role", None)
-        if role not in ("owner", "it_admin", "medical_admin"):
+        if role not in ("owner", "medical_admin"):
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized")
 
     prescription.status = "cancelled"

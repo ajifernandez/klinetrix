@@ -163,8 +163,6 @@ def login(user_credentials: UserLogin, db: Session = Depends(get_db)):
         dashboard_url = "/admin"
     elif getattr(user, "role", None) in ["specialist"] or getattr(user, "is_medical_professional", False):
         dashboard_url = "/doctor"
-    elif getattr(user, "role", None) in ["it_admin"]:
-        dashboard_url = "/it/medical-professionals"
     elif getattr(user, "role", None) in ["reception", "administration"]:
         dashboard_url = "/admin"
 
@@ -320,11 +318,13 @@ def register_medical_professional(
     db: Session = Depends(get_db),
 ):
     """Register a new medical professional (private registration)"""
-    if not current_user.is_superuser and getattr(current_user, "role", None) != "it_admin":
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Not authorized",
-        )
+    if not current_user.is_superuser:
+        role = getattr(current_user, "role", None)
+        if role not in {"owner", "medical_admin"}:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Not authorized",
+            )
 
     # TODO: Validate registration_token
 

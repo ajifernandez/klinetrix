@@ -39,7 +39,7 @@ def get_metrics(
 ):
     """Get system metrics. Admin only."""
     role = getattr(current_user, "role", None)
-    if not current_user.is_superuser and role not in ("owner", "it_admin", "medical_admin"):
+    if not current_user.is_superuser and role not in ("owner", "medical_admin"):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized")
 
     now = datetime.utcnow()
@@ -120,7 +120,7 @@ def get_usage_summary(
 ):
     """Get usage summary for the last N days. Admin only."""
     role = getattr(current_user, "role", None)
-    if not current_user.is_superuser and role not in ("owner", "it_admin", "medical_admin"):
+    if not current_user.is_superuser and role not in ("owner", "medical_admin"):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized")
 
     since = datetime.utcnow() - timedelta(days=days)
