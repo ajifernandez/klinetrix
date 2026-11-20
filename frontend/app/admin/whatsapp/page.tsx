@@ -40,7 +40,7 @@ export default function WhatsappAddonPage() {
               <div className="flex-1"><Input label="Teléfono" placeholder="612345678" value={phone} onChange={(e) => setPhone(e.target.value)} /></div>
               <Button variant="secondary" onClick={test} disabled={act.busy || !phone || !url}>Probar</Button>
             </div>
-            <p className="text-xs text-surface-500 mt-3">Recordatorios 24 h enviados hasta ahora: {data?.reminders_sent_24h ?? 0}</p>
+            <p className="text-xs text-surface-500 mt-3">Mensajes este mes: <strong>{data?.messages_this_month ?? 0}</strong> de {data?.included_messages ?? 0} incluidos en el bono; cada mensaje extra se factura a {data?.extra_message_price ?? 0} €.</p>
           </Card>
         </div>
       )}

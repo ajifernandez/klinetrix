@@ -134,7 +134,6 @@ def _check_wa(db: Session, user: User, flag: bool) -> None:
 
 @router.post("/appointments", status_code=201)
 def create(p: NewAppointment, user: User = Depends(_agenda), db: Session = Depends(get_db)):
-    from app.services.limit_checker import check_consultation_limit
     from app.services.usage_tracker import track_consultation
 
     doctor_id = p.doctor_id if has_perm(user, "consultations.manage") else user.id
@@ -158,9 +157,6 @@ def create(p: NewAppointment, user: User = Depends(_agenda), db: Session = Depen
     svc = clinic_scoped(db.query(ClinicService), ClinicService, user).filter(ClinicService.id == p.service_id).first() if p.service_id else None
     minutes = p.duration or (svc.duration_minutes if svc else None) or clinic_hours(db, user.clinic_id)["slot_minutes"]
     assert_free(db, doctor.id, p.start, minutes)
-    lim = check_consultation_limit(doctor.clinic_id, db) if doctor.clinic_id else None
-    if lim and not lim.allowed:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, detail=lim.message)
 
     c = Consultation(
         patient_id=patient.id, doctor_id=doctor.id, clinic_id=doctor.clinic_id, consultation_type=p.type,
@@ -210,8 +206,12 @@ def move(cid: int, p: MoveAppointment, user: User = Depends(_agenda), db: Sessio
         c.status = data["status"]
         if data["status"] == ConsultationStatus.IN_PROGRESS.value and not c.started_at:
             c.started_at = datetime.utcnow()
-        if data["status"] == ConsultationStatus.COMPLETED.value:
+        if data["status"] == ConsultationStatus.COMPLETED.value and not c.ended_at:
             c.ended_at = datetime.utcnow()
+            db.flush()
+            from app.services.usage_tracker import meter_video_call
+
+            meter_video_call(db, c)
     if "reason" in data:
         c.reason_for_visit = data["reason"]
     if "remind_whatsapp" in data:

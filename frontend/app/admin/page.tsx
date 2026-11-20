@@ -27,7 +27,7 @@ export default function AdminHomePage() {
         {patients.data && <StatCard label="Pacientes" value={patients.data.length} color="success" icon={<IconUsers className="w-5 h-5" />} />}
         {billing.data && <StatCard label="Pendiente de cobro" value={money(billing.data.pending)} color="warning" icon={<IconClock className="w-5 h-5" />} />}
         {billing.data && <StatCard label="Cobrado" value={money(billing.data.collected)} color="success" icon={<IconDollarSign className="w-5 h-5" />} />}
-        {plan.data && <StatCard label={`Plan ${plan.data.plan_name}`} value={`${plan.data.consultations_used}/${plan.data.consultations_limit} consultas`} color={plan.data.warning_level === 'red' ? 'danger' : plan.data.warning_level === 'yellow' ? 'warning' : 'brand'} />}
+        {plan.data && <StatCard label={`Plan ${plan.data.plan_name}`} value="Consultas ilimitadas" color="brand" />}
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">

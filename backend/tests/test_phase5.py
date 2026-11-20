@@ -83,6 +83,52 @@ def test_waiting_room_and_online_booking_are_independent_addons(client, world):
     assert client.get(wr, headers=H(world["doc_b"])).status_code == 402   # other clinic still locked
 
 
+def test_whatsapp_and_video_are_metered(client, world, db_session, monkeypatch):
+    from app.models.addon import AddonUsage
+    from app.services import reminder
+    from app.services.billing import addon_units_used
+
+    db = db_session
+    db.add_all([Addon(code="whatsapp_reminders", name="WA", monthly_price=Decimal("29"), pricing_model="metered", included_units=1, unit_price=Decimal("0.5")),
+                Addon(code="video_consultation", name="Video", monthly_price=Decimal("35"), pricing_model="metered", included_units=10, unit_price=Decimal("0.1"))])
+    db.flush()
+    db.add_all([ClinicAddon(clinic_id=world["a"].id, addon_code="whatsapp_reminders", enabled=True),
+                ClinicAddon(clinic_id=world["a"].id, addon_code="video_consultation", enabled=True)])
+    db.commit()
+    month = datetime.utcnow().strftime("%Y-%m")
+    monkeypatch.setattr(reminder, "send_whatsapp", lambda *a, **k: True)
+    c = make_consultation(world)
+    c.remind_whatsapp = True
+    c.scheduled_at = datetime.utcnow() + timedelta(hours=5)
+    c.created_at = datetime.utcnow() - timedelta(days=3)
+    db.commit()
+    assert reminder.send_reminder_24h(db) == 1
+    assert addon_units_used(world["a"].id, "whatsapp_reminders", month, db) == 1
+    # a 25 min video call is billed in whole minutes
+    v = Consultation(patient_id=world["pat_a"].id, doctor_id=world["doc_a"].id, clinic_id=world["a"].id, specialty="G",
+                     scheduled_at=datetime.utcnow(), status="in_progress", consultation_type="video",
+                     started_at=datetime.utcnow() - timedelta(minutes=24, seconds=30))
+    db.add(v)
+    db.commit()
+    r = client.patch(f"/api/v1/agenda/appointments/{v.id}", json={"status": "completed"}, headers=H(world["owner_a"]))
+    assert r.status_code == 200
+    assert addon_units_used(world["a"].id, "video_consultation", month, db) == 25
+    bill = calculate_monthly_bill(world["a"].id, month, db)
+    assert bill["addons_charges"] == 29 + 35 + (25 - 10) * 0.1   # flat prices + 15 extra minutes
+
+
+def test_consultations_are_unlimited_everywhere(client, world, db_session):
+    from app.models.plan import ClinicUsage
+
+    world["plan"].consultations_limit = 1
+    db_session.add(ClinicUsage(clinic_id=world["a"].id, month=datetime.utcnow().strftime("%Y-%m"), consultations_count=999))
+    db_session.commit()
+    start = next_monday_10()
+    r = client.post("/api/v1/agenda/appointments", headers=H(world["owner_a"]),
+                    json={"doctor_id": world["doc_a"].id, "patient_id": world["pat_a"].id, "start": start.isoformat()})
+    assert r.status_code == 201
+
+
 # ─── documents ─────────────────────────────────────────────────────────────
 
 def test_clinical_document_from_template_and_pdf(client, world):

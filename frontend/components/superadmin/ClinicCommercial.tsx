@@ -12,12 +12,13 @@ export default function ClinicCommercial({ clinicId, planId, onChange }: { clini
   const plans = useLoad<any[]>('/billing/plans')
   const [plan, setPlan] = useState(planId ? String(planId) : '')
   const [prices, setPrices] = useState<Record<string, string>>({})
+  const [qty, setQty] = useState<Record<string, string>>({})
   const [msg, setMsg] = useState('')
   const act = useAction()
 
   const setAddon = (a: any, enabled: boolean) => act.run(async () => {
     const custom = prices[a.code] ?? (a.custom_price ?? '')
-    await api(`/platform/clinics/${clinicId}/addons/${a.code}`, { method: 'PUT', json: { enabled, custom_price: custom === '' ? null : Number(custom) } })
+    await api(`/platform/clinics/${clinicId}/addons/${a.code}`, { method: 'PUT', json: { enabled, custom_price: custom === '' ? null : Number(custom), quantity: Number(qty[a.code] ?? a.quantity ?? 1) } })
     setMsg(`${a.name}: ${enabled ? 'activado' : 'desactivado'}`)
     addons.reload()
     onChange()
@@ -43,8 +44,12 @@ export default function ClinicCommercial({ clinicId, planId, onChange }: { clini
                 <div className="text-xs text-surface-500">{a.description}</div>
               </div>
               <div className="text-sm text-surface-600 w-40">
-                Catálogo: {money(a.monthly_price)}{a.pricing_model === 'per_user' ? '/usuario' : ''}
+                Catálogo: {money(a.monthly_price)}{a.pricing_model === 'per_user' ? '/admin' : a.pricing_model === 'per_unit' ? '/unidad' : ''}{a.pricing_model === 'metered' ? ` + ${a.included_units} ${a.unit_label} incl.` : ''}
               </div>
+              {a.pricing_model === 'per_unit' && (
+                <div className="w-24"><input type="number" min={1} defaultValue={a.quantity} title="Unidades" className="w-full px-2 py-1.5 border border-surface-300 rounded-md text-sm"
+                  onChange={(e) => setQty({ ...qty, [a.code]: e.target.value })} onBlur={() => a.enabled && setAddon(a, true)} /></div>
+              )}
               <div className="w-40">
                 <input type="number" step="0.01" placeholder="Precio pactado" defaultValue={a.custom_price ?? ''} className="w-full px-2 py-1.5 border border-surface-300 rounded-md text-sm"
                   onChange={(e) => setPrices({ ...prices, [a.code]: e.target.value })} onBlur={() => a.enabled && prices[a.code] !== undefined && setAddon(a, true)} />

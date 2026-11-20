@@ -122,7 +122,7 @@ def list_clinics(
         plan = clinic.plan
         usage = get_current_month_usage(clinic.id, db)
 
-        consultations_limit = plan.consultations_limit if plan else 0
+        consultations_limit = 0  # consultations are unlimited
         doctors_limit = plan.doctors_limit if plan else 0
         rooms_limit = plan.rooms_limit if plan else 0
 
@@ -180,7 +180,7 @@ def get_clinic_detail(
     update_active_doctors(clinic.id, db)
     usage = get_current_month_usage(clinic.id, db)
 
-    consultations_limit = get_effective_limit(clinic, "consultations", db)
+    consultations_limit = 0  # consultations are unlimited
     doctors_limit = get_effective_limit(clinic, "doctors", db)
     rooms_limit = plan.rooms_limit if plan else 0
 
@@ -461,7 +461,7 @@ def get_my_plan(
     plan = clinic.plan
     usage = get_current_month_usage(clinic.id, db)
 
-    consultations_limit = get_effective_limit(clinic, "consultations", db)
+    consultations_limit = 0  # consultations are unlimited
     doctors_limit = get_effective_limit(clinic, "doctors", db)
 
     consultations_used = usage.consultations_count if usage else 0

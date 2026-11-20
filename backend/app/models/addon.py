@@ -17,8 +17,13 @@ class Addon(Base):
     name = Column(String(120), nullable=False)
     description = Column(Text, nullable=True)
     monthly_price = Column(Numeric(10, 2), nullable=False, default=0)
-    # flat: price per clinic/month; per_user: price x active users/month
+    # flat: price per clinic/month; per_user: price x administrative users;
+    # per_unit: price x licensed quantity (e.g. signature tablets);
+    # metered: monthly price includes `included_units`; extra units cost `unit_price` each (WhatsApp messages, video minutes)
     pricing_model = Column(String(20), nullable=False, default="flat")
+    included_units = Column(Integer, nullable=True, default=0)
+    unit_price = Column(Numeric(10, 4), nullable=True, default=0)
+    unit_label = Column(String(30), nullable=True)
     is_active = Column(Boolean, default=True)
     # False = roadmap item ("próximamente"): can be pre-sold/enabled but is flagged as in development
     released = Column(Boolean, default=True)
@@ -35,6 +40,7 @@ class ClinicAddon(Base):
     addon_code = Column(String(60), ForeignKey("addons.code"), nullable=False, index=True)
     enabled = Column(Boolean, default=True, nullable=False)
     custom_price = Column(Numeric(10, 2), nullable=True)  # negotiated price overrides catalog
+    quantity = Column(Integer, nullable=True, default=1)  # licensed units for per_unit add-ons
     config = Column(Text, nullable=True)  # JSON, add-on specific settings
     activated_at = Column(DateTime, default=datetime.utcnow)
     expires_at = Column(DateTime, nullable=True)
@@ -42,3 +48,15 @@ class ClinicAddon(Base):
 
     addon = relationship("Addon")
     clinic = relationship("Clinic")
+
+
+class AddonUsage(Base):
+    """Metered consumption per clinic, add-on and month (WhatsApp messages sent, video minutes...)."""
+    __tablename__ = "addon_usage"
+    __table_args__ = (UniqueConstraint("clinic_id", "addon_code", "month", name="uq_addon_usage"),)
+
+    id = Column(Integer, primary_key=True)
+    clinic_id = Column(Integer, ForeignKey("clinics.id"), nullable=False, index=True)
+    addon_code = Column(String(60), nullable=False, index=True)
+    month = Column(String(7), nullable=False)
+    units = Column(Integer, nullable=False, default=0)

@@ -40,6 +40,14 @@ Definida en `backend/app/core/permissions.py` (única fuente de verdad; `/auth/m
 
 Aislamiento: toda consulta se filtra por `clinic_id` del usuario; acceder por id al dato de otra clínica devuelve 404.
 
+## Precios de la suscripción (qué se cobra a la clínica)
+
+* **Pacientes y consultas ilimitados** en todos los planes: no hay límites ni cargos por consulta.
+* **Licencia de facultativo** (usuarios con acceso a historia clínica: especialistas, admin médico, cualquier profesional marcado): plan base incluye *N* (`doctors_limit`); cada uno extra se cobra (`excess_doctor_price`).
+* **Usuarios administrativos** (recepción, administración, propietarios adicionales): **el propietario + 2 administrativos son gratis**; el resto, `excess_user_price`/mes.
+* **Add-ons** con 4 modelos de precio: fijo por clínica · por usuario administrativo · por unidad/licencia (p. ej. tabletas de firma) · **por consumo** (precio mensual con bono incluido + exceso: WhatsApp 300 mensajes y vídeo 600 minutos de serie).
+* El consumo se mide solo (mensajes enviados, minutos de videoconsulta) y aparece en la factura como línea de exceso.
+
 ## Agenda
 
 `/admin/agenda` (recepción/administración: todos los médicos, filtro por médico) y `/doctor/agenda` (solo la suya): semana completa o día, horas en vertical,

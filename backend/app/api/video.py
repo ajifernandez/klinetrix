@@ -78,8 +78,11 @@ def end_video_consultation(
     consultation.status = "completed"
     consultation.ended_at = datetime.utcnow()
     db.commit()
+    from app.services.usage_tracker import meter_video_call
 
-    return {"message": "Consultation ended successfully"}
+    minutes = meter_video_call(db, consultation)
+
+    return {"message": "Consultation ended successfully", "billed_minutes": minutes}
 
 
 @router.get("/consultations/{consultation_id}/video-info")

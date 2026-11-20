@@ -282,38 +282,17 @@ export default function ClinicDetailPage() {
                 )}
             </Card>
 
-            {/* Límites y Uso */}
+            {/* Uso */}
             <Card className="mb-6">
                 <div className="flex items-center gap-2 mb-4">
                     <IconActivity className="w-5 h-5 text-surface-400" />
-                    <h2 className="text-base font-semibold text-surface-900">Límites y Uso</h2>
+                    <h2 className="text-base font-semibold text-surface-900">Uso del mes</h2>
                 </div>
-                <div className="space-y-5">
-                    <ProgressBar
-                        value={clinic.consultations_used}
-                        max={clinic.consultations_limit}
-                        color={getUsageColor(clinic.consultations_used, clinic.consultations_limit)}
-                        showLabel={true}
-                    />
-                    <ProgressBar
-                        value={clinic.doctors_used}
-                        max={clinic.doctors_limit}
-                        color={getUsageColor(clinic.doctors_used, clinic.doctors_limit)}
-                        showLabel={true}
-                    />
-                    <ProgressBar
-                        value={clinic.rooms_used}
-                        max={clinic.rooms_limit}
-                        color={getUsageColor(clinic.rooms_used, clinic.rooms_limit)}
-                        showLabel={true}
-                    />
-                </div>
-                <div className="mt-5 flex items-center gap-4 text-xs text-surface-500">
-                    <span className="flex items-center gap-1.5">
-                        <IconVideo className="w-3.5 h-3.5" />
-                        {clinic.video_minutes} min video
-                    </span>
-                    <span>Almacenamiento: {clinic.storage_mb}MB</span>
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
+                    <div><div className="text-xs text-surface-500">Consultas</div><div className="text-xl font-semibold">{clinic.consultations_used}</div><div className="text-xs text-success-700">ilimitadas</div></div>
+                    <div><div className="text-xs text-surface-500">Facultativos activos</div><div className="text-xl font-semibold">{clinic.doctors_used}</div><div className="text-xs text-surface-500">incluidos en el plan: {clinic.doctors_limit}</div></div>
+                    <div><div className="text-xs text-surface-500">Minutos de vídeo</div><div className="text-xl font-semibold">{clinic.video_minutes}</div></div>
+                    <div><div className="text-xs text-surface-500">Almacenamiento</div><div className="text-xl font-semibold">{clinic.storage_mb} MB</div></div>
                 </div>
             </Card>
 

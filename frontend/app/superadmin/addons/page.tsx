@@ -7,7 +7,7 @@ import { IconPlus } from '@/components/ui/icons'
 import { api, money } from '@/lib/api'
 import { useAction, useLoad } from '@/lib/hooks'
 
-type Addon = { released?: boolean; code: string; name: string; description: string | null; monthly_price: number; pricing_model: string; is_active: boolean; clinics_enabled: number }
+type Addon = { included_units?: number; unit_price?: number; unit_label?: string | null; released?: boolean; code: string; name: string; description: string | null; monthly_price: number; pricing_model: string; is_active: boolean; clinics_enabled: number }
 const NEW: Partial<Addon> = { code: '', name: '', description: '', monthly_price: 0, pricing_model: 'flat', is_active: true, released: true }
 
 export default function AddonsPage() {
@@ -16,9 +16,10 @@ export default function AddonsPage() {
   const act = useAction()
 
   const save = () => act.run(async () => {
-    const { code, name, description, monthly_price, pricing_model, is_active, released, isNew } = edit!
-    if (isNew) await api('/platform/addons', { method: 'POST', json: { code, name, description, monthly_price, pricing_model, is_active, released } })
-    else await api(`/platform/addons/${code}`, { method: 'PATCH', json: { name, description, monthly_price, pricing_model, is_active, released } })
+    const { code, name, description, monthly_price, pricing_model, is_active, released, included_units, unit_price, unit_label, isNew } = edit!
+    const metered = { included_units: included_units || 0, unit_price: unit_price || 0, unit_label: unit_label || null }
+    if (isNew) await api('/platform/addons', { method: 'POST', json: { code, name, description, monthly_price, pricing_model, is_active, released, ...metered } })
+    else await api(`/platform/addons/${code}`, { method: 'PATCH', json: { name, description, monthly_price, pricing_model, is_active, released, ...metered } })
     setEdit(null)
     reload()
   })
@@ -35,7 +36,7 @@ export default function AddonsPage() {
                 <Td><div className="font-medium text-surface-900">{a.name}</div><div className="text-xs text-surface-500 max-w-md">{a.description}</div></Td>
                 <Td><code className="text-xs">{a.code}</code></Td>
                 <Td right className="font-medium">{money(a.monthly_price)}/mes</Td>
-                <Td>{a.pricing_model === 'per_user' ? 'Por usuario' : 'Fijo por clínica'}</Td>
+                <Td>{({ per_user: 'Por usuario administrativo', per_unit: 'Por unidad (licencias)', metered: `Bono ${a.included_units} ${a.unit_label || ''} + ${money(a.unit_price || 0)}/u` } as Record<string, string>)[a.pricing_model] || 'Fijo por clínica'}</Td>
                 <Td right>{a.clinics_enabled}</Td>
                 <Td center>{!a.is_active ? <Badge>Retirado</Badge> : a.released === false ? <Badge variant="warning">Próximamente</Badge> : <Badge variant="success">En venta</Badge>}</Td>
                 <Td right><Button size="sm" variant="secondary" onClick={() => setEdit(a)}>Editar</Button></Td>
@@ -53,8 +54,15 @@ export default function AddonsPage() {
             <Field label="Descripción"><textarea className={inputCls} rows={2} value={edit.description || ''} onChange={(e) => setEdit({ ...edit, description: e.target.value })} /></Field>
             <div className="grid grid-cols-2 gap-3">
               <Input label="Precio mensual (€)" type="number" step="0.01" value={edit.monthly_price ?? 0} onChange={(e) => setEdit({ ...edit, monthly_price: Number(e.target.value) })} />
-              <Select label="Modelo de precio" value={edit.pricing_model} onChange={(e) => setEdit({ ...edit, pricing_model: e.target.value })} options={[{ value: 'flat', label: 'Fijo por clínica' }, { value: 'per_user', label: 'Por usuario activo' }]} />
+              <Select label="Modelo de precio" value={edit.pricing_model} onChange={(e) => setEdit({ ...edit, pricing_model: e.target.value })} options={[{ value: 'flat', label: 'Fijo por clínica' }, { value: 'per_user', label: 'Por usuario administrativo' }, { value: 'per_unit', label: 'Por unidad (p. ej. tabletas)' }, { value: 'metered', label: 'Por consumo (bono + exceso)' }]} />
             </div>
+            {edit.pricing_model === 'metered' && (
+              <div className="grid grid-cols-3 gap-3">
+                <Input label="Unidades incluidas" type="number" value={edit.included_units ?? 0} onChange={(e) => setEdit({ ...edit, included_units: Number(e.target.value) })} />
+                <Input label="Precio unidad extra (€)" type="number" step="0.001" value={edit.unit_price ?? 0} onChange={(e) => setEdit({ ...edit, unit_price: Number(e.target.value) })} />
+                <Input label="Unidad (mensajes, minutos…)" value={edit.unit_label || ''} onChange={(e) => setEdit({ ...edit, unit_label: e.target.value })} />
+              </div>
+            )}
             <div className="flex items-center gap-3 text-sm"><Toggle checked={!!edit.is_active} onChange={(v) => setEdit({ ...edit, is_active: v })} />Visible en el catálogo</div>
             <div className="flex items-center gap-3 text-sm"><Toggle checked={edit.released !== false} onChange={(v) => setEdit({ ...edit, released: v })} />Funcionalidad ya disponible (desmárcalo si está en desarrollo → “Próximamente”)</div>
             <div className="flex justify-end gap-2"><Button variant="secondary" onClick={() => setEdit(null)}>Cancelar</Button><Button onClick={save} disabled={act.busy || !edit.code || !edit.name}>Guardar</Button></div>
