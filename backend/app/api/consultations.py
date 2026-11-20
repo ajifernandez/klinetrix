@@ -24,7 +24,6 @@ from app.api.agenda import assert_free, compute_slots
 from app.models.clinic import Clinic
 from app.services import patients as patient_svc
 from app.services.email import get_email_service
-from app.services.limit_checker import check_consultation_limit
 from app.services.usage_tracker import track_consultation
 
 router = APIRouter()
@@ -109,16 +108,7 @@ def public_book_consultation(payload: PublicBookingCreate, db: Session = Depends
         db.commit()
         db.refresh(patient)
 
-    # Check clinic consultation limit
-    clinic_id = doctor.clinic_id
-    if clinic_id:
-        limit_check = check_consultation_limit(clinic_id, db)
-        if not limit_check.allowed:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail=limit_check.message,
-            )
-
+    # Consultations are unlimited on every plan (licences are what is priced)
     if payload.accept_privacy:
         from app.models.consent import PatientConsent
 
@@ -238,16 +228,7 @@ def create_consultation_staff(
     if not doctor:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Doctor not found")
 
-    # Check clinic consultation limit
-    clinic_id = doctor.clinic_id
-    if clinic_id:
-        limit_check = check_consultation_limit(clinic_id, db)
-        if not limit_check.allowed:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail=limit_check.message,
-            )
-
+    # Consultations are unlimited on every plan (licences are what is priced)
     if payload.consultation_type == ConsultationType.VIDEO and not clinic_has_addon(db, doctor.clinic_id, "video_consultation"):
         raise HTTPException(status_code=status.HTTP_402_PAYMENT_REQUIRED, detail="La videoconsulta es un add-on no contratado")
     assert_free(db, doctor.id, payload.scheduled_at, payload.duration_minutes)

@@ -46,10 +46,11 @@ export default function SubscriptionPage() {
           {msg && <Alert variant="info">{msg}</Alert>}
           {pending.length > 0 && <Alert variant="warning">Tienes {pending.length} factura(s) pendiente(s) de pago por {money(pending.reduce((t, i) => t + i.total_amount, 0))}.</Alert>}
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
             <StatCard label="Plan contratado" value={s.plan?.name || 'Sin plan'} />
             <StatCard label={`Estimación ${s.estimate.month} (sin IVA)`} value={money(s.estimate.total_amount)} color="warning" />
-            <StatCard label="Usuarios activos (asientos)" value={`${s.seats} / ${s.plan?.included_users ?? '—'} incluidos`} />
+            <StatCard label="Facultativos (licencias)" value={`${s.licenses.doctors} · ${s.plan?.doctors_limit ?? 0} incluidos`} />
+            <StatCard label="Administrativos (+ owner gratis)" value={`${s.licenses.admins} · ${s.plan?.included_users ?? 2} gratis`} />
           </div>
 
           <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
@@ -83,7 +84,7 @@ export default function SubscriptionPage() {
               ))}
               <Tr><Td className="font-bold">Total</Td><Td /><Td /><Td right className="font-bold">{money(s.estimate.total_amount)}</Td></Tr>
             </Table>
-            {s.plan && <div className="mt-4 max-w-md"><p className="text-xs text-surface-500 mb-1">Asientos usados vs incluidos · médicos incluidos: {s.plan.doctors_limit} · consultas/mes: {s.plan.consultations_limit}</p><ProgressBar value={s.seats} max={Math.max(s.plan.included_users, s.seats)} color={s.seats > s.plan.included_users ? 'warning' : 'success'} /></div>}
+            <p className="text-xs text-surface-500 mt-4">Pacientes y consultas <strong>ilimitados</strong>. Pagas por licencia de facultativo (médicos con acceso a historia clínica){s.plan ? `: ${money(s.plan.excess_doctor_price)}/mes por cada uno por encima de los ${s.plan.doctors_limit} incluidos` : ''}. El propietario y {s.plan?.included_users ?? 2} usuarios administrativos son gratis; los demás cuestan {money(s.plan?.excess_user_price)}/mes.</p>
           </Card>
 
           <Card>
@@ -97,7 +98,11 @@ export default function SubscriptionPage() {
                     {a.enabled ? <Badge variant="success">Activo</Badge> : !a.released ? <Badge variant="warning">Próximamente</Badge> : <Badge><IconLock className="w-3 h-3 mr-1" />No contratado</Badge>}
                   </div>
                   <p className="text-sm text-surface-600 mt-1">{a.description}</p>
-                  <p className="text-sm font-medium text-surface-800 mt-2">{money(a.price)} / mes{a.pricing_model === 'per_user' ? ' por usuario' : ''}</p>
+                  <p className="text-sm font-medium text-surface-800 mt-2">{money(a.price)} / mes{a.pricing_model === 'per_user' ? ' por usuario administrativo' : a.pricing_model === 'per_unit' ? ' por unidad' : ''}</p>
+                  {a.pricing_model === 'metered' && (
+                    <p className="text-xs text-surface-500 mt-1">Incluye {a.included_units} {a.unit_label}; después {money(a.unit_price)} por {a.unit_label?.replace(/s$/, '')}.{a.enabled && <> Este mes: <strong>{a.used_units}</strong> usados.</>}</p>
+                  )}
+                  {a.pricing_model === 'per_unit' && a.enabled && <p className="text-xs text-surface-500 mt-1">Unidades contratadas: {a.quantity}</p>}
                 </div>
               ))}
             </div>

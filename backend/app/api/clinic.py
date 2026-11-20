@@ -798,7 +798,7 @@ def reset_staff_password(
 def my_subscription(
     user: User = Depends(require_perm("subscription.view")), db: Session = Depends(get_db)
 ):
-    from app.services.billing import calculate_monthly_bill, clinic_seats
+    from app.services.billing import addon_units_used, calculate_monthly_bill, clinic_licenses
 
     clinic = _my_clinic(db, user)
     month = datetime.utcnow().strftime("%Y-%m")
@@ -814,17 +814,21 @@ def my_subscription(
                    "trial_ends_at": clinic.trial_ends_at.isoformat() if clinic.trial_ends_at else None},
         "plan": {
             "name": plan.name, "monthly_price": float(plan.monthly_price), "currency": plan.currency,
-            "consultations_limit": plan.consultations_limit, "doctors_limit": plan.doctors_limit,
+            "doctors_limit": plan.doctors_limit, "excess_doctor_price": float(plan.excess_doctor_price or 0),
             "included_users": plan.included_users, "excess_user_price": float(plan.excess_user_price or 0),
         } if plan else None,
-        "seats": clinic_seats(clinic.id, db),
+        "licenses": clinic_licenses(clinic.id, db),
+        "seats": clinic_licenses(clinic.id, db)["total"],
         "estimate": {"month": month, **bill},
         "addons": [
             {"code": a.code, "name": a.name, "description": a.description,
              "enabled": bool(mine.get(a.code) and mine[a.code].enabled),
              "price": float(mine[a.code].custom_price if mine.get(a.code) and mine[a.code].custom_price is not None
                             else a.monthly_price),
-             "pricing_model": a.pricing_model, "released": a.released is not False}
+             "pricing_model": a.pricing_model, "released": a.released is not False,
+             "included_units": a.included_units or 0, "unit_price": float(a.unit_price or 0), "unit_label": a.unit_label,
+             "quantity": (mine[a.code].quantity or 1) if mine.get(a.code) else 1,
+             "used_units": addon_units_used(clinic.id, a.code, month, db) if a.pricing_model == "metered" else None}
             for a in catalog
         ],
         "invoices": [

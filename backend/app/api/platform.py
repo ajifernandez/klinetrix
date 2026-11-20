@@ -31,18 +31,24 @@ class AddonIn(BaseModel):
     name: str
     description: str | None = None
     monthly_price: float = Field(0, ge=0)
-    pricing_model: str = Field("flat", pattern="^(flat|per_user)$")
+    pricing_model: str = Field("flat", pattern="^(flat|per_user|per_unit|metered)$")
     is_active: bool = True
     released: bool = True
+    included_units: int = Field(0, ge=0)
+    unit_price: float = Field(0, ge=0)
+    unit_label: str | None = None
 
 
 class AddonUpdate(BaseModel):
     name: str | None = None
     description: str | None = None
     monthly_price: float | None = Field(None, ge=0)
-    pricing_model: str | None = Field(None, pattern="^(flat|per_user)$")
+    pricing_model: str | None = Field(None, pattern="^(flat|per_user|per_unit|metered)$")
     is_active: bool | None = None
     released: bool | None = None
+    included_units: int | None = Field(None, ge=0)
+    unit_price: float | None = Field(None, ge=0)
+    unit_label: str | None = None
 
 
 def _addon_out(a: Addon, clinics_enabled: int | None = None) -> dict:
@@ -50,6 +56,7 @@ def _addon_out(a: Addon, clinics_enabled: int | None = None) -> dict:
         "id": a.id, "code": a.code, "name": a.name, "description": a.description,
         "monthly_price": float(a.monthly_price), "pricing_model": a.pricing_model,
         "is_active": a.is_active, "released": a.released is not False, "clinics_enabled": clinics_enabled,
+        "included_units": a.included_units or 0, "unit_price": float(a.unit_price or 0), "unit_label": a.unit_label,
     }
 
 
@@ -93,6 +100,7 @@ class ClinicAddonIn(BaseModel):
     expires_at: datetime | None = None
     notes: str | None = None
     config: dict | None = None
+    quantity: int = Field(1, ge=1, le=1000)
 
 
 def _clinic_or_404(db: Session, clinic_id: int) -> Clinic:
@@ -113,6 +121,7 @@ def clinic_addons(clinic_id: int, db: Session = Depends(get_db), _: User = Depen
             **_addon_out(a),
             "enabled": bool(r and r.enabled),
             "custom_price": float(r.custom_price) if r and r.custom_price is not None else None,
+            "quantity": (r.quantity or 1) if r else 1,
             "expires_at": r.expires_at.isoformat() if r and r.expires_at else None,
             "notes": r.notes if r else None,
             "config": json.loads(r.config) if r and r.config else {},
@@ -135,6 +144,7 @@ def set_clinic_addon(
         db.add(r)
     r.enabled = payload.enabled
     r.custom_price = payload.custom_price
+    r.quantity = payload.quantity
     r.expires_at = payload.expires_at
     r.notes = payload.notes
     if payload.config is not None:
@@ -219,7 +229,7 @@ def overview(db: Session = Depends(get_db), _: User = Depends(_require_superadmi
         billable = c.status != "suspended" and c.plan is not None
         rows.append({
             "clinic_id": c.id, "name": c.name, "status": c.status,
-            "plan": c.plan.name if c.plan else None, "seats": bill["seats"],
+            "plan": c.plan.name if c.plan else None, "seats": bill["seats"], "doctors": bill["doctors"], "admins": bill["admins"],
             "plan_price": bill["plan_base_price"],
             "excess": bill["excess_charges"], "addons": bill["addons_charges"],
             "total": bill["total_amount"] if billable else 0.0,

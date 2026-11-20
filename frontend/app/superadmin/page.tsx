@@ -34,21 +34,21 @@ export default function SuperadminPage() {
           <div className="grid grid-cols-2 xl:grid-cols-5 gap-4 mb-6">
             <StatCard label={`MRR ${d.month}`} value={money(d.mrr)} color="success" icon={<IconDollarSign className="w-5 h-5" />} />
             <StatCard label="Clínicas activas" value={`${d.active_clinics} / ${d.clinics}`} icon={<IconBuilding className="w-5 h-5" />} />
-            <StatCard label="Asientos (usuarios)" value={d.seats} icon={<IconUsers className="w-5 h-5" />} />
+            <StatCard label="Usuarios facturables" value={d.seats} icon={<IconUsers className="w-5 h-5" />} />
             <StatCard label="MRR de add-ons" value={money(d.addons_mrr)} color="brand" icon={<IconSettings className="w-5 h-5" />} />
             <StatCard label="Pendiente de cobro" value={money(d.unpaid)} color={d.unpaid ? 'warning' : 'success'} />
           </div>
 
           <Card padding={false} className="mb-6">
             <div className="px-6 py-4 border-b border-surface-200"><h2 className="text-base font-semibold text-surface-900">Lo que factura cada clínica este mes</h2></div>
-            <Table head={['Clínica', 'Plan', { label: 'Asientos', right: true }, { label: 'Plan', right: true }, { label: 'Extras', right: true }, { label: 'Add-ons', right: true }, { label: 'Total mes', right: true }, { label: 'Estado', center: true }]}
+            <Table head={['Clínica', 'Plan', { label: 'Facult. / Admin', right: true }, { label: 'Plan', right: true }, { label: 'Extras', right: true }, { label: 'Add-ons', right: true }, { label: 'Total mes', right: true }, { label: 'Estado', center: true }]}
               empty={<EmptyState title="Sin clínicas" description="Crea la primera clínica cliente." />}>
               {d.rows.map((r: any) => (
                 <Tr key={r.clinic_id}>
                   <Td><Link href={`/superadmin/clinics/${r.clinic_id}`} className="font-medium text-brand-600 hover:underline">{r.name}</Link>
                     {r.addon_list.length > 0 && <div className="flex gap-1 mt-1 flex-wrap">{r.addon_list.map((a: string) => <Badge key={a} variant="info">{a}</Badge>)}</div>}</Td>
                   <Td>{r.plan || <span className="text-warning-700">Sin plan</span>}</Td>
-                  <Td right>{r.seats}</Td>
+                  <Td right>{r.doctors} / {r.admins}</Td>
                   <Td right>{money(r.plan_price)}</Td>
                   <Td right>{money(r.excess)}</Td>
                   <Td right>{money(r.addons)}</Td>

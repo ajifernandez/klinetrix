@@ -56,6 +56,10 @@ NEW_COLUMNS = [
     ("users", "irpf_pct", "NUMERIC(5,2)"),
     ("consultations", "remind_whatsapp", "BOOLEAN DEFAULT FALSE"),
     ("addons", "released", "BOOLEAN DEFAULT TRUE"),
+    ("addons", "included_units", "INTEGER DEFAULT 0"),
+    ("addons", "unit_price", "NUMERIC(10,4) DEFAULT 0"),
+    ("addons", "unit_label", "VARCHAR(30)"),
+    ("clinic_addons", "quantity", "INTEGER DEFAULT 1"),
 ]
 
 

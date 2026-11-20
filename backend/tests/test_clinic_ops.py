@@ -36,7 +36,7 @@ def H(u):
 def world(db_session):
     db = db_session
     plan = Plan(name="T", monthly_price=Decimal("100"), included_users=2, excess_user_price=Decimal("5"),
-                consultations_limit=100, doctors_limit=10)
+                consultations_limit=0, doctors_limit=1, excess_doctor_price=Decimal("30"))
     db.add(plan)
     db.flush()
     a = Clinic(name="A", slug="a", plan_id=plan.id, status="active", invoice_prefix="A")
@@ -187,28 +187,59 @@ def test_new_addon_can_be_created_and_priced(client, world, superadmin_auth_head
 
 # ─── SaaS billing (what the clinic owes the platform) ───────────────────────
 
-def test_bill_includes_seats_and_addons(world, db_session):
+def test_bill_prices_licences_not_consultations(world, db_session):
+    """Owner + 2 admin users are free; facultativos beyond the plan's included doctors are charged."""
     db = db_session
-    # clinic A has 3 active users (owner, recep, doc) vs 2 included -> 1 extra seat (5)
+    world["plan"].doctors_limit = 1
+    world["plan"].excess_doctor_price = Decimal("30")
+    world["plan"].included_users = 2
+    world["plan"].excess_user_price = Decimal("5")
+    # clinic A today: owner(free) + reception + specialist -> 1 doctor (included), 1 admin (free)
+    month = datetime.utcnow().strftime("%Y-%m")
+    bill = calculate_monthly_bill(world["a"].id, month, db)
+    assert (bill["doctors"], bill["admins"]) == (1, 1) and bill["total_amount"] == 100
+    # +1 specialist (30) and +2 administrative users beyond the 2 free (2 x 5)
+    mk_user(db, "doc2@a.es", "specialist", world["a"], is_medical_professional=True)
+    mk_user(db, "adm1@a.es", "administration", world["a"])
+    mk_user(db, "adm2@a.es", "reception", world["a"])
+    mk_user(db, "owner2@a.es", "owner", world["a"])        # a second owner is not free: counts as admin
+    bill = calculate_monthly_bill(world["a"].id, month, db)
+    assert (bill["doctors"], bill["admins"]) == (2, 4)
+    assert bill["excess_doctors"] == 1 and bill["excess_users"] == 2
+    assert bill["total_amount"] == 100 + 30 + 10
+    assert bill["excess_consultations"] == 0
+    # inactive users are not billed
+    u = db.query(User).filter(User.email == "doc2@a.es").first()
+    u.is_active = False
+    db.commit()
+    assert calculate_monthly_bill(world["a"].id, month, db)["excess_doctors"] == 0
+
+
+def test_addon_pricing_models(world, db_session):
+    from app.models.addon import AddonUsage
+
+    db = db_session
     db.add_all([
-        Addon(code="wa", name="WhatsApp", monthly_price=Decimal("29"), pricing_model="flat"),
-        Addon(code="per", name="PerSeat", monthly_price=Decimal("2"), pricing_model="per_user"),
+        Addon(code="wa", name="WhatsApp", monthly_price=Decimal("29"), pricing_model="metered", included_units=300, unit_price=Decimal("0.05"), unit_label="mensajes"),
+        Addon(code="pad", name="Tablet", monthly_price=Decimal("9"), pricing_model="per_unit"),
+        Addon(code="per", name="PerAdmin", monthly_price=Decimal("2"), pricing_model="per_user"),
+        Addon(code="flat", name="Flat", monthly_price=Decimal("10"), pricing_model="flat"),
     ])
     db.flush()
     db.add_all([
         ClinicAddon(clinic_id=world["a"].id, addon_code="wa", enabled=True),
+        ClinicAddon(clinic_id=world["a"].id, addon_code="pad", enabled=True, quantity=3),
         ClinicAddon(clinic_id=world["a"].id, addon_code="per", enabled=True, custom_price=Decimal("1")),
+        ClinicAddon(clinic_id=world["a"].id, addon_code="flat", enabled=True),
     ])
-    db.commit()
     month = datetime.utcnow().strftime("%Y-%m")
+    db.add(AddonUsage(clinic_id=world["a"].id, addon_code="wa", month=month, units=500))   # 200 over the bundle
+    db.commit()
     bill = calculate_monthly_bill(world["a"].id, month, db)
-    assert bill["seats"] == 3 and bill["excess_users"] == 1
-    assert bill["addons_charges"] == 29 + 3 * 1       # flat + per-seat at negotiated price
-    assert bill["total_amount"] == 100 + 5 + 32
-    assert {l["concept"] for l in bill["lines"]} >= {"Plan T", "Asientos/usuarios extra", "Add-on: WhatsApp"}
-    # clinic B (3 users? owner+doc = 2 seats) has no add-ons and no excess
-    other = calculate_monthly_bill(world["b"].id, month, db)
-    assert other["total_amount"] == 100 and other["addons_charges"] == 0
+    # wa 29 + 200*0.05 = 39 ; pad 3*9 = 27 ; per 1 admin * 1 = 1 ; flat 10
+    assert bill["addons_charges"] == 39 + 27 + 1 + 10
+    concepts = [l["concept"] for l in bill["lines"]]
+    assert any("200 mensajes extra" in c for c in concepts)
 
 
 def test_platform_overview_totals(client, world, superadmin_auth_headers, db_session):
@@ -218,8 +249,8 @@ def test_platform_overview_totals(client, world, superadmin_auth_headers, db_ses
     db_session.commit()
     ov = client.get("/api/v1/platform/overview", headers=superadmin_auth_headers).json()
     by = {r["name"]: r for r in ov["rows"]}
-    assert by["A"]["total"] == 134.0 and by["B"]["total"] == 100.0
-    assert ov["mrr"] == 234.0 and ov["addons_mrr"] == 29.0
+    assert by["A"]["total"] == 129.0 and by["B"]["total"] == 100.0   # 100 plan + 29 add-on (1 doctor included, 1 free admin)
+    assert ov["mrr"] == 229.0 and ov["addons_mrr"] == 29.0
     assert ov["addon_revenue"] == [{"addon": "WhatsApp", "amount": 29.0}]
 
 

@@ -193,36 +193,19 @@ class TestLimitChecker:
         assert result.allowed is True
         assert result.warning_level == "green"
 
-    def test_consultation_limit_denied(self, db, clinic_with_plan, test_plan):
-        # Set usage to exceed limit
-        now = datetime.utcnow()
-        month_str = now.strftime("%Y-%m")
+    def test_consultations_are_unlimited(self, db, clinic_with_plan, test_plan):
+        # however many consultations a clinic has, creating more is never blocked or warned
         usage = ClinicUsage(
             clinic_id=clinic_with_plan.id,
-            month=month_str,
-            consultations_count=test_plan.consultations_limit + 1,
+            month=datetime.utcnow().strftime("%Y-%m"),
+            consultations_count=test_plan.consultations_limit * 10,
         )
         db.add(usage)
         db.commit()
 
         result = check_consultation_limit(clinic_with_plan.id, db)
-        assert result.allowed is False
-        assert result.warning_level == "red"
-
-    def test_consultation_limit_yellow(self, db, clinic_with_plan, test_plan):
-        # Set usage to 80% of limit (within yellow range 75-90%)
-        now = datetime.utcnow()
-        month_str = now.strftime("%Y-%m")
-        usage = ClinicUsage(
-            clinic_id=clinic_with_plan.id,
-            month=month_str,
-            consultations_count=int(test_plan.consultations_limit * 0.8),
-        )
-        db.add(usage)
-        db.commit()
-
-        result = check_consultation_limit(clinic_with_plan.id, db)
-        assert result.warning_level == "yellow"
+        assert result.allowed is True
+        assert result.warning_level == "green"
 
     def test_no_plan_allows_by_default(self, db, test_clinic):
         result = check_consultation_limit(test_clinic.id, db)
@@ -306,21 +289,14 @@ class TestBillingService:
         assert bill["excess_consultations"] == 0
         assert bill["total_amount"] == float(test_plan.monthly_price)
 
-    def test_calculate_bill_with_excess(self, db, clinic_with_plan, test_plan):
-        now = datetime.utcnow()
-        month_str = now.strftime("%Y-%m")
-        usage = ClinicUsage(
-            clinic_id=clinic_with_plan.id,
-            month=month_str,
-            consultations_count=60,  # 10 over limit of 50
-            active_doctors=3,
-        )
-        db.add(usage)
+    def test_consultations_never_add_charges(self, db, clinic_with_plan, test_plan):
+        month_str = datetime.utcnow().strftime("%Y-%m")
+        db.add(ClinicUsage(clinic_id=clinic_with_plan.id, month=month_str, consultations_count=100000, active_doctors=1))
         db.commit()
 
         bill = calculate_monthly_bill(clinic_with_plan.id, month_str, db)
-        assert bill["excess_consultations"] == 10
-        assert bill["excess_charges"] == 20.0  # 10 * 2.00
+        assert bill["excess_consultations"] == 0
+        assert bill["total_amount"] == float(test_plan.monthly_price)
 
     def test_generate_invoice(self, db, clinic_with_plan):
         now = datetime.utcnow()

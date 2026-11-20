@@ -39,17 +39,19 @@ def _create_tables():
 
 
 ADDON_CATALOG = [
-    # code, name, description, price, model, released
-    ("whatsapp_reminders", "Recordatorios por WhatsApp", "Marca en la agenda a qué pacientes recordar la cita; se envía WhatsApp 24 h y 1 h antes.", "29.00", "flat", True),
-    ("online_booking", "Reserva online", "Página pública de reserva con huecos libres de cada médico (/booking?clinic=...).", "19.00", "flat", True),
-    ("waiting_room", "Sala de espera virtual", "Cola de pacientes en espera con posición y tiempo estimado.", "19.00", "flat", True),
-    ("patient_portal", "Portal del paciente", "Acceso del paciente a sus citas, recetas, documentos y facturas, y gestión online de su cuenta.", "39.00", "flat", False),
-    ("video_consultation", "Videoconsulta", "Consultas por vídeo seguras (Jitsi) integradas en la cita.", "35.00", "flat", True),
-    ("lab_integration", "Integración con laboratorios", "Pedir analíticas y recibir resultados dentro de la historia clínica.", "49.00", "flat", False),
-    ("medical_imaging", "Imagen médica", "Almacenamiento y visor de radiografías y dermatoscopías.", "59.00", "flat", False),
-    ("calendar_sync", "Sincronización de calendarios", "Google Calendar / iCal para médicos y pacientes.", "9.00", "per_user", False),
-    ("e_signature", "Firma electrónica", "Firma con validez legal de recetas, partes y consentimientos.", "19.00", "flat", False),
-    ("fhir_export", "Interoperabilidad FHIR", "Exportación e integración con sistemas de historia clínica regionales.", "49.00", "flat", False),
+    # code, name, description, monthly price, pricing model, released, included units, unit price, unit label
+    ("whatsapp_reminders", "Recordatorios por WhatsApp", "Marca en la agenda a qué pacientes recordar la cita; WhatsApp 24 h y 1 h antes. Incluye un bono mensual de mensajes.", "29.00", "metered", True, 300, "0.06", "mensajes"),
+    ("online_booking", "Reserva online", "Página pública de reserva con huecos libres de cada médico (/booking?clinic=...).", "19.00", "flat", True, 0, "0", None),
+    ("waiting_room", "Sala de espera virtual", "Cola de pacientes en espera con posición y tiempo estimado.", "19.00", "flat", True, 0, "0", None),
+    ("video_consultation", "Videoconsulta", "Consultas por vídeo seguras (Jitsi) integradas en la cita. Incluye un bono mensual de minutos.", "35.00", "metered", True, 600, "0.03", "minutos"),
+    ("patient_portal", "Portal del paciente", "Acceso del paciente a sus citas, recetas, documentos y facturas, y gestión online de su cuenta.", "39.00", "flat", False, 0, "0", None),
+    ("insurer_gateway", "Pasarela de aseguradoras", "Conexión directa con sociedades médicas (Adeslas, Sanitas, Asisa...) para validar la tarjeta y facturar automáticamente.", "59.00", "flat", False, 0, "0", None),
+    ("signature_pad", "Firma biométrica", "Licencia por cada tableta de firma en recepción (consentimientos y documentos).", "9.00", "per_unit", False, 0, "0", None),
+    ("lab_integration", "Integración con laboratorios", "Pedir analíticas y recibir resultados dentro de la historia clínica.", "49.00", "flat", False, 0, "0", None),
+    ("medical_imaging", "Imagen médica", "Almacenamiento y visor de radiografías y dermatoscopías.", "59.00", "flat", False, 0, "0", None),
+    ("calendar_sync", "Sincronización de calendarios", "Google Calendar / iCal para médicos y pacientes.", "9.00", "per_user", False, 0, "0", None),
+    ("e_signature", "Firma electrónica", "Firma con validez legal de recetas, partes y consentimientos.", "19.00", "flat", False, 0, "0", None),
+    ("fhir_export", "Interoperabilidad FHIR", "Exportación e integración con sistemas de historia clínica regionales.", "49.00", "flat", False, 0, "0", None),
 ]
 
 
@@ -59,13 +61,18 @@ def _seed_addons():
 
     db = SessionLocal()
     try:
-        for code, name, desc, price, model, released in ADDON_CATALOG:
+        for code, name, desc, price, model, released, inc, uprice, label in ADDON_CATALOG:
             row = db.query(Addon).filter(Addon.code == code).first()
             if not row:
-                db.add(Addon(code=code, name=name, description=desc, monthly_price=Decimal(price),
-                             pricing_model=model, released=released))
-            elif row.released is None:
-                row.released = released
+                db.add(Addon(code=code, name=name, description=desc, monthly_price=Decimal(price), pricing_model=model,
+                             released=released, included_units=inc, unit_price=Decimal(uprice), unit_label=label))
+            else:
+                if row.released is None:
+                    row.released = released
+                if row.pricing_model == "flat" and model == "metered" and not row.included_units:
+                    # first deploy of metering: move WhatsApp/video to bundle + overage (price edits stay untouched)
+                    row.pricing_model, row.included_units = model, inc
+                    row.unit_price, row.unit_label = Decimal(uprice), label
         db.commit()
     finally:
         db.close()
@@ -75,6 +82,8 @@ def _backfill_tenancy():
     """One-off, idempotent: attach legacy rows (clinic_id NULL) to the oldest clinic and
     repair derived data, so tenant scoping doesn't hide pre-multitenancy records."""
     import re
+
+    from decimal import Decimal
 
     from app.core.security import blind_index
     from app.models.insurance import Insurance as InsuranceModel
@@ -95,14 +104,11 @@ def _backfill_tenancy():
             c.slug = re.sub(r"[^a-z0-9]+", "-", c.name.lower()).strip("-") or f"clinic-{c.id}"
         for p in db.query(Patient).filter(Patient.email_hash.is_(None)).all():
             p.email_hash = blind_index(p.email)
-        # seats pricing defaults for the seeded plans
-        seat_defaults = {"Starter": (5, "5.00"), "Professional": (15, "4.00"), "Enterprise": (50, "3.00")}
-        from decimal import Decimal
-
-        for name, (inc, price) in seat_defaults.items():
-            pl = db.query(Plan).filter(Plan.name == name, Plan.excess_user_price == 0).first()
-            if pl:
-                pl.included_users, pl.excess_user_price = inc, Decimal(price)
+        # policy: owner + 2 administrative users are free on every plan; consultations are unlimited
+        db.query(Plan).filter(Plan.included_users.in_([5, 10, 15, 50])).update(
+            {"included_users": 2}, synchronize_session=False)
+        db.query(Plan).filter(Plan.excess_user_price == 0).update(
+            {"excess_user_price": Decimal("5.00")}, synchronize_session=False)
         db.commit()
     except Exception as e:
         print(f"Error backfilling tenancy: {e}")
@@ -154,46 +160,21 @@ def _seed_default_plan():
 
         from decimal import Decimal
 
+        # Pricing is per LICENCE: unlimited patients/consultations, owner + 2 admin users free,
+        # doctors_limit = facultativos included in the base price, extra ones at excess_doctor_price.
         default_plans = [
-            Plan(
-                name="Starter",
-                description="Plan básico para clínicas pequeñas",
-                monthly_price=Decimal("99.00"),
-                currency="EUR",
-                consultations_limit=50,
-                doctors_limit=3,
-                rooms_limit=2,
-                storage_limit_gb=5,
-                excess_consultation_price=Decimal("2.00"),
-                excess_doctor_price=Decimal("15.00"),
-                excess_room_price=Decimal("10.00"),
-            ),
-            Plan(
-                name="Professional",
-                description="Plan para clínicas en crecimiento",
-                monthly_price=Decimal("199.00"),
-                currency="EUR",
-                consultations_limit=200,
-                doctors_limit=10,
-                rooms_limit=5,
-                storage_limit_gb=20,
-                excess_consultation_price=Decimal("1.50"),
-                excess_doctor_price=Decimal("12.00"),
-                excess_room_price=Decimal("8.00"),
-            ),
-            Plan(
-                name="Enterprise",
-                description="Plan para grandes clínicas y grupos médicos",
-                monthly_price=Decimal("499.00"),
-                currency="EUR",
-                consultations_limit=1000,
-                doctors_limit=50,
-                rooms_limit=20,
-                storage_limit_gb=100,
-                excess_consultation_price=Decimal("1.00"),
-                excess_doctor_price=Decimal("10.00"),
-                excess_room_price=Decimal("5.00"),
-            ),
+            Plan(name="Starter", description="Clínica pequeña: 1 facultativo incluido", monthly_price=Decimal("49.00"),
+                 currency="EUR", consultations_limit=0, doctors_limit=1, rooms_limit=0, storage_limit_gb=10,
+                 included_users=2, excess_user_price=Decimal("5.00"), excess_consultation_price=Decimal("0"),
+                 excess_doctor_price=Decimal("29.00"), excess_room_price=Decimal("0")),
+            Plan(name="Professional", description="Clínica en crecimiento: 3 facultativos incluidos", monthly_price=Decimal("99.00"),
+                 currency="EUR", consultations_limit=0, doctors_limit=3, rooms_limit=0, storage_limit_gb=50,
+                 included_users=2, excess_user_price=Decimal("5.00"), excess_consultation_price=Decimal("0"),
+                 excess_doctor_price=Decimal("25.00"), excess_room_price=Decimal("0")),
+            Plan(name="Enterprise", description="Grupo médico: 10 facultativos incluidos", monthly_price=Decimal("249.00"),
+                 currency="EUR", consultations_limit=0, doctors_limit=10, rooms_limit=0, storage_limit_gb=200,
+                 included_users=2, excess_user_price=Decimal("4.00"), excess_consultation_price=Decimal("0"),
+                 excess_doctor_price=Decimal("19.00"), excess_room_price=Decimal("0")),
         ]
         for plan in default_plans:
             db.add(plan)

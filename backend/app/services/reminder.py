@@ -13,6 +13,7 @@ from datetime import datetime, timedelta
 from sqlalchemy.orm import Session
 
 from app.core.permissions import clinic_has_addon
+from app.services.billing import record_addon_usage
 from app.models.addon import ClinicAddon
 from app.models.consultation import Consultation, ConsultationStatus
 from app.services.email import get_email_service
@@ -104,7 +105,8 @@ def send_reminder_24h(db: Session) -> int:
                 print(f"Reminder email failed for consultation {c.id}: {exc}")
         if c.remind_whatsapp and clinic_has_addon(db, c.clinic_id, WHATSAPP_ADDON):
             cfg = whatsapp_config(db, c.clinic_id)
-            send_whatsapp(cfg["url"], patient.phone, render_message(cfg["template"], c, "mañana"))
+            if send_whatsapp(cfg["url"], patient.phone, render_message(cfg["template"], c, "mañana")):
+                record_addon_usage(db, c.clinic_id, WHATSAPP_ADDON)  # metered: bundle + overage
         c.reminder_24h_sent_at = now
         count += 1
     db.commit()
@@ -130,6 +132,7 @@ def send_reminder_1h(db: Session) -> int:
             continue
         cfg = whatsapp_config(db, c.clinic_id)
         if send_whatsapp(cfg["url"], c.patient.phone, "⚠️ " + render_message(cfg["template"], c, "en 1 hora")):
+            record_addon_usage(db, c.clinic_id, WHATSAPP_ADDON)
             c.reminder_1h_sent_at = now
             count += 1
     db.commit()

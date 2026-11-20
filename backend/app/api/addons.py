@@ -45,7 +45,16 @@ def get_whatsapp(user: User = Depends(require_addon(reminder.WHATSAPP_ADDON)), d
         .filter(Consultation.clinic_id == user.clinic_id, Consultation.reminder_24h_sent_at.isnot(None))
         .count()
     )
+    from datetime import datetime as _dt
+
+    from app.models.addon import Addon
+    from app.services.billing import addon_units_used
+
+    addon = db.query(Addon).filter(Addon.code == reminder.WHATSAPP_ADDON).first()
     return {
+        "messages_this_month": addon_units_used(user.clinic_id, reminder.WHATSAPP_ADDON, _dt.utcnow().strftime("%Y-%m"), db),
+        "included_messages": addon.included_units if addon else 0,
+        "extra_message_price": float(addon.unit_price or 0) if addon else 0,
         "url": cfg["url"], "template": cfg["template"], "reminders_sent_24h": upcoming,
         "placeholders": ["{nombre}", "{especialidad}", "{cuando}", "{hora}", "{fecha}", "{enlace}"],
     }
@@ -81,6 +90,9 @@ def send_now(
     when = "hoy" if c.scheduled_at.date() == __import__("datetime").date.today() else f"el {c.scheduled_at:%d/%m}"
     if not reminder.send_whatsapp(cfg["url"], c.patient.phone, reminder.render_message(cfg["template"], c, when)):
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, detail="No se pudo enviar el WhatsApp")
+    from app.services.billing import record_addon_usage
+
+    record_addon_usage(db, user.clinic_id, reminder.WHATSAPP_ADDON)
     return {"sent": True}
 
 

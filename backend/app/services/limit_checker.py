@@ -79,51 +79,17 @@ def get_current_month_usage(clinic_id: int, db: Session) -> Optional[ClinicUsage
 
 
 def check_consultation_limit(clinic_id: int, db: Session) -> LimitCheckResult:
-    """Check if a clinic can create a new consultation.
-    
-    Returns LimitCheckResult with allowed=False if limit is exceeded.
+    """Consultations are UNLIMITED on every plan (plans price licences, not patients/consultations).
+
+    Kept so callers and the usage counters keep working; it never blocks.
     """
-    clinic = db.query(Clinic).filter(Clinic.id == clinic_id).first()
-    if not clinic:
-        return LimitCheckResult(
-            allowed=True,
-            current_usage=0,
-            limit=0,
-            warning_level="green",
-            message="Clinic not found, allowing by default",
-        )
-
-    if not clinic.plan:
-        return LimitCheckResult(
-            allowed=True,
-            current_usage=0,
-            limit=0,
-            warning_level="green",
-            message="No plan assigned, allowing by default",
-        )
-
-    effective_limit = get_effective_limit(clinic, "consultations", db)
     usage = get_current_month_usage(clinic_id, db)
-    current = usage.consultations_count if usage else 0
-
-    warning = get_warning_level(current, effective_limit)
-    allowed = current < effective_limit
-
-    if not allowed:
-        message = f"Consultation limit reached ({current}/{effective_limit}). Please upgrade your plan."
-    elif warning == "red":
-        message = f"Consultation limit almost reached ({current}/{effective_limit}). Consider upgrading."
-    elif warning == "yellow":
-        message = f"Consultation usage at {int(current/effective_limit*100)}% ({current}/{effective_limit})."
-    else:
-        message = f"Consultation usage: {current}/{effective_limit}."
-
     return LimitCheckResult(
-        allowed=allowed,
-        current_usage=current,
-        limit=effective_limit,
-        warning_level=warning,
-        message=message,
+        allowed=True,
+        current_usage=usage.consultations_count if usage else 0,
+        limit=0,
+        warning_level="green",
+        message="Consultas ilimitadas",
     )
 
 
