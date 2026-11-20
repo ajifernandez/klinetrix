@@ -306,8 +306,8 @@ export default function ImpersonatePage() {
     }
 
     const navItems = [
-        { label: 'Dashboard', href: '/superadmin', icon: <IconActivity className="w-4 h-4" /> },
-        { label: 'Emulación', href: '/superadmin/impersonate', icon: <IconMask className="w-4 h-4" />, active: true },
+        { label: 'Dashboard', href: '/superadmin', icon: IconActivity },
+        { label: 'Emulación', href: '/superadmin/impersonate', icon: IconMask, active: true },
     ]
 
     return (

@@ -209,8 +209,8 @@ export default function ClinicDetailPage() {
     }
 
     const navItems = [
-        { label: 'Dashboard', href: '/superadmin', icon: <IconActivity className="w-4 h-4" /> },
-        { label: 'Clínicas', href: '/superadmin', icon: <IconBuilding className="w-4 h-4" />, active: true },
+        { label: 'Dashboard', href: '/superadmin', icon: IconActivity },
+        { label: 'Clínicas', href: '/superadmin', icon: IconBuilding, active: true },
     ]
 
     return (

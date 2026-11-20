@@ -162,7 +162,7 @@ export default function MedicalProfessionalsAdminPage() {
   }
 
   const navItems = [
-    { label: 'Profesionales', href: '/it/medical-professionals', icon: <IconUsers className="w-4 h-4" />, active: true },
+    { label: 'Profesionales', href: '/it/medical-professionals', icon: IconUsers, active: true },
   ]
 
   const onCreate = async (e: React.FormEvent) => {

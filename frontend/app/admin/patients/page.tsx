@@ -79,10 +79,10 @@ export default function AdminPatientsPage() {
   }
 
   const navItems = [
-    { label: 'Dashboard', href: '/admin', icon: <IconActivity className="w-4 h-4" /> },
-    { label: 'Personal', href: '/it/medical-professionals', icon: <IconUsers className="w-4 h-4" /> },
-    { label: 'Pacientes', href: '/admin/patients', icon: <IconUsers className="w-4 h-4" />, active: true },
-    { label: 'Consultas', href: '/admin/consultations', icon: <IconCalendar className="w-4 h-4" /> },
+    { label: 'Dashboard', href: '/admin', icon: IconActivity },
+    { label: 'Personal', href: '/it/medical-professionals', icon: IconUsers },
+    { label: 'Pacientes', href: '/admin/patients', icon: IconUsers, active: true },
+    { label: 'Consultas', href: '/admin/consultations', icon: IconCalendar },
   ]
 
   return (
