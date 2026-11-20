@@ -43,6 +43,9 @@ export function getToken(): string | null {
     const token = localStorage.getItem(key)
     if (token) return token
   }
+  // Always check impersonation token — when impersonating, this is the active token
+  const impersonationToken = localStorage.getItem('impersonation_token')
+  if (impersonationToken) return impersonationToken
   for (const key of fallbackKeys) {
     const token = localStorage.getItem(key)
     if (token) return token

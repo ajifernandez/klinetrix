@@ -129,6 +129,7 @@ export default function ImpersonatePage() {
                 impersonator_email: data.impersonator_email,
                 target_user_id: data.target_user_id,
                 target_user_email: data.target_user_email,
+                target_user_role: data.target_user_role,
                 target_clinic_id: data.target_clinic_id,
                 started_at: data.started_at,
             }))
@@ -136,7 +137,16 @@ export default function ImpersonatePage() {
             setSuccess(`Ahora emulas a ${data.target_user_email}. Redirigiendo...`)
 
             setTimeout(() => {
-                router.push('/impersonation/dashboard')
+                // Redirect to the appropriate dashboard based on the impersonated user's role
+                const role = data.target_user_role
+                if (role === 'specialist' || role === 'doctor') {
+                    router.push('/doctor')
+                } else if (role === 'it_admin') {
+                    router.push('/it/medical-professionals')
+                } else {
+                    // owner, medical_admin, reception, administration
+                    router.push('/admin')
+                }
             }, 1500)
 
         } catch (err) {
@@ -218,13 +228,23 @@ export default function ImpersonatePage() {
                 impersonator_email: data.impersonator_email,
                 target_user_id: data.target_user_id,
                 target_user_email: data.target_user_email,
+                target_user_role: data.target_user_role,
                 started_at: data.started_at,
             }))
 
             setSuccess(`Ahora emulas a ${data.target_user_email}. Redirigiendo...`)
 
             setTimeout(() => {
-                router.push('/impersonation/dashboard')
+                // Redirect to the appropriate dashboard based on the impersonated user's role
+                const role = data.target_user_role
+                if (role === 'specialist' || role === 'doctor') {
+                    router.push('/doctor')
+                } else if (role === 'it_admin') {
+                    router.push('/it/medical-professionals')
+                } else {
+                    // owner, medical_admin, reception, administration
+                    router.push('/admin')
+                }
             }, 1500)
 
         } catch (err) {

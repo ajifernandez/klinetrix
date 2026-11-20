@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { useEffect, useMemo, useState } from 'react'
 import { useRouter, useParams } from 'next/navigation'
+import { getToken } from '@/lib/api'
 
 type Consultation = {
   id: number
@@ -86,9 +87,9 @@ export default function DoctorConsultationDetailPage() {
     setError(null)
     setLoading(true)
 
-    const token = localStorage.getItem('doctor_token')
+    const token = getToken()
     if (!token) {
-      router.push('/doctor/login')
+      router.push('/login')
       return
     }
 
@@ -99,7 +100,7 @@ export default function DoctorConsultationDetailPage() {
 
       if (res.status === 401) {
         localStorage.removeItem('doctor_token')
-        router.push('/doctor/login')
+        router.push('/login')
         return
       }
 
@@ -130,7 +131,7 @@ export default function DoctorConsultationDetailPage() {
 
   const logout = () => {
     localStorage.removeItem('doctor_token')
-    router.push('/doctor/login')
+    router.push('/login')
   }
 
   const handleStartConsultation = () => {

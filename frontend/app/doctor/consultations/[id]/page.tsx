@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useEffect, useMemo, useState } from 'react'
 import { useRouter, useParams } from 'next/navigation'
-import { getApiBase } from '@/lib/api'
+import { getApiBase, getToken } from '@/lib/api'
 
 type Consultation = {
   id: number
@@ -111,9 +111,9 @@ export default function DoctorConsultationDetailPage() {
     setError(null)
     setLoading(true)
 
-    const token = localStorage.getItem('doctor_token')
+    const token = getToken()
     if (!token) {
-      router.push('/doctor/login')
+      router.push('/login')
       return
     }
 
@@ -124,7 +124,7 @@ export default function DoctorConsultationDetailPage() {
 
       if (res.status === 401) {
         localStorage.removeItem('doctor_token')
-        router.push('/doctor/login')
+        router.push('/login')
         return
       }
 
@@ -176,7 +176,7 @@ export default function DoctorConsultationDetailPage() {
 
   const logout = () => {
     localStorage.removeItem('doctor_token')
-    router.push('/')
+    router.push('/login')
   }
 
   const handleStartVideo = () => {
@@ -190,7 +190,7 @@ export default function DoctorConsultationDetailPage() {
     if (!consultation?.patient?.id) return
     
     setSavingNotes(true)
-    const token = localStorage.getItem('doctor_token')
+    const token = getToken()
     
     try {
       const res = await fetch(`${apiBase}/doctor/patients/${consultation.patient.id}/history`, {

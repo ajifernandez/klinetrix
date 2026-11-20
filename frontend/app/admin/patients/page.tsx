@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { getApiBase } from '@/lib/api'
+import { getApiBase, getToken } from '@/lib/api'
 
 type Patient = {
   id: number
@@ -23,9 +23,9 @@ export default function AdminPatientsPage() {
   const [patients, setPatients] = useState<Patient[]>([])
 
   const load = async () => {
-    const token = localStorage.getItem('admin_token')
+    const token = getToken()
     if (!token) {
-      router.push('/')
+      router.push('/login')
       return
     }
 
@@ -39,7 +39,7 @@ export default function AdminPatientsPage() {
       })
       if (res.status === 401) {
         localStorage.removeItem('admin_token')
-        router.push('/')
+        router.push('/login')
         return
       }
       if (!res.ok) {

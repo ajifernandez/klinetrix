@@ -1,8 +1,9 @@
 'use client'
 
 import Link from 'next/link'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { getApiBase, getToken } from '@/lib/api'
 import SidebarLayout from '@/components/ui/layout'
 import { Card } from '@/components/ui/components'
 import {
@@ -14,15 +15,56 @@ import {
 
 export default function AdminHomePage() {
   const router = useRouter()
+  const apiBase = getApiBase()
+  const [impersonationInfo, setImpersonationInfo] = useState<{
+    impersonatorEmail: string
+    targetEmail: string
+    startedAt: string
+  } | null>(null)
 
   useEffect(() => {
-    const token = localStorage.getItem('admin_token')
-    if (!token) router.push('/')
+    const token = getToken()
+    if (!token) router.push('/login')
+    // Check if we're impersonating
+    const info = localStorage.getItem('impersonation_info')
+    if (info) {
+      try {
+        const parsed = JSON.parse(info)
+        setImpersonationInfo({
+          impersonatorEmail: parsed.impersonator_email,
+          targetEmail: parsed.target_user_email,
+          startedAt: parsed.started_at,
+        })
+      } catch {
+        // ignore
+      }
+    }
   }, [router])
 
+  const handleStopImpersonation = async () => {
+    const token = getToken()
+    if (!token) return
+    try {
+      await fetch(`${apiBase}/impersonation/stop-impersonation`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      })
+    } catch {
+      // ignore
+    }
+    localStorage.removeItem('impersonation_token')
+    localStorage.removeItem('impersonation_info')
+    setImpersonationInfo(null)
+    window.location.href = '/superadmin'
+  }
+
   const logout = () => {
-    localStorage.removeItem('admin_token')
-    router.push('/')
+    if (impersonationInfo) {
+      handleStopImpersonation()
+    } else {
+      localStorage.removeItem('admin_token')
+      router.push('/login')
+    }
   }
 
   const navItems = [
@@ -63,6 +105,12 @@ export default function AdminHomePage() {
       subtitle="Gestión operativa"
       navItems={navItems}
       onLogout={logout}
+      impersonationBanner={impersonationInfo ? {
+        impersonatorEmail: impersonationInfo.impersonatorEmail,
+        targetEmail: impersonationInfo.targetEmail,
+        startedAt: impersonationInfo.startedAt,
+        onStop: handleStopImpersonation,
+      } : undefined}
       rightActions={
         <Link href="/" className="text-sm text-surface-600 hover:text-surface-900 transition-colors">
           Inicio

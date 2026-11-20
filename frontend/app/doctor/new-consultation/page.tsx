@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { getApiBase } from '@/lib/api'
+import { getApiBase, getToken } from '@/lib/api'
 
 type ConsultationType = 'video' | 'phone' | 'in_person'
 
@@ -28,9 +28,9 @@ export default function NewConsultationPage() {
     e.preventDefault()
     setError(null)
 
-    const token = localStorage.getItem('doctor_token')
+    const token = getToken()
     if (!token) {
-      router.push('/doctor/login')
+      router.push('/login')
       return
     }
 
@@ -63,7 +63,7 @@ export default function NewConsultationPage() {
 
       if (res.status === 401) {
         localStorage.removeItem('doctor_token')
-        router.push('/doctor/login')
+        router.push('/login')
         return
       }
 
