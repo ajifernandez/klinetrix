@@ -244,7 +244,6 @@ export default function AdminPaymentsPage() {
         </div>
       ) : filteredPayments.length === 0 ? (
         <EmptyState
-          icon={<IconDollarSign className="w-12 h-12 text-surface-300" />}
           title="No hay pagos"
           description="No se encontraron transacciones con los filtros aplicados."
         />

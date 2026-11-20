@@ -193,7 +193,6 @@ export default function AdminPrescriptionsPage() {
         </div>
       ) : filteredPrescriptions.length === 0 ? (
         <EmptyState
-          icon={<IconFileText className="w-12 h-12 text-surface-300" />}
           title="No hay prescripciones"
           description="No se encontraron prescripciones con los filtros aplicados."
         />

@@ -183,7 +183,6 @@ export default function AdminAuditLogsPage() {
         </div>
       ) : filteredLogs.length === 0 ? (
         <EmptyState
-          icon={<IconShield className="w-12 h-12 text-surface-300" />}
           title="No hay registros de auditoría"
           description="No se encontraron registros con los filtros aplicados."
         />
