@@ -188,7 +188,7 @@ def _seed_demo_consultations(doctor_id: int):
             "Revisión periódica", "Consulta por síntomas", "Seguimiento tratamiento",
             "Segunda opinión", "Control post-operatorio", "Consulta urgente",
         ]
-        consultation_types = ["video", "phone", "in-person"]
+        consultation_types = ["video", "phone", "in_person"]
 
         # Create consultations spread across the last 3 months
         now = datetime.utcnow()

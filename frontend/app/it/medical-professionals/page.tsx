@@ -121,6 +121,8 @@ export default function MedicalProfessionalsAdminPage() {
 
       if (res.status === 401) {
         localStorage.removeItem('it_token')
+        localStorage.removeItem('impersonation_token')
+        localStorage.removeItem('impersonation_info')
         router.push('/login')
         return
       }
@@ -200,6 +202,8 @@ export default function MedicalProfessionalsAdminPage() {
 
       if (res.status === 401) {
         localStorage.removeItem('it_token')
+        localStorage.removeItem('impersonation_token')
+        localStorage.removeItem('impersonation_info')
         router.push('/login')
         return
       }
@@ -246,6 +250,8 @@ export default function MedicalProfessionalsAdminPage() {
 
       if (res.status === 401) {
         localStorage.removeItem('it_token')
+        localStorage.removeItem('impersonation_token')
+        localStorage.removeItem('impersonation_info')
         router.push('/login')
         return
       }

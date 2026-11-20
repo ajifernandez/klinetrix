@@ -79,6 +79,8 @@ export default function SuperadminPage() {
 
             if (res.status === 401 || res.status === 403) {
                 localStorage.removeItem('superadmin_token')
+                localStorage.removeItem('impersonation_token')
+                localStorage.removeItem('impersonation_info')
                 router.push('/login')
                 return
             }
@@ -134,6 +136,8 @@ export default function SuperadminPage() {
 
     const handleLogout = () => {
         localStorage.removeItem('superadmin_token')
+        localStorage.removeItem('impersonation_token')
+        localStorage.removeItem('impersonation_info')
         router.push('/login')
     }
 

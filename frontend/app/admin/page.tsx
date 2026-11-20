@@ -63,6 +63,8 @@ export default function AdminHomePage() {
       handleStopImpersonation()
     } else {
       localStorage.removeItem('admin_token')
+      localStorage.removeItem('impersonation_token')
+      localStorage.removeItem('impersonation_info')
       router.push('/login')
     }
   }

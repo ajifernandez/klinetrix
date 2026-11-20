@@ -36,6 +36,17 @@ export default function UnifiedLoginPage() {
 
       const target = dashboard_url || '/admin'
 
+      // Clear ALL tokens and impersonation state before login
+      // This prevents leftover impersonation state from a previous session leaking
+      localStorage.removeItem('superadmin_token')
+      localStorage.removeItem('admin_token')
+      localStorage.removeItem('doctor_token')
+      localStorage.removeItem('it_token')
+      localStorage.removeItem('default_token')
+      localStorage.removeItem('access_token')
+      localStorage.removeItem('impersonation_token')
+      localStorage.removeItem('impersonation_info')
+
       // Store token in appropriate storage based on dashboard
       if (target.startsWith('/admin')) {
         localStorage.setItem('admin_token', access_token)
