@@ -58,7 +58,7 @@ export default function AdminConsultationsPage() {
     setLoading(true)
     setError(null)
     try {
-      const url = new URL(`${apiBase}/admin/consultations`)
+      const url = new URL(`${apiBase}/admin/consultations`, window.location.origin)
       if (day) url.searchParams.set('day', day)
       const res = await fetch(url.toString(), {
         headers: { Authorization: `Bearer ${token}` },

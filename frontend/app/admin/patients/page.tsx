@@ -32,7 +32,7 @@ export default function AdminPatientsPage() {
     setLoading(true)
     setError(null)
     try {
-      const url = new URL(`${apiBase}/admin/patients`)
+      const url = new URL(`${apiBase}/admin/patients`, window.location.origin)
       if (q.trim()) url.searchParams.set('q', q.trim())
       const res = await fetch(url.toString(), {
         headers: { Authorization: `Bearer ${token}` },
