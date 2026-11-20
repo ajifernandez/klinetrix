@@ -51,6 +51,17 @@ export default function DoctorTemplatesPage() {
     allergies: '',
     medications: '',
   })
+  const [editingId, setEditingId] = useState<number | null>(null)
+  const [editForm, setEditForm] = useState({
+    name: '',
+    description: '',
+    chief_complaint: '',
+    background: '',
+    assessment: '',
+    plan: '',
+    allergies: '',
+    medications: '',
+  })
   const [saving, setSaving] = useState(false)
 
   const loadTemplates = async () => {
@@ -133,6 +144,72 @@ export default function DoctorTemplatesPage() {
       })
     } catch (e: any) {
       setError(e?.message || 'Error creando plantilla')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const handleEdit = (t: ClinicalTemplate) => {
+    setEditingId(t.id)
+    setEditForm({
+      name: t.name,
+      description: t.description || '',
+      chief_complaint: t.chief_complaint || '',
+      background: t.background || '',
+      assessment: t.assessment || '',
+      plan: t.plan || '',
+      allergies: t.allergies || '',
+      medications: t.medications || '',
+    })
+    setShowCreateForm(false)
+    setError(null)
+    setSuccess(null)
+  }
+
+  const handleUpdate = async () => {
+    if (!editForm.name.trim()) {
+      setError('El nombre de la plantilla es obligatorio')
+      return
+    }
+    setSaving(true)
+    setError(null)
+    setSuccess(null)
+    const token = getToken()
+    if (!token) {
+      router.push('/login')
+      return
+    }
+    try {
+      const payload = Object.fromEntries(
+        Object.entries(editForm).filter(([_, v]) => v.trim() !== '')
+      )
+      const res = await fetch(`${apiBase}/templates/${editingId}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(payload),
+      })
+      if (!res.ok) {
+        const detail = await res.text()
+        throw new Error(detail || 'Error actualizando plantilla')
+      }
+      setSuccess('Plantilla actualizada correctamente')
+      await loadTemplates()
+      setEditingId(null)
+      setEditForm({
+        name: '',
+        description: '',
+        chief_complaint: '',
+        background: '',
+        assessment: '',
+        plan: '',
+        allergies: '',
+        medications: '',
+      })
+    } catch (e: any) {
+      setError(e?.message || 'Error actualizando plantilla')
     } finally {
       setSaving(false)
     }
@@ -387,6 +464,147 @@ export default function DoctorTemplatesPage() {
         </Card>
       )}
 
+      {/* Edit form */}
+      {editingId !== null && (
+        <Card className="mb-6">
+          <div className="flex items-center gap-2 mb-4">
+            <IconCopy className="w-5 h-5 text-brand-600" />
+            <h3 className="font-semibold text-surface-900">Editar plantilla</h3>
+          </div>
+          <div className="space-y-4">
+            <div>
+              <label className="block text-sm font-medium text-surface-700 mb-1">
+                Nombre <span className="text-danger-500">*</span>
+              </label>
+              <Input
+                placeholder="Nombre de la plantilla"
+                value={editForm.name}
+                onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-surface-700 mb-1">
+                Descripción
+              </label>
+              <Input
+                placeholder="Breve descripción de la plantilla (opcional)"
+                value={editForm.description}
+                onChange={(e) => setEditForm({ ...editForm, description: e.target.value })}
+              />
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-sm font-medium text-surface-700 mb-1">
+                  Motivo de consulta
+                </label>
+                <Textarea
+                  placeholder="Motivo de consulta predeterminado..."
+                  value={editForm.chief_complaint}
+                  onChange={(e) => setEditForm({ ...editForm, chief_complaint: e.target.value })}
+                  rows={2}
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-surface-700 mb-1">
+                  Antecedentes
+                </label>
+                <Textarea
+                  placeholder="Antecedentes clínicos predeterminados..."
+                  value={editForm.background}
+                  onChange={(e) => setEditForm({ ...editForm, background: e.target.value })}
+                  rows={2}
+                />
+              </div>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-sm font-medium text-surface-700 mb-1">
+                  Valoración
+                </label>
+                <Textarea
+                  placeholder="Valoración clínica predeterminada..."
+                  value={editForm.assessment}
+                  onChange={(e) => setEditForm({ ...editForm, assessment: e.target.value })}
+                  rows={2}
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-surface-700 mb-1">
+                  Plan
+                </label>
+                <Textarea
+                  placeholder="Plan de tratamiento predeterminado..."
+                  value={editForm.plan}
+                  onChange={(e) => setEditForm({ ...editForm, plan: e.target.value })}
+                  rows={2}
+                />
+              </div>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-sm font-medium text-surface-700 mb-1">
+                  Alergias
+                </label>
+                <Input
+                  placeholder="Alergias predeterminadas..."
+                  value={editForm.allergies}
+                  onChange={(e) => setEditForm({ ...editForm, allergies: e.target.value })}
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-surface-700 mb-1">
+                  Medicación
+                </label>
+                <Input
+                  placeholder="Medicación predeterminada..."
+                  value={editForm.medications}
+                  onChange={(e) => setEditForm({ ...editForm, medications: e.target.value })}
+                />
+              </div>
+            </div>
+            <div className="flex items-center gap-3 pt-2">
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={handleUpdate}
+                disabled={saving || !editForm.name.trim()}
+              >
+                {saving ? (
+                  <>
+                    <div className="animate-spin rounded-full h-4 w-4 border-2 border-white border-t-transparent mr-2"></div>
+                    Guardando...
+                  </>
+                ) : (
+                  <>
+                    <IconCheck className="w-4 h-4" />
+                    Guardar cambios
+                  </>
+                )}
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setEditingId(null)
+                  setEditForm({
+                    name: '',
+                    description: '',
+                    chief_complaint: '',
+                    background: '',
+                    assessment: '',
+                    plan: '',
+                    allergies: '',
+                    medications: '',
+                  })
+                }}
+              >
+                Cancelar
+              </Button>
+            </div>
+          </div>
+        </Card>
+      )}
+
       {/* Templates list */}
       {loading ? (
         <div className="flex items-center justify-center py-12">
@@ -411,14 +629,24 @@ export default function DoctorTemplatesPage() {
                     )}
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => handleDelete(t.id, t.name)}
-                  className="p-1.5 rounded-md text-surface-400 hover:text-danger-600 hover:bg-danger-50 transition-colors"
-                  title="Eliminar plantilla"
-                >
-                  <IconTrash className="w-4 h-4" />
-                </button>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => handleEdit(t)}
+                    className="p-1.5 rounded-md text-surface-400 hover:text-brand-600 hover:bg-brand-50 transition-colors"
+                    title="Editar plantilla"
+                  >
+                    <IconCopy className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDelete(t.id, t.name)}
+                    className="p-1.5 rounded-md text-surface-400 hover:text-danger-600 hover:bg-danger-50 transition-colors"
+                    title="Eliminar plantilla"
+                  >
+                    <IconTrash className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
 
               {/* Fields preview */}
