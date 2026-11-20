@@ -123,7 +123,7 @@ export default function AdminPaymentsPage() {
     { label: 'Personal', href: '/it/medical-professionals', icon: IconUsers },
     { label: 'Pacientes', href: '/admin/patients', icon: IconUsers },
     { label: 'Consultas', href: '/admin/consultations', icon: IconCalendar },
-    { label: 'Pagos', href: '/admin/payments', icon: IconDollarSign },
+    { label: 'Pagos', href: '/admin/payments', icon: IconDollarSign, active: true },
     { label: 'Prescripciones', href: '/admin/prescriptions', icon: IconFileText },
     { label: 'Plantillas', href: '/doctor/templates', icon: IconClipboard },
     { label: 'Audit Logs', href: '/admin/audit-logs', icon: IconShield },
