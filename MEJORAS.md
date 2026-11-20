@@ -229,17 +229,49 @@ Integrar el recordatorio de citas de whatsapp-reminder como módulo dentro de Te
 
 ## 8. Roadmap sugerido para comercialización
 
-| Fase | Entregable | Tiempo estimado |
-|------|-----------|-----------------|
-| **MVP Venta** | Multi-tenencia básica + branding + RGPD mínimo + sala de espera | 4-6 semanas |
-| **V1.0** | Prescripciones + facturación + recordatorios + backup | 4-6 semanas |
-| **V1.5** | Agenda compartida + seguros + monitorización | 4 semanas |
-| **V2.0** | Laboratorios + FHIR + escalabilidad | 8 semanas |
+| Fase | Entregable | Tiempo estimado | Estado |
+|------|-----------|-----------------|--------|
+| **Fase 1** | Plataforma base (video, historial, pagos, citas) | ✓ | Completado |
+| **Fase 2** | Arquitectura SaaS (multi-tenencia, planes, billing) | ✓ | Completado (Nov 2026) |
+| **Fase 3** | RGPD + sala de espera + prescripciones + recordatorios + seguros + monitorización | ✓ | Completado (Nov 2026) |
+| **V1.5** | Agenda compartida + facturación PDF + backup | Pendiente | |
+| **V2.0** | Laboratorios + FHIR + escalabilidad | Pendiente | |
+
+### Fase 3 — Detalles implementados
+
+**RGPD (Sección 2):**
+- ✓ Registro de auditoría completo (AuditLog model + service + API)
+- ✓ Consentimiento explícito del paciente (PatientConsent model + API)
+- ✓ Derecho al olvido y portabilidad (anonymization + data export endpoints)
+
+**Sala de espera virtual (Sección 3.3):**
+- ✓ Estado WAITING en ConsultationStatus
+- ✓ API de gestión de cola (join, accept, leave, queue status)
+- ✓ Página frontend con posición en cola y tiempo estimado
+
+**Prescripciones (Sección 4.1):**
+- ✓ Modelo Prescription + PrescriptionItem
+- ✓ API para crear, listar y cancelar recetas
+- ✓ Vinculación a consultas y pacientes
+
+**Recordatorios automáticos (Sección 3.4):**
+- ✓ Servicio de recordatorio por email 24h antes
+- ✓ Integración con WhatsApp (opcional, vía whatsapp-reminder)
+- ✓ Recordatorio 1h antes con urgencia
+
+**Seguros y copagos (Sección 5.4):**
+- ✓ Modelo Insurance con cobertura y copago
+- ✓ Cálculo de copago vs cobertura
+
+**Monitorización (Sección 6.3):**
+- ✓ Health check endpoint público
+- ✓ Métricas de uso (consultas/día, duración media, etc.)
+- ✓ Resumen de uso por período
 
 ---
 
 ## Estimación de esfuerzo total
 
-- **MVP vendible**: ~4-6 semanas a tiempo completo
-- **Producto competitivo**: ~12-16 semanas
-- **Producto maduro**: ~24+ semanas
+- **Fase 1-3 completadas**: Plataforma funcional con RGPD, prescripciones, recordatorios
+- **Producto competitivo (V1.5)**: ~4 semanas más (agenda compartida, facturación PDF, backup)
+- **Producto maduro (V2.0)**: ~8 semanas más (laboratorios, FHIR, escalabilidad)

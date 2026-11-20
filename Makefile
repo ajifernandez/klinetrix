@@ -3,7 +3,7 @@
 INFRA_DIR = infra
 COMPOSE_FILE = $(INFRA_DIR)/docker-compose.yml
 
-.PHONY: setup deploy down undeploy logs backup check help venv requirements requirements-frontend requirements-test lint unit-tests debug debug-frontend debug-db multidebug
+.PHONY: setup deploy down undeploy logs backup check help venv requirements requirements-frontend requirements-test lint unit-tests debug debug-frontend debug-db multidebug db-migrate db-migrate-current
 
 help:
 	@echo "Available commands:"
@@ -30,6 +30,10 @@ help:
 	@echo "Jitsi Meet commands:"
 	@echo "  make jitsi-logs      - View Jitsi Meet service logs"
 	@echo "  make jitsi-restart   - Restart Jitsi Meet services"
+	@echo ""
+	@echo "Database commands:"
+	@echo "  make db-migrate      - Run Alembic migrations (upgrade head)"
+	@echo "  make db-migrate-current - Show current migration version"
 
 setup:
 	@echo "Generating .env file..."
@@ -206,6 +210,15 @@ unit-tests:
 	@echo "Running unit tests..."
 	cd backend && uv run pytest tests/ -v --tb=short
 	@echo "✅ Unit tests passed"
+
+db-migrate:
+	@echo "Running Alembic migrations..."
+	docker compose exec backend alembic upgrade head
+	@echo "✅ Migrations applied"
+
+db-migrate-current:
+	@echo "Current migration version:"
+	docker compose exec backend alembic current
 
 debug-db:
 	@echo "Starting database container..."

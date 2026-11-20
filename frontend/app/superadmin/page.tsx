@@ -167,13 +167,21 @@ export default function SuperadminPage() {
             <header className="bg-white shadow">
                 <div className="max-w-7xl mx-auto px-4 py-4 flex items-center justify-between">
                     <h1 className="text-2xl font-bold text-gray-900">Panel de Superadmin</h1>
-                    <Link
-                        href="/superadmin/login"
-                        className="text-sm text-gray-600 hover:text-gray-900"
-                        onClick={() => localStorage.removeItem('access_token')}
-                    >
-                        Cerrar sesión
-                    </Link>
+                    <div className="flex items-center gap-4">
+                        <Link
+                            href="/superadmin/impersonate"
+                            className="text-sm bg-amber-500 text-white px-4 py-2 rounded-lg hover:bg-amber-600"
+                        >
+                            🎭 Emular Usuario
+                        </Link>
+                        <Link
+                            href="/superadmin/login"
+                            className="text-sm text-gray-600 hover:text-gray-900"
+                            onClick={() => localStorage.removeItem('access_token')}
+                        >
+                            Cerrar sesión
+                        </Link>
+                    </div>
                 </div>
             </header>
 

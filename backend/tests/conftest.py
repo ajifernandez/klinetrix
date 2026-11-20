@@ -7,14 +7,16 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
-# Set required env vars before importing app modules
+# Set required env vars BEFORE importing any app modules
+# Only set defaults if not already set (e.g., from .env loaded by uv)
 os.environ.setdefault("SECRET_KEY", "test-secret-key-for-testing-only-12345678901234567890")
-os.environ.setdefault("ENCRYPTION_KEY", os.environ.get("ENCRYPTION_KEY", ""))
-
-# Generate a valid Fernet key for tests if not set
-if not os.environ.get("ENCRYPTION_KEY"):
+if "ENCRYPTION_KEY" not in os.environ:
     from cryptography.fernet import Fernet
     os.environ["ENCRYPTION_KEY"] = Fernet.generate_key().decode()
+
+# Clear lru_cache so settings picks up the env vars we just set
+from app.core import config
+config.get_settings.cache_clear()
 
 from app.main import app  # noqa: E402
 from app.db.session import Base, get_db  # noqa: E402
@@ -23,10 +25,21 @@ from app.models.consultation import Consultation, Payment  # noqa: E402
 from app.core.security import get_password_hash  # noqa: E402
 
 SQLALCHEMY_DATABASE_URL = "sqlite:///./test_telemed.db"
+# Override DATABASE_URL BEFORE the app engine is created
+os.environ["DATABASE_URL"] = SQLALCHEMY_DATABASE_URL
+
+# Clear the lru_cache on _get_engine so it picks up the new DATABASE_URL
+from app.db import session as db_session_module
+db_session_module._get_engine.cache_clear()
+
+# Now re-create the engine and session for tests
 engine = create_engine(
     SQLALCHEMY_DATABASE_URL, connect_args={"check_same_thread": False}
 )
 TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+
+# Also update SessionLocal used by the app
+db_session_module.SessionLocal = TestingSessionLocal
 
 
 from typing import Generator
@@ -163,3 +176,15 @@ def admin_access_token(test_admin: User) -> str:
     """Generate an access token for the test admin."""
     from app.core.security import create_access_token
     return create_access_token(data={"sub": str(test_admin.id)})
+
+
+@pytest.fixture()
+def auth_headers(doctor_access_token: str) -> dict:
+    """Return Authorization headers for the test doctor."""
+    return {"Authorization": f"Bearer {doctor_access_token}"}
+
+
+@pytest.fixture()
+def superadmin_auth_headers(admin_access_token: str) -> dict:
+    """Return Authorization headers for the test superadmin."""
+    return {"Authorization": f"Bearer {admin_access_token}"}

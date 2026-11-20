@@ -52,7 +52,12 @@ def generate_reset_token():
 def get_current_user(
     token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)
 ):
-    """Get current authenticated user from access token."""
+    """Get current authenticated user from access token.
+
+    If the token contains impersonation metadata, the target user is returned
+    (not the impersonator). The impersonation info is attached to the request
+    state for downstream middleware to use.
+    """
     from jose import JWTError, jwt
 
     credentials_exception = HTTPException(
@@ -77,6 +82,28 @@ def get_current_user(
         raise credentials_exception
 
     return user
+
+
+def get_impersonation_info(token: str):
+    """Extract impersonation metadata from a JWT token.
+
+    Returns a dict with impersonated_by and impersonation_session keys if present,
+    or an empty dict otherwise.
+    """
+    from jose import JWTError, jwt
+
+    try:
+        payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
+        impersonated_by = payload.get("impersonated_by")
+        impersonation_session = payload.get("impersonation_session")
+        if impersonated_by:
+            return {
+                "impersonated_by": int(impersonated_by),
+                "impersonation_session": impersonation_session,
+            }
+    except (JWTError, ValueError, TypeError):
+        pass
+    return {}
 
 
 def get_current_user_from_refresh(

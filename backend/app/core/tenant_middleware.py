@@ -4,7 +4,7 @@ from starlette.requests import Request
 from starlette.responses import Response, JSONResponse
 from starlette.status import HTTP_403_FORBIDDEN
 
-from app.db.session import SessionLocal
+from app.api.auth import get_impersonation_info
 from app.models.clinic import Clinic
 from app.models.user import User
 
@@ -35,7 +35,8 @@ class TenantMiddleware(BaseHTTPMiddleware):
         if request.url.path.startswith("/static/"):
             return await call_next(request)
 
-        db = SessionLocal()
+        from app.db.session import SessionLocal as CurrentSessionLocal
+        db = CurrentSessionLocal()
         try:
             # Try to detect clinic from header first
             clinic_id = request.headers.get("x-clinic-id")
@@ -47,9 +48,20 @@ class TenantMiddleware(BaseHTTPMiddleware):
                     token = token[7:]
                     user = self._get_user_from_token(token, db)
                     if user:
-                        clinic_id = str(user.clinic_id) if user.clinic_id else None
-                        # Superadmin bypasses tenant filtering
-                        if user.is_superuser:
+                        # Check for impersonation
+                        impersonation_info = get_impersonation_info(token)
+                        if impersonation_info:
+                            # User is being impersonated — attach impersonation context
+                            request.state.is_impersonating = True
+                            request.state.impersonated_by = impersonation_info["impersonated_by"]
+                            request.state.impersonation_session = impersonation_info["impersonation_session"]
+                            # Use the target user's clinic for tenancy
+                            clinic_id = str(user.clinic_id) if user.clinic_id else None
+                        else:
+                            clinic_id = str(user.clinic_id) if user.clinic_id else None
+
+                        # Superadmin bypasses tenant filtering (only if NOT impersonating)
+                        if user.is_superuser and not impersonation_info:
                             request.state.is_superuser = True
                             request.state.current_user = user
                             response = await call_next(request)
