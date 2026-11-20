@@ -20,6 +20,8 @@ class Addon(Base):
     # flat: price per clinic/month; per_user: price x active users/month
     pricing_model = Column(String(20), nullable=False, default="flat")
     is_active = Column(Boolean, default=True)
+    # False = roadmap item ("próximamente"): can be pre-sold/enabled but is flagged as in development
+    released = Column(Boolean, default=True)
     created_at = Column(DateTime, default=datetime.utcnow)
 
 

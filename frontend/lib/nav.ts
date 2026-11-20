@@ -26,7 +26,7 @@ const CLINIC: NavSection[] = [
   {
     title: 'Atención',
     items: [
-      { label: 'Agenda', href: '/doctor/agenda', icon: IconCalendar, perm: 'consultations.own', also: ['/doctor/consultations', '/doctor/new-consultation', '/waiting-room', '/video-room'] },
+      { label: 'Mi agenda', href: '/doctor/agenda', icon: IconCalendar, perm: 'consultations.own', also: ['/doctor/consultations', '/doctor/new-consultation', '/waiting-room', '/video-room'] },
       { label: 'Historias clínicas', href: '/doctor/patients', icon: IconStethoscope, perm: 'clinical.read' },
       { label: 'Recetas', href: '/doctor/prescriptions', icon: IconFileText, perm: 'clinical.read', also: ['/admin/prescriptions'] },
       { label: 'Plantillas', href: '/doctor/templates', icon: IconClipboard, perm: 'templates.manage' },
@@ -36,7 +36,7 @@ const CLINIC: NavSection[] = [
   {
     title: 'Recepción',
     items: [
-      { label: 'Citas de la clínica', href: '/admin/consultations', icon: IconCalendar, perm: 'consultations.manage' },
+      { label: 'Agenda de la clínica', href: '/admin/agenda', icon: IconCalendar, perm: 'consultations.manage', also: ['/admin/consultations'] },
       { label: 'Pacientes', href: '/admin/patients', icon: IconUsers, perm: 'patients.read' },
     ],
   },
@@ -48,6 +48,7 @@ const CLINIC: NavSection[] = [
       { label: 'Aseguradoras', href: '/admin/insurers', icon: IconShield, perm: ['insurance.manage', 'billing.view'] },
       { label: 'Tarifas y servicios', href: '/admin/services', icon: IconClipboard, perm: 'services.manage' },
       { label: 'Liquidaciones', href: '/admin/settlements', icon: IconBarChart, perm: 'settlements.view' },
+      { label: 'Autofacturas', href: '/admin/self-invoices', icon: IconFileText, perm: ['settlements.view', 'earnings.own'] },
     ],
   },
   {
@@ -70,6 +71,7 @@ const PLATFORM: NavSection[] = [
       { label: 'Resumen', href: '/superadmin', icon: IconHome },
       { label: 'Facturación', href: '/superadmin/billing', icon: IconDollarSign },
       { label: 'Add-ons', href: '/superadmin/addons', icon: IconSettings },
+      { label: 'Datos fiscales', href: '/superadmin/issuer', icon: IconBuilding },
       { label: 'Emulación', href: '/superadmin/impersonate', icon: IconMask },
     ],
   },

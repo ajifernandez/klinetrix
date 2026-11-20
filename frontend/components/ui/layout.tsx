@@ -57,9 +57,14 @@ export default function SidebarLayout({ children, title, subtitle, rightActions 
       >
         <div className="h-16 flex items-center px-4 border-b border-surface-700">
           <Link href={session?.home || '/'} className="flex items-center gap-3 flex-1 min-w-0">
-            <div className="w-8 h-8 bg-brand-600 rounded-lg flex items-center justify-center flex-shrink-0">
-              <IconStethoscope className="w-5 h-5 text-white" />
-            </div>
+            {session?.clinic?.logo_url ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={session.clinic.logo_url} alt="" className="w-8 h-8 rounded-lg object-contain bg-white flex-shrink-0" />
+            ) : (
+              <div className="w-8 h-8 bg-brand-600 rounded-lg flex items-center justify-center flex-shrink-0">
+                <IconStethoscope className="w-5 h-5 text-white" />
+              </div>
+            )}
             {(open || mobile) && (
               <div className="min-w-0">
                 <div className="text-sm font-semibold truncate">{brand}</div>

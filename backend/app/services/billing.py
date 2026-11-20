@@ -294,25 +294,19 @@ def mark_invoice_paid(invoice_id: int, db: Session) -> Optional[Invoice]:
 
 
 def send_invoices_for_month(month: str, db: Session) -> int:
-    """Generate and send invoices for all active clinics for a given month.
-    
-    Returns the number of invoices sent.
+    """Generate + register (number, VAT, party snapshots, email) the month's invoices for active clinics.
+
+    Returns the number of newly registered invoices. Card charging is a separate step
+    (services.saas_billing.run_billing / charge_invoice).
     """
-    clinics = db.query(Clinic).filter(
-        Clinic.status == "active"
-    ).all()
+    from app.services.saas_billing import register_invoice
 
     count = 0
-    for clinic in clinics:
+    for clinic in db.query(Clinic).filter(Clinic.status == "active").all():
         if not clinic.plan:
             continue
-
         invoice = generate_invoice(clinic.id, month, db)
         if invoice and invoice.status == "draft":
-            invoice.status = "sent"
+            register_invoice(db, invoice)
             count += 1
-
-    if count > 0:
-        db.commit()
-
     return count

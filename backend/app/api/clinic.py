@@ -5,7 +5,7 @@ import io
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import func
@@ -26,7 +26,9 @@ from app.models.clinic import Clinic
 from app.models.clinic_ops import ClinicService, InsuranceProvider, PatientInvoice, PatientInvoiceLine
 from app.models.consultation import Consultation, Payment
 from app.models.insurance import Insurance
+from app.models.documents import SelfInvoice
 from app.models.plan import Invoice
+from app.models.saas import ClinicBilling, InvoicePaymentAttempt
 from app.models.user import Patient, User
 
 router = APIRouter()
@@ -51,14 +53,20 @@ class ClinicSettings(BaseModel):
     primary_color: str | None = None
     invoice_prefix: str | None = None
     default_tax_pct: float | None = None
+    agenda_start_hour: int | None = Field(None, ge=0, le=23)
+    agenda_end_hour: int | None = Field(None, ge=1, le=24)
+    slot_minutes: int | None = Field(None, ge=5, le=120)
 
 
 def _clinic_out(c: Clinic) -> dict:
     return {
         "id": c.id, "name": c.name, "slug": c.slug, "legal_name": c.legal_name, "tax_id": c.tax_id,
         "address": c.address, "phone": c.phone, "email": c.email, "logo_url": c.logo_url,
-        "primary_color": c.primary_color, "invoice_prefix": c.invoice_prefix or "F",
+        "primary_color": c.primary_color, "logo_url": c.logo_url, "invoice_prefix": c.invoice_prefix or "F",
         "default_tax_pct": float(c.default_tax_pct or 0),
+        "agenda_start_hour": c.agenda_start_hour if c.agenda_start_hour is not None else 8,
+        "agenda_end_hour": c.agenda_end_hour if c.agenda_end_hour is not None else 21,
+        "slot_minutes": c.slot_minutes or 30,
     }
 
 
@@ -82,8 +90,10 @@ def update_settings(
 ):
     clinic = _my_clinic(db, user)
     for k, v in payload.model_dump(exclude_unset=True).items():
-        if k == "name" and not v:
+        if k in ("name", "agenda_start_hour", "agenda_end_hour", "slot_minutes") and not v:
             continue
+        if k == "logo_url":
+            continue  # managed by /clinic/logo
         setattr(clinic, k, v)
     db.commit()
     db.refresh(clinic)
@@ -715,6 +725,10 @@ def settlements_csv(
 # ─── Staff ─────────────────────────────────────────────────────────────────
 
 class StaffUpdate(BaseModel):
+    tax_id: str | None = None
+    address: str | None = None
+    irpf_pct: float | None = Field(None, ge=0, le=60)
+    license_number: str | None = None
     full_name: str | None = None
     role: str | None = None
     specialty: str | None = None
@@ -729,6 +743,8 @@ def _staff_out(u: User) -> dict:
         "specialty": u.specialty, "license_number": u.license_number, "is_active": u.is_active,
         "is_medical_professional": u.is_medical_professional,
         "commission_pct": float(u.commission_pct or 0),
+        "tax_id": u.tax_id, "address": u.address,
+        "irpf_pct": float(u.irpf_pct) if u.irpf_pct is not None else None,
         "last_login": u.last_login.isoformat() if u.last_login else None,
     }
 
@@ -808,7 +824,7 @@ def my_subscription(
              "enabled": bool(mine.get(a.code) and mine[a.code].enabled),
              "price": float(mine[a.code].custom_price if mine.get(a.code) and mine[a.code].custom_price is not None
                             else a.monthly_price),
-             "pricing_model": a.pricing_model}
+             "pricing_model": a.pricing_model, "released": a.released is not False}
             for a in catalog
         ],
         "invoices": [
@@ -818,3 +834,270 @@ def my_subscription(
             for i in invoices
         ],
     }
+
+
+# ─── Logo (used in the app, invoices and documents) ────────────────────────
+
+MAX_LOGO = 500_000
+LOGO_TYPES = {"image/png", "image/jpeg", "image/webp"}
+
+
+@router.post("/logo")
+async def upload_logo(
+    file: UploadFile = File(...), user: User = Depends(require_perm("settings.manage")), db: Session = Depends(get_db)
+):
+    data = await file.read()
+    if file.content_type not in LOGO_TYPES:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Formato no válido: usa PNG, JPG o WebP")
+    if len(data) > MAX_LOGO:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="El logo no puede superar 500 KB")
+    clinic = _my_clinic(db, user)
+    clinic.logo_data, clinic.logo_mime = data, file.content_type
+    clinic.logo_url = f"/api/v1/clinic/logo/{clinic.id}?v={int(datetime.utcnow().timestamp())}"
+    db.commit()
+    return {"logo_url": clinic.logo_url}
+
+
+@router.delete("/logo")
+def delete_logo(user: User = Depends(require_perm("settings.manage")), db: Session = Depends(get_db)):
+    clinic = _my_clinic(db, user)
+    clinic.logo_data = clinic.logo_mime = clinic.logo_url = None
+    db.commit()
+    return {"detail": "Logo removed"}
+
+
+@router.get("/logo/{clinic_id}")
+def get_logo(clinic_id: int, db: Session = Depends(get_db)):
+    """Public on purpose: it is a brand asset shown on login/booking pages."""
+    c = db.query(Clinic).filter(Clinic.id == clinic_id).first()
+    if not c or not c.logo_data:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="No logo")
+    return Response(c.logo_data, media_type=c.logo_mime or "image/png", headers={"Cache-Control": "public, max-age=3600"})
+
+
+# ─── Our invoices to the clinic: fiscal data, card on file, payment ────────
+
+class BillingInfoIn(BaseModel):
+    company_name: str | None = None
+    vat_name: str | None = None
+    address: str | None = None
+    city: str | None = None
+    zip_code: str | None = None
+    country: str | None = None
+    email: str | None = None
+
+
+def _billing_out(b: ClinicBilling) -> dict:
+    return {
+        "company_name": b.company_name, "vat_name": b.vat_name, "address": b.address, "city": b.city,
+        "zip_code": b.zip_code, "country": b.country or "ES", "email": b.email, "vat_excluded": bool(b.vat_excluded),
+        "card": {"brand": b.card_brand, "last4": b.card_last4, "exp": b.card_exp} if b.payment_method_id else None,
+    }
+
+
+@router.get("/billing/info")
+def billing_info(user: User = Depends(require_perm("subscription.view")), db: Session = Depends(get_db)):
+    from app.services.saas_billing import get_billing
+
+    return _billing_out(get_billing(db, _my_clinic(db, user).id))
+
+
+@router.put("/billing/info")
+def set_billing_info(
+    payload: BillingInfoIn, user: User = Depends(require_perm("settings.manage")), db: Session = Depends(get_db)
+):
+    from app.services.saas_billing import get_billing
+
+    b = get_billing(db, _my_clinic(db, user).id)
+    for k, v in payload.model_dump(exclude_unset=True).items():
+        setattr(b, k, v)
+    db.commit()
+    return _billing_out(b)
+
+
+@router.post("/billing/card/setup")
+def card_setup(
+    return_url: str, user: User = Depends(require_perm("settings.manage")), db: Session = Depends(get_db)
+):
+    """Start the hosted Stripe page where the owner saves the clinic's card. Card-only payments."""
+    from app.services.gateway import get_gateway
+    from app.services.saas_billing import get_billing
+
+    clinic = _my_clinic(db, user)
+    b = get_billing(db, clinic.id)
+    gw = get_gateway()
+    b.stripe_customer_id = gw.ensure_customer(
+        b.stripe_customer_id, name=b.company_name or clinic.name, email=b.email, clinic_id=clinic.id)
+    db.commit()
+    sep = "&" if "?" in return_url else "?"
+    _, url = gw.create_setup_session(
+        b.stripe_customer_id, f"{return_url}{sep}card_session={{CHECKOUT_SESSION_ID}}", f"{return_url}{sep}card=cancelled")
+    return {"url": url}
+
+
+@router.post("/billing/card/confirm")
+def card_confirm(
+    session_id: str, user: User = Depends(require_perm("settings.manage")), db: Session = Depends(get_db)
+):
+    from app.services.gateway import get_gateway
+    from app.services.saas_billing import get_billing
+
+    b = get_billing(db, _my_clinic(db, user).id)
+    try:
+        card = get_gateway().card_from_session(session_id)
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=f"No se pudo confirmar la tarjeta: {exc}")
+    b.payment_method_id, b.card_brand, b.card_last4, b.card_exp = card.payment_method_id, card.brand, card.last4, card.exp
+    db.commit()
+    return _billing_out(b)
+
+
+def _own_invoice(db: Session, user: User, invoice_id: int) -> Invoice:
+    inv = db.query(Invoice).filter(Invoice.id == invoice_id).first()
+    if not inv or inv.clinic_id != user.clinic_id or not inv.number:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not found")
+    return inv
+
+
+@router.get("/billing/invoices")
+def my_platform_invoices(user: User = Depends(require_perm("subscription.view")), db: Session = Depends(get_db)):
+    from app.schemas.plan import InvoiceOut
+
+    rows = db.query(Invoice).filter(Invoice.clinic_id == user.clinic_id, Invoice.number.isnot(None)).order_by(Invoice.id.desc()).all()
+    return [InvoiceOut.model_validate(r).model_dump(mode="json") for r in rows]
+
+
+@router.post("/billing/invoices/{invoice_id}/pay")
+def pay_platform_invoice(
+    invoice_id: int, user: User = Depends(require_perm("settings.manage")), db: Session = Depends(get_db)
+):
+    """Charge the saved card now (retry after a failed automatic attempt)."""
+    from app.services.saas_billing import charge_invoice
+
+    inv = _own_invoice(db, user, invoice_id)
+    if inv.status == "paid" or inv.kind == "credit_note":
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Nothing to pay")
+    att = charge_invoice(db, inv, manual=True)
+    if att.success and inv.status == "paid":
+        c = db.query(Clinic).filter(Clinic.id == inv.clinic_id).first()
+        if c and c.status == "suspended" and not db.query(Invoice).filter(
+            Invoice.clinic_id == c.id, Invoice.status.in_(["sent", "overdue"]), Invoice.kind != "credit_note").count():
+            c.status, c.suspended_at, c.suspension_reason, c.payment_failures = "active", None, None, 0
+            db.commit()
+    return {"success": att.success, "message": att.gateway_status, "status": inv.status}
+
+
+@router.get("/billing/invoices/{invoice_id}/pdf")
+def platform_invoice_pdf(
+    invoice_id: int, user: User = Depends(require_perm("subscription.view")), db: Session = Depends(get_db)
+):
+    from app.services.saas_pdf import saas_invoice_pdf
+
+    inv = _own_invoice(db, user, invoice_id)
+    return Response(saas_invoice_pdf(inv), media_type="application/pdf",
+                    headers={"Content-Disposition": f"inline; filename={inv.name}.pdf"})
+
+
+# ─── Self-invoices (autofacturas to the professionals) ─────────────────────
+
+def _self_out(s: SelfInvoice, doctor: User | None = None) -> dict:
+    return {
+        "id": s.id, "number": s.number, "month": s.month, "issue_date": s.issue_date.isoformat(),
+        "doctor_id": s.doctor_id, "doctor_name": doctor.full_name if doctor else None, "concept": s.concept,
+        "base": float(s.base), "vat_pct": float(s.vat_pct), "vat_total": float(s.vat_total),
+        "irpf_pct": float(s.irpf_pct), "irpf_total": float(s.irpf_total), "total": float(s.total),
+        "consultations": s.consultations, "status": s.status,
+        "paid_at": s.paid_at.isoformat() if s.paid_at else None,
+    }
+
+
+@router.post("/self-invoices/generate")
+def generate_self_invoices(
+    month: str = Query(..., pattern=r"^\d{4}-\d{2}$"),
+    user: User = Depends(require_perm("settlements.view")), db: Session = Depends(get_db),
+):
+    """One autofactura per professional for the month, from what the clinic collected for them."""
+    data = settlements(month, user, db)
+    clinic = _my_clinic(db, user)
+    created = 0
+    for r in data["rows"]:
+        if r["doctor_share"] <= 0:
+            continue
+        if db.query(SelfInvoice).filter(SelfInvoice.clinic_id == clinic.id, SelfInvoice.doctor_id == r["doctor_id"],
+                                        SelfInvoice.month == month).first():
+            continue
+        doc = db.query(User).filter(User.id == r["doctor_id"]).first()
+        base = D(str(r["doctor_share"]))
+        irpf = D(str(doc.irpf_pct or 0))
+        year = int(month[:4])
+        n = db.query(func.count(SelfInvoice.id)).filter(
+            SelfInvoice.clinic_id == clinic.id, SelfInvoice.number.like(f"AF-{year}-%")).scalar() or 0
+        irpf_total = _money(base * irpf / 100)
+        db.add(SelfInvoice(
+            clinic_id=clinic.id, doctor_id=doc.id, number=f"AF-{year}-{n + 1:04d}", month=month,
+            issue_date=date.today(), concept=f"Servicios sanitarios prestados en {month} ({r['consultations']} consultas)",
+            base=base, vat_pct=0, vat_total=0, irpf_pct=irpf, irpf_total=irpf_total, total=base - irpf_total,
+            consultations=r["consultations"],
+        ))
+        created += 1
+    db.commit()
+    return {"created": created}
+
+
+@router.get("/self-invoices")
+def list_self_invoices(
+    month: str | None = None, mine: bool = False,
+    user: User = Depends(require_perm("settlements.view", "earnings.own")), db: Session = Depends(get_db),
+):
+    q = clinic_scoped(db.query(SelfInvoice), SelfInvoice, user)
+    if mine or not has_perm(user, "settlements.view"):
+        q = q.filter(SelfInvoice.doctor_id == user.id)
+    if month:
+        q = q.filter(SelfInvoice.month == month)
+    rows = q.order_by(SelfInvoice.id.desc()).limit(500).all()
+    docs = {u.id: u for u in db.query(User).filter(User.id.in_({r.doctor_id for r in rows})).all()} if rows else {}
+    return [_self_out(r, docs.get(r.doctor_id)) for r in rows]
+
+
+@router.post("/self-invoices/{sid}/{action}")
+def self_invoice_action(
+    sid: int, action: str, user: User = Depends(require_perm("settlements.view")), db: Session = Depends(get_db)
+):
+    s = ensure_same_clinic(db.query(SelfInvoice).filter(SelfInvoice.id == sid).first(), user)
+    if action == "pay" and s.status == "issued":
+        s.status, s.paid_at = "paid", datetime.utcnow()
+    elif action == "cancel" and s.status != "cancelled":
+        s.status = "cancelled"
+    else:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Invalid action")
+    db.commit()
+    return _self_out(s)
+
+
+@router.get("/self-invoices/{sid}/pdf")
+def self_invoice_pdf(
+    sid: int, user: User = Depends(require_perm("settlements.view", "earnings.own")), db: Session = Depends(get_db)
+):
+    from html import escape
+
+    from app.services.pdfs import clinic_header, money, render_pdf
+
+    s = ensure_same_clinic(db.query(SelfInvoice).filter(SelfInvoice.id == sid).first(), user)
+    if not has_perm(user, "settlements.view") and s.doctor_id != user.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not found")
+    clinic = db.query(Clinic).filter(Clinic.id == s.clinic_id).first()
+    doc = db.query(User).filter(User.id == s.doctor_id).first()
+    inner = f"""{clinic_header(clinic)}<hr/>
+    <h1>AUTOFACTURA</h1><div class="muted">Nº {s.number} · {s.issue_date:%d/%m/%Y} · emitida por el destinatario en nombre del profesional (art. 5 RD 1619/2012)</div>
+    <table style="margin-top:14px"><tr><td style="width:50%"><b>Emisor (profesional)</b><br/>{escape(doc.full_name or '')}<br/>NIF: {escape(doc.tax_id or '—')}<br/>{escape(doc.address or '')}</td>
+    <td><b>Destinatario</b><br/>{escape((clinic.legal_name or clinic.name) if clinic else '')}<br/>CIF: {escape((clinic.tax_id or '—') if clinic else '')}</td></tr></table>
+    <table style="margin-top:18px"><tr><th>Concepto</th><th class="r">Importe</th></tr>
+    <tr><td>{escape(s.concept)}</td><td class="r">{money(s.base)}</td></tr></table>
+    <table class="tot" style="margin-top:12px;width:260px;margin-left:auto">
+    <tr><td>Base imponible</td><td class="r">{money(s.base)}</td></tr>
+    <tr><td>IVA ({float(s.vat_pct):g}%)</td><td class="r">{money(s.vat_total)}</td></tr>
+    <tr><td>Retención IRPF ({float(s.irpf_pct):g}%)</td><td class="r">-{money(s.irpf_total)}</td></tr>
+    <tr><td>Total a pagar</td><td class="r">{money(s.total)}</td></tr></table>
+    {'<p style="color:#dc2626"><b>ANULADA</b></p>' if s.status == 'cancelled' else ''}"""
+    return Response(render_pdf(inner), media_type="application/pdf",
+                    headers={"Content-Disposition": f"inline; filename={s.number}.pdf"})

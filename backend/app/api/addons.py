@@ -65,6 +65,25 @@ def set_whatsapp(
     return {"detail": "saved"}
 
 
+@router.post("/whatsapp/send/{consultation_id}")
+def send_now(
+    consultation_id: int, user: User = Depends(require_addon(reminder.WHATSAPP_ADDON)), db: Session = Depends(get_db),
+):
+    """Send the reminder for one appointment right now (button in the agenda)."""
+    from app.core.permissions import ensure_same_clinic, has_perm
+
+    c = ensure_same_clinic(db.query(Consultation).filter(Consultation.id == consultation_id).first(), user)
+    if not (has_perm(user, "consultations.manage") or c.doctor_id == user.id):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Not authorized")
+    if not (c.patient and c.patient.phone):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="El paciente no tiene teléfono")
+    cfg = reminder.whatsapp_config(db, user.clinic_id)
+    when = "hoy" if c.scheduled_at.date() == __import__("datetime").date.today() else f"el {c.scheduled_at:%d/%m}"
+    if not reminder.send_whatsapp(cfg["url"], c.patient.phone, reminder.render_message(cfg["template"], c, when)):
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, detail="No se pudo enviar el WhatsApp")
+    return {"sent": True}
+
+
 @router.post("/whatsapp/test")
 def test_whatsapp(
     payload: WhatsappTest, user: User = Depends(require_addon(reminder.WHATSAPP_ADDON)),

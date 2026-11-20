@@ -30,6 +30,10 @@ class User(Base):
     last_login = Column(DateTime, nullable=True)
     # % of each collected fee that the clinic pays this professional (settlements)
     commission_pct = Column(Numeric(5, 2), nullable=True, default=0)
+    # fiscal data for self-invoices (autofacturas)
+    tax_id = Column(String, nullable=True)
+    address = Column(String, nullable=True)
+    irpf_pct = Column(Numeric(5, 2), nullable=True)
 
     # Multi-tenancy
     clinic_id = Column(Integer, ForeignKey("clinics.id"), nullable=True)

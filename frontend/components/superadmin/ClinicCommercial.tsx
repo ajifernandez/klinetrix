@@ -39,7 +39,7 @@ export default function ClinicCommercial({ clinicId, planId, onChange }: { clini
             <div key={a.code} className="py-3 flex flex-wrap items-center gap-4">
               <Toggle checked={a.enabled} disabled={act.busy || !a.is_active} onChange={(v) => setAddon(a, v)} label={a.name} />
               <div className="flex-1 min-w-[200px]">
-                <div className="text-sm font-medium text-surface-900">{a.name} {!a.is_active && <Badge>Retirado</Badge>}</div>
+                <div className="text-sm font-medium text-surface-900">{a.name} {!a.is_active && <Badge>Retirado</Badge>} {a.released === false && <Badge variant="warning">Próximamente</Badge>}</div>
                 <div className="text-xs text-surface-500">{a.description}</div>
               </div>
               <div className="text-sm text-surface-600 w-40">

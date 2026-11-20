@@ -102,7 +102,7 @@ def send_reminder_24h(db: Session) -> int:
                 email_service.send_reminder_24h(to_email=patient.email, full_name=patient.full_name, consultation=c)
             except Exception as exc:  # noqa: BLE001
                 print(f"Reminder email failed for consultation {c.id}: {exc}")
-        if clinic_has_addon(db, c.clinic_id, WHATSAPP_ADDON):
+        if c.remind_whatsapp and clinic_has_addon(db, c.clinic_id, WHATSAPP_ADDON):
             cfg = whatsapp_config(db, c.clinic_id)
             send_whatsapp(cfg["url"], patient.phone, render_message(cfg["template"], c, "mañana"))
         c.reminder_24h_sent_at = now
@@ -126,7 +126,7 @@ def send_reminder_1h(db: Session) -> int:
     )
     count = 0
     for c in rows:
-        if not (c.patient and clinic_has_addon(db, c.clinic_id, WHATSAPP_ADDON)):
+        if not (c.patient and c.remind_whatsapp and clinic_has_addon(db, c.clinic_id, WHATSAPP_ADDON)):
             continue
         cfg = whatsapp_config(db, c.clinic_id)
         if send_whatsapp(cfg["url"], c.patient.phone, "⚠️ " + render_message(cfg["template"], c, "en 1 hora")):

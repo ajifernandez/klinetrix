@@ -5,7 +5,7 @@ import re
 from datetime import datetime, timedelta
 from decimal import Decimal
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import case, func
 from sqlalchemy.orm import Session
@@ -17,6 +17,7 @@ from app.db.session import get_db
 from app.models.addon import Addon, ClinicAddon
 from app.models.clinic import Clinic
 from app.models.plan import Invoice, Plan
+from app.models.saas import ClinicBilling, InvoicePaymentAttempt
 from app.models.user import User
 from app.services.billing import calculate_monthly_bill, clinic_seats
 
@@ -32,6 +33,7 @@ class AddonIn(BaseModel):
     monthly_price: float = Field(0, ge=0)
     pricing_model: str = Field("flat", pattern="^(flat|per_user)$")
     is_active: bool = True
+    released: bool = True
 
 
 class AddonUpdate(BaseModel):
@@ -40,13 +42,14 @@ class AddonUpdate(BaseModel):
     monthly_price: float | None = Field(None, ge=0)
     pricing_model: str | None = Field(None, pattern="^(flat|per_user)$")
     is_active: bool | None = None
+    released: bool | None = None
 
 
 def _addon_out(a: Addon, clinics_enabled: int | None = None) -> dict:
     return {
         "id": a.id, "code": a.code, "name": a.name, "description": a.description,
         "monthly_price": float(a.monthly_price), "pricing_model": a.pricing_model,
-        "is_active": a.is_active, "clinics_enabled": clinics_enabled,
+        "is_active": a.is_active, "released": a.released is not False, "clinics_enabled": clinics_enabled,
     }
 
 
@@ -254,3 +257,117 @@ def overview(db: Session = Depends(get_db), _: User = Depends(_require_superadmi
         "addon_revenue": [{"addon": k, "amount": round(v, 2)} for k, v in sorted(addon_rev.items())],
         "history": history,
     }
+
+
+# ─── Our invoices to the clinics (Plytix-style) ────────────────────────────
+
+class IssuerIn(BaseModel):
+    company_name: str | None = None
+    vat_name: str | None = None
+    address: str | None = None
+    city: str | None = None
+    zip_code: str | None = None
+    country: str | None = None
+    email: str | None = None
+    phone: str | None = None
+    bank_details: str | None = None
+    series_prefix: str | None = Field(None, pattern=r"^[A-Z0-9]{1,6}$")
+    vat_rate: float | None = Field(None, ge=0, le=100)
+    grace_days: int | None = Field(None, ge=0, le=90)
+
+
+def _issuer_out(i) -> dict:
+    return {k: (float(v) if k == "vat_rate" else v) for k, v in {
+        "company_name": i.company_name, "vat_name": i.vat_name, "address": i.address, "city": i.city,
+        "zip_code": i.zip_code, "country": i.country, "email": i.email, "phone": i.phone,
+        "bank_details": i.bank_details, "series_prefix": i.series_prefix, "vat_rate": i.vat_rate, "grace_days": i.grace_days,
+    }.items()}
+
+
+@router.get("/issuer")
+def get_issuer_ep(db: Session = Depends(get_db), _: User = Depends(_require_superadmin)):
+    from app.services.saas_billing import get_issuer
+
+    return _issuer_out(get_issuer(db))
+
+
+@router.put("/issuer")
+def set_issuer(payload: IssuerIn, db: Session = Depends(get_db), _: User = Depends(_require_superadmin)):
+    from app.services.saas_billing import get_issuer
+
+    i = get_issuer(db)
+    for k, v in payload.model_dump(exclude_unset=True).items():
+        if v is not None:
+            setattr(i, k, v)
+    db.commit()
+    return _issuer_out(i)
+
+
+@router.post("/billing/run")
+def run_billing_ep(month: str, db: Session = Depends(get_db), _: User = Depends(_require_superadmin)):
+    """Generate + register + charge cards + flag overdue (same job the daily scheduler runs)."""
+    from app.services.saas_billing import run_billing
+
+    if not re.fullmatch(r"\d{4}-\d{2}", month):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="month must be YYYY-MM")
+    return run_billing(db, month)
+
+
+def _inv(db: Session, invoice_id: int) -> Invoice:
+    inv = db.query(Invoice).filter(Invoice.id == invoice_id).first()
+    if not inv:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Invoice not found")
+    return inv
+
+
+@router.post("/invoices/{invoice_id}/register")
+def register_ep(invoice_id: int, db: Session = Depends(get_db), _: User = Depends(_require_superadmin)):
+    from app.services.saas_billing import register_invoice
+
+    inv = register_invoice(db, _inv(db, invoice_id))
+    return {"name": inv.name, "total": float(inv.total_amount), "status": inv.status}
+
+
+@router.post("/invoices/{invoice_id}/charge")
+def charge_ep(invoice_id: int, db: Session = Depends(get_db), _: User = Depends(_require_superadmin)):
+    from app.services.saas_billing import charge_invoice
+
+    inv = _inv(db, invoice_id)
+    if inv.status == "paid" or inv.kind == "credit_note":
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Nothing to charge")
+    att = charge_invoice(db, inv, manual=True)
+    return {"success": att.success, "message": att.gateway_status, "status": inv.status}
+
+
+class CreditIn(BaseModel):
+    amount: float | None = Field(None, gt=0)
+    reason: str = ""
+
+
+@router.post("/invoices/{invoice_id}/credit-note")
+def credit_ep(invoice_id: int, payload: CreditIn, db: Session = Depends(get_db), _: User = Depends(_require_superadmin)):
+    from app.services.saas_billing import credit_note
+
+    try:
+        n = credit_note(db, _inv(db, invoice_id), payload.amount, payload.reason)
+    except ValueError as e:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=str(e))
+    return {"name": n.name, "total": float(n.total_amount)}
+
+
+@router.get("/invoices/{invoice_id}/pdf")
+def pdf_ep(invoice_id: int, db: Session = Depends(get_db), _: User = Depends(_require_superadmin)):
+    from app.services.saas_pdf import saas_invoice_pdf
+
+    inv = _inv(db, invoice_id)
+    if not inv.number:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Invoice not registered yet")
+    return Response(saas_invoice_pdf(inv), media_type="application/pdf",
+                    headers={"Content-Disposition": f"inline; filename={inv.name}.pdf"})
+
+
+@router.get("/invoices/{invoice_id}/attempts")
+def attempts_ep(invoice_id: int, db: Session = Depends(get_db), _: User = Depends(_require_superadmin)):
+    rows = db.query(InvoicePaymentAttempt).filter(InvoicePaymentAttempt.invoice_id == invoice_id).order_by(InvoicePaymentAttempt.id.desc()).all()
+    return [{"id": r.id, "manual": r.manual, "success": r.success, "amount": float(r.amount or 0),
+             "status": r.gateway_status, "card_last4": r.card_last4, "at": r.created_at.isoformat()} for r in rows]

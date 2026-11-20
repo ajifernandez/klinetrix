@@ -3,33 +3,40 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import SidebarLayout from '@/components/ui/layout'
-import { Alert, Button, Card, EmptyState, Input, Spinner, StatCard, StatusBadge, Table, Td, Tr } from '@/components/ui/components'
-import { api, fmtDate, money } from '@/lib/api'
+import { Alert, Badge, Button, Card, EmptyState, Input, Modal, Spinner, StatCard, StatusBadge, Table, Td, Tr } from '@/components/ui/components'
+import { api, fmtDate, fmtDateTime, money, openFile } from '@/lib/api'
 import { useAction, useLoad } from '@/lib/hooks'
 
 export default function PlatformBillingPage() {
   const invoices = useLoad<any[]>('/billing/invoices')
   const clinics = useLoad<any[]>('/billing/clinics')
   const ov = useLoad<any>('/platform/overview')
-  const [month, setMonth] = useState(new Date().toISOString().slice(0, 7))
+  const [month, setMonth] = useState(() => { const d = new Date(); d.setMonth(d.getMonth() - 1); return d.toISOString().slice(0, 7) })
   const [msg, setMsg] = useState('')
+  const [credit, setCredit] = useState<any>(null)
+  const [attempts, setAttempts] = useState<{ inv: any; rows: any[] } | null>(null)
   const act = useAction()
   const names = Object.fromEntries((clinics.data || []).map((c) => [c.clinic_id, c.name]))
 
   const refresh = () => { invoices.reload(); ov.reload() }
-  const generate = () => act.run(async () => { const r = await api<any>(`/billing/invoices/generate/${month}`, { method: 'POST' }); setMsg(r.detail); refresh() })
+  const run = () => act.run(async () => { const r = await api<any>(`/platform/billing/run?month=${month}`, { method: 'POST' }); setMsg(`Facturas generadas: ${r.generated} · cobradas con tarjeta: ${r.paid} · fallidas: ${r.failed} · vencidas: ${r.overdue}`); refresh() })
+  const charge = (i: any) => act.run(async () => { const r = await api<any>(`/platform/invoices/${i.id}/charge`, { method: 'POST' }); setMsg(r.success ? `${i.name}: cobrada.` : `${i.name}: no cobrada — ${r.message}`); refresh() })
+  const register = (i: any) => act.run(async () => { await api(`/platform/invoices/${i.id}/register`, { method: 'POST' }); refresh() })
   const paid = (id: number) => act.run(async () => { await api(`/billing/invoices/${id}/mark-paid`, { method: 'POST' }); refresh() })
-  const overdue = () => act.run(async () => { const r = await api<any>('/billing/invoices/check-overdue', { method: 'POST' }); setMsg(`Vencidas revisadas. Clínicas suspendidas: ${r.suspended_clinics.length}`); refresh() })
+  const overdue = () => act.run(async () => { const r = await api<any>('/billing/invoices/check-overdue', { method: 'POST' }); setMsg(`Revisión de vencidas hecha. Clínicas suspendidas: ${r.suspended_clinics.length}`); refresh() })
+  const doCredit = () => act.run(async () => { const r = await api<any>(`/platform/invoices/${credit.inv.id}/credit-note`, { method: 'POST', json: { amount: credit.amount ? Number(credit.amount) : null, reason: credit.reason } }); setMsg(`Abono ${r.name} emitido y reembolsado.`); setCredit(null); refresh() })
+  const showAttempts = (inv: any) => act.run(async () => setAttempts({ inv, rows: await api<any[]>(`/platform/invoices/${inv.id}/attempts`) }))
 
   const hist: any[] = ov.data?.history || []
   const max = Math.max(1, ...hist.map((h) => h.invoiced))
 
   return (
-    <SidebarLayout title="Facturación de la plataforma" subtitle="Facturas que Telemed emite a las clínicas (plan + asientos + add-ons)">
+    <SidebarLayout title="Facturación de la plataforma" subtitle="Facturas que Telemed emite a las clínicas (plan + asientos + add-ons) · cobro solo con tarjeta"
+      rightActions={<Link href="/superadmin/issuer"><Button size="sm" variant="secondary">Datos fiscales del emisor</Button></Link>}>
       {act.error && <Alert variant="error" className="mb-4">{act.error}</Alert>}
       {msg && <Alert variant="success" className="mb-4">{msg}</Alert>}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
-        <StatCard label="MRR esperado" value={money(ov.data?.mrr)} color="success" />
+        <StatCard label="MRR esperado (sin IVA)" value={money(ov.data?.mrr)} color="success" />
         <StatCard label="Pendiente de cobro" value={money(ov.data?.unpaid)} color="warning" />
         <StatCard label="Facturado (últimos 12 m)" value={money(hist.reduce((t, h) => t + h.invoiced, 0))} />
       </div>
@@ -48,36 +55,64 @@ export default function PlatformBillingPage() {
               </div>
             ))}
           </div>
-          <div className="flex gap-4 mt-2 text-xs text-surface-500"><span><span className="inline-block w-2 h-2 bg-brand-200 mr-1" />Facturado</span><span><span className="inline-block w-2 h-2 bg-success-500 mr-1" />Cobrado</span></div>
         </Card>
       )}
 
-      <div className="flex flex-wrap items-end gap-3 mb-4">
-        <div className="w-44"><Input label="Mes a facturar" type="month" value={month} onChange={(e) => setMonth(e.target.value)} /></div>
-        <Button onClick={generate} disabled={act.busy}>Generar y enviar facturas</Button>
-        <Button variant="secondary" onClick={overdue} disabled={act.busy}>Revisar vencidas / suspender morosas</Button>
-      </div>
+      <Card className="mb-4">
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="w-44"><Input label="Periodo a facturar" type="month" value={month} onChange={(e) => setMonth(e.target.value)} /></div>
+          <Button onClick={run} disabled={act.busy}>Facturar y cobrar con tarjeta</Button>
+          <Button variant="secondary" onClick={overdue} disabled={act.busy}>Suspender morosas</Button>
+        </div>
+        <p className="text-xs text-surface-500 mt-2">Genera la factura de cada clínica activa (número correlativo, IVA y datos congelados), envía el email y cobra la tarjeta guardada. Los pagos fallidos se reintentan cada día (3 intentos); sin pago en el plazo la factura vence.</p>
+      </Card>
 
       <Card padding={false}>
         {invoices.loading ? <Spinner /> : (
-          <Table head={['Mes', 'Clínica', { label: 'Plan', right: true }, { label: 'Extras', right: true }, { label: 'Add-ons', right: true }, { label: 'Total', right: true }, 'Vence', { label: 'Estado', center: true }, '']}
-            empty={<EmptyState title="Sin facturas" description="Genera las facturas del mes para todas las clínicas activas." />}>
+          <Table head={['Factura', 'Clínica', 'Periodo', { label: 'Neto', right: true }, { label: 'IVA', right: true }, { label: 'Total', right: true }, 'Vence', { label: 'Estado', center: true }, '']}
+            empty={<EmptyState title="Sin facturas" description="Ejecuta la facturación del periodo." />}>
             {(invoices.data || []).map((i) => (
               <Tr key={i.id}>
-                <Td>{i.month}</Td>
+                <Td className="font-medium">{i.name || <span className="text-surface-400">Borrador</span>}{i.kind === 'credit_note' && <Badge className="ml-2" variant="info">Abono</Badge>}
+                  {i.payment_attempts > 0 && <button className="block text-xs text-brand-600" onClick={() => showAttempts(i)}>{i.payment_attempts} intento(s)</button>}</Td>
                 <Td><Link href={`/superadmin/clinics/${i.clinic_id}`} className="text-brand-600 hover:underline">{names[i.clinic_id] || `#${i.clinic_id}`}</Link></Td>
-                <Td right>{money(i.plan_base_price)}</Td>
-                <Td right>{money(i.excess_charges)}</Td>
-                <Td right>{money(i.addons_charges)}</Td>
+                <Td>{i.month}</Td>
+                <Td right>{money(i.net_total || i.total_amount)}</Td>
+                <Td right>{money(i.vat_total)}</Td>
                 <Td right className="font-semibold">{money(i.total_amount, i.currency)}</Td>
                 <Td>{fmtDate(i.due_date)}</Td>
-                <Td center><StatusBadge status={i.status} /></Td>
-                <Td right>{i.status !== 'paid' && <Button size="sm" variant="success" disabled={act.busy} onClick={() => paid(i.id)}>Marcar cobrada</Button>}</Td>
+                <Td center><StatusBadge status={i.status} />{i.gateway_status && i.status !== 'paid' && <div className="text-[10px] text-danger-600 max-w-[140px] truncate" title={i.gateway_status}>{i.gateway_status}</div>}</Td>
+                <Td right>
+                  <div className="flex gap-1 justify-end flex-wrap">
+                    {i.number && <Button size="sm" variant="ghost" onClick={() => openFile(`/platform/invoices/${i.id}/pdf`)}>PDF</Button>}
+                    {!i.number && <Button size="sm" variant="secondary" onClick={() => register(i)}>Registrar</Button>}
+                    {i.number && i.status !== 'paid' && i.kind !== 'credit_note' && <Button size="sm" disabled={act.busy} onClick={() => charge(i)}>Cobrar</Button>}
+                    {i.status !== 'paid' && i.kind !== 'credit_note' && <Button size="sm" variant="ghost" onClick={() => confirm('¿Marcar como cobrada manualmente (fuera de Stripe)?') && paid(i.id)}>Marcar cobrada</Button>}
+                    {i.status === 'paid' && i.kind !== 'credit_note' && i.refunded < i.total_amount && <Button size="sm" variant="ghost" onClick={() => setCredit({ inv: i, amount: '', reason: '' })}>Abonar</Button>}
+                  </div>
+                </Td>
               </Tr>
             ))}
           </Table>
         )}
       </Card>
+
+      <Modal open={!!credit} onClose={() => setCredit(null)} title={`Abono de ${credit?.inv?.name || ''}`}>
+        {credit && (
+          <div className="space-y-4">
+            <p className="text-sm text-surface-600">Se reembolsa a la tarjeta del cliente y se emite una nota de crédito correlativa. Total factura {money(credit.inv.total_amount)}, ya abonado {money(credit.inv.refunded)}.</p>
+            <Input label="Importe (vacío = todo lo restante)" type="number" step="0.01" value={credit.amount} onChange={(e) => setCredit({ ...credit, amount: e.target.value })} />
+            <Input label="Motivo" value={credit.reason} onChange={(e) => setCredit({ ...credit, reason: e.target.value })} />
+            <div className="flex justify-end gap-2"><Button variant="secondary" onClick={() => setCredit(null)}>Cancelar</Button><Button onClick={doCredit} disabled={act.busy}>Emitir abono</Button></div>
+          </div>
+        )}
+      </Modal>
+
+      <Modal open={!!attempts} onClose={() => setAttempts(null)} title={`Intentos de cobro — ${attempts?.inv?.name || ''}`}>
+        {attempts && <Table head={['Fecha', 'Tipo', 'Tarjeta', 'Resultado']} empty={<p className="text-sm text-surface-500">Sin intentos.</p>}>
+          {attempts.rows.map((r) => <Tr key={r.id}><Td>{fmtDateTime(r.at)}</Td><Td>{r.manual ? 'Manual' : 'Automático'}</Td><Td>{r.card_last4 ? '•••• ' + r.card_last4 : '—'}</Td><Td>{r.success ? <Badge variant="success">Cobrado</Badge> : <span className="text-danger-600 text-xs">{r.status}</span>}</Td></Tr>)}
+        </Table>}
+      </Modal>
     </SidebarLayout>
   )
 }

@@ -1,0 +1,251 @@
+"""Weekly agenda: range query for the calendar grid, conflict-free create/move, free slots."""
+from datetime import date, datetime, timedelta
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session, joinedload
+
+from app.core.permissions import clinic_has_addon, clinic_scoped, ensure_same_clinic, has_perm, require_perm
+from app.db.session import get_db
+from app.models.clinic import Clinic
+from app.models.clinic_ops import ClinicService, PatientInvoice
+from app.models.consultation import Consultation, ConsultationStatus
+from app.models.user import Patient, User
+from app.services import patients as patient_svc
+
+router = APIRouter()
+_agenda = require_perm("consultations.manage", "consultations.own")
+INACTIVE = (ConsultationStatus.CANCELLED.value, ConsultationStatus.NO_SHOW.value)
+TYPES = {"in_person", "phone", "video"}
+
+
+def clinic_hours(db: Session, clinic_id: int | None) -> dict:
+    c = db.query(Clinic).filter(Clinic.id == clinic_id).first() if clinic_id else None
+    return {
+        "start_hour": (c.agenda_start_hour if c and c.agenda_start_hour is not None else 8),
+        "end_hour": (c.agenda_end_hour if c and c.agenda_end_hour is not None else 21),
+        "slot_minutes": (c.slot_minutes if c and c.slot_minutes else 30),
+    }
+
+
+def _end(c: Consultation) -> datetime:
+    return c.scheduled_at + timedelta(minutes=c.duration_minutes or 30)
+
+
+def assert_free(db: Session, doctor_id: int, start: datetime, minutes: int, ignore_id: int | None = None) -> None:
+    """409 if the doctor already has an active appointment overlapping [start, start+minutes)."""
+    end = start + timedelta(minutes=minutes)
+    day = datetime(start.year, start.month, start.day)
+    rows = (
+        db.query(Consultation)
+        .filter(Consultation.doctor_id == doctor_id, Consultation.scheduled_at >= day - timedelta(hours=1),
+                Consultation.scheduled_at < day + timedelta(days=1, hours=1),
+                Consultation.status.notin_(INACTIVE))
+        .all()
+    )
+    for c in rows:
+        if c.id != ignore_id and c.scheduled_at < end and _end(c) > start:
+            raise HTTPException(status.HTTP_409_CONFLICT, detail=f"El médico ya tiene una cita a las {c.scheduled_at:%H:%M}")
+
+
+def _item(c: Consultation, invoiced: set[int]) -> dict:
+    return {
+        "id": c.id, "doctor_id": c.doctor_id, "doctor_name": c.doctor.full_name if c.doctor else None,
+        "patient_id": c.patient_id, "patient_name": c.patient.full_name if c.patient else None,
+        "patient_phone": c.patient.phone if c.patient else None,
+        "start": c.scheduled_at.isoformat(), "end": _end(c).isoformat(), "duration": c.duration_minutes or 30,
+        "status": c.status, "type": c.consultation_type, "specialty": c.specialty, "reason": c.reason_for_visit,
+        "price": float(c.price) if c.price is not None else None, "service_id": c.service_id,
+        "remind_whatsapp": bool(c.remind_whatsapp), "invoiced": c.id in invoiced,
+        "room_url": c.jitsi_room_url,
+    }
+
+
+@router.get("/", include_in_schema=False)  # nginx adds the trailing slash to single-segment paths
+@router.get("")
+def week(
+    start: date = Query(..., alias="from"),
+    end: date = Query(..., alias="to"),
+    doctor_id: int | None = None,
+    user: User = Depends(_agenda),
+    db: Session = Depends(get_db),
+):
+    """Appointments between two dates (inclusive) + grid config + doctors that can be shown."""
+    if (end - start).days > 45:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Range too large")
+    own_only = not has_perm(user, "consultations.manage")
+    q = clinic_scoped(db.query(Consultation), Consultation, user).options(
+        joinedload(Consultation.patient), joinedload(Consultation.doctor)
+    ).filter(Consultation.scheduled_at >= datetime(start.year, start.month, start.day),
+             Consultation.scheduled_at < datetime(end.year, end.month, end.day) + timedelta(days=1))
+    if own_only:
+        q = q.filter(Consultation.doctor_id == user.id)
+    elif doctor_id:
+        q = q.filter(Consultation.doctor_id == doctor_id)
+    rows = q.order_by(Consultation.scheduled_at).all()
+    invoiced = {i for (i,) in db.query(PatientInvoice.consultation_id).filter(
+        PatientInvoice.consultation_id.in_([r.id for r in rows]), PatientInvoice.status != "cancelled").all()} if rows else set()
+    docs_q = clinic_scoped(db.query(User), User, user).filter(User.is_medical_professional.is_(True), User.is_active.is_(True))
+    if own_only:
+        docs_q = docs_q.filter(User.id == user.id)
+    return {
+        "config": clinic_hours(db, user.clinic_id),
+        "addons": {"whatsapp": clinic_has_addon(db, user.clinic_id, "whatsapp_reminders"),
+                   "video": clinic_has_addon(db, user.clinic_id, "video_consultation")},
+        "doctors": [{"id": d.id, "name": d.full_name, "specialty": d.specialty} for d in docs_q.order_by(User.full_name).all()],
+        "items": [_item(r, invoiced) for r in rows],
+    }
+
+
+class NewAppointment(BaseModel):
+    doctor_id: int | None = None
+    patient_id: int | None = None
+    patient_name: str | None = None  # quick create when the patient is not registered yet
+    patient_email: str | None = None
+    patient_phone: str | None = None
+    start: datetime
+    duration: int | None = Field(None, ge=5, le=480)
+    service_id: int | None = None
+    type: str = "in_person"
+    reason: str | None = None
+    remind_whatsapp: bool = False
+
+
+class MoveAppointment(BaseModel):
+    doctor_id: int | None = None
+    start: datetime | None = None
+    duration: int | None = Field(None, ge=5, le=480)
+    status: str | None = None
+    reason: str | None = None
+    remind_whatsapp: bool | None = None
+
+
+def _check_type(db: Session, user: User, t: str) -> None:
+    if t not in TYPES:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Invalid type")
+    if t == "video" and not clinic_has_addon(db, user.clinic_id, "video_consultation"):
+        raise HTTPException(status.HTTP_402_PAYMENT_REQUIRED, detail="La videoconsulta es un add-on no contratado")
+
+
+def _check_wa(db: Session, user: User, flag: bool) -> None:
+    if flag and not clinic_has_addon(db, user.clinic_id, "whatsapp_reminders"):
+        raise HTTPException(status.HTTP_402_PAYMENT_REQUIRED, detail="Los recordatorios WhatsApp son un add-on no contratado")
+
+
+@router.post("/appointments", status_code=201)
+def create(p: NewAppointment, user: User = Depends(_agenda), db: Session = Depends(get_db)):
+    from app.services.limit_checker import check_consultation_limit
+    from app.services.usage_tracker import track_consultation
+
+    doctor_id = p.doctor_id if has_perm(user, "consultations.manage") else user.id
+    doctor = clinic_scoped(db.query(User), User, user).filter(User.id == doctor_id, User.is_medical_professional.is_(True)).first()
+    if not doctor:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Doctor not found")
+    _check_type(db, user, p.type)
+    _check_wa(db, user, p.remind_whatsapp)
+
+    patient = None
+    if p.patient_id:
+        patient = clinic_scoped(db.query(Patient), Patient, user).filter(Patient.id == p.patient_id).first()
+    elif p.patient_name and p.patient_email:
+        patient = patient_svc.find_by_email(db, user.clinic_id, p.patient_email) or Patient(
+            full_name=p.patient_name, email=p.patient_email, phone=p.patient_phone, clinic_id=user.clinic_id)
+        db.add(patient)
+        db.flush()
+    if not patient:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Patient not provided")
+
+    svc = clinic_scoped(db.query(ClinicService), ClinicService, user).filter(ClinicService.id == p.service_id).first() if p.service_id else None
+    minutes = p.duration or (svc.duration_minutes if svc else None) or clinic_hours(db, user.clinic_id)["slot_minutes"]
+    assert_free(db, doctor.id, p.start, minutes)
+    lim = check_consultation_limit(doctor.clinic_id, db) if doctor.clinic_id else None
+    if lim and not lim.allowed:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, detail=lim.message)
+
+    c = Consultation(
+        patient_id=patient.id, doctor_id=doctor.id, clinic_id=doctor.clinic_id, consultation_type=p.type,
+        specialty=doctor.specialty or "Medicina general", reason_for_visit=p.reason, scheduled_at=p.start,
+        duration_minutes=minutes, status=ConsultationStatus.CONFIRMED.value, service_id=svc.id if svc else None,
+        price=svc.price if svc else None, remind_whatsapp=p.remind_whatsapp,
+    )
+    db.add(c)
+    db.commit()
+    db.refresh(c)
+    if p.type == "video":
+        from app.api.consultations import _generate_jitsi_room
+
+        c.jitsi_room_name, c.jitsi_room_url = _generate_jitsi_room(c.id)
+        db.commit()
+    if doctor.clinic_id:
+        track_consultation(doctor.clinic_id, db)
+    return _item(c, set())
+
+
+@router.patch("/appointments/{cid}")
+def move(cid: int, p: MoveAppointment, user: User = Depends(_agenda), db: Session = Depends(get_db)):
+    c = ensure_same_clinic(db.query(Consultation).options(joinedload(Consultation.patient), joinedload(Consultation.doctor))
+                           .filter(Consultation.id == cid).first(), user)
+    manage = has_perm(user, "consultations.manage")
+    if not manage and c.doctor_id != user.id:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Not authorized")
+    data = p.model_dump(exclude_unset=True)
+    if "status" in data and data["status"] not in {s.value for s in ConsultationStatus}:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Invalid status")
+    if "remind_whatsapp" in data:
+        _check_wa(db, user, bool(data["remind_whatsapp"]))
+    if data.get("doctor_id") and data["doctor_id"] != c.doctor_id:
+        if not manage:
+            raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Not authorized")
+        d = clinic_scoped(db.query(User), User, user).filter(User.id == data["doctor_id"], User.is_medical_professional.is_(True)).first()
+        if not d:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Doctor not found")
+    new_doc = data.get("doctor_id") or c.doctor_id
+    new_start = data.get("start") or c.scheduled_at
+    new_len = data.get("duration") or c.duration_minutes or 30
+    final_status = data.get("status", c.status)
+    if final_status not in INACTIVE and (new_doc, new_start, new_len) != (c.doctor_id, c.scheduled_at, c.duration_minutes or 30):
+        assert_free(db, new_doc, new_start, new_len, ignore_id=c.id)
+    c.doctor_id, c.scheduled_at, c.duration_minutes = new_doc, new_start, new_len
+    if "status" in data:
+        c.status = data["status"]
+        if data["status"] == ConsultationStatus.IN_PROGRESS.value and not c.started_at:
+            c.started_at = datetime.utcnow()
+        if data["status"] == ConsultationStatus.COMPLETED.value:
+            c.ended_at = datetime.utcnow()
+    if "reason" in data:
+        c.reason_for_visit = data["reason"]
+    if "remind_whatsapp" in data:
+        c.remind_whatsapp = bool(data["remind_whatsapp"])
+        if c.remind_whatsapp:
+            c.reminder_24h_sent_at = c.reminder_1h_sent_at = None
+    db.commit()
+    db.refresh(c)
+    return _item(c, set())
+
+
+@router.get("/free-slots")
+def free_slots(
+    doctor_id: int, day: date, minutes: int | None = None,
+    user: User = Depends(_agenda), db: Session = Depends(get_db),
+):
+    doctor = clinic_scoped(db.query(User), User, user).filter(User.id == doctor_id).first()
+    if not doctor:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not found")
+    return {"slots": compute_slots(db, doctor, day, minutes)}
+
+
+def compute_slots(db: Session, doctor: User, day: date, minutes: int | None = None) -> list[str]:
+    cfg = clinic_hours(db, doctor.clinic_id)
+    step = minutes or cfg["slot_minutes"]
+    t = datetime(day.year, day.month, day.day, cfg["start_hour"])
+    close = datetime(day.year, day.month, day.day, cfg["end_hour"])
+    busy = [(c.scheduled_at, _end(c)) for c in db.query(Consultation).filter(
+        Consultation.doctor_id == doctor.id, Consultation.scheduled_at >= datetime(day.year, day.month, day.day) - timedelta(hours=1),
+        Consultation.scheduled_at < datetime(day.year, day.month, day.day) + timedelta(days=1), Consultation.status.notin_(INACTIVE)).all()]
+    out = []
+    while t + timedelta(minutes=step) <= close:
+        e = t + timedelta(minutes=step)
+        if t > datetime.utcnow() and not any(b0 < e and b1 > t for b0, b1 in busy):
+            out.append(t.strftime("%H:%M"))
+        t += timedelta(minutes=cfg["slot_minutes"])
+    return out

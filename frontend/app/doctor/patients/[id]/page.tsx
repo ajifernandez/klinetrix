@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useRouter, useParams } from 'next/navigation'
 import { getApiBase, getToken } from '@/lib/api'
 import SidebarLayout from '@/components/ui/layout'
-import { PatientPrescriptions, SummaryAlerts } from '@/components/patient/PatientClinical'
+import { PatientDocuments, PatientPrescriptions, SummaryAlerts } from '@/components/patient/PatientClinical'
 import { ConsentCard, InsuranceCard } from '@/components/patient/PatientAdmin'
 import { Card, Badge, Button, Input, Textarea, EmptyState } from '@/components/ui/components'
 import {
@@ -63,13 +63,14 @@ type Patient = {
   created_at: string
 }
 
-type TabKey = 'summary' | 'antecedentes' | 'notes' | 'prescriptions' | 'admin'
+type TabKey = 'summary' | 'antecedentes' | 'notes' | 'prescriptions' | 'documents' | 'admin'
 
 const tabs: { key: TabKey; label: string; icon: any }[] = [
   { key: 'summary', label: 'Resumen', icon: IconActivity },
   { key: 'antecedentes', label: 'Antecedentes', icon: IconFileText },
   { key: 'notes', label: 'Notas clínicas', icon: IconClipboard },
   { key: 'prescriptions', label: 'Recetas', icon: IconFileText },
+  { key: 'documents', label: 'Documentos', icon: IconFileText },
   { key: 'admin', label: 'Seguro y consentimientos', icon: IconShield },
 ]
 
@@ -540,6 +541,7 @@ export default function DoctorPatientDetailPage() {
       )}
 
       {activeTab === 'prescriptions' && <PatientPrescriptions patientId={Number(patientId)} />}
+      {activeTab === 'documents' && <PatientDocuments patientId={Number(patientId)} />}
 
       {activeTab === 'admin' && (
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">

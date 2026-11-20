@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import Link from 'next/link'
 import SidebarLayout from '@/components/ui/layout'
 import { Button, Card, EmptyState, Input, Spinner, StatCard, Table, Td, Tr } from '@/components/ui/components'
 import { openFile, money } from '@/lib/api'
@@ -12,7 +13,7 @@ export default function SettlementsPage() {
 
   return (
     <SidebarLayout title="Liquidaciones a profesionales" subtitle="Lo cobrado por cada médico × su porcentaje pactado"
-      rightActions={<Button size="sm" variant="secondary" onClick={() => openFile(`/clinic/settlements/export/csv?month=${month}`, `liquidaciones_${month}.csv`)}>Exportar CSV</Button>}>
+      rightActions={<div className="flex gap-2"><Link href="/admin/self-invoices"><Button size="sm">Autofacturas</Button></Link><Button size="sm" variant="secondary" onClick={() => openFile(`/clinic/settlements/export/csv?month=${month}`, `liquidaciones_${month}.csv`)}>Exportar CSV</Button></div>}>
       <div className="flex items-end gap-4 mb-6">
         <div className="w-48"><Input label="Mes" type="month" value={month} onChange={(e) => setMonth(e.target.value)} /></div>
       </div>

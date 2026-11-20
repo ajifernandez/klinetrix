@@ -1,0 +1,112 @@
+"""Card gateway for platform->clinic billing (Stripe). Card-only, like Plytix with gateway=stripe.
+
+* Card is saved through Stripe Checkout in `setup` mode (hosted page, no card data touches us).
+* Invoices are charged off-session against the saved card; Stripe's answer is what marks them paid.
+* FakeGateway is used when STRIPE_SECRET_KEY is not configured (dev/tests).
+"""
+import os
+from dataclasses import dataclass
+
+
+@dataclass
+class ChargeResult:
+    success: bool
+    gateway_id: str | None = None
+    status: str = ""
+    card_last4: str | None = None
+
+
+@dataclass
+class CardInfo:
+    payment_method_id: str
+    brand: str | None
+    last4: str | None
+    exp: str | None
+
+
+class StripeGateway:
+    def __init__(self, api_key: str):
+        import stripe
+
+        self.stripe = stripe
+        self.stripe.api_key = api_key
+
+    def ensure_customer(self, existing_id: str | None, *, name: str, email: str | None, clinic_id: int) -> str:
+        if existing_id:
+            return existing_id
+        c = self.stripe.Customer.create(name=name, email=email or None, metadata={"clinic_id": str(clinic_id)})
+        return c.id
+
+    def create_setup_session(self, customer_id: str, success_url: str, cancel_url: str) -> tuple[str, str]:
+        s = self.stripe.checkout.Session.create(
+            mode="setup", customer=customer_id, payment_method_types=["card"],
+            success_url=success_url, cancel_url=cancel_url,
+        )
+        return s.id, s.url
+
+    def card_from_session(self, session_id: str) -> CardInfo:
+        s = self.stripe.checkout.Session.retrieve(session_id, expand=["setup_intent.payment_method"])
+        pm = s.setup_intent.payment_method
+        c = pm.card
+        return CardInfo(pm.id, c.brand, c.last4, f"{c.exp_month:02d}/{str(c.exp_year)[-2:]}")
+
+    def charge(self, *, customer_id: str, payment_method_id: str, amount: float, currency: str,
+               description: str, idempotency_key: str, metadata: dict) -> ChargeResult:
+        try:
+            pi = self.stripe.PaymentIntent.create(
+                amount=int(round(amount * 100)), currency=currency.lower(), customer=customer_id,
+                payment_method=payment_method_id, off_session=True, confirm=True,
+                description=description, metadata=metadata, idempotency_key=idempotency_key,
+            )
+        except self.stripe.error.CardError as e:
+            pi_id = (e.error.payment_intent or {}).get("id") if e.error else None
+            return ChargeResult(False, pi_id, e.user_message or str(e))
+        except self.stripe.error.StripeError as e:
+            return ChargeResult(False, None, f"Stripe error: {e}")
+        ok = pi.status == "succeeded"
+        return ChargeResult(ok, pi.id, pi.status)
+
+    def refund(self, gateway_id: str, amount: float) -> bool:
+        try:
+            self.stripe.Refund.create(payment_intent=gateway_id, amount=int(round(amount * 100)))
+            return True
+        except self.stripe.error.StripeError:
+            return False
+
+
+class FakeGateway:
+    """Deterministic stand-in: cards ending 0002 are declined, everything else succeeds."""
+
+    def ensure_customer(self, existing_id, *, name, email, clinic_id):
+        return existing_id or f"cus_fake_{clinic_id}"
+
+    def create_setup_session(self, customer_id, success_url, cancel_url):
+        return "cs_fake", success_url.replace("{CHECKOUT_SESSION_ID}", "cs_fake")
+
+    def card_from_session(self, session_id):
+        return CardInfo("pm_fake_4242", "visa", "4242", "12/30")
+
+    def charge(self, *, customer_id, payment_method_id, amount, currency, description, idempotency_key, metadata):
+        if payment_method_id.endswith("0002"):
+            return ChargeResult(False, "pi_fake_declined", "Your card was declined.", "0002")
+        return ChargeResult(True, f"pi_fake_{idempotency_key}", "succeeded", payment_method_id[-4:])
+
+    def refund(self, gateway_id, amount):
+        return True
+
+
+_override = None
+
+
+def set_gateway(gw) -> None:  # tests
+    global _override
+    _override = gw
+
+
+def get_gateway():
+    if _override is not None:
+        return _override
+    key = os.getenv("STRIPE_SECRET_KEY", "")
+    if key.startswith(("sk_live_", "sk_test_")) and "placeholder" not in key.lower():
+        return StripeGateway(key)
+    return FakeGateway()
