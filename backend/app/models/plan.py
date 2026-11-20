@@ -1,0 +1,139 @@
+"""Plan, ClinicUsage, ClinicLimitOverride, and Invoice models for SaaS billing."""
+from datetime import datetime
+
+from sqlalchemy import (
+    Boolean,
+    Column,
+    DateTime,
+    Enum,
+    Float,
+    ForeignKey,
+    Integer,
+    Numeric,
+    String,
+    Text,
+)
+from sqlalchemy.orm import relationship
+
+from app.db.session import Base
+
+
+class InvoiceStatus(str, Enum):
+    DRAFT = "draft"
+    SENT = "sent"
+    PAID = "paid"
+    OVERDUE = "overdue"
+
+
+class Plan(Base):
+    """SaaS subscription plan with usage limits and pricing."""
+    __tablename__ = "plans"
+
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String(100), nullable=False, unique=True, index=True)
+    description = Column(Text, nullable=True)
+
+    # Pricing
+    monthly_price = Column(Numeric(10, 2), nullable=False, default=0.0)
+    currency = Column(String(3), default="EUR")
+
+    # Usage limits
+    consultations_limit = Column(Integer, nullable=False, default=100)
+    doctors_limit = Column(Integer, nullable=False, default=5)
+    rooms_limit = Column(Integer, nullable=False, default=3)
+    storage_limit_gb = Column(Integer, nullable=False, default=10)
+
+    # Excess pricing (per unit over limit)
+    excess_consultation_price = Column(Numeric(10, 2), nullable=False, default=0.0)
+    excess_doctor_price = Column(Numeric(10, 2), nullable=False, default=0.0)
+    excess_room_price = Column(Numeric(10, 2), nullable=False, default=0.0)
+
+    # Metadata
+    is_active = Column(Boolean, default=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    # Relationships
+    clinics = relationship("Clinic", back_populates="plan")
+
+
+class ClinicUsage(Base):
+    """Monthly usage tracking per clinic."""
+    __tablename__ = "clinic_usage"
+
+    id = Column(Integer, primary_key=True, index=True)
+    clinic_id = Column(Integer, ForeignKey("clinics.id"), nullable=False, index=True)
+    month = Column(String(7), nullable=False, index=True)  # YYYY-MM format
+
+    # Usage counters
+    consultations_count = Column(Integer, default=0)
+    active_doctors = Column(Integer, default=0)
+    video_minutes = Column(Integer, default=0)
+    storage_mb = Column(Integer, default=0)
+
+    # Alert tracking
+    yellow_alert_sent = Column(Boolean, default=False)
+    red_alert_sent = Column(Boolean, default=False)
+
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    # Relationships
+    clinic = relationship("Clinic", back_populates="usage")
+
+
+class ClinicLimitOverride(Base):
+    """Temporary limit override for a specific clinic."""
+    __tablename__ = "clinic_limit_overrides"
+
+    id = Column(Integer, primary_key=True, index=True)
+    clinic_id = Column(Integer, ForeignKey("clinics.id"), nullable=False, index=True)
+
+    # Override type: consultations, doctors, rooms
+    override_type = Column(
+        Enum("consultations", "doctors", "rooms", name="limit_override_types"),
+        nullable=False,
+    )
+    extra_limit = Column(Integer, nullable=False)
+    expires_at = Column(DateTime, nullable=False)
+    reason = Column(Text, nullable=True)
+
+    created_at = Column(DateTime, default=datetime.utcnow)
+    created_by_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+
+    # Relationships
+    clinic = relationship("Clinic", back_populates="limit_overrides")
+    created_by = relationship("User")
+
+
+class Invoice(Base):
+    """Monthly invoice for a clinic."""
+    __tablename__ = "invoices"
+
+    id = Column(Integer, primary_key=True, index=True)
+    clinic_id = Column(Integer, ForeignKey("clinics.id"), nullable=False, index=True)
+    month = Column(String(7), nullable=False, index=True)  # YYYY-MM format
+
+    # Pricing breakdown
+    plan_base_price = Column(Numeric(10, 2), nullable=False, default=0.0)
+    excess_consultations = Column(Integer, default=0)
+    excess_doctors = Column(Integer, default=0)
+    excess_charges = Column(Numeric(10, 2), nullable=False, default=0.0)
+    total_amount = Column(Numeric(10, 2), nullable=False, default=0.0)
+    currency = Column(String(3), default="EUR")
+
+    # Status
+    status = Column(
+        Enum("draft", "sent", "paid", "overdue", name="invoice_statuses"),
+        default="draft",
+        nullable=False,
+    )
+    due_date = Column(DateTime, nullable=False)
+    paid_at = Column(DateTime, nullable=True)
+    pdf_url = Column(String, nullable=True)
+
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    # Relationships
+    clinic = relationship("Clinic", back_populates="invoices")

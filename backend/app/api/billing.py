@@ -1,0 +1,484 @@
+"""Billing API endpoints for superadmin panel."""
+from datetime import datetime
+from typing import Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy.orm import Session
+
+from app.api.auth import get_current_user
+from app.db.session import get_db
+from app.models.clinic import Clinic
+from app.models.consultation import Consultation
+from app.models.plan import (
+    ClinicLimitOverride,
+    ClinicUsage,
+    Invoice,
+    Plan,
+)
+from app.models.user import User
+from app.schemas.plan import (
+    BillingClinicDetail,
+    BillingClinicSummary,
+    ClinicLimitOverrideCreate,
+    ClinicLimitOverrideOut,
+    InvoiceOut,
+    InvoiceSummary,
+    LimitCheckResult,
+    MyPlanOut,
+    PlanCreate,
+    PlanOut,
+    PlanUpdate,
+)
+from app.services.billing import (
+    calculate_monthly_bill,
+    check_overdue_invoices,
+    generate_invoice,
+    mark_invoice_paid,
+    send_usage_alert,
+)
+from app.services.limit_checker import (
+    check_consultation_limit,
+    check_doctor_limit,
+    get_current_month_usage,
+    get_effective_limit,
+    get_warning_level,
+)
+from app.services.usage_tracker import (
+    get_or_create_monthly_usage,
+    update_active_doctors,
+)
+
+router = APIRouter()
+
+
+def _require_superadmin(user: User = Depends(get_current_user)):
+    """Require superadmin role."""
+    if not user.is_superuser:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Superadmin access required",
+        )
+    return user
+
+
+# ─── Plans ──────────────────────────────────────────────────────────────────
+
+@router.get("/plans", response_model=list[PlanOut])
+def list_plans(
+    db: Session = Depends(get_db),
+    user: User = Depends(_require_superadmin),
+):
+    """List all plans (superadmin only)."""
+    return db.query(Plan).filter(Plan.is_active == True).all()
+
+
+@router.post("/plans", response_model=PlanOut, status_code=status.HTTP_201_CREATED)
+def create_plan(
+    plan_in: PlanCreate,
+    db: Session = Depends(get_db),
+    user: User = Depends(_require_superadmin),
+):
+    """Create a new plan (superadmin only)."""
+    plan = Plan(**plan_in.model_dump())
+    db.add(plan)
+    db.commit()
+    db.refresh(plan)
+    return plan
+
+
+@router.patch("/plans/{plan_id}", response_model=PlanOut)
+def update_plan(
+    plan_id: int,
+    plan_in: PlanUpdate,
+    db: Session = Depends(get_db),
+    user: User = Depends(_require_superadmin),
+):
+    """Update a plan (superadmin only)."""
+    plan = db.query(Plan).filter(Plan.id == plan_id).first()
+    if not plan:
+        raise HTTPException(status_code=404, detail="Plan not found")
+
+    update_data = plan_in.model_dump(exclude_unset=True)
+    for key, value in update_data.items():
+        setattr(plan, key, value)
+
+    db.commit()
+    db.refresh(plan)
+    return plan
+
+
+# ─── Clinics ────────────────────────────────────────────────────────────────
+
+@router.get("/clinics", response_model=list[BillingClinicSummary])
+def list_clinics(
+    db: Session = Depends(get_db),
+    user: User = Depends(_require_superadmin),
+):
+    """List all clinics with usage and status (superadmin only)."""
+    clinics = db.query(Clinic).all()
+    result = []
+
+    for clinic in clinics:
+        plan = clinic.plan
+        usage = get_current_month_usage(clinic.id, db)
+
+        consultations_limit = plan.consultations_limit if plan else 0
+        doctors_limit = plan.doctors_limit if plan else 0
+        rooms_limit = plan.rooms_limit if plan else 0
+
+        consultations_used = usage.consultations_count if usage else 0
+        doctors_used = usage.active_doctors if usage else 0
+        rooms_used = 0  # Would need to track active video rooms
+
+        warning = get_warning_level(consultations_used, consultations_limit)
+
+        # Calculate monthly revenue from invoices
+        current_month = datetime.utcnow().strftime("%Y-%m")
+        invoice = (
+            db.query(Invoice)
+            .filter(
+                Invoice.clinic_id == clinic.id,
+                Invoice.month == current_month,
+            )
+            .first()
+        )
+        monthly_revenue = float(invoice.total_amount) if invoice else 0.0
+
+        result.append(BillingClinicSummary(
+            clinic_id=clinic.id,
+            name=clinic.name,
+            status=clinic.status,
+            plan_name=plan.name if plan else None,
+            consultations_used=consultations_used,
+            consultations_limit=consultations_limit,
+            doctors_used=doctors_used,
+            doctors_limit=doctors_limit,
+            rooms_used=rooms_used,
+            rooms_limit=rooms_limit,
+            warning_level=warning,
+            monthly_revenue=monthly_revenue,
+        ))
+
+    return result
+
+
+@router.get("/clinics/{clinic_id}", response_model=BillingClinicDetail)
+def get_clinic_detail(
+    clinic_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(_require_superadmin),
+):
+    """Get detailed clinic info (superadmin only)."""
+    clinic = db.query(Clinic).filter(Clinic.id == clinic_id).first()
+    if not clinic:
+        raise HTTPException(status_code=404, detail="Clinic not found")
+
+    plan = clinic.plan
+    usage = get_current_month_usage(clinic.id, db)
+
+    # Update active doctors count
+    update_active_doctors(clinic.id, db)
+    usage = get_current_month_usage(clinic.id, db)
+
+    consultations_limit = get_effective_limit(clinic, "consultations", db)
+    doctors_limit = get_effective_limit(clinic, "doctors", db)
+    rooms_limit = plan.rooms_limit if plan else 0
+
+    consultations_used = usage.consultations_count if usage else 0
+    doctors_used = usage.active_doctors if usage else 0
+    video_minutes = usage.video_minutes if usage else 0
+    storage_mb = usage.storage_mb if usage else 0
+
+    warning = get_warning_level(consultations_used, consultations_limit)
+
+    # Monthly revenue
+    current_month = datetime.utcnow().strftime("%Y-%m")
+    invoice = (
+        db.query(Invoice)
+        .filter(
+            Invoice.clinic_id == clinic.id,
+            Invoice.month == current_month,
+        )
+        .first()
+    )
+    monthly_revenue = float(invoice.total_amount) if invoice else 0.0
+
+    # Invoices
+    invoices = (
+        db.query(Invoice)
+        .filter(Invoice.clinic_id == clinic.id)
+        .order_by(Invoice.month.desc())
+        .all()
+    )
+    invoice_summaries = [
+        InvoiceSummary(
+            id=inv.id,
+            month=inv.month,
+            total_amount=float(inv.total_amount),
+            status=inv.status.value if hasattr(inv.status, 'value') else inv.status,
+            due_date=inv.due_date,
+            paid_at=inv.paid_at,
+        )
+        for inv in invoices
+    ]
+
+    # Overrides
+    overrides = (
+        db.query(ClinicLimitOverride)
+        .filter(ClinicLimitOverride.clinic_id == clinic.id)
+        .all()
+    )
+    override_outs = [
+        ClinicLimitOverrideOut(
+            id=o.id,
+            clinic_id=o.clinic_id,
+            override_type=o.override_type,
+            extra_limit=o.extra_limit,
+            expires_at=o.expires_at,
+            reason=o.reason,
+            created_at=o.created_at,
+            created_by_id=o.created_by_id,
+        )
+        for o in overrides
+    ]
+
+    return BillingClinicDetail(
+        clinic_id=clinic.id,
+        name=clinic.name,
+        domain=clinic.domain,
+        status=clinic.status,
+        plan_name=plan.name if plan else None,
+        plan_id=plan.id if plan else None,
+        trial_ends_at=clinic.trial_ends_at,
+        suspended_at=clinic.suspended_at,
+        suspension_reason=clinic.suspension_reason,
+        payment_failures=clinic.payment_failures,
+        consultations_used=consultations_used,
+        consultations_limit=consultations_limit,
+        doctors_used=doctors_used,
+        doctors_limit=doctors_limit,
+        rooms_used=0,
+        rooms_limit=rooms_limit,
+        video_minutes=video_minutes,
+        storage_mb=storage_mb,
+        warning_level=warning,
+        monthly_revenue=monthly_revenue,
+        invoices=invoice_summaries,
+        overrides=override_outs,
+    )
+
+
+@router.post("/clinics/{clinic_id}/suspend")
+def suspend_clinic(
+    clinic_id: int,
+    reason: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    user: User = Depends(_require_superadmin),
+):
+    """Suspend a clinic (superadmin only)."""
+    clinic = db.query(Clinic).filter(Clinic.id == clinic_id).first()
+    if not clinic:
+        raise HTTPException(status_code=404, detail="Clinic not found")
+
+    clinic.status = "suspended"
+    clinic.suspended_at = datetime.utcnow()
+    clinic.suspension_reason = reason or "Manually suspended by superadmin"
+    db.commit()
+
+    return {"detail": f"Clinic '{clinic.name}' suspended", "clinic_id": clinic_id}
+
+
+@router.post("/clinics/{clinic_id}/reactivate")
+def reactivate_clinic(
+    clinic_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(_require_superadmin),
+):
+    """Reactivate a suspended clinic (superadmin only)."""
+    clinic = db.query(Clinic).filter(Clinic.id == clinic_id).first()
+    if not clinic:
+        raise HTTPException(status_code=404, detail="Clinic not found")
+
+    clinic.status = "active"
+    clinic.suspended_at = None
+    clinic.suspension_reason = None
+    clinic.payment_failures = 0
+    db.commit()
+
+    return {"detail": f"Clinic '{clinic.name}' reactivated", "clinic_id": clinic_id}
+
+
+@router.post("/clinics/{clinic_id}/override", response_model=ClinicLimitOverrideOut)
+def add_limit_override(
+    clinic_id: int,
+    override_in: ClinicLimitOverrideCreate,
+    db: Session = Depends(get_db),
+    user: User = Depends(_require_superadmin),
+):
+    """Add a temporary limit override for a clinic (superadmin only)."""
+    clinic = db.query(Clinic).filter(Clinic.id == clinic_id).first()
+    if not clinic:
+        raise HTTPException(status_code=404, detail="Clinic not found")
+
+    override = ClinicLimitOverride(
+        clinic_id=clinic_id,
+        override_type=override_in.override_type,
+        extra_limit=override_in.extra_limit,
+        expires_at=override_in.expires_at,
+        reason=override_in.reason,
+        created_by_id=user.id,
+    )
+    db.add(override)
+    db.commit()
+    db.refresh(override)
+    return override
+
+
+@router.post("/clinics/{clinic_id}/assign-plan")
+def assign_plan_to_clinic(
+    clinic_id: int,
+    plan_id: int = Query(...),
+    db: Session = Depends(get_db),
+    user: User = Depends(_require_superadmin),
+):
+    """Assign a plan to a clinic (superadmin only)."""
+    clinic = db.query(Clinic).filter(Clinic.id == clinic_id).first()
+    if not clinic:
+        raise HTTPException(status_code=404, detail="Clinic not found")
+
+    plan = db.query(Plan).filter(Plan.id == plan_id).first()
+    if not plan:
+        raise HTTPException(status_code=404, detail="Plan not found")
+
+    clinic.plan_id = plan_id
+    db.commit()
+
+    return {"detail": f"Plan '{plan.name}' assigned to clinic '{clinic.name}'"}
+
+
+# ─── Invoices ───────────────────────────────────────────────────────────────
+
+@router.get("/invoices", response_model=list[InvoiceOut])
+def list_invoices(
+    db: Session = Depends(get_db),
+    user: User = Depends(_require_superadmin),
+):
+    """List all invoices (superadmin only)."""
+    return db.query(Invoice).order_by(Invoice.month.desc()).all()
+
+
+@router.get("/clinics/{clinic_id}/invoices", response_model=list[InvoiceOut])
+def list_clinic_invoices(
+    clinic_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(_require_superadmin),
+):
+    """List invoices for a specific clinic (superadmin only)."""
+    return (
+        db.query(Invoice)
+        .filter(Invoice.clinic_id == clinic_id)
+        .order_by(Invoice.month.desc())
+        .all()
+    )
+
+
+@router.post("/invoices/{invoice_id}/mark-paid")
+def mark_invoice_as_paid(
+    invoice_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(_require_superadmin),
+):
+    """Mark an invoice as paid (superadmin only)."""
+    invoice = mark_invoice_paid(invoice_id, db)
+    if not invoice:
+        raise HTTPException(status_code=404, detail="Invoice not found")
+    return {"detail": f"Invoice {invoice_id} marked as paid"}
+
+
+@router.post("/invoices/generate/{month}")
+def generate_monthly_invoices(
+    month: str,
+    db: Session = Depends(get_db),
+    user: User = Depends(_require_superadmin),
+):
+    """Generate invoices for all active clinics for a given month (superadmin only)."""
+    from app.services.billing import send_invoices_for_month
+    count = send_invoices_for_month(month, db)
+    return {"detail": f"Generated {count} invoices for {month}"}
+
+
+@router.post("/invoices/check-overdue")
+def check_overdue(
+    max_failures: int = Query(3),
+    db: Session = Depends(get_db),
+    user: User = Depends(_require_superadmin),
+):
+    """Check for overdue invoices and suspend non-paying clinics (superadmin only)."""
+    suspended = check_overdue_invoices(db, max_failures)
+    return {
+        "detail": "Overdue check completed",
+        "suspended_clinics": suspended,
+    }
+
+
+# ─── Limit Checks ───────────────────────────────────────────────────────────
+
+@router.get("/clinics/{clinic_id}/limits/consultations", response_model=LimitCheckResult)
+def check_clinic_consultation_limit(
+    clinic_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(_require_superadmin),
+):
+    """Check consultation limit for a clinic (superadmin only)."""
+    return check_consultation_limit(clinic_id, db)
+
+
+@router.get("/clinics/{clinic_id}/limits/doctors", response_model=LimitCheckResult)
+def check_clinic_doctor_limit(
+    clinic_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(_require_superadmin),
+):
+    """Check doctor limit for a clinic (superadmin only)."""
+    return check_doctor_limit(clinic_id, db)
+
+
+# ─── My Plan (for clinic admin/doctor) ──────────────────────────────────────
+
+@router.get("/my-plan", response_model=MyPlanOut)
+def get_my_plan(
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Get the current user's clinic plan and usage (clinic admin/doctor)."""
+    if not user.clinic_id:
+        raise HTTPException(status_code=404, detail="No clinic assigned")
+
+    clinic = db.query(Clinic).filter(Clinic.id == user.clinic_id).first()
+    if not clinic or not clinic.plan:
+        raise HTTPException(status_code=404, detail="No plan assigned to your clinic")
+
+    plan = clinic.plan
+    usage = get_current_month_usage(clinic.id, db)
+
+    consultations_limit = get_effective_limit(clinic, "consultations", db)
+    doctors_limit = get_effective_limit(clinic, "doctors", db)
+
+    consultations_used = usage.consultations_count if usage else 0
+    doctors_used = usage.active_doctors if usage else 0
+
+    warning = get_warning_level(consultations_used, consultations_limit)
+
+    return MyPlanOut(
+        plan_name=plan.name,
+        monthly_price=float(plan.monthly_price),
+        currency=plan.currency,
+        consultations_limit=consultations_limit,
+        doctors_limit=doctors_limit,
+        rooms_limit=plan.rooms_limit,
+        consultations_used=consultations_used,
+        doctors_used=doctors_used,
+        rooms_used=0,
+        warning_level=warning,
+        month=datetime.utcnow().strftime("%Y-%m"),
+    )

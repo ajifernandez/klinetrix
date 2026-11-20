@@ -73,6 +73,7 @@ class Payment(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     consultation_id = Column(Integer, ForeignKey("consultations.id"), nullable=False)
+    clinic_id = Column(Integer, ForeignKey("clinics.id"), nullable=True)
 
     # Payment details
     amount = Column(Numeric(10, 2), nullable=False)
@@ -95,3 +96,4 @@ class Payment(Base):
 
     # Relationships
     consultation = relationship("Consultation", back_populates="payment")
+    clinic = relationship("Clinic")
