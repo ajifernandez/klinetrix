@@ -158,9 +158,9 @@ export default function DoctorPatientsPage() {
   const filtered = items
 
   const navItems = [
-    { label: 'Dashboard', href: '/doctor', icon: IconActivity },
-    { label: 'Pacientes', href: '/doctor/patients', icon: IconUsers, active: true },
+    { label: 'Dashboard', href: '/doctor', icon: IconHome },
     { label: 'Agenda', href: '/doctor/agenda', icon: IconCalendar },
+    { label: 'Pacientes', href: '/doctor/patients', icon: IconUsers, active: true },
     { label: 'Plantillas', href: '/doctor/templates', icon: IconClipboard },
   ]
 
