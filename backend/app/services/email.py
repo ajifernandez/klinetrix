@@ -77,6 +77,13 @@ class EmailService:
         except Exception as e:
             return {"success": False, "error": str(e)}
 
+    def send_portal_link(self, to_email: str, full_name: str, url: str, clinic_name: str):
+        message = Mail(from_email=(self.from_email, self.from_name), to_emails=to_email,
+                       subject=f"Tu acceso al portal de {clinic_name}",
+                       html_content=f"<p>Hola {full_name or ''},</p><p>Entra a tu portal de paciente pulsando <a href='{url}'>aquí</a>. "
+                                    f"El enlace caduca en 15 minutos y solo funciona una vez.</p><p>{clinic_name}</p>")
+        SendGridAPIClient(self.api_key).send(message)
+
     def send_welcome_email(self, to_email: str, full_name: str):
         """Send welcome email after successful registration"""
         message = Mail(from_email=(self.from_email, self.from_name), to_emails=to_email)
@@ -231,6 +238,12 @@ class DevEmailService:
         print("\n--- DEV EMAIL (24h reminder) ---")
         print(f"To: {to_email}")
         print(body)
+        print("--- END DEV EMAIL ---\n")
+
+    @staticmethod
+    def send_portal_link(to_email: str, full_name: str, url: str, clinic_name: str):
+        print("\n--- DEV EMAIL (portal link) ---")
+        print(f"To: {to_email}\n{clinic_name}: {url}")
         print("--- END DEV EMAIL ---\n")
 
     @staticmethod

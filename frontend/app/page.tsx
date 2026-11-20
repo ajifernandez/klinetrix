@@ -17,6 +17,9 @@ export default function Home() {
             <span className="text-lg font-semibold text-surface-900">Telemed</span>
           </div>
           <div className="flex items-center gap-4">
+            <Link href="/portal" className="text-sm text-surface-600 hover:text-surface-900 transition-colors">
+              Soy paciente
+            </Link>
             <Link href="/login" className="text-sm text-surface-600 hover:text-surface-900 transition-colors">
               Iniciar sesión
             </Link>

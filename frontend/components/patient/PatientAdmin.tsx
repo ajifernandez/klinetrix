@@ -2,7 +2,8 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
-import { Alert, Badge, Button, Card, Input, Select, StatusBadge, Table, Td, Tr } from '@/components/ui/components'
+import { Alert, Badge, Button, Card, Input, Modal, Select, StatusBadge, Table, Td, Tr } from '@/components/ui/components'
+import SignaturePad from '@/components/ui/SignaturePad'
 import { api, fmtDate, money } from '@/lib/api'
 import { useAction, useLoad } from '@/lib/hooks'
 import { can, useSession } from '@/lib/session'
@@ -62,7 +63,14 @@ export function ConsentCard({ patientId }: { patientId: number }) {
   const act = useAction()
   const active = (t: string) => (list.data || []).find((c) => c.consent_type === t && c.is_active)
   const write = can(session, ['patients.write', 'clinical.write'])
-  const grant = (t: string) => act.run(async () => { await api(`/rgpd/consent/${patientId}?consent_type=${t}`, { method: 'POST' }); list.reload() })
+  const [signing, setSigning] = useState<string | null>(null)
+  const [sig, setSig] = useState<string | null>(null)
+  const grant = (t: string) => act.run(async () => {
+    await api(`/rgpd/consent/${patientId}?consent_type=${t}`, { method: 'POST', json: { signature: sig } })
+    setSigning(null)
+    setSig(null)
+    list.reload()
+  })
   const revoke = (t: string) => act.run(async () => { await api(`/rgpd/consent/${patientId}/revoke?consent_type=${t}`, { method: 'POST' }); list.reload() })
 
   return (
@@ -74,12 +82,61 @@ export function ConsentCard({ patientId }: { patientId: number }) {
           const c = active(t)
           return (
             <li key={t} className="flex items-center justify-between py-2 text-sm">
-              <div><div className="font-medium text-surface-800">{label}</div><div className="text-xs text-surface-500">{c ? `Otorgado el ${fmtDate(c.consented_at)} (v${c.version})` : 'Sin consentimiento'}</div></div>
-              {write && (c ? <Button size="sm" variant="ghost" onClick={() => revoke(t)}>Revocar</Button> : <Button size="sm" variant="secondary" onClick={() => grant(t)}>Registrar</Button>)}
+              <div><div className="font-medium text-surface-800">{label}</div><div className="text-xs text-surface-500">{c ? `Otorgado el ${fmtDate(c.consented_at)} (v${c.version})${c.signed ? ' · firmado' : ''}` : 'Sin consentimiento'}</div></div>
+              {write && (c ? <Button size="sm" variant="ghost" onClick={() => revoke(t)}>Revocar</Button> : <Button size="sm" variant="secondary" onClick={() => setSigning(t)}>Registrar</Button>)}
             </li>
           )
         })}
       </ul>
+      <Modal open={!!signing} onClose={() => setSigning(null)} title="Registrar consentimiento">
+        <div className="space-y-4">
+          <p className="text-sm text-surface-600">{CONSENTS.find(([t]) => t === signing)?.[1]}. El paciente puede firmar en pantalla; la firma es opcional.</p>
+          <SignaturePad onChange={setSig} />
+          <div className="flex justify-end gap-2"><Button variant="secondary" onClick={() => setSigning(null)}>Cancelar</Button><Button disabled={act.busy} onClick={() => signing && grant(signing)}>Registrar</Button></div>
+        </div>
+      </Modal>
+    </Card>
+  )
+}
+
+/** RGPD: data portability (export) and right to be forgotten (anonymisation). */
+export function PrivacyCard({ patientId, patientName }: { patientId: number; patientName: string }) {
+  const { session } = useSession()
+  const act = useAction()
+  const [confirmText, setConfirmText] = useState('')
+  const [open, setOpen] = useState(false)
+  const [done, setDone] = useState(false)
+  const canForget = can(session, 'settings.manage') || session?.role === 'medical_admin'
+  if (!can(session, 'clinical.read')) return null
+
+  const exportData = () => act.run(async () => {
+    const data = await api<any>(`/rgpd/export/${patientId}`)
+    const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }))
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `paciente_${patientId}_datos.json`
+    a.click()
+    URL.revokeObjectURL(url)
+  })
+  const forget = () => act.run(async () => { await api(`/rgpd/forget/${patientId}`, { method: 'DELETE' }); setDone(true); setOpen(false) })
+
+  return (
+    <Card>
+      <h2 className="text-base font-semibold text-surface-900 mb-1">Protección de datos (RGPD)</h2>
+      <p className="text-sm text-surface-500 mb-3">Derecho de acceso y portabilidad, y derecho de supresión.</p>
+      {act.error && <Alert variant="error" className="mb-3">{act.error}</Alert>}
+      {done && <Alert variant="success" className="mb-3">Datos anonimizados. Las historias y consultas se conservan sin datos identificativos.</Alert>}
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" variant="secondary" onClick={exportData} disabled={act.busy}>Descargar todos sus datos (JSON)</Button>
+        {canForget && <Button size="sm" variant="danger" onClick={() => setOpen(true)}>Derecho al olvido…</Button>}
+      </div>
+      <Modal open={open} onClose={() => setOpen(false)} title="Anonimizar paciente">
+        <div className="space-y-4 text-sm">
+          <Alert variant="warning">Se borrarán nombre, email, teléfono, NIF y dirección, y se anonimizará su historia clínica. <strong>No se puede deshacer.</strong> Sus facturas se conservan por obligación fiscal.</Alert>
+          <Input label={`Escribe «${patientName || 'ANONIMIZAR'}» para confirmar`} value={confirmText} onChange={(e) => setConfirmText(e.target.value)} />
+          <div className="flex justify-end gap-2"><Button variant="secondary" onClick={() => setOpen(false)}>Cancelar</Button><Button variant="danger" disabled={act.busy || confirmText !== (patientName || 'ANONIMIZAR')} onClick={forget}>Anonimizar definitivamente</Button></div>
+        </div>
+      </Modal>
     </Card>
   )
 }

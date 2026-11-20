@@ -5,7 +5,7 @@ import { useParams } from 'next/navigation'
 import Link from 'next/link'
 import SidebarLayout from '@/components/ui/layout'
 import { Alert, Button, Card, Input, Spinner, Table, Td, Tr, StatusBadge } from '@/components/ui/components'
-import { ConsentCard, InsuranceCard, PatientInvoices } from '@/components/patient/PatientAdmin'
+import { ConsentCard, InsuranceCard, PatientInvoices, PrivacyCard } from '@/components/patient/PatientAdmin'
 import { api, fmtDateTime } from '@/lib/api'
 import { useAction, useLoad } from '@/lib/hooks'
 import { can, useSession } from '@/lib/session'
@@ -46,6 +46,7 @@ export default function AdminPatientPage() {
           </Card>
           <InsuranceCard patientId={pid} />
           <ConsentCard patientId={pid} />
+          <PrivacyCard patientId={pid} patientName={p.full_name || ''} />
           <Card padding={false}>
             <div className="px-6 py-4 border-b border-surface-200"><h2 className="text-base font-semibold text-surface-900">Citas</h2></div>
             <Table head={['Fecha', 'Especialidad', 'Médico', { label: 'Estado', center: true }]} empty={<p className="text-sm text-surface-500 p-6">Sin citas.</p>}>

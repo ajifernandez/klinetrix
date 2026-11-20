@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.api.auth import get_current_user
 from app.db.session import get_db
 from app.models.clinic import Clinic
+from app.services.plan_history import log_change
 from app.models.consultation import Consultation
 from app.models.plan import (
     ClinicLimitOverride,
@@ -284,6 +285,7 @@ def suspend_clinic(
     clinic.suspended_at = datetime.utcnow()
     clinic.suspension_reason = reason or "Manually suspended by superadmin"
     db.commit()
+    log_change(db, clinic_id, user, "clinic_suspended", clinic.suspension_reason)
 
     return {"detail": f"Clinic '{clinic.name}' suspended", "clinic_id": clinic_id}
 
@@ -304,6 +306,7 @@ def reactivate_clinic(
     clinic.suspension_reason = None
     clinic.payment_failures = 0
     db.commit()
+    log_change(db, clinic_id, user, "clinic_reactivated", "")
 
     return {"detail": f"Clinic '{clinic.name}' reactivated", "clinic_id": clinic_id}
 
@@ -350,8 +353,10 @@ def assign_plan_to_clinic(
     if not plan:
         raise HTTPException(status_code=404, detail="Plan not found")
 
+    old = clinic.plan.name if clinic.plan else "—"
     clinic.plan_id = plan_id
     db.commit()
+    log_change(db, clinic_id, user, "plan_assigned", f"{old} → {plan.name}")
 
     return {"detail": f"Plan '{plan.name}' assigned to clinic '{clinic.name}'"}
 

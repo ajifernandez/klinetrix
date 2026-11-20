@@ -32,6 +32,7 @@ class ClinicalDocument(Base):
     valid_from = Column(Date, nullable=True)  # sick leave / certificate period
     valid_to = Column(Date, nullable=True)
     status = Column(String(12), default="issued")  # issued | cancelled
+    patient_signature = Column(Text, nullable=True)  # PNG data URL (optional)
     created_at = Column(DateTime, default=datetime.utcnow)
 
 

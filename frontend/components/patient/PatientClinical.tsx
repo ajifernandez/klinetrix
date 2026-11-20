@@ -6,6 +6,7 @@ import { IconAlertTriangle, IconPlus } from '@/components/ui/icons'
 import { api, fmtDate, fmtDateTime, openFile } from '@/lib/api'
 import { useAction, useLoad } from '@/lib/hooks'
 import { NewPrescription } from './NewPrescription'
+import SignaturePad from '@/components/ui/SignaturePad'
 
 /** First thing the doctor sees: allergies, current medication, recent visits, insurance, active prescriptions. */
 export function SummaryAlerts({ patientId }: { patientId: number }) {
@@ -75,6 +76,7 @@ export function PatientDocuments({ patientId }: { patientId: number }) {
   const templates = useLoad<any[]>('/documents/templates')
   const [open, setOpen] = useState(false)
   const [f, setF] = useState({ doc_type: 'attendance', template_id: '', title: '', body: '', valid_from: new Date().toISOString().slice(0, 10), valid_to: '' })
+  const [sig, setSig] = useState<string | null>(null)
   const act = useAction()
 
   const pick = (type: string, tid?: string) => {
@@ -84,8 +86,9 @@ export function PatientDocuments({ patientId }: { patientId: number }) {
   const start = () => { pick('attendance'); setOpen(true) }
   const submit = () => act.run(async () => {
     const d = await api<any>('/documents', { method: 'POST', json: {
-      patient_id: patientId, doc_type: f.doc_type, title: f.title || null, body: f.body, valid_from: f.valid_from || null, valid_to: f.valid_to || null } })
+      patient_id: patientId, doc_type: f.doc_type, title: f.title || null, body: f.body, valid_from: f.valid_from || null, valid_to: f.valid_to || null, patient_signature: sig } })
     setOpen(false)
+    setSig(null)
     docs.reload()
     openFile(`/documents/${d.id}/pdf`)
   })
@@ -121,6 +124,7 @@ export function PatientDocuments({ patientId }: { patientId: number }) {
           <Field label="Texto" hint="Variables: {paciente} {nif} {medico} {colegiado} {clinica} {fecha} {desde} {hasta}">
             <textarea className={inputCls} rows={9} value={f.body} onChange={(e) => setF({ ...f, body: e.target.value })} />
           </Field>
+          <SignaturePad onChange={setSig} height={110} />
           <div className="flex justify-end gap-2"><Button variant="secondary" onClick={() => setOpen(false)}>Cancelar</Button><Button onClick={submit} disabled={act.busy || !f.body}>Emitir y abrir PDF</Button></div>
         </div>
       </Modal>
