@@ -13,6 +13,7 @@ import {
   IconPhone,
   IconArrowLeft,
   IconActivity,
+  IconCalendar,
 } from '@/components/ui/icons'
 
 type Patient = {
