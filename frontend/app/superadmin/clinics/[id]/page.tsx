@@ -48,10 +48,64 @@ export default function ClinicDetailPage() {
     const clinicId = params.id as string
     const [clinic, setClinic] = useState<ClinicDetail | null>(null)
     const [loading, setLoading] = useState(true)
+    const [impersonating, setImpersonating] = useState(false)
+    const [impersonateError, setImpersonateError] = useState('')
+    const [impersonateSuccess, setImpersonateSuccess] = useState('')
 
     useEffect(() => {
         loadClinic()
     }, [clinicId])
+
+    const handleImpersonateClinic = async () => {
+        if (!clinic) return
+        setImpersonateError('')
+        setImpersonateSuccess('')
+        setImpersonating(true)
+
+        try {
+            const token = localStorage.getItem('access_token')
+            if (!token) return
+
+            const res = await fetch('/api/v1/impersonation/impersonate-clinic', {
+                method: 'POST',
+                headers: {
+                    'Authorization': `Bearer ${token}`,
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({
+                    clinic_id: clinic.clinic_id,
+                    reason: `Soporte desde detalle de clínica ${clinic.name}`,
+                }),
+            })
+
+            const data = await res.json()
+
+            if (!res.ok) {
+                setImpersonateError(data.detail || 'Error al emular clínica')
+                return
+            }
+
+            localStorage.setItem('impersonation_token', data.access_token)
+            localStorage.setItem('impersonation_info', JSON.stringify({
+                impersonator_email: data.impersonator_email,
+                target_user_id: data.target_user_id,
+                target_user_email: data.target_user_email,
+                target_clinic_id: data.target_clinic_id,
+                started_at: data.started_at,
+            }))
+
+            setImpersonateSuccess(`Ahora emulas a ${data.target_user_email}. Redirigiendo...`)
+            setTimeout(() => {
+                router.push('/impersonation/dashboard')
+            }, 1500)
+
+        } catch (err) {
+            console.error('Error impersonating clinic:', err)
+            setImpersonateError('Error de conexión')
+        } finally {
+            setImpersonating(false)
+        }
+    }
 
     const loadClinic = async () => {
         try {
@@ -128,8 +182,32 @@ export default function ClinicDetailPage() {
                             {clinic.status}
                         </span>
                     </div>
+                    <div>
+                        <button
+                            onClick={handleImpersonateClinic}
+                            disabled={impersonating || clinic.status === 'suspended'}
+                            className="px-4 py-2 bg-purple-600 text-white rounded-lg text-sm hover:bg-purple-700 disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                            {impersonating ? 'Emulando...' : '🎭 Emular como admin'}
+                        </button>
+                    </div>
                 </div>
             </header>
+
+            {impersonateError && (
+                <div className="max-w-7xl mx-auto px-4 mt-4">
+                    <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-600">
+                        {impersonateError}
+                    </div>
+                </div>
+            )}
+            {impersonateSuccess && (
+                <div className="max-w-7xl mx-auto px-4 mt-4">
+                    <div className="p-3 bg-green-50 border border-green-200 rounded-lg text-sm text-green-600">
+                        {impersonateSuccess}
+                    </div>
+                </div>
+            )}
 
             <main className="max-w-7xl mx-auto px-4 py-8">
                 {/* Info General */}
