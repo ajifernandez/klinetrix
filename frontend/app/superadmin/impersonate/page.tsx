@@ -312,7 +312,6 @@ export default function ImpersonatePage() {
 
     return (
         <SidebarLayout
-            brand="Telemed"
             title="Emulación"
             subtitle="Customer success — emular usuario o clínica"
             navItems={navItems}

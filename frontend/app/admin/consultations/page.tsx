@@ -162,7 +162,6 @@ export default function AdminConsultationsPage() {
 
   return (
     <SidebarLayout
-      brand="Telemed"
       title="Consultas"
       subtitle="Gestión de citas"
       navItems={navItems}

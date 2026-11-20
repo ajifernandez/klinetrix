@@ -264,7 +264,6 @@ export default function MedicalProfessionalsAdminPage() {
 
   return (
     <SidebarLayout
-      brand="Telemed"
       title="Profesionales Médicos"
       subtitle="Gestión de personal médico"
       navItems={navItems}

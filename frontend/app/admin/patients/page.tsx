@@ -87,7 +87,6 @@ export default function AdminPatientsPage() {
 
   return (
     <SidebarLayout
-      brand="Telemed"
       title="Pacientes"
       subtitle="Gestión de pacientes"
       navItems={navItems}
