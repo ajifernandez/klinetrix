@@ -178,7 +178,10 @@ export default function DoctorTemplatesPage() {
   ]
 
   const filledFieldsCount = (t: ClinicalTemplate) =>
-    templateFields.filter(f => typeof t[f.key as keyof ClinicalTemplate] === 'string' && t[f.key as keyof ClinicalTemplate]!.trim()).length
+    templateFields.filter(f => {
+      const val = t[f.key as keyof ClinicalTemplate]
+      return typeof val === 'string' && val.trim().length > 0
+    }).length
 
   const navItems = [
     { label: 'Dashboard', href: '/doctor', icon: IconActivity },
