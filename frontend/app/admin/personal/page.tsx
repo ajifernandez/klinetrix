@@ -71,7 +71,7 @@ export default function MedicalProfessionalsAdminPage() {
         headers: { Authorization: `Bearer ${token}` },
       })
       if (res.status === 401) {
-        localStorage.removeItem('it_token')
+        localStorage.removeItem('admin_token')
         router.push('/login')
         return
       }
@@ -128,7 +128,7 @@ export default function MedicalProfessionalsAdminPage() {
       })
 
       if (res.status === 401) {
-        localStorage.removeItem('it_token')
+        localStorage.removeItem('admin_token')
         localStorage.removeItem('impersonation_token')
         localStorage.removeItem('impersonation_info')
         router.push('/login')
@@ -154,7 +154,7 @@ export default function MedicalProfessionalsAdminPage() {
   }, [])
 
   const logout = () => {
-    localStorage.removeItem('it_token')
+    localStorage.removeItem('admin_token')
     localStorage.removeItem('impersonation_token')
     localStorage.removeItem('impersonation_info')
     router.push('/login')
@@ -166,14 +166,13 @@ export default function MedicalProfessionalsAdminPage() {
       case 'medical_admin': return <Badge variant="info">Admin Médico</Badge>
       case 'reception': return <Badge variant="neutral">Recepción</Badge>
       case 'administration': return <Badge variant="warning">Administración</Badge>
-      case 'it_admin': return <Badge variant="neutral">IT Admin</Badge>
       default: return <Badge variant="neutral">{role || 'N/A'}</Badge>
     }
   }
 
   const navItems = [
     { label: 'Dashboard', href: '/admin', icon: IconHome },
-    { label: 'Personal', href: '/it/medical-professionals', icon: IconUsers, active: true },
+    { label: 'Personal', href: '/admin/personal', icon: IconUsers, active: true },
     { label: 'Pacientes', href: '/admin/patients', icon: IconUsers },
     { label: 'Consultas', href: '/admin/consultations', icon: IconCalendar },
     { label: 'Pagos', href: '/admin/payments', icon: IconDollarSign },
@@ -217,7 +216,7 @@ export default function MedicalProfessionalsAdminPage() {
       })
 
       if (res.status === 401) {
-        localStorage.removeItem('it_token')
+        localStorage.removeItem('admin_token')
         localStorage.removeItem('impersonation_token')
         localStorage.removeItem('impersonation_info')
         router.push('/login')
@@ -266,7 +265,7 @@ export default function MedicalProfessionalsAdminPage() {
       })
 
       if (res.status === 401) {
-        localStorage.removeItem('it_token')
+        localStorage.removeItem('admin_token')
         localStorage.removeItem('impersonation_token')
         localStorage.removeItem('impersonation_info')
         router.push('/login')
@@ -343,7 +342,6 @@ export default function MedicalProfessionalsAdminPage() {
                           { value: 'medical_admin', label: 'Admin Médico' },
                           { value: 'reception', label: 'Recepción' },
                           { value: 'administration', label: 'Administración' },
-                          { value: 'it_admin', label: 'IT Admin' },
                         ]}
                       />
                       <div>

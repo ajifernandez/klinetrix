@@ -15,7 +15,7 @@ router = APIRouter()
 
 def _require_medical_user(current_user: User):
     role = getattr(current_user, "role", None)
-    allowed_roles = {"owner", "specialist", "medical_admin", "it_admin"}
+    allowed_roles = {"owner", "specialist", "medical_admin"}
     if not current_user.is_superuser and role not in allowed_roles and not current_user.is_medical_professional:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized")
 

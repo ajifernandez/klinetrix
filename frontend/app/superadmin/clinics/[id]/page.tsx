@@ -115,8 +115,6 @@ export default function ClinicDetailPage() {
                 const role = data.target_user_role
                 if (role === 'specialist' || role === 'doctor') {
                     router.push('/doctor')
-                } else if (role === 'it_admin') {
-                    router.push('/it/medical-professionals')
                 } else {
                     router.push('/admin')
                 }

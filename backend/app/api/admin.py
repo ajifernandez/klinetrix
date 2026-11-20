@@ -32,18 +32,11 @@ class MedicalProfessionalOut(BaseModel):
         from_attributes = True
 
 
-def _require_it_admin(current_user: User):
-    if current_user.is_superuser:
-        return
-    if getattr(current_user, "role", None) != "it_admin":
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized")
-
-
 def _require_admin_clinic(current_user: User):
     if current_user.is_superuser:
         return
     role = getattr(current_user, "role", None)
-    allowed = {"owner", "medical_admin", "administration", "reception", "it_admin"}
+    allowed = {"owner", "medical_admin", "administration", "reception"}
     if role not in allowed:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized")
 

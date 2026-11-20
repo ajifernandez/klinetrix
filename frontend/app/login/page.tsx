@@ -41,7 +41,6 @@ export default function UnifiedLoginPage() {
       localStorage.removeItem('superadmin_token')
       localStorage.removeItem('admin_token')
       localStorage.removeItem('doctor_token')
-      localStorage.removeItem('it_token')
       localStorage.removeItem('default_token')
       localStorage.removeItem('access_token')
       localStorage.removeItem('impersonation_token')
@@ -52,8 +51,6 @@ export default function UnifiedLoginPage() {
         localStorage.setItem('admin_token', access_token)
       } else if (target.startsWith('/doctor')) {
         localStorage.setItem('doctor_token', access_token)
-      } else if (target.startsWith('/it')) {
-        localStorage.setItem('it_token', access_token)
       } else if (target.startsWith('/superadmin')) {
         localStorage.setItem('superadmin_token', access_token)
       } else {

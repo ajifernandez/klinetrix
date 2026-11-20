@@ -34,38 +34,6 @@ def _create_tables():
         Base.metadata.create_all(bind=engine)
 
 
-def _seed_it_admin():
-    """Create or update IT admin user from environment variables."""
-    it_email = os.getenv("IT_ADMIN_EMAIL")
-    it_password = os.getenv("IT_ADMIN_PASSWORD")
-    it_full_name = os.getenv("IT_ADMIN_FULL_NAME", "IT Admin")
-
-    if not (it_email and it_password):
-        return
-
-    db = SessionLocal()
-    try:
-        existing = db.query(User).filter(User.email == it_email).first()
-        if not existing:
-            db.add(
-                User(
-                    email=it_email,
-                    hashed_password=get_password_hash(it_password),
-                    is_active=True,
-                    is_superuser=True,
-                    is_medical_professional=False,
-                    role="it_admin",
-                    full_name=it_full_name,
-                    is_first_login=False,
-                )
-            )
-            db.commit()
-        else:
-            existing.role = "it_admin"
-            existing.is_superuser = True
-            db.commit()
-    finally:
-        db.close()
 
 
 def _seed_default_plan():
@@ -500,7 +468,6 @@ async def lifespan(app: FastAPI):
     """Manage application lifecycle: startup and shutdown."""
     # Startup
     _create_tables()
-    _seed_it_admin()
     _seed_default_plan()
     _seed_demo_data()
     _assign_plan_to_clinic()

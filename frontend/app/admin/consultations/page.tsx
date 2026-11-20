@@ -160,7 +160,7 @@ export default function AdminConsultationsPage() {
 
   const navItems = [
     { label: 'Dashboard', href: '/admin', icon: IconHome },
-    { label: 'Personal', href: '/it/medical-professionals', icon: IconUsers },
+    { label: 'Personal', href: '/admin/personal', icon: IconUsers },
     { label: 'Pacientes', href: '/admin/patients', icon: IconUsers },
     { label: 'Consultas', href: '/admin/consultations', icon: IconCalendar, active: true },
     { label: 'Pagos', href: '/admin/payments', icon: IconDollarSign },

@@ -26,7 +26,7 @@ def join_waiting_room(
 
     # Only the patient's doctor can manage this, or staff
     role = getattr(current_user, "role", None)
-    if consultation.doctor_id != current_user.id and role not in ("owner", "it_admin", "medical_admin"):
+    if consultation.doctor_id != current_user.id and role not in ("owner", "medical_admin"):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized")
 
     if consultation.status not in (ConsultationStatus.CONFIRMED, ConsultationStatus.PENDING):
@@ -106,7 +106,7 @@ def get_doctor_waiting_queue(
 ):
     """Get list of patients waiting for a specific doctor."""
     role = getattr(current_user, "role", None)
-    if doctor_id != current_user.id and role not in ("owner", "it_admin", "medical_admin"):
+    if doctor_id != current_user.id and role not in ("owner", "medical_admin"):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized")
 
     waiting = (
