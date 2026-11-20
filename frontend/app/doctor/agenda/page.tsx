@@ -14,7 +14,8 @@ import {
   IconVideo,
   IconPhone,
   IconBuilding,
-  IconActivity,
+  IconHome,
+  IconClipboard,
   IconArrowLeft,
   IconPlus,
 } from '@/components/ui/icons'
