@@ -43,6 +43,7 @@ class DocIn(BaseModel):
     valid_from: date | None = None
     valid_to: date | None = None
     consultation_id: int | None = None
+    patient_signature: str | None = Field(None, max_length=400_000)  # PNG data URL from the signature pad
 
 
 def _tpl_out(t: DocumentTemplate) -> dict:
@@ -127,11 +128,25 @@ def create_document(p: DocIn, user: User = Depends(_write), db: Session = Depend
         clinic_id=user.clinic_id, patient_id=patient.id, doctor_id=user.id, consultation_id=p.consultation_id,
         number=f"DOC-{year}-{n + 1:04d}", doc_type=p.doc_type, title=title or TYPES[p.doc_type],
         body=_fill(body, patient, user, clinic, p.valid_from, p.valid_to), valid_from=p.valid_from, valid_to=p.valid_to,
+        patient_signature=p.patient_signature if (p.patient_signature or "").startswith("data:image/png;base64,") else None,
     )
     db.add(doc)
     db.commit()
     log_access(db, "CREATE_DOCUMENT", "ClinicalDocument", doc.id, user_id=user.id, patient_id=patient.id, clinic_id=user.clinic_id)
     return _doc_out(doc, user.full_name)
+
+
+@router.get("/", include_in_schema=False)  # nginx adds the trailing slash
+@router.get("")
+def list_all_documents(limit: int = 200, user: User = Depends(_read), db: Session = Depends(get_db)):
+    """Latest documents of the clinic (doctors: their own)."""
+    q = clinic_scoped(db.query(ClinicalDocument), ClinicalDocument, user)
+    if user.role == "specialist":
+        q = q.filter(ClinicalDocument.doctor_id == user.id)
+    rows = q.order_by(ClinicalDocument.id.desc()).limit(min(limit, 500)).all()
+    pats = {p.id: p.full_name for p in db.query(Patient).filter(Patient.id.in_({r.patient_id for r in rows})).all()} if rows else {}
+    docs = {u.id: u.full_name for u in db.query(User).filter(User.id.in_({r.doctor_id for r in rows})).all()} if rows else {}
+    return [{**_doc_out(r, docs.get(r.doctor_id)), "patient_name": pats.get(r.patient_id)} for r in rows]
 
 
 @router.get("/patient/{patient_id}")
@@ -142,9 +157,7 @@ def list_documents(patient_id: int, user: User = Depends(_read), db: Session = D
     return [_doc_out(r, names.get(r.doctor_id)) for r in rows]
 
 
-@router.get("/{doc_id}/pdf")
-def document_pdf(doc_id: int, user: User = Depends(_read), db: Session = Depends(get_db)):
-    d = ensure_same_clinic(db.query(ClinicalDocument).filter(ClinicalDocument.id == doc_id).first(), user)
+def render_document_pdf(db: Session, d: ClinicalDocument) -> bytes:
     clinic = db.query(Clinic).filter(Clinic.id == d.clinic_id).first()
     doctor = db.query(User).filter(User.id == d.doctor_id).first()
     patient = db.query(Patient).filter(Patient.id == d.patient_id).first()
@@ -153,10 +166,18 @@ def document_pdf(doc_id: int, user: User = Depends(_read), db: Session = Depends
     <h1>{escape(d.title)}</h1><div class="muted">Nº {d.number} · {d.created_at:%d/%m/%Y}</div>
     <div class="box"><b>Paciente:</b> {escape(patient.full_name or '')}{(' · NIF ' + escape(patient.tax_id)) if patient.tax_id else ''}</div>
     <p style="margin-top:22px;line-height:1.6">{body}</p>
-    <div style="margin-top:90px;border-top:1px solid #0f172a;width:260px;padding-top:4px">
-    Dr/a. {escape(doctor.full_name or '')}<br/><span class="muted">Nº colegiado: {escape(doctor.license_number or '-')}</span></div>
+    <table style="margin-top:60px;border:0"><tr>
+    <td style="border:0;width:50%;vertical-align:bottom"><div style="border-top:1px solid #0f172a;width:260px;padding-top:4px">
+    Dr/a. {escape(doctor.full_name or '')}<br/><span class="muted">Nº colegiado: {escape(doctor.license_number or '-')}</span></div></td>
+    <td style="border:0;vertical-align:bottom">{('<img src="' + d.patient_signature + '" style="max-height:70px"/><div style="border-top:1px solid #0f172a;width:220px;padding-top:4px">Firma del paciente</div>') if d.patient_signature else ''}</td></tr></table>
     {'<p style="color:#dc2626"><b>DOCUMENTO ANULADO</b></p>' if d.status == 'cancelled' else ''}"""
-    return Response(render_pdf(inner), media_type="application/pdf",
+    return render_pdf(inner)
+
+
+@router.get("/{doc_id}/pdf")
+def document_pdf(doc_id: int, user: User = Depends(_read), db: Session = Depends(get_db)):
+    d = ensure_same_clinic(db.query(ClinicalDocument).filter(ClinicalDocument.id == doc_id).first(), user)
+    return Response(render_document_pdf(db, d), media_type="application/pdf",
                     headers={"Content-Disposition": f"inline; filename={d.number}.pdf"})
 
 

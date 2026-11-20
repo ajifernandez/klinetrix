@@ -66,7 +66,7 @@ clic en un hueco = nueva cita, arrastrar = mover, avisos de solape (409), línea
 | `whatsapp_reminders` | Interruptor 💬 por cita en la agenda + "Enviar ahora"; solo se avisa a los pacientes marcados | disponible |
 | `online_booking` | Reserva online con huecos libres (`/booking?clinic=slug`) | disponible |
 | `waiting_room` | Sala de espera virtual (cola, posición, tiempo estimado) | disponible |
-| `patient_portal` | Acceso del paciente a sus citas, recetas, documentos y facturas | próximamente |
+| `patient_portal` | Portal del paciente (`/portal`): acceso por enlace de email, sus citas (puede anular con >2 h), recetas, documentos en PDF y facturas | disponible |
 | `video_consultation` | Citas de tipo vídeo con sala Jitsi | disponible |
 | `lab_integration`, `medical_imaging`, `calendar_sync`, `e_signature`, `fhir_export` | — | próximamente |
 
@@ -75,6 +75,14 @@ clic en un hueco = nueva cita, arrastrar = mover, avisos de solape (409), línea
 * **La clínica → pacientes/aseguradoras/médicos:** `/admin/invoices` (numeración `F-2026-0001`, split aseguradora/copago, imprimir/PDF), `/admin/payments`, `/admin/insurers` (liquidación por mutua), `/admin/settlements` (% de cada médico, CSV).
 * **La clínica → médicos (autofacturas):** `/admin/self-invoices`: una por profesional y mes con lo cobrado × su %, IRPF configurable (datos fiscales en Equipo), PDF con logo.
 * **Nosotros → clínica (modelo Plytix, solo tarjeta):** plan base + asientos + extras + add-ons, + IVA. Factura registrada con nº correlativo (`TM-2026-000001`), datos de emisor/cliente congelados, email, cobro off-session con la tarjeta guardada en Stripe (Checkout en modo `setup`), 3 reintentos diarios, vencimiento → morosidad → suspensión, abonos (reembolso + nota de crédito), recibo en PDF. Superadmin: `/superadmin/billing` (ejecutar, cobrar, abonar, intentos) y `/superadmin/issuer` (datos fiscales nuestros). Clínica: `/admin/subscription` (tarjeta, datos fiscales, facturas, pagar ahora). Sin `STRIPE_SECRET_KEY` real usa un gateway simulado. El cron diario se activa con `SAAS_BILLING_AUTO=1`; mientras tanto se lanza a mano.
+
+## Historial y vista previa (superadmin)
+
+En `/superadmin/clinics/{id}`: **historial de cambios** (plan asignado, add-ons activados/desactivados con precio pactado, suspensiones, quién y cuándo) y **Previsualizar factura** (líneas, IVA y total del mes sin crear documento).
+
+## RGPD y firma
+
+Ficha del paciente → *Seguro y consentimientos*: registrar consentimientos con **firma en pantalla** opcional, descargar todos los datos del paciente (JSON) y **derecho al olvido** con confirmación escrita. Los documentos clínicos también admiten la firma del paciente. `/doctor/documents`: listado de documentos emitidos y editor de plantillas.
 
 ## Documentos clínicos y logo
 

@@ -60,6 +60,8 @@ NEW_COLUMNS = [
     ("addons", "unit_price", "NUMERIC(10,4) DEFAULT 0"),
     ("addons", "unit_label", "VARCHAR(30)"),
     ("clinic_addons", "quantity", "INTEGER DEFAULT 1"),
+    ("patient_consents", "signature", "TEXT"),
+    ("clinical_documents", "patient_signature", "TEXT"),
 ]
 
 

@@ -44,7 +44,7 @@ ADDON_CATALOG = [
     ("online_booking", "Reserva online", "Página pública de reserva con huecos libres de cada médico (/booking?clinic=...).", "19.00", "flat", True, 0, "0", None),
     ("waiting_room", "Sala de espera virtual", "Cola de pacientes en espera con posición y tiempo estimado.", "19.00", "flat", True, 0, "0", None),
     ("video_consultation", "Videoconsulta", "Consultas por vídeo seguras (Jitsi) integradas en la cita. Incluye un bono mensual de minutos.", "35.00", "metered", True, 600, "0.03", "minutos"),
-    ("patient_portal", "Portal del paciente", "Acceso del paciente a sus citas, recetas, documentos y facturas, y gestión online de su cuenta.", "39.00", "flat", False, 0, "0", None),
+    ("patient_portal", "Portal del paciente", "Acceso del paciente por enlace de email a sus citas (con anulación), recetas, documentos y facturas.", "39.00", "flat", True, 0, "0", None),
     ("insurer_gateway", "Pasarela de aseguradoras", "Conexión directa con sociedades médicas (Adeslas, Sanitas, Asisa...) para validar la tarjeta y facturar automáticamente.", "59.00", "flat", False, 0, "0", None),
     ("signature_pad", "Firma biométrica", "Licencia por cada tableta de firma en recepción (consentimientos y documentos).", "9.00", "per_unit", False, 0, "0", None),
     ("lab_integration", "Integración con laboratorios", "Pedir analíticas y recibir resultados dentro de la historia clínica.", "49.00", "flat", False, 0, "0", None),
@@ -69,6 +69,8 @@ def _seed_addons():
             else:
                 if row.released is None:
                     row.released = released
+                if code == "patient_portal" and row.released is False:
+                    row.released = True  # the portal now exists; price/description edits are left alone
                 if row.pricing_model == "flat" and model == "metered" and not row.included_units:
                     # first deploy of metering: move WhatsApp/video to bundle + overage (price edits stay untouched)
                     row.pricing_model, row.included_units = model, inc

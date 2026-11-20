@@ -1,9 +1,9 @@
 'use client'
 
 import { useState } from 'react'
-import { Alert, Badge, Button, Card, Select, Spinner, Toggle } from '@/components/ui/components'
+import { Alert, Badge, Button, Card, Modal, Select, Spinner, Table, Td, Toggle, Tr } from '@/components/ui/components'
 import { IconSettings } from '@/components/ui/icons'
-import { api, money } from '@/lib/api'
+import { api, fmtDateTime, money } from '@/lib/api'
 import { useAction, useLoad } from '@/lib/hooks'
 
 /** Superadmin: plan assignment + which add-ons this clinic has (and at what negotiated price). */
@@ -14,6 +14,8 @@ export default function ClinicCommercial({ clinicId, planId, onChange }: { clini
   const [prices, setPrices] = useState<Record<string, string>>({})
   const [qty, setQty] = useState<Record<string, string>>({})
   const [msg, setMsg] = useState('')
+  const [preview, setPreview] = useState<any>(null)
+  const hist = useLoad<any[]>(`/platform/clinics/${clinicId}/history`)
   const act = useAction()
 
   const setAddon = (a: any, enabled: boolean) => act.run(async () => {
@@ -21,9 +23,10 @@ export default function ClinicCommercial({ clinicId, planId, onChange }: { clini
     await api(`/platform/clinics/${clinicId}/addons/${a.code}`, { method: 'PUT', json: { enabled, custom_price: custom === '' ? null : Number(custom), quantity: Number(qty[a.code] ?? a.quantity ?? 1) } })
     setMsg(`${a.name}: ${enabled ? 'activado' : 'desactivado'}`)
     addons.reload()
+    hist.reload()
     onChange()
   })
-  const assign = () => act.run(async () => { await api(`/billing/clinics/${clinicId}/assign-plan?plan_id=${plan}`, { method: 'POST' }); setMsg('Plan actualizado'); onChange() })
+  const assign = () => act.run(async () => { await api(`/billing/clinics/${clinicId}/assign-plan?plan_id=${plan}`, { method: 'POST' }); setMsg('Plan actualizado'); hist.reload(); onChange() })
 
   return (
     <Card className="mb-6">
@@ -33,6 +36,7 @@ export default function ClinicCommercial({ clinicId, planId, onChange }: { clini
       <div className="flex items-end gap-3 mb-6 max-w-lg">
         <div className="flex-1"><Select label="Plan" value={plan} onChange={(e) => setPlan(e.target.value)} options={[{ value: '', label: 'Selecciona…' }, ...(plans.data || []).map((p) => ({ value: String(p.id), label: `${p.name} — ${money(p.monthly_price)} (${p.included_users} usuarios incl.)` }))]} /></div>
         <Button onClick={assign} disabled={!plan || act.busy || Number(plan) === planId}>Asignar plan</Button>
+        <Button variant="secondary" onClick={() => act.run(async () => setPreview(await api<any>(`/platform/clinics/${clinicId}/preview`)))}>Previsualizar factura</Button>
       </div>
       {addons.loading ? <Spinner /> : (
         <div className="divide-y divide-surface-100">
@@ -58,6 +62,27 @@ export default function ClinicCommercial({ clinicId, planId, onChange }: { clini
           ))}
         </div>
       )}
+      <div className="mt-6 pt-4 border-t border-surface-200">
+        <h3 className="text-sm font-semibold text-surface-900 mb-2">Historial de cambios</h3>
+        <Table head={['Fecha', 'Cambio', 'Detalle', 'Por']} empty={<p className="text-sm text-surface-500">Sin cambios registrados.</p>}>
+          {(hist.data || []).map((h) => <Tr key={h.id}><Td className="whitespace-nowrap">{fmtDateTime(h.at)}</Td><Td><Badge>{h.action}</Badge></Td><Td className="text-xs">{h.detail}</Td><Td className="text-xs">{h.by}</Td></Tr>)}
+        </Table>
+      </div>
+      <Modal open={!!preview} onClose={() => setPreview(null)} title={`Factura prevista ${preview?.month || ''}`}>
+        {preview && (
+          <div className="text-sm space-y-3">
+            <p className="text-surface-500">Cálculo en este momento; no se crea ningún documento. {preview.doctors} facultativos · {preview.admins} administrativos facturables.</p>
+            <Table head={['Concepto', { label: 'Cant.', right: true }, { label: 'Importe', right: true }]}>
+              {preview.lines.map((l: any, i: number) => <Tr key={i}><Td>{l.concept}</Td><Td right>{l.qty}</Td><Td right>{money(l.amount)}</Td></Tr>)}
+            </Table>
+            <div className="ml-auto w-56 space-y-1">
+              <div className="flex justify-between"><span>Base</span><span>{money(preview.net)}</span></div>
+              <div className="flex justify-between"><span>IVA {preview.vat_rate}%</span><span>{money(preview.vat)}</span></div>
+              <div className="flex justify-between font-bold border-t pt-1"><span>Total</span><span>{money(preview.total)}</span></div>
+            </div>
+          </div>
+        )}
+      </Modal>
     </Card>
   )
 }

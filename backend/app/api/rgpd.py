@@ -3,6 +3,7 @@ import json
 from datetime import datetime
 from typing import Optional
 
+from pydantic import BaseModel, Field
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy.orm import Session
 from sqlalchemy import or_
@@ -118,10 +119,15 @@ def purge_old_audit_logs(
 
 # --- Consent Endpoints ---
 
+class ConsentBody(BaseModel):
+    signature: str | None = Field(None, max_length=400_000)  # PNG data URL drawn by the patient
+
+
 @router.post("/consent/{patient_id}")
 def record_consent(
     patient_id: int,
     request: Request,
+    body: ConsentBody | None = None,
     consent_type: str = Query("data_processing"),
     version: str = Query("1.0"),
     current_user: User = Depends(get_current_user),
@@ -140,6 +146,7 @@ def record_consent(
         is_active=True,
         consented_at=datetime.utcnow(),
         ip_address=request.client.host if request.client else None,
+        signature=body.signature if body and (body.signature or "").startswith("data:image/png;base64,") else None,
     )
     db.add(consent)
     db.commit()
@@ -215,6 +222,7 @@ def get_patient_consents(
             "is_active": c.is_active,
             "consented_at": c.consented_at.isoformat() if c.consented_at else None,
             "revoked_at": c.revoked_at.isoformat() if c.revoked_at else None,
+            "signed": bool(c.signature),
         }
         for c in consents
     ]

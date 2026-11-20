@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useRouter, useParams } from 'next/navigation'
 import { getApiBase, getToken } from '@/lib/api'
 import SidebarLayout from '@/components/ui/layout'
+import { Button } from '@/components/ui/components'
 
 type Consultation = {
   id: number
@@ -285,7 +286,8 @@ export default function DoctorConsultationDetailPage() {
   }
 
   return (
-    <SidebarLayout title={`Consulta #${consultation.id}`} subtitle={`${consultation.specialty} - ${formatDate(consultation.scheduled_at)}`}>
+    <SidebarLayout title={`Consulta #${consultation.id}`} subtitle={`${consultation.specialty} - ${formatDate(consultation.scheduled_at)}`}
+      rightActions={consultation.patient ? <div className="flex gap-2"><Link href={`/doctor/patients/${consultation.patient.id}?tab=documents`}><Button size="sm" variant="secondary">Crear documento</Button></Link><Link href={`/doctor/patients/${consultation.patient.id}?tab=prescriptions`}><Button size="sm" variant="secondary">Nueva receta</Button></Link></div> : undefined}>
       <div>
         {error && (
           <div className="rounded-md bg-danger-50 border border-danger-200 px-4 py-3 text-sm text-danger-700 mb-6">

@@ -5,7 +5,7 @@ import { useRouter, useParams } from 'next/navigation'
 import { getApiBase, getToken } from '@/lib/api'
 import SidebarLayout from '@/components/ui/layout'
 import { PatientDocuments, PatientPrescriptions, SummaryAlerts } from '@/components/patient/PatientClinical'
-import { ConsentCard, InsuranceCard } from '@/components/patient/PatientAdmin'
+import { ConsentCard, InsuranceCard, PrivacyCard } from '@/components/patient/PatientAdmin'
 import { Card, Badge, Button, Input, Textarea, EmptyState } from '@/components/ui/components'
 import {
   IconUser,
@@ -103,6 +103,10 @@ export default function DoctorPatientDetailPage() {
   const [history, setHistory] = useState<ClinicalRecord[]>([])
   const [q, setQ] = useState('')
   const [activeTab, setActiveTab] = useState<TabKey>('summary')
+  useEffect(() => {
+    const t = new URLSearchParams(window.location.search).get('tab') as TabKey | null
+    if (t && ['summary', 'antecedentes', 'notes', 'prescriptions', 'documents', 'admin'].includes(t)) setActiveTab(t)
+  }, [])
   const [showNewNote, setShowNewNote] = useState(false)
   const [createForm, setCreateForm] = useState({
     chief_complaint: '',
@@ -547,6 +551,7 @@ export default function DoctorPatientDetailPage() {
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
           <InsuranceCard patientId={Number(patientId)} />
           <ConsentCard patientId={Number(patientId)} />
+          <PrivacyCard patientId={Number(patientId)} patientName={patient.full_name || ''} />
         </div>
       )}
 

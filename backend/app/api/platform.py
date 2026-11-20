@@ -14,7 +14,8 @@ from app.api.auth import generate_temporary_password
 from app.api.billing import _require_superadmin
 from app.core.security import get_password_hash
 from app.db.session import get_db
-from app.models.addon import Addon, ClinicAddon
+from app.models.addon import Addon, ClinicAddon, PlanChangeLog
+from app.services.plan_history import log_change
 from app.models.clinic import Clinic
 from app.models.plan import Invoice, Plan
 from app.models.saas import ClinicBilling, InvoicePaymentAttempt
@@ -135,6 +136,7 @@ def set_clinic_addon(
     clinic_id: int, code: str, payload: ClinicAddonIn,
     db: Session = Depends(get_db), _: User = Depends(_require_superadmin),
 ):
+    admin = _
     _clinic_or_404(db, clinic_id)
     if not db.query(Addon).filter(Addon.code == code).first():
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Addon not found")
@@ -152,6 +154,8 @@ def set_clinic_addon(
     if payload.enabled and not r.activated_at:
         r.activated_at = datetime.utcnow()
     db.commit()
+    log_change(db, clinic_id, admin, "addon_enabled" if payload.enabled else "addon_disabled",
+               f"{code} · precio pactado: {payload.custom_price if payload.custom_price is not None else 'catálogo'} · unidades: {payload.quantity}")
     return {"detail": f"Add-on '{code}' {'enabled' if payload.enabled else 'disabled'} for clinic {clinic_id}"}
 
 
@@ -174,6 +178,7 @@ class ClinicPatch(BaseModel):
 
 @router.post("/clinics", status_code=201)
 def create_clinic(payload: ClinicCreate, db: Session = Depends(get_db), _: User = Depends(_require_superadmin)):
+    admin = _
     """Create clinic + its owner account (temporary password returned once)."""
     if db.query(User).filter(User.email == payload.owner_email).first():
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Owner email already registered")
@@ -199,6 +204,7 @@ def create_clinic(payload: ClinicCreate, db: Session = Depends(get_db), _: User 
     )
     db.add(owner)
     db.commit()
+    log_change(db, clinic.id, admin, "clinic_created", f"plan_id={payload.plan_id} · prueba {payload.trial_days} días")
     return {"clinic_id": clinic.id, "slug": slug, "owner_id": owner.id, "owner_email": owner.email,
             "temporary_password": temp}
 
@@ -381,3 +387,24 @@ def attempts_ep(invoice_id: int, db: Session = Depends(get_db), _: User = Depend
     rows = db.query(InvoicePaymentAttempt).filter(InvoicePaymentAttempt.invoice_id == invoice_id).order_by(InvoicePaymentAttempt.id.desc()).all()
     return [{"id": r.id, "manual": r.manual, "success": r.success, "amount": float(r.amount or 0),
              "status": r.gateway_status, "card_last4": r.card_last4, "at": r.created_at.isoformat()} for r in rows]
+
+
+@router.get("/clinics/{clinic_id}/history")
+def clinic_history(clinic_id: int, db: Session = Depends(get_db), _: User = Depends(_require_superadmin)):
+    rows = db.query(PlanChangeLog).filter(PlanChangeLog.clinic_id == clinic_id).order_by(PlanChangeLog.id.desc()).limit(200).all()
+    return [{"id": r.id, "action": r.action, "detail": r.detail, "by": r.user_email, "at": r.created_at.isoformat()} for r in rows]
+
+
+@router.get("/clinics/{clinic_id}/preview")
+def preview_bill(clinic_id: int, month: str | None = None, db: Session = Depends(get_db), _: User = Depends(_require_superadmin)):
+    """What the invoice would be right now (no document is created)."""
+    from app.services.saas_billing import get_billing, get_issuer
+
+    clinic = _clinic_or_404(db, clinic_id)
+    month = month or datetime.utcnow().strftime("%Y-%m")
+    bill = calculate_monthly_bill(clinic_id, month, db)
+    rate = Decimal(0) if get_billing(db, clinic_id).vat_excluded else Decimal(str(get_issuer(db).vat_rate))
+    net = Decimal(str(bill["total_amount"]))
+    vat = (net * rate / 100).quantize(Decimal("0.01"))
+    return {"clinic": clinic.name, "month": month, "lines": bill["lines"], "net": float(net), "vat_rate": float(rate),
+            "vat": float(vat), "total": float(net + vat), "doctors": bill["doctors"], "admins": bill["admins"]}

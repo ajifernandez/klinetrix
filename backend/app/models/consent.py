@@ -37,6 +37,7 @@ class PatientConsent(Base):
     ip_address = Column(String(45), nullable=True)
     user_agent = Column(String(500), nullable=True)
     notes = Column(Text, nullable=True)
+    signature = Column(Text, nullable=True)  # PNG data URL drawn on screen (optional)
 
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)

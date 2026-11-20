@@ -60,3 +60,16 @@ class AddonUsage(Base):
     addon_code = Column(String(60), nullable=False, index=True)
     month = Column(String(7), nullable=False)
     units = Column(Integer, nullable=False, default=0)
+
+
+class PlanChangeLog(Base):
+    """Audit trail of commercial changes per clinic (plan, add-ons, status): who changed what and when."""
+    __tablename__ = "plan_change_log"
+
+    id = Column(Integer, primary_key=True)
+    clinic_id = Column(Integer, ForeignKey("clinics.id"), nullable=False, index=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    user_email = Column(String, nullable=True)
+    action = Column(String(40), nullable=False)  # plan_assigned | addon_enabled | addon_disabled | clinic_suspended ...
+    detail = Column(Text, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, index=True)
