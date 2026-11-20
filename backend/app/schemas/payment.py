@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, field_serializer
 from datetime import datetime
 from typing import Optional
 from decimal import Decimal
@@ -8,6 +8,11 @@ class PaymentBase(BaseModel):
     amount: Decimal
     currency: str = "EUR"
     status: str
+
+    @field_serializer('amount')
+    def serialize_amount(self, value: Decimal, _info) -> float:
+        """Serialize Decimal as float for JSON compatibility."""
+        return float(value)
 
 
 class PaymentCreate(PaymentBase):
@@ -33,6 +38,11 @@ class Payment(PaymentBase):
     created_at: datetime
     updated_at: datetime
     completed_at: Optional[datetime] = None
+
+    @field_serializer('refund_amount')
+    def serialize_refund_amount(self, value: Optional[Decimal], _info) -> Optional[float]:
+        """Serialize Decimal as float for JSON compatibility."""
+        return float(value) if value is not None else None
 
     class Config:
         from_attributes = True

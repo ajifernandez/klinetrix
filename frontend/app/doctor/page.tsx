@@ -201,10 +201,10 @@ export default function DoctorDashboardPage() {
           .slice(0, 5)
         setRecentPayments(recent)
         
-        // Calculate stats
+        // Calculate stats - ensure amount is always a number
         const totalRevenue = payments
           .filter(p => p.status === 'completed')
-          .reduce((sum, p) => sum + p.amount, 0)
+          .reduce((sum, p) => sum + Number(p.amount), 0)
         
         const pendingPayments = payments.filter(p => p.status === 'pending').length
 
@@ -438,7 +438,7 @@ export default function DoctorDashboardPage() {
                     <div key={payment.id} className="flex items-center justify-between py-2 border-b border-gray-100 last:border-0">
                       <div>
                         <div className="text-sm font-medium text-gray-900">
-                          ${payment.amount.toFixed(2)}
+                          ${Number(payment.amount).toFixed(2)}
                         </div>
                         <div className="text-xs text-gray-500">
                           {payment.consultation?.patient?.full_name || 'Paciente'}
