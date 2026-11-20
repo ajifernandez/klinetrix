@@ -116,7 +116,7 @@ export default function AdminAuditLogsPage() {
     { label: 'Pagos', href: '/admin/payments', icon: IconDollarSign },
     { label: 'Prescripciones', href: '/admin/prescriptions', icon: IconFileText },
     { label: 'Plantillas', href: '/doctor/templates', icon: IconClipboard },
-    { label: 'Audit Logs', href: '/admin/audit-logs', icon: IconShield },
+    { label: 'Audit Logs', href: '/admin/audit-logs', icon: IconShield, active: true },
     { label: 'Monitorización', href: '/admin/monitoring', icon: IconActivity },
   ]
 

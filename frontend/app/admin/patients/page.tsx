@@ -12,8 +12,13 @@ import {
   IconMail,
   IconPhone,
   IconArrowLeft,
-  IconActivity,
+  IconHome,
   IconCalendar,
+  IconDollarSign,
+  IconFileText,
+  IconShield,
+  IconClipboard,
+  IconActivity,
 } from '@/components/ui/icons'
 
 type Patient = {
@@ -80,10 +85,15 @@ export default function AdminPatientsPage() {
   }
 
   const navItems = [
-    { label: 'Dashboard', href: '/admin', icon: IconActivity },
+    { label: 'Dashboard', href: '/admin', icon: IconHome },
     { label: 'Personal', href: '/it/medical-professionals', icon: IconUsers },
     { label: 'Pacientes', href: '/admin/patients', icon: IconUsers, active: true },
     { label: 'Consultas', href: '/admin/consultations', icon: IconCalendar },
+    { label: 'Pagos', href: '/admin/payments', icon: IconDollarSign },
+    { label: 'Prescripciones', href: '/admin/prescriptions', icon: IconFileText },
+    { label: 'Plantillas', href: '/doctor/templates', icon: IconClipboard },
+    { label: 'Audit Logs', href: '/admin/audit-logs', icon: IconShield },
+    { label: 'Monitorización', href: '/admin/monitoring', icon: IconActivity },
   ]
 
   return (

@@ -137,7 +137,7 @@ export default function AdminMonitoringPage() {
     { label: 'Prescripciones', href: '/admin/prescriptions', icon: IconFileText },
     { label: 'Plantillas', href: '/doctor/templates', icon: IconClipboard },
     { label: 'Audit Logs', href: '/admin/audit-logs', icon: IconShield },
-    { label: 'Monitorización', href: '/admin/monitoring', icon: IconActivity },
+    { label: 'Monitorización', href: '/admin/monitoring', icon: IconActivity, active: true },
   ]
 
   if (loading) {

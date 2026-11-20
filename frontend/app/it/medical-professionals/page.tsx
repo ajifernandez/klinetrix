@@ -14,6 +14,12 @@ import {
   IconEdit,
   IconPlus,
   IconMail,
+  IconHome,
+  IconCalendar,
+  IconDollarSign,
+  IconFileText,
+  IconShield,
+  IconClipboard,
 } from '@/components/ui/icons'
 
 type MedicalProfessional = {
@@ -166,7 +172,15 @@ export default function MedicalProfessionalsAdminPage() {
   }
 
   const navItems = [
-    { label: 'Profesionales', href: '/it/medical-professionals', icon: IconUsers, active: true },
+    { label: 'Dashboard', href: '/admin', icon: IconHome },
+    { label: 'Personal', href: '/it/medical-professionals', icon: IconUsers, active: true },
+    { label: 'Pacientes', href: '/admin/patients', icon: IconUsers },
+    { label: 'Consultas', href: '/admin/consultations', icon: IconCalendar },
+    { label: 'Pagos', href: '/admin/payments', icon: IconDollarSign },
+    { label: 'Prescripciones', href: '/admin/prescriptions', icon: IconFileText },
+    { label: 'Plantillas', href: '/doctor/templates', icon: IconClipboard },
+    { label: 'Audit Logs', href: '/admin/audit-logs', icon: IconShield },
+    { label: 'Monitorización', href: '/admin/monitoring', icon: IconActivity },
   ]
 
   const onCreate = async (e: React.FormEvent) => {

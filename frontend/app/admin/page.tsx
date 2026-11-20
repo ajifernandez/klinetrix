@@ -74,7 +74,7 @@ export default function AdminHomePage() {
   }
 
   const navItems = [
-    { label: 'Dashboard', href: '/admin', icon: IconHome },
+    { label: 'Dashboard', href: '/admin', icon: IconHome, active: true },
     { label: 'Personal', href: '/it/medical-professionals', icon: IconUsers },
     { label: 'Pacientes', href: '/admin/patients', icon: IconUsers },
     { label: 'Consultas', href: '/admin/consultations', icon: IconCalendar },
