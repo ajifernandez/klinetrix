@@ -296,6 +296,8 @@ export default function DoctorDashboardPage() {
       handleStopImpersonation()
     } else {
       localStorage.removeItem('doctor_token')
+      localStorage.removeItem('impersonation_token')
+      localStorage.removeItem('impersonation_info')
       router.push('/login')
     }
   }

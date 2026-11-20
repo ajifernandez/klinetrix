@@ -27,6 +27,7 @@ class ConsultationType(str, Enum):
     VIDEO = "video"
     PHONE = "phone"
     IN_PERSON = "in_person"
+    IN_PERSON_HYPHEN = "in-person"  # legacy alias
 
 
 # Consultation Schemas
