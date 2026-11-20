@@ -14,6 +14,7 @@ from app.models.clinic import Clinic  # noqa: F401
 from app.models.user import User, Patient
 from app.models.history import ClinicalRecord
 from app.models.template import ClinicalTemplate
+from app.models.consultation import Consultation, ConsultationStatus, Payment, PaymentStatus
 
 
 settings = get_settings()
@@ -55,6 +56,115 @@ def _seed_it_admin():
             existing.role = "it_admin"
             existing.is_superuser = True
             db.commit()
+    finally:
+        db.close()
+
+
+def _seed_demo_consultations(doctor_id: int):
+    """Seed demo consultations and payments for the financial dashboard."""
+    if not settings.SEED_DEMO_DATA:
+        return
+
+    db = SessionLocal()
+    try:
+        # Only seed if no consultations exist yet
+        existing = db.query(Consultation).count()
+        if existing > 0:
+            print(f"Demo seed: {existing} consultations already exist, skipping")
+            db.close()
+            return
+
+        import random
+        from datetime import timedelta
+
+        patients = db.query(Patient).all()
+        if not patients:
+            print("Demo seed: no patients to create consultations")
+            db.close()
+            return
+
+        specialties = [
+            "Medicina de familia", "Cardiología", "Dermatología",
+            "Pediatría", "Traumatología", "Neurología", "Psiquiatría",
+        ]
+        reasons = [
+            "Revisión periódica", "Consulta por síntomas", "Seguimiento tratamiento",
+            "Segunda opinión", "Control post-operatorio", "Consulta urgente",
+        ]
+        consultation_types = ["video", "phone", "in-person"]
+
+        # Create consultations spread across the last 3 months
+        now = datetime.utcnow()
+        consultations_created = 0
+        payments_created = 0
+
+        for i in range(30):  # 30 demo consultations
+            patient = random.choice(patients)
+            days_ago = random.randint(1, 90)
+            scheduled = now - timedelta(days=days_ago, hours=random.randint(0, 12))
+
+            # Determine status based on timing
+            if days_ago > 5:
+                status = random.choice([
+                    ConsultationStatus.COMPLETED,
+                    ConsultationStatus.COMPLETED,
+                    ConsultationStatus.COMPLETED,
+                    ConsultationStatus.CANCELLED,
+                    ConsultationStatus.NO_SHOW,
+                ])
+            else:
+                status = random.choice([
+                    ConsultationStatus.COMPLETED,
+                    ConsultationStatus.CONFIRMED,
+                    ConsultationStatus.IN_PROGRESS,
+                ])
+
+            consultation = Consultation(
+                patient_id=patient.id,
+                doctor_id=doctor_id,
+                consultation_type=random.choice(consultation_types),
+                specialty=random.choice(specialties),
+                reason_for_visit=random.choice(reasons),
+                scheduled_at=scheduled,
+                duration_minutes=random.choice([15, 30, 45]),
+                status=status,
+                jitsi_room_name=f"room-{i}" if status in [ConsultationStatus.IN_PROGRESS, ConsultationStatus.COMPLETED] else None,
+                started_at=scheduled if status in [ConsultationStatus.IN_PROGRESS, ConsultationStatus.COMPLETED] else None,
+                ended_at=(scheduled + timedelta(minutes=30)) if status == ConsultationStatus.COMPLETED else None,
+                created_at=scheduled - timedelta(hours=1),
+            )
+            db.add(consultation)
+            db.flush()
+
+            # Create payment for completed/confirmed consultations
+            if status in [ConsultationStatus.COMPLETED, ConsultationStatus.CONFIRMED]:
+                amount = random.choice([25.0, 35.0, 45.0, 55.0, 65.0])
+                payment_status = (
+                    PaymentStatus.COMPLETED
+                    if status == ConsultationStatus.COMPLETED
+                    else PaymentStatus.PENDING
+                )
+                payment = Payment(
+                    consultation_id=consultation.id,
+                    amount=amount,
+                    currency="EUR",
+                    status=payment_status,
+                    completed_at=consultation.ended_at if payment_status == PaymentStatus.COMPLETED else None,
+                    created_at=scheduled - timedelta(hours=1),
+                )
+                db.add(payment)
+                payments_created += 1
+
+            consultations_created += 1
+            db.commit()
+
+        print(
+            f"Demo seed: created {consultations_created} consultations, "
+            f"{payments_created} payments"
+        )
+    except Exception as e:
+        print(f"Error seeding demo consultations: {e}")
+        db.rollback()
     finally:
         db.close()
 
@@ -267,11 +377,15 @@ def _seed_demo_data():
             print(f"Created {len(demo_templates)} demo templates")
         else:
             print(f"Templates already exist ({existing_templates}), skipping template seed")
+
     except Exception as e:
         print(f"Error during demo seed: {e}")
         db.rollback()
     finally:
         db.close()
+
+    # Seed demo consultations and payments (separate DB session)
+    _seed_demo_consultations(doctor.id)
 
 
 @asynccontextmanager
