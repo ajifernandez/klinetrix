@@ -136,9 +136,9 @@ export default function DoctorPaymentsPage() {
   }, [payments, filter, search])
 
   const stats = useMemo(() => {
-    const total = payments.reduce((sum, p) => sum + p.amount, 0)
+    const total = payments.reduce((sum, p) => sum + Number(p.amount), 0)
     const completed = payments.filter(p => p.status === 'completed')
-    const completedTotal = completed.reduce((sum, p) => sum + p.amount, 0)
+    const completedTotal = completed.reduce((sum, p) => sum + Number(p.amount), 0)
     const pending = payments.filter(p => p.status === 'pending').length
     const failed = payments.filter(p => p.status === 'failed').length
 
@@ -316,7 +316,7 @@ export default function DoctorPaymentsPage() {
                           </td>
                           <td className="py-3">
                             <div className="text-sm font-medium text-gray-900">
-                              ${payment.amount.toFixed(2)}
+                              ${Number(payment.amount).toFixed(2)}
                             </div>
                             <div className="text-xs text-gray-500">{payment.currency}</div>
                           </td>
