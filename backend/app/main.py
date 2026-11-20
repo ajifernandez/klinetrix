@@ -16,6 +16,9 @@ from app.models.audit import AuditLog  # noqa: F401
 from app.models.clinic import Clinic  # noqa: F401
 from app.models.consent import PatientConsent  # noqa: F401
 from app.models.plan import Plan, ClinicUsage, ClinicLimitOverride, Invoice  # noqa: F401
+from app.models.addon import Addon, ClinicAddon  # noqa: F401
+from app.models.clinic_ops import ClinicService, InsuranceProvider, PatientInvoice, PatientInvoiceLine  # noqa: F401
+from app.db.migrate import ensure_columns
 from app.models.insurance import Insurance  # noqa: F401
 from app.models.prescription import Prescription, PrescriptionItem  # noqa: F401
 from app.models.impersonation import ImpersonationSession  # noqa: F401
@@ -29,9 +32,98 @@ settings = get_settings()
 
 
 def _create_tables():
-    """Create database tables if they don't exist."""
+    """Create database tables if they don't exist (and add new columns to old ones)."""
     if settings.AUTO_CREATE_TABLES:
         Base.metadata.create_all(bind=engine)
+        ensure_columns(engine)
+
+
+def _seed_addons():
+    """Add-on catalog. New add-ons = new row here (or via /platform/addons); gating is by code."""
+    from decimal import Decimal
+
+    db = SessionLocal()
+    try:
+        if not db.query(Addon).filter(Addon.code == "whatsapp_reminders").first():
+            db.add(Addon(
+                code="whatsapp_reminders",
+                name="Recordatorios por WhatsApp",
+                description="Envía recordatorios automáticos de cita (24h y 1h antes) por WhatsApp a los pacientes.",
+                monthly_price=Decimal("29.00"),
+                pricing_model="flat",
+            ))
+            db.commit()
+    finally:
+        db.close()
+
+
+def _backfill_tenancy():
+    """One-off, idempotent: attach legacy rows (clinic_id NULL) to the oldest clinic and
+    repair derived data, so tenant scoping doesn't hide pre-multitenancy records."""
+    import re
+
+    from app.core.security import blind_index
+    from app.models.insurance import Insurance as InsuranceModel
+
+    db = SessionLocal()
+    try:
+        clinic = db.query(Clinic).order_by(Clinic.id.asc()).first()
+        if not clinic:
+            return
+        for m in (Patient, Consultation, Payment, ClinicalRecord, ClinicalTemplate, Prescription,
+                  InsuranceModel, PatientConsent):
+            db.query(m).filter(m.clinic_id.is_(None)).update({"clinic_id": clinic.id}, synchronize_session=False)
+        db.query(User).filter(User.clinic_id.is_(None), User.is_superuser.isnot(True)).update(
+            {"clinic_id": clinic.id}, synchronize_session=False)
+        db.query(User).filter(User.role == "specialist", User.is_medical_professional.is_(False)).update(
+            {"is_medical_professional": True}, synchronize_session=False)
+        for c in db.query(Clinic).filter(Clinic.slug.is_(None)).all():
+            c.slug = re.sub(r"[^a-z0-9]+", "-", c.name.lower()).strip("-") or f"clinic-{c.id}"
+        for p in db.query(Patient).filter(Patient.email_hash.is_(None)).all():
+            p.email_hash = blind_index(p.email)
+        # seats pricing defaults for the seeded plans
+        seat_defaults = {"Starter": (5, "5.00"), "Professional": (15, "4.00"), "Enterprise": (50, "3.00")}
+        from decimal import Decimal
+
+        for name, (inc, price) in seat_defaults.items():
+            pl = db.query(Plan).filter(Plan.name == name, Plan.excess_user_price == 0).first()
+            if pl:
+                pl.included_users, pl.excess_user_price = inc, Decimal(price)
+        db.commit()
+    except Exception as e:
+        print(f"Error backfilling tenancy: {e}")
+        db.rollback()
+    finally:
+        db.close()
+
+
+def _seed_clinic_defaults():
+    """Demo tariffs, insurers and commissions so the billing screens aren't empty."""
+    from decimal import Decimal
+
+    db = SessionLocal()
+    try:
+        clinic = db.query(Clinic).order_by(Clinic.id.asc()).first()
+        if not clinic or not settings.SEED_DEMO_DATA:
+            return
+        if not db.query(ClinicService).filter(ClinicService.clinic_id == clinic.id).count():
+            for name, price, mins in (("Primera consulta", "60", 45), ("Consulta de revisión", "40", 30),
+                                      ("Videoconsulta", "35", 20)):
+                db.add(ClinicService(clinic_id=clinic.id, name=name, price=Decimal(price),
+                                     tax_pct=0, duration_minutes=mins))
+        if not db.query(InsuranceProvider).filter(InsuranceProvider.clinic_id == clinic.id).count():
+            for name in ("Adeslas", "Sanitas", "DKV"):
+                db.add(InsuranceProvider(clinic_id=clinic.id, name=name, payment_days=30,
+                                         default_coverage_pct=Decimal("80")))
+        for u in db.query(User).filter(User.clinic_id == clinic.id, User.is_medical_professional.is_(True),
+                                       User.commission_pct.is_(None)).all():
+            u.commission_pct = Decimal("60")
+        db.commit()
+    except Exception as e:
+        print(f"Error seeding clinic defaults: {e}")
+        db.rollback()
+    finally:
+        db.close()
 
 
 
@@ -142,6 +234,7 @@ def _seed_demo_consultations(doctor_id: int):
         import random
         from datetime import timedelta
 
+        doctor_clinic_id = db.query(User.clinic_id).filter(User.id == doctor_id).scalar()
         patients = db.query(Patient).all()
         if not patients:
             print("Demo seed: no patients to create consultations")
@@ -187,13 +280,14 @@ def _seed_demo_consultations(doctor_id: int):
             consultation = Consultation(
                 patient_id=patient.id,
                 doctor_id=doctor_id,
-                clinic_id=doctor.clinic_id,
+                clinic_id=doctor_clinic_id,
                 consultation_type=random.choice(consultation_types),
                 specialty=random.choice(specialties),
                 reason_for_visit=random.choice(reasons),
                 scheduled_at=scheduled,
                 duration_minutes=random.choice([15, 30, 45]),
                 status=status,
+                price=random.choice([35.0, 40.0, 60.0]),
                 jitsi_room_name=f"room-{i}" if status in [ConsultationStatus.IN_PROGRESS, ConsultationStatus.COMPLETED] else None,
                 started_at=scheduled if status in [ConsultationStatus.IN_PROGRESS, ConsultationStatus.COMPLETED] else None,
                 ended_at=(scheduled + timedelta(minutes=30)) if status == ConsultationStatus.COMPLETED else None,
@@ -212,7 +306,7 @@ def _seed_demo_consultations(doctor_id: int):
                 )
                 payment = Payment(
                     consultation_id=consultation.id,
-                    clinic_id=doctor.clinic_id,
+                    clinic_id=doctor_clinic_id,
                     amount=amount,
                     currency="EUR",
                     status=payment_status,
@@ -469,11 +563,23 @@ async def lifespan(app: FastAPI):
     # Startup
     _create_tables()
     _seed_default_plan()
+    _seed_addons()
     _seed_demo_data()
     _assign_plan_to_clinic()
+    _backfill_tenancy()
+    _seed_clinic_defaults()
+    reminder_task = None
+    if os.getenv("REMINDERS_ENABLED", "1") == "1":
+        import asyncio
+
+        from app.services.reminder_scheduler import loop as reminder_loop
+
+        reminder_task = asyncio.create_task(reminder_loop())
     print("Telemed backend started successfully")
     yield
     # Shutdown
+    if reminder_task:
+        reminder_task.cancel()
     print("Telemed backend shutting down")
 
 

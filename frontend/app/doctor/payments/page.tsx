@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { getApiBase, getToken } from '@/lib/api'
+import SidebarLayout from '@/components/ui/layout'
 
 type Payment = {
   id: number
@@ -43,12 +44,12 @@ function formatDate(iso: string) {
 
 function getPaymentStatusColor(status: string) {
   switch (status) {
-    case 'pending': return 'bg-yellow-100 text-yellow-800'
-    case 'processing': return 'bg-blue-100 text-blue-800'
-    case 'completed': return 'bg-green-100 text-green-800'
-    case 'failed': return 'bg-red-100 text-red-800'
-    case 'refunded': return 'bg-gray-100 text-gray-800'
-    default: return 'bg-gray-100 text-gray-800'
+    case 'pending': return 'bg-warning-100 text-warning-800'
+    case 'processing': return 'bg-brand-100 text-brand-800'
+    case 'completed': return 'bg-success-100 text-success-800'
+    case 'failed': return 'bg-danger-100 text-danger-800'
+    case 'refunded': return 'bg-surface-100 text-surface-800'
+    default: return 'bg-surface-100 text-surface-800'
   }
 }
 
@@ -158,33 +159,9 @@ export default function DoctorPaymentsPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100">
-      <header className="bg-white shadow-sm border-b border-gray-200">
-        <div className="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between">
-          <div>
-            <h1 className="text-2xl font-bold text-gray-900">💰 Pagos</h1>
-            <p className="text-sm text-gray-600">Gestión de pagos médicos</p>
-          </div>
-          <div className="flex items-center gap-4">
-            <Link href="/doctor" className="text-sm text-blue-600 hover:text-blue-800 font-medium">
-              🏠 Dashboard
-            </Link>
-            <Link href="/doctor/patients" className="text-sm text-blue-600 hover:text-blue-800 font-medium">
-              👥 Pacientes
-            </Link>
-            <Link href="/doctor/templates" className="text-sm text-blue-600 hover:text-blue-800 font-medium">
-              📋 Plantillas
-            </Link>
-            <button onClick={logout} className="text-sm text-gray-600 hover:text-gray-900 font-medium">
-              Cerrar sesión
-            </button>
-          </div>
-        </div>
-      </header>
-
-      <main className="max-w-7xl mx-auto px-6 py-8">
+    <SidebarLayout title="Pagos" subtitle="Gestión de pagos médicos">
         {error && (
-          <div className="rounded-md bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700 mb-6">
+          <div className="rounded-md bg-danger-50 border border-danger-200 px-4 py-3 text-sm text-danger-700 mb-6">
             {error}
           </div>
         )}
@@ -192,8 +169,8 @@ export default function DoctorPaymentsPage() {
         {loading ? (
           <div className="bg-white rounded-lg shadow-md p-8 text-center">
             <div className="inline-flex items-center">
-              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
-              <span className="ml-3 text-gray-600">Cargando pagos...</span>
+              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-brand-600"></div>
+              <span className="ml-3 text-surface-600">Cargando pagos...</span>
             </div>
           </div>
         ) : (
@@ -203,9 +180,9 @@ export default function DoctorPaymentsPage() {
               <div className="bg-white rounded-lg shadow-md p-6">
                 <div className="flex items-center justify-between">
                   <div>
-                    <p className="text-sm font-medium text-gray-600">Total Transacciones</p>
-                    <p className="text-2xl font-bold text-gray-900">{stats.totalCount}</p>
-                    <p className="text-xs text-gray-500">${stats.total.toFixed(2)}</p>
+                    <p className="text-sm font-medium text-surface-600">Total Transacciones</p>
+                    <p className="text-2xl font-bold text-surface-900">{stats.totalCount}</p>
+                    <p className="text-xs text-surface-500">${stats.total.toFixed(2)}</p>
                   </div>
                   <div className="text-3xl">💳</div>
                 </div>
@@ -213,9 +190,9 @@ export default function DoctorPaymentsPage() {
               <div className="bg-white rounded-lg shadow-md p-6">
                 <div className="flex items-center justify-between">
                   <div>
-                    <p className="text-sm font-medium text-gray-600">Ingresos Completados</p>
-                    <p className="text-2xl font-bold text-green-600">${stats.completedTotal.toFixed(2)}</p>
-                    <p className="text-xs text-gray-500">{stats.completedCount} pagos</p>
+                    <p className="text-sm font-medium text-surface-600">Ingresos Completados</p>
+                    <p className="text-2xl font-bold text-success-600">${stats.completedTotal.toFixed(2)}</p>
+                    <p className="text-xs text-surface-500">{stats.completedCount} pagos</p>
                   </div>
                   <div className="text-3xl">✅</div>
                 </div>
@@ -223,9 +200,9 @@ export default function DoctorPaymentsPage() {
               <div className="bg-white rounded-lg shadow-md p-6">
                 <div className="flex items-center justify-between">
                   <div>
-                    <p className="text-sm font-medium text-gray-600">Pagos Pendientes</p>
-                    <p className="text-2xl font-bold text-yellow-600">{stats.pending}</p>
-                    <p className="text-xs text-gray-500">En espera</p>
+                    <p className="text-sm font-medium text-surface-600">Pagos Pendientes</p>
+                    <p className="text-2xl font-bold text-warning-600">{stats.pending}</p>
+                    <p className="text-xs text-surface-500">En espera</p>
                   </div>
                   <div className="text-3xl">⏳</div>
                 </div>
@@ -233,9 +210,9 @@ export default function DoctorPaymentsPage() {
               <div className="bg-white rounded-lg shadow-md p-6">
                 <div className="flex items-center justify-between">
                   <div>
-                    <p className="text-sm font-medium text-gray-600">Pagos Fallidos</p>
-                    <p className="text-2xl font-bold text-red-600">{stats.failed}</p>
-                    <p className="text-xs text-gray-500">Reintentar</p>
+                    <p className="text-sm font-medium text-surface-600">Pagos Fallidos</p>
+                    <p className="text-2xl font-bold text-danger-600">{stats.failed}</p>
+                    <p className="text-xs text-surface-500">Reintentar</p>
                   </div>
                   <div className="text-3xl">❌</div>
                 </div>
@@ -270,7 +247,7 @@ export default function DoctorPaymentsPage() {
                   </select>
                   <button
                     onClick={loadPayments}
-                    className="text-sm px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors"
+                    className="text-sm px-4 py-2 bg-brand-600 text-white rounded-md hover:bg-brand-700 transition-colors"
                   >
                     🔄 Recargar
                   </button>
@@ -281,7 +258,7 @@ export default function DoctorPaymentsPage() {
             {/* Payments List */}
             <div className="bg-white rounded-lg shadow-md p-6">
               <div className="flex items-center justify-between mb-4">
-                <h2 className="text-lg font-semibold text-gray-900">
+                <h2 className="text-lg font-semibold text-surface-900">
                   Historial de Pagos ({filteredPayments.length})
                 </h2>
               </div>
@@ -290,7 +267,7 @@ export default function DoctorPaymentsPage() {
                 <div className="overflow-x-auto">
                   <table className="min-w-full text-sm">
                     <thead>
-                      <tr className="text-left text-gray-500 border-b">
+                      <tr className="text-left text-surface-500 border-b">
                         <th className="pb-3">Fecha</th>
                         <th className="pb-3">Paciente</th>
                         <th className="pb-3">Monto</th>
@@ -301,24 +278,24 @@ export default function DoctorPaymentsPage() {
                     </thead>
                     <tbody>
                       {filteredPayments.map((payment) => (
-                        <tr key={payment.id} className="border-b hover:bg-gray-50">
+                        <tr key={payment.id} className="border-b hover:bg-surface-50">
                           <td className="py-3">
-                            <div className="text-sm text-gray-900">{formatDate(payment.created_at)}</div>
-                            <div className="text-xs text-gray-500">{formatDateTime(payment.created_at)}</div>
+                            <div className="text-sm text-surface-900">{formatDate(payment.created_at)}</div>
+                            <div className="text-xs text-surface-500">{formatDateTime(payment.created_at)}</div>
                           </td>
                           <td className="py-3">
-                            <div className="text-sm font-medium text-gray-900">
+                            <div className="text-sm font-medium text-surface-900">
                               {payment.consultation?.patient?.full_name || 'Paciente'}
                             </div>
-                            <div className="text-xs text-gray-500">
+                            <div className="text-xs text-surface-500">
                               {payment.consultation?.patient?.email}
                             </div>
                           </td>
                           <td className="py-3">
-                            <div className="text-sm font-medium text-gray-900">
+                            <div className="text-sm font-medium text-surface-900">
                               ${Number(payment.amount).toFixed(2)}
                             </div>
-                            <div className="text-xs text-gray-500">{payment.currency}</div>
+                            <div className="text-xs text-surface-500">{payment.currency}</div>
                           </td>
                           <td className="py-3">
                             <span className={`px-2 py-1 rounded-full text-xs font-medium ${getPaymentStatusColor(payment.status)}`}>
@@ -326,7 +303,7 @@ export default function DoctorPaymentsPage() {
                             </span>
                           </td>
                           <td className="py-3">
-                            <div className="text-xs text-gray-500 font-mono">
+                            <div className="text-xs text-surface-500 font-mono">
                               {payment.stripe_payment_intent_id?.slice(0, 8) || '—'}
                             </div>
                           </td>
@@ -334,14 +311,14 @@ export default function DoctorPaymentsPage() {
                             <div className="flex items-center gap-2">
                               <Link
                                 href={`/doctor/consultations/${payment.consultation_id}`}
-                                className="text-xs px-2 py-1 bg-blue-100 text-blue-700 rounded hover:bg-blue-200 transition-colors"
+                                className="text-xs px-2 py-1 bg-brand-100 text-brand-700 rounded hover:bg-brand-200 transition-colors"
                               >
                                 Ver Consulta
                               </Link>
                               {payment.consultation?.patient && (
                                 <Link
                                   href={`/doctor/patients/${payment.consultation.patient.id}`}
-                                  className="text-xs px-2 py-1 bg-gray-100 text-gray-700 rounded hover:bg-gray-200 transition-colors"
+                                  className="text-xs px-2 py-1 bg-surface-100 text-surface-700 rounded hover:bg-surface-200 transition-colors"
                                 >
                                   Ver Paciente
                                 </Link>
@@ -356,10 +333,10 @@ export default function DoctorPaymentsPage() {
               ) : (
                 <div className="text-center py-12">
                   <div className="text-6xl mb-4">💰</div>
-                  <div className="text-lg font-medium text-gray-900 mb-2">
+                  <div className="text-lg font-medium text-surface-900 mb-2">
                     {search || filter !== 'all' ? 'No se encontraron pagos' : 'No hay pagos registrados'}
                   </div>
-                  <p className="text-sm text-gray-600">
+                  <p className="text-sm text-surface-600">
                     {search || filter !== 'all' 
                       ? 'Intenta con otros filtros de búsqueda' 
                       : 'Los pagos aparecerán aquí cuando los pacientes realicen consultas'
@@ -370,7 +347,6 @@ export default function DoctorPaymentsPage() {
             </div>
           </div>
         )}
-      </main>
-    </div>
+      </SidebarLayout>
   )
 }

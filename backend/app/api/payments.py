@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
 from app.api.auth import get_current_user
+from app.core.permissions import clinic_scoped, ensure_same_clinic, has_perm, require_perm
 from app.db.session import get_db
 from app.models.consultation import (
     Consultation,
@@ -41,15 +42,9 @@ def create_checkout_session(
     """Create Stripe Checkout Session for consultation payment"""
 
     # Get consultation
-    consultation = (
-        db.query(Consultation)
-        .filter(Consultation.id == checkout_data.consultation_id)
-        .first()
-    )
+    consultation = db.query(Consultation).filter(Consultation.id == checkout_data.consultation_id).first()
     if not consultation:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Consultation not found"
-        )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Consultation not found")
 
     # Create or get payment record
     payment = (
@@ -58,7 +53,9 @@ def create_checkout_session(
     if not payment:
         payment = Payment(
             consultation_id=consultation.id,
-            amount=50.00,  # Default consultation fee
+            amount=consultation.price if consultation.price is not None else 50.00,
+            clinic_id=consultation.clinic_id,
+            method="card",
             currency="EUR",
             status=PaymentStatus.PENDING,
         )
@@ -213,8 +210,8 @@ def get_doctor_payments(
 ):
     """Get payments for current doctor"""
 
-    # Only medical professionals can access their payments
-    if not current_user.is_medical_professional:
+    # Only professionals can access their own payments
+    if not has_perm(current_user, "earnings.own"):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Not authorized to view payments"
@@ -243,8 +240,8 @@ def get_consultations(
 ):
     """Get consultations for current user"""
 
-    if current_user.is_medical_professional:
-        # Doctors see their consultations
+    if has_perm(current_user, "earnings.own") and not has_perm(current_user, "consultations.manage"):
+        # Doctors see their own consultations
         consultations = (
             db.query(Consultation)
             .filter(Consultation.doctor_id == current_user.id)
@@ -253,8 +250,13 @@ def get_consultations(
             .all()
         )
     else:
-        # Patients see their consultations (if we implement patient auth)
-        consultations = db.query(Consultation).offset(skip).limit(limit).all()
+        # Back-office sees the whole clinic (never other clinics)
+        consultations = (
+            clinic_scoped(db.query(Consultation), Consultation, current_user)
+            .offset(skip)
+            .limit(limit)
+            .all()
+        )
 
     return consultations
 
@@ -267,9 +269,9 @@ def create_consultation(
 ):
     """Create a new consultation"""
 
-    # Verify doctor exists and is medical professional
+    # Verify doctor exists, is a medical professional and belongs to the caller's clinic
     doctor = (
-        db.query(User)
+        clinic_scoped(db.query(User), User, current_user)
         .filter(User.id == consultation_data.doctor_id, User.is_medical_professional)
         .first()
     )
@@ -280,7 +282,7 @@ def create_consultation(
         )
 
     # Create consultation
-    consultation = Consultation(**consultation_data.dict())
+    consultation = Consultation(**consultation_data.dict(), clinic_id=doctor.clinic_id)
     db.add(consultation)
     db.commit()
     db.refresh(consultation)
@@ -297,13 +299,7 @@ def update_consultation(
 ):
     """Update consultation status"""
 
-    consultation = (
-        db.query(Consultation).filter(Consultation.id == consultation_id).first()
-    )
-    if not consultation:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Consultation not found"
-        )
+    consultation = ensure_same_clinic(db.query(Consultation).filter(Consultation.id == consultation_id).first(), current_user)
 
     # Check permissions
     if (

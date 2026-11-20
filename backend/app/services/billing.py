@@ -13,79 +13,111 @@ from app.services.limit_checker import get_current_month_usage, get_effective_li
 from app.services.usage_tracker import update_active_doctors
 
 
+def clinic_seats(clinic_id: int, db: Session) -> int:
+    """Billable seats = active users of the clinic (any role, superadmins excluded)."""
+    from app.models.user import User
+
+    return (
+        db.query(User)
+        .filter(User.clinic_id == clinic_id, User.is_active.is_(True), User.is_superuser.isnot(True))
+        .count()
+    )
+
+
+def addon_charges(clinic_id: int, seats: int, db: Session) -> tuple[Decimal, list[dict]]:
+    """Monthly add-on cost for a clinic: negotiated price wins over catalog; per_user scales with seats."""
+    from app.models.addon import Addon, ClinicAddon
+
+    now = datetime.utcnow()
+    total, lines = Decimal("0"), []
+    rows = (
+        db.query(ClinicAddon, Addon)
+        .join(Addon, Addon.code == ClinicAddon.addon_code)
+        .filter(ClinicAddon.clinic_id == clinic_id, ClinicAddon.enabled.is_(True), Addon.is_active.is_(True))
+        .all()
+    )
+    for ca, addon in rows:
+        if ca.expires_at and ca.expires_at <= now:
+            continue
+        unit = Decimal(str(ca.custom_price if ca.custom_price is not None else addon.monthly_price))
+        qty = seats if addon.pricing_model == "per_user" else 1
+        amount = unit * qty
+        total += amount
+        lines.append({"concept": f"Add-on: {addon.name}", "qty": qty, "unit": float(unit), "amount": float(amount)})
+    return total, lines
+
+
 def calculate_monthly_bill(clinic_id: int, month: str, db: Session) -> dict:
-    """Calculate the monthly bill for a clinic.
-    
-    Bill = plan.base_price + (excess_consultations × excess_price) + (excess_doctors × excess_price)
-    
-    Returns a dict with the breakdown.
+    """Monthly bill the PLATFORM charges a clinic.
+
+    total = plan base + excess consultations + excess doctors + excess seats + add-ons
+    Returns the breakdown plus invoice `lines`.
     """
     clinic = db.query(Clinic).filter(Clinic.id == clinic_id).first()
+    zero = {
+        "plan_base_price": 0.0, "excess_consultations": 0, "excess_doctors": 0, "excess_users": 0,
+        "excess_charges": 0.0, "addons_charges": 0.0, "total_amount": 0.0, "lines": [], "seats": 0,
+    }
     if not clinic or not clinic.plan:
-        return {
-            "plan_base_price": 0.0,
-            "excess_consultations": 0,
-            "excess_doctors": 0,
-            "excess_charges": 0.0,
-            "total_amount": 0.0,
-        }
+        return zero
 
     plan = clinic.plan
+    D = lambda v: Decimal(str(v or 0))  # noqa: E731
 
-    # Get usage for the specified month
     usage = (
         db.query(ClinicUsage)
-        .filter(
-            ClinicUsage.clinic_id == clinic_id,
-            ClinicUsage.month == month,
-        )
+        .filter(ClinicUsage.clinic_id == clinic_id, ClinicUsage.month == month)
         .first()
     )
+    seats = clinic_seats(clinic_id, db)
 
-    if not usage:
-        return {
-            "plan_base_price": float(plan.monthly_price),
-            "excess_consultations": 0,
-            "excess_doctors": 0,
-            "excess_charges": 0.0,
-            "total_amount": float(plan.monthly_price),
-        }
+    excess_consultations = excess_doctors = 0
+    if usage:
+        excess_consultations = max(0, usage.consultations_count - get_effective_limit(clinic, "consultations", db))
+        excess_doctors = max(0, usage.active_doctors - get_effective_limit(clinic, "doctors", db))
+    excess_users = max(0, seats - (plan.included_users if plan.included_users is not None else 10))
 
-    # Calculate effective limits (including overrides)
-    consultations_limit = get_effective_limit(clinic, "consultations", db)
-    doctors_limit = get_effective_limit(clinic, "doctors", db)
+    c_ch = D(excess_consultations) * D(plan.excess_consultation_price)
+    d_ch = D(excess_doctors) * D(plan.excess_doctor_price)
+    u_ch = D(excess_users) * D(plan.excess_user_price)
+    excess_charges = c_ch + d_ch + u_ch
+    a_total, a_lines = addon_charges(clinic_id, seats, db)
 
-    # Calculate excess
-    excess_consultations = max(0, usage.consultations_count - consultations_limit)
-    excess_doctors = max(0, usage.active_doctors - doctors_limit)
+    lines = [{"concept": f"Plan {plan.name}", "qty": 1, "unit": float(D(plan.monthly_price)),
+              "amount": float(D(plan.monthly_price))}]
+    if excess_consultations:
+        lines.append({"concept": "Consultas por encima del plan", "qty": excess_consultations,
+                      "unit": float(D(plan.excess_consultation_price)), "amount": float(c_ch)})
+    if excess_doctors:
+        lines.append({"concept": "Médicos por encima del plan", "qty": excess_doctors,
+                      "unit": float(D(plan.excess_doctor_price)), "amount": float(d_ch)})
+    if excess_users:
+        lines.append({"concept": "Asientos/usuarios extra", "qty": excess_users,
+                      "unit": float(D(plan.excess_user_price)), "amount": float(u_ch)})
+    lines += a_lines
 
-    excess_charges = (
-        Decimal(str(excess_consultations)) * Decimal(str(plan.excess_consultation_price))
-        + Decimal(str(excess_doctors)) * Decimal(str(plan.excess_doctor_price))
-    )
-
-    total = Decimal(str(plan.monthly_price)) + excess_charges
-
+    total = D(plan.monthly_price) + excess_charges + a_total
     return {
         "plan_base_price": float(plan.monthly_price),
         "excess_consultations": excess_consultations,
         "excess_doctors": excess_doctors,
+        "excess_users": excess_users,
         "excess_charges": float(excess_charges),
+        "addons_charges": float(a_total),
         "total_amount": float(total),
+        "lines": lines,
+        "seats": seats,
     }
 
 
 def generate_invoice(clinic_id: int, month: str, db: Session) -> Optional[Invoice]:
     """Generate an invoice for a clinic for a specific month.
-    
+
     If an invoice already exists for that month, returns it.
     """
     existing = (
         db.query(Invoice)
-        .filter(
-            Invoice.clinic_id == clinic_id,
-            Invoice.month == month,
-        )
+        .filter(Invoice.clinic_id == clinic_id, Invoice.month == month)
         .first()
     )
     if existing:
@@ -104,14 +136,19 @@ def generate_invoice(clinic_id: int, month: str, db: Session) -> Optional[Invoic
     else:
         due_date = datetime(year, month_num + 1, 15)
 
+    import json
+
     invoice = Invoice(
         clinic_id=clinic_id,
         month=month,
         plan_base_price=Decimal(str(bill["plan_base_price"])),
         excess_consultations=bill["excess_consultations"],
         excess_doctors=bill["excess_doctors"],
+        excess_users=bill["excess_users"],
         excess_charges=Decimal(str(bill["excess_charges"])),
+        addons_charges=Decimal(str(bill["addons_charges"])),
         total_amount=Decimal(str(bill["total_amount"])),
+        lines=json.dumps(bill["lines"]),
         currency=clinic.plan.currency,
         status="draft",
         due_date=due_date,

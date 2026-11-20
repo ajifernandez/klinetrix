@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useEffect, useMemo, useState } from 'react'
 import { useRouter, useParams } from 'next/navigation'
 import { getApiBase, getToken } from '@/lib/api'
+import SidebarLayout from '@/components/ui/layout'
 
 type ClinicalRecord = {
   id: number
@@ -119,39 +120,24 @@ export default function DoctorEditRecordPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <div className="text-sm text-gray-600">Cargando…</div>
+      <div className="min-h-screen bg-surface-50 flex items-center justify-center">
+        <div className="text-sm text-surface-600">Cargando…</div>
       </div>
     )
   }
 
   if (error || !record) {
     return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <div className="text-sm text-red-600">{error || 'Nota no encontrada'}</div>
+      <div className="min-h-screen bg-surface-50 flex items-center justify-center">
+        <div className="text-sm text-danger-600">{error || 'Nota no encontrada'}</div>
       </div>
     )
   }
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      <header className="bg-white shadow-sm">
-        <div className="max-w-5xl mx-auto px-6 py-4 flex items-center justify-between">
-          <div>
-            <h1 className="text-xl font-bold text-gray-900">Editar nota clínica</h1>
-            <p className="text-sm text-gray-500">Nota #{record.id}</p>
-          </div>
-          <div className="flex items-center gap-4">
-            <Link href={`/doctor/patients/${patientId}`} className="text-sm text-primary hover:underline">
-              Volver
-            </Link>
-          </div>
-        </div>
-      </header>
-
-      <main className="max-w-5xl mx-auto px-6 py-8">
+    <SidebarLayout title="Editar nota clínica" subtitle={`Nota #${record.id}`}>
         {error && (
-          <div className="rounded-md bg-red-50 border border-red-200 px-3 py-2 text-sm text-red-700 mb-4">
+          <div className="rounded-md bg-danger-50 border border-danger-200 px-3 py-2 text-sm text-danger-700 mb-4">
             {error}
           </div>
         )}
@@ -159,7 +145,7 @@ export default function DoctorEditRecordPage() {
         <div className="bg-white rounded-lg shadow-md p-6">
           <div className="space-y-4">
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Motivo de consulta</label>
+              <label className="block text-sm font-medium text-surface-700 mb-1">Motivo de consulta</label>
               <input
                 className="w-full border rounded-md px-3 py-2 text-sm"
                 value={form.chief_complaint}
@@ -168,7 +154,7 @@ export default function DoctorEditRecordPage() {
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Antecedentes</label>
+              <label className="block text-sm font-medium text-surface-700 mb-1">Antecedentes</label>
               <textarea
                 className="w-full border rounded-md px-3 py-2 text-sm"
                 rows={3}
@@ -178,7 +164,7 @@ export default function DoctorEditRecordPage() {
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Valoración</label>
+              <label className="block text-sm font-medium text-surface-700 mb-1">Valoración</label>
               <textarea
                 className="w-full border rounded-md px-3 py-2 text-sm"
                 rows={3}
@@ -188,7 +174,7 @@ export default function DoctorEditRecordPage() {
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Plan</label>
+              <label className="block text-sm font-medium text-surface-700 mb-1">Plan</label>
               <textarea
                 className="w-full border rounded-md px-3 py-2 text-sm"
                 rows={3}
@@ -198,7 +184,7 @@ export default function DoctorEditRecordPage() {
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Alergias</label>
+              <label className="block text-sm font-medium text-surface-700 mb-1">Alergias</label>
               <input
                 className="w-full border rounded-md px-3 py-2 text-sm"
                 value={form.allergies}
@@ -207,7 +193,7 @@ export default function DoctorEditRecordPage() {
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Medicación</label>
+              <label className="block text-sm font-medium text-surface-700 mb-1">Medicación</label>
               <input
                 className="w-full border rounded-md px-3 py-2 text-sm"
                 value={form.medications}
@@ -220,20 +206,19 @@ export default function DoctorEditRecordPage() {
                 type="button"
                 onClick={handleSave}
                 disabled={saving}
-                className="text-sm px-4 py-2 rounded-md bg-primary text-white hover:bg-opacity-90 disabled:opacity-60"
+                className="text-sm px-4 py-2 rounded-md bg-brand-600 text-white hover:bg-opacity-90 disabled:opacity-60"
               >
                 {saving ? 'Guardando…' : 'Guardar cambios'}
               </button>
               <Link
                 href={`/doctor/patients/${patientId}`}
-                className="text-sm px-4 py-2 rounded-md border hover:bg-gray-50"
+                className="text-sm px-4 py-2 rounded-md border hover:bg-surface-50"
               >
                 Cancelar
               </Link>
             </div>
           </div>
         </div>
-      </main>
-    </div>
+      </SidebarLayout>
   )
 }

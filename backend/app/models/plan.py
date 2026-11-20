@@ -43,6 +43,10 @@ class Plan(Base):
     rooms_limit = Column(Integer, nullable=False, default=3)
     storage_limit_gb = Column(Integer, nullable=False, default=10)
 
+    # Seats: active users (all roles) included in the base price, then billed per extra seat
+    included_users = Column(Integer, nullable=False, default=10)
+    excess_user_price = Column(Numeric(10, 2), nullable=False, default=0.0)
+
     # Excess pricing (per unit over limit)
     excess_consultation_price = Column(Numeric(10, 2), nullable=False, default=0.0)
     excess_doctor_price = Column(Numeric(10, 2), nullable=False, default=0.0)
@@ -119,6 +123,9 @@ class Invoice(Base):
     excess_consultations = Column(Integer, default=0)
     excess_doctors = Column(Integer, default=0)
     excess_charges = Column(Numeric(10, 2), nullable=False, default=0.0)
+    excess_users = Column(Integer, default=0)
+    addons_charges = Column(Numeric(10, 2), nullable=False, default=0.0)
+    lines = Column(Text, nullable=True)  # JSON breakdown [{concept, qty, unit, amount}]
     total_amount = Column(Numeric(10, 2), nullable=False, default=0.0)
     currency = Column(String(3), default="EUR")
 

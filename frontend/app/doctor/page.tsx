@@ -108,21 +108,21 @@ function formatDate(iso: string) {
 
 function getStatusColor(status: string) {
   switch (status) {
-    case 'scheduled': return 'bg-blue-100 text-blue-800'
-    case 'confirmed': return 'bg-green-100 text-green-800'
-    case 'in_progress': return 'bg-yellow-100 text-yellow-800'
-    case 'completed': return 'bg-gray-100 text-gray-800'
-    case 'cancelled': return 'bg-red-100 text-red-800'
-    default: return 'bg-gray-100 text-gray-800'
+    case 'scheduled': return 'bg-brand-100 text-brand-800'
+    case 'confirmed': return 'bg-success-100 text-success-800'
+    case 'in_progress': return 'bg-warning-100 text-warning-800'
+    case 'completed': return 'bg-surface-100 text-surface-800'
+    case 'cancelled': return 'bg-danger-100 text-danger-800'
+    default: return 'bg-surface-100 text-surface-800'
   }
 }
 
 function getPaymentStatusColor(status: string) {
   switch (status) {
-    case 'pending': return 'bg-yellow-100 text-yellow-800'
-    case 'paid': return 'bg-green-100 text-green-800'
-    case 'failed': return 'bg-red-100 text-red-800'
-    default: return 'bg-gray-100 text-gray-800'
+    case 'pending': return 'bg-warning-100 text-warning-800'
+    case 'paid': return 'bg-success-100 text-success-800'
+    case 'failed': return 'bg-danger-100 text-danger-800'
+    default: return 'bg-surface-100 text-surface-800'
   }
 }
 
@@ -451,7 +451,7 @@ export default function DoctorDashboardPage() {
             <div className="space-y-2">
               {templates.slice(0, 3).map((template) => (
                 <div key={template.id} className="flex items-start gap-3 p-3 rounded-lg border border-surface-100">
-                  <div className="w-1 h-10 bg-purple-500 rounded-full flex-shrink-0" />
+                  <div className="w-1 h-10 bg-brand-500 rounded-full flex-shrink-0" />
                   <div>
                     <p className="text-sm font-medium text-surface-900">{template.name}</p>
                     <p className="text-xs text-surface-500">{template.description || 'Sin descripción'}</p>
@@ -498,7 +498,7 @@ export default function DoctorDashboardPage() {
               <IconUsers className="w-4 h-4" />
               Buscar Pacientes
             </Link>
-            <Link href="/doctor/templates" className="flex items-center justify-center gap-2 px-4 py-3 bg-purple-600 text-white text-sm font-medium rounded-lg hover:bg-purple-700 transition-colors">
+            <Link href="/doctor/templates" className="flex items-center justify-center gap-2 px-4 py-3 bg-brand-600 text-white text-sm font-medium rounded-lg hover:bg-brand-700 transition-colors">
               <IconClipboard className="w-4 h-4" />
               Gestionar Plantillas
             </Link>

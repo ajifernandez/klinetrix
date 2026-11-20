@@ -52,6 +52,14 @@ class Consultation(Base):
     duration_minutes = Column(Integer, default=30)
     status = Column(String, default=ConsultationStatus.PENDING)
 
+    # Billing
+    service_id = Column(Integer, ForeignKey("clinic_services.id"), nullable=True)
+    price = Column(Numeric(10, 2), nullable=True)
+
+    # Reminder bookkeeping (so the scheduler never double-sends)
+    reminder_24h_sent_at = Column(DateTime, nullable=True)
+    reminder_1h_sent_at = Column(DateTime, nullable=True)
+
     # Video consultation
     jitsi_room_name = Column(String, nullable=True)
     jitsi_room_url = Column(String, nullable=True)
@@ -80,6 +88,7 @@ class Payment(Base):
     amount = Column(Numeric(10, 2), nullable=False)
     currency = Column(String, default="EUR")
     status = Column(String, default=PaymentStatus.PENDING)
+    method = Column(String, nullable=True, default="card")  # card | cash | transfer | insurance
 
     # Stripe integration
     stripe_payment_intent_id = Column(String, nullable=True, unique=True)

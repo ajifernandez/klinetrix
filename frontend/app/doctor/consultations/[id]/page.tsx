@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useEffect, useMemo, useState } from 'react'
 import { useRouter, useParams } from 'next/navigation'
 import { getApiBase, getToken } from '@/lib/api'
+import SidebarLayout from '@/components/ui/layout'
 
 type Consultation = {
   id: number
@@ -62,12 +63,12 @@ function formatTime(iso: string) {
 
 function getStatusColor(status: string) {
   switch (status) {
-    case 'pending': return 'bg-yellow-100 text-yellow-800'
-    case 'confirmed': return 'bg-green-100 text-green-800'
-    case 'in_progress': return 'bg-blue-100 text-blue-800'
-    case 'completed': return 'bg-gray-100 text-gray-800'
-    case 'cancelled': return 'bg-red-100 text-red-800'
-    default: return 'bg-gray-100 text-gray-800'
+    case 'pending': return 'bg-warning-100 text-warning-800'
+    case 'confirmed': return 'bg-success-100 text-success-800'
+    case 'in_progress': return 'bg-brand-100 text-brand-800'
+    case 'completed': return 'bg-surface-100 text-surface-800'
+    case 'cancelled': return 'bg-danger-100 text-danger-800'
+    default: return 'bg-surface-100 text-surface-800'
   }
 }
 
@@ -236,131 +237,58 @@ export default function DoctorConsultationDetailPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100">
-        <header className="bg-white shadow-sm border-b border-gray-200">
-          <div className="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between">
-            <div>
-              <h1 className="text-2xl font-bold text-gray-900">💼 Consulta</h1>
-              <p className="text-sm text-gray-600">Cargando detalles...</p>
-            </div>
-            <div className="flex items-center gap-4">
-              <Link href="/doctor" className="text-sm text-blue-600 hover:text-blue-800 font-medium">
-                🏠 Dashboard
-              </Link>
-              <button onClick={logout} className="text-sm text-gray-600 hover:text-gray-900 font-medium">
-                Cerrar sesión
-              </button>
-            </div>
-          </div>
-        </header>
-        <main className="max-w-7xl mx-auto px-6 py-8">
+      <SidebarLayout title="Consulta" subtitle="Cargando detalles...">
           <div className="bg-white rounded-lg shadow-md p-8 text-center">
             <div className="inline-flex items-center">
-              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
-              <span className="ml-3 text-gray-600">Cargando consulta...</span>
+              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-brand-600"></div>
+              <span className="ml-3 text-surface-600">Cargando consulta...</span>
             </div>
           </div>
-        </main>
-      </div>
+        </SidebarLayout>
     )
   }
 
   if (error) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100">
-        <header className="bg-white shadow-sm border-b border-gray-200">
-          <div className="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between">
-            <div>
-              <h1 className="text-2xl font-bold text-gray-900">💼 Consulta</h1>
-              <p className="text-sm text-gray-600">Error</p>
-            </div>
-            <div className="flex items-center gap-4">
-              <Link href="/doctor" className="text-sm text-blue-600 hover:text-blue-800 font-medium">
-                🏠 Dashboard
-              </Link>
-              <button onClick={logout} className="text-sm text-gray-600 hover:text-gray-900 font-medium">
-                Cerrar sesión
-              </button>
-            </div>
-          </div>
-        </header>
-        <main className="max-w-7xl mx-auto px-6 py-8">
+      <SidebarLayout title="Consulta" subtitle="Error">
           <div className="bg-white rounded-lg shadow-md p-8 text-center">
             <div className="text-6xl mb-4">❌</div>
-            <div className="text-lg font-medium text-gray-900 mb-2">Error</div>
-            <p className="text-sm text-gray-600 mb-4">{error}</p>
+            <div className="text-lg font-medium text-surface-900 mb-2">Error</div>
+            <p className="text-sm text-surface-600 mb-4">{error}</p>
             <button
               onClick={loadConsultation}
-              className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors"
+              className="px-4 py-2 bg-brand-600 text-white rounded-md hover:bg-brand-700 transition-colors"
             >
               Reintentar
             </button>
           </div>
-        </main>
-      </div>
+        </SidebarLayout>
     )
   }
 
   if (!consultation) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100">
-        <header className="bg-white shadow-sm border-b border-gray-200">
-          <div className="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between">
-            <div>
-              <h1 className="text-2xl font-bold text-gray-900">💼 Consulta</h1>
-              <p className="text-sm text-gray-600">No encontrada</p>
-            </div>
-            <div className="flex items-center gap-4">
-              <Link href="/doctor" className="text-sm text-blue-600 hover:text-blue-800 font-medium">
-                🏠 Dashboard
-              </Link>
-              <button onClick={logout} className="text-sm text-gray-600 hover:text-gray-900 font-medium">
-                Cerrar sesión
-              </button>
-            </div>
-          </div>
-        </header>
-        <main className="max-w-7xl mx-auto px-6 py-8">
+      <SidebarLayout title="Consulta" subtitle="No encontrada">
           <div className="bg-white rounded-lg shadow-md p-8 text-center">
             <div className="text-6xl mb-4">🔍</div>
-            <div className="text-lg font-medium text-gray-900 mb-2">Consulta no encontrada</div>
-            <p className="text-sm text-gray-600 mb-4">La consulta solicitada no existe o no tienes acceso a ella.</p>
+            <div className="text-lg font-medium text-surface-900 mb-2">Consulta no encontrada</div>
+            <p className="text-sm text-surface-600 mb-4">La consulta solicitada no existe o no tienes acceso a ella.</p>
             <Link
               href="/doctor"
-              className="inline-block px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors"
+              className="inline-block px-4 py-2 bg-brand-600 text-white rounded-md hover:bg-brand-700 transition-colors"
             >
               Volver al Dashboard
             </Link>
           </div>
-        </main>
-      </div>
+        </SidebarLayout>
     )
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100">
-      <header className="bg-white shadow-sm border-b border-gray-200">
-        <div className="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between">
-          <div>
-            <h1 className="text-2xl font-bold text-gray-900">💼 Consulta #{consultation.id}</h1>
-            <p className="text-sm text-gray-600">
-              {consultation.specialty} - {formatDate(consultation.scheduled_at)}
-            </p>
-          </div>
-          <div className="flex items-center gap-4">
-            <Link href="/doctor" className="text-sm text-blue-600 hover:text-blue-800 font-medium">
-              🏠 Dashboard
-            </Link>
-            <button onClick={logout} className="text-sm text-gray-600 hover:text-gray-900 font-medium">
-              Cerrar sesión
-            </button>
-          </div>
-        </div>
-      </header>
-
-      <main className="max-w-7xl mx-auto px-6 py-8">
+    <SidebarLayout title={`Consulta #${consultation.id}`} subtitle={`${consultation.specialty} - ${formatDate(consultation.scheduled_at)}`}>
+      <div>
         {error && (
-          <div className="rounded-md bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700 mb-6">
+          <div className="rounded-md bg-danger-50 border border-danger-200 px-4 py-3 text-sm text-danger-700 mb-6">
             {error}
           </div>
         )}
@@ -369,15 +297,15 @@ export default function DoctorConsultationDetailPage() {
           {/* Left Column - Patient Info & Video */}
           <div className="lg:col-span-1 space-y-6">
             <div className="bg-white rounded-lg shadow-md p-6">
-              <h2 className="text-lg font-semibold text-gray-900 mb-4">👤 Paciente</h2>
+              <h2 className="text-lg font-semibold text-surface-900 mb-4">👤 Paciente</h2>
               <div className="space-y-3">
                 <div>
-                  <div className="text-sm font-medium text-gray-900">
+                  <div className="text-sm font-medium text-surface-900">
                     {consultation.patient?.full_name || 'Sin nombre'}
                   </div>
-                  <div className="text-xs text-gray-500">{consultation.patient?.email}</div>
+                  <div className="text-xs text-surface-500">{consultation.patient?.email}</div>
                 </div>
-                <div className="text-sm text-gray-600">
+                <div className="text-sm text-surface-600">
                   <div>📞 {consultation.patient?.phone || 'No registrado'}</div>
                   <div>🆔 ID: {consultation.patient?.id}</div>
                 </div>
@@ -385,7 +313,7 @@ export default function DoctorConsultationDetailPage() {
               <div className="mt-4 pt-4 border-t space-y-2">
                 <button
                   onClick={() => setShowHistoryModal(true)}
-                  className="w-full text-sm px-3 py-2 bg-blue-100 text-blue-700 rounded hover:bg-blue-200 transition-colors"
+                  className="w-full text-sm px-3 py-2 bg-brand-100 text-brand-700 rounded hover:bg-brand-200 transition-colors"
                 >
                   📋 Ver Historia Clínica
                 </button>
@@ -393,18 +321,18 @@ export default function DoctorConsultationDetailPage() {
             </div>
 
             <div className="bg-white rounded-lg shadow-md p-6">
-              <h2 className="text-lg font-semibold text-gray-900 mb-4">🎥 Videoconsulta</h2>
+              <h2 className="text-lg font-semibold text-surface-900 mb-4">🎥 Videoconsulta</h2>
               {consultation.jitsi_room_url ? (
                 <div className="space-y-4">
                   <div>
-                    <div className="text-sm font-medium text-gray-900">Sala Jitsi</div>
-                    <div className="text-sm text-gray-600 font-mono">
+                    <div className="text-sm font-medium text-surface-900">Sala Jitsi</div>
+                    <div className="text-sm text-surface-600 font-mono">
                       {consultation.jitsi_room_name}
                     </div>
                   </div>
                   <div>
-                    <div className="text-sm font-medium text-gray-900">Enlace</div>
-                    <div className="text-xs text-blue-600 break-all">
+                    <div className="text-sm font-medium text-surface-900">Enlace</div>
+                    <div className="text-xs text-brand-600 break-all">
                       {consultation.jitsi_room_url}
                     </div>
                   </div>
@@ -412,40 +340,40 @@ export default function DoctorConsultationDetailPage() {
                     onClick={handleStartVideo}
                     className={`w-full px-4 py-3 rounded-md transition-colors font-medium ${
                       videoStarted 
-                        ? 'bg-gray-600 text-white hover:bg-gray-700' 
-                        : 'bg-green-600 text-white hover:bg-green-700'
+                        ? 'bg-surface-600 text-white hover:bg-surface-700' 
+                        : 'bg-success-600 text-white hover:bg-success-700'
                     }`}
                   >
                     {videoStarted ? '🎥 Video en Progreso' : '🎥 Iniciar Videoconsulta'}
                   </button>
                   {videoStarted && (
-                    <p className="text-xs text-gray-500 text-center">
+                    <p className="text-xs text-surface-500 text-center">
                       La videoconsulta se abrió en una nueva pestaña
                     </p>
                   )}
                 </div>
               ) : (
                 <div className="text-center py-4">
-                  <div className="text-gray-500">No hay sala de video configurada</div>
+                  <div className="text-surface-500">No hay sala de video configurada</div>
                 </div>
               )}
             </div>
 
             <div className="bg-white rounded-lg shadow-md p-6">
-              <h2 className="text-lg font-semibold text-gray-900 mb-4">📅 Detalles</h2>
+              <h2 className="text-lg font-semibold text-surface-900 mb-4">📅 Detalles</h2>
               <div className="space-y-3">
                 <div>
-                  <div className="text-sm font-medium text-gray-900">Fecha y Hora</div>
-                  <div className="text-sm text-gray-600">
+                  <div className="text-sm font-medium text-surface-900">Fecha y Hora</div>
+                  <div className="text-sm text-surface-600">
                     {formatDateTime(consultation.scheduled_at)}
                   </div>
                 </div>
                 <div>
-                  <div className="text-sm font-medium text-gray-900">Duración</div>
-                  <div className="text-sm text-gray-600">{consultation.duration_minutes} minutos</div>
+                  <div className="text-sm font-medium text-surface-900">Duración</div>
+                  <div className="text-sm text-surface-600">{consultation.duration_minutes} minutos</div>
                 </div>
                 <div>
-                  <div className="text-sm font-medium text-gray-900">Estado</div>
+                  <div className="text-sm font-medium text-surface-900">Estado</div>
                   <span className={`px-2 py-1 rounded-full text-xs font-medium ${getStatusColor(consultation.status)}`}>
                     {getStatusText(consultation.status)}
                   </span>
@@ -457,10 +385,10 @@ export default function DoctorConsultationDetailPage() {
           {/* Right Column - Notes & History */}
           <div className="lg:col-span-2 space-y-6">
             <div className="bg-white rounded-lg shadow-md p-6">
-              <h2 className="text-lg font-semibold text-gray-900 mb-4">📝 Notas de Consulta</h2>
+              <h2 className="text-lg font-semibold text-surface-900 mb-4">📝 Notas de Consulta</h2>
               <div className="space-y-4">
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                  <label className="block text-sm font-medium text-surface-700 mb-1">
                     Motivo Principal
                   </label>
                   <textarea
@@ -473,7 +401,7 @@ export default function DoctorConsultationDetailPage() {
                 </div>
                 
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                  <label className="block text-sm font-medium text-surface-700 mb-1">
                     Antecedentes
                   </label>
                   <textarea
@@ -486,7 +414,7 @@ export default function DoctorConsultationDetailPage() {
                 </div>
                 
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                  <label className="block text-sm font-medium text-surface-700 mb-1">
                     Evaluación
                   </label>
                   <textarea
@@ -499,7 +427,7 @@ export default function DoctorConsultationDetailPage() {
                 </div>
                 
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                  <label className="block text-sm font-medium text-surface-700 mb-1">
                     Plan
                   </label>
                   <textarea
@@ -513,7 +441,7 @@ export default function DoctorConsultationDetailPage() {
                 
                 <div className="grid grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                    <label className="block text-sm font-medium text-surface-700 mb-1">
                       Alergias
                     </label>
                     <textarea
@@ -525,7 +453,7 @@ export default function DoctorConsultationDetailPage() {
                     />
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                    <label className="block text-sm font-medium text-surface-700 mb-1">
                       Medicamentos
                     </label>
                     <textarea
@@ -542,7 +470,7 @@ export default function DoctorConsultationDetailPage() {
                   <button
                     onClick={handleSaveNotes}
                     disabled={savingNotes}
-                    className="px-6 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors disabled:opacity-50"
+                    className="px-6 py-2 bg-brand-600 text-white rounded-md hover:bg-brand-700 transition-colors disabled:opacity-50"
                   >
                     {savingNotes ? 'Guardando...' : '💾 Guardar Notas'}
                   </button>
@@ -551,7 +479,7 @@ export default function DoctorConsultationDetailPage() {
             </div>
           </div>
         </div>
-      </main>
+      </div>
 
       {/* History Modal */}
       {showHistoryModal && (
@@ -559,12 +487,12 @@ export default function DoctorConsultationDetailPage() {
           <div className="bg-white rounded-lg shadow-xl max-w-4xl max-h-[80vh] overflow-hidden">
             <div className="p-6 border-b">
               <div className="flex items-center justify-between">
-                <h3 className="text-lg font-semibold text-gray-900">
+                <h3 className="text-lg font-semibold text-surface-900">
                   📋 Historia Clínica - {consultation.patient?.full_name}
                 </h3>
                 <button
                   onClick={() => setShowHistoryModal(false)}
-                  className="text-gray-400 hover:text-gray-600"
+                  className="text-surface-400 hover:text-surface-600"
                 >
                   ✕
                 </button>
@@ -576,10 +504,10 @@ export default function DoctorConsultationDetailPage() {
                   {patientHistory.map((record) => (
                     <div key={record.id} className="border rounded-lg p-4">
                       <div className="flex items-center justify-between mb-2">
-                        <span className="text-sm font-medium text-gray-900">
+                        <span className="text-sm font-medium text-surface-900">
                           Nota #{record.id}
                         </span>
-                        <span className="text-xs text-gray-500">
+                        <span className="text-xs text-surface-500">
                           {formatDateTime(record.created_at)}
                         </span>
                       </div>
@@ -621,13 +549,13 @@ export default function DoctorConsultationDetailPage() {
               ) : (
                 <div className="text-center py-8">
                   <div className="text-4xl mb-2">📋</div>
-                  <div className="text-sm text-gray-600">No hay registros previos</div>
+                  <div className="text-sm text-surface-600">No hay registros previos</div>
                 </div>
               )}
             </div>
           </div>
         </div>
       )}
-    </div>
+    </SidebarLayout>
   )
 }

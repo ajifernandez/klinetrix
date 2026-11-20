@@ -3,10 +3,11 @@ import os
 from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import text
+from sqlalchemy import func, text
 from sqlalchemy.orm import Session
 
 from app.api.auth import get_current_user
+from app.core.permissions import clinic_scoped, has_perm
 from app.db.session import get_db
 from app.models.consultation import Consultation, ConsultationStatus
 from app.models.user import User, Patient
@@ -38,8 +39,7 @@ def get_metrics(
     db: Session = Depends(get_db),
 ):
     """Get system metrics. Admin only."""
-    role = getattr(current_user, "role", None)
-    if not current_user.is_superuser and role not in ("owner", "medical_admin"):
+    if not has_perm(current_user, "monitoring.view"):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized")
 
     now = datetime.utcnow()
@@ -47,23 +47,26 @@ def get_metrics(
     yesterday = today - timedelta(days=1)
     week_ago = today - timedelta(days=7)
 
+    def C():
+        return clinic_scoped(db.query(Consultation), Consultation, current_user)
+
     # Consultation metrics
-    consultations_today = db.query(Consultation).filter(
+    consultations_today = C().filter(
         Consultation.scheduled_at >= today
     ).count()
 
-    consultations_completed_today = db.query(Consultation).filter(
+    consultations_completed_today = C().filter(
         Consultation.status == ConsultationStatus.COMPLETED,
         Consultation.ended_at >= today,
     ).count()
 
-    consultations_this_week = db.query(Consultation).filter(
+    consultations_this_week = C().filter(
         Consultation.scheduled_at >= week_ago
     ).count()
 
     # Average video duration (in minutes) for completed consultations this week
     completed = (
-        db.query(Consultation)
+        C()
         .filter(
             Consultation.status == ConsultationStatus.COMPLETED,
             Consultation.started_at >= week_ago,
@@ -81,11 +84,11 @@ def get_metrics(
         avg_duration = round(total_minutes / len(completed), 1)
 
     # User counts
-    total_doctors = db.query(User).filter(
+    total_doctors = clinic_scoped(db.query(User), User, current_user).filter(
         User.is_medical_professional.is_(True)
     ).count()
 
-    total_patients = db.query(Patient).count()
+    total_patients = clinic_scoped(db.query(Patient), Patient, current_user).count()
 
     total_clinics = db.query(Clinic).count()
 
@@ -119,8 +122,7 @@ def get_usage_summary(
     db: Session = Depends(get_db),
 ):
     """Get usage summary for the last N days. Admin only."""
-    role = getattr(current_user, "role", None)
-    if not current_user.is_superuser and role not in ("owner", "medical_admin"):
+    if not has_perm(current_user, "monitoring.view"):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized")
 
     since = datetime.utcnow() - timedelta(days=days)
@@ -128,7 +130,7 @@ def get_usage_summary(
     # Status breakdown
     status_counts = {}
     for s in ConsultationStatus:
-        count = db.query(Consultation).filter(
+        count = clinic_scoped(db.query(Consultation), Consultation, current_user).filter(
             Consultation.scheduled_at >= since,
             Consultation.status == s.value,
         ).count()
@@ -138,7 +140,7 @@ def get_usage_summary(
     # Specialty breakdown
     specialty_counts = {}
     results = (
-        db.query(Consultation.specialty, db.func.count(Consultation.id))
+        clinic_scoped(db.query(Consultation.specialty, func.count(Consultation.id)), Consultation, current_user)
         .filter(Consultation.scheduled_at >= since)
         .group_by(Consultation.specialty)
         .all()

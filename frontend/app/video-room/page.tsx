@@ -1,6 +1,7 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
+import { Suspense, useEffect, useRef } from 'react'
+import { useSearchParams } from 'next/navigation'
 
 declare global {
   interface Window {
@@ -8,13 +9,18 @@ declare global {
   }
 }
 
-export default function VideoRoom() {
+function VideoRoom() {
   const jitsiContainerRef = useRef<HTMLDivElement>(null)
+  const params = useSearchParams()
+  // doctor and patient must land in the SAME room: it comes from the consultation (?room=)
+  const room = params.get('room')
+  const domain = params.get('domain') || process.env.NEXT_PUBLIC_JITSI_DOMAIN || 'meet.jit.si'
 
   useEffect(() => {
-    // Load Jitsi External API script
+    if (!room) return
+    // Load Jitsi External API script from the same (self-hosted) Jitsi domain
     const script = document.createElement('script')
-    script.src = 'https://meet.jit.si/external_api.js'
+    script.src = `https://${domain}/external_api.js`
     script.async = true
     script.onload = () => initJitsi()
     document.body.appendChild(script)
@@ -22,14 +28,12 @@ export default function VideoRoom() {
     return () => {
       document.body.removeChild(script)
     }
-  }, [])
+  }, [room, domain])
 
   const initJitsi = () => {
     if (jitsiContainerRef.current && window.JitsiMeetExternalAPI) {
-      // Use self-hosted Jitsi domain from environment variable
-      const domain = process.env.NEXT_PUBLIC_JITSI_DOMAIN || 'meet.yourdomain.com'
       const options = {
-        roomName: `TelemedRoom_${Date.now()}`,
+        roomName: room!,
         width: '100%',
         height: 600,
         parentNode: jitsiContainerRef.current,
@@ -68,8 +72,12 @@ export default function VideoRoom() {
         </div>
       </header>
       <div className="flex-1 p-0">
-        <div ref={jitsiContainerRef} className="w-full h-full bg-surface-950" />
+        {room ? <div ref={jitsiContainerRef} className="w-full h-full bg-surface-950" /> : <p className="p-8 text-surface-300 text-sm">Falta el identificador de la sala. Abre la videoconsulta desde tu cita.</p>}
       </div>
     </div>
   )
+}
+
+export default function VideoRoomPage() {
+  return <Suspense fallback={null}><VideoRoom /></Suspense>
 }

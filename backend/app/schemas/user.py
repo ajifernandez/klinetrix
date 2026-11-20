@@ -25,6 +25,8 @@ class UserUpdate(BaseModel):
 
 class User(UserBase):
     id: int
+    clinic_id: Optional[int] = None
+    commission_pct: Optional[float] = None
     is_active: bool
     is_superuser: bool
     is_first_login: bool
@@ -34,6 +36,23 @@ class User(UserBase):
 
     class Config:
         from_attributes = True
+
+
+class ClinicBrief(BaseModel):
+    id: int
+    name: str
+    logo_url: Optional[str] = None
+    primary_color: Optional[str] = None
+    status: Optional[str] = None
+    plan_name: Optional[str] = None
+
+
+class UserMe(User):
+    """/auth/me: user + everything the frontend needs to build its menu."""
+    permissions: list[str] = []
+    addons: list[str] = []
+    clinic: Optional[ClinicBrief] = None
+    home: str = "/"
 
 
 class UserLogin(BaseModel):
@@ -72,6 +91,7 @@ class TemporaryPasswordLogin(BaseModel):
 class MedicalProfessionalRegister(BaseModel):
     email: EmailStr
     full_name: str
-    license_number: str
-    specialty: str
-    registration_token: str  # Token para validar el registro privado
+    license_number: Optional[str] = None
+    specialty: Optional[str] = None
+    role: str = "specialist"
+    registration_token: Optional[str] = None  # reserved for private registration

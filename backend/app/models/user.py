@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Integer, String
+from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Integer, Numeric, String, event
 from sqlalchemy.orm import relationship
 
 from app.core.encrypted_type import EncryptedString
@@ -28,6 +28,8 @@ class User(Base):
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
     last_login = Column(DateTime, nullable=True)
+    # % of each collected fee that the clinic pays this professional (settlements)
+    commission_pct = Column(Numeric(5, 2), nullable=True, default=0)
 
     # Multi-tenancy
     clinic_id = Column(Integer, ForeignKey("clinics.id"), nullable=True)
@@ -43,6 +45,10 @@ class Patient(Base):
     full_name = Column(EncryptedString, index=True)
     email = Column(EncryptedString, unique=True, index=True)
     phone = Column(EncryptedString)
+    tax_id = Column(EncryptedString, nullable=True)
+    address = Column(EncryptedString, nullable=True)
+    # Blind index: Fernet is non-deterministic, so lookups by email use this HMAC instead.
+    email_hash = Column(String(64), index=True, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
 
     # Multi-tenancy
@@ -51,3 +57,13 @@ class Patient(Base):
     consultations = relationship("Consultation", back_populates="patient")
     clinical_records = relationship("ClinicalRecord", back_populates="patient")
     clinic = relationship("Clinic", back_populates="patients")
+
+
+def _set_email_hash(mapper, connection, target):
+    from app.core.security import blind_index
+
+    target.email_hash = blind_index(target.email)
+
+
+event.listen(Patient, "before_insert", _set_email_hash)
+event.listen(Patient, "before_update", _set_email_hash)

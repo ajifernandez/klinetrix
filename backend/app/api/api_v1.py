@@ -16,6 +16,10 @@ from app.api.prescriptions import router as prescriptions_router
 from app.api.waiting_room import router as waiting_room_router
 from app.api.impersonation import router as impersonation_router
 
+from app.api.addons import router as addons_router
+from app.api.clinic import router as clinic_router
+from app.api.platform import router as platform_router
+
 api_router = APIRouter()
 
 api_router.include_router(auth_router, prefix="/auth", tags=["authentication"])
@@ -33,3 +37,6 @@ api_router.include_router(video_router, prefix="/video", tags=["video"])
 api_router.include_router(templates_router, prefix="/templates", tags=["templates"])
 api_router.include_router(pdf_router, prefix="/pdf", tags=["pdf"])
 api_router.include_router(impersonation_router, prefix="/impersonation", tags=["impersonation"])
+api_router.include_router(clinic_router, prefix="/clinic", tags=["clinic"])
+api_router.include_router(platform_router, prefix="/platform", tags=["platform"])
+api_router.include_router(addons_router, prefix="/addons", tags=["addons"])

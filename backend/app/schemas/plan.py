@@ -2,7 +2,7 @@
 from datetime import datetime
 from typing import Optional
 
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 
 
 # ─── Plan ───────────────────────────────────────────────────────────────────
@@ -16,6 +16,8 @@ class PlanBase(BaseModel):
     doctors_limit: int = 5
     rooms_limit: int = 3
     storage_limit_gb: int = 10
+    included_users: int = 10
+    excess_user_price: float = 0.0
     excess_consultation_price: float = 0.0
     excess_doctor_price: float = 0.0
     excess_room_price: float = 0.0
@@ -35,6 +37,8 @@ class PlanUpdate(BaseModel):
     doctors_limit: Optional[int] = None
     rooms_limit: Optional[int] = None
     storage_limit_gb: Optional[int] = None
+    included_users: Optional[int] = None
+    excess_user_price: Optional[float] = None
     excess_consultation_price: Optional[float] = None
     excess_doctor_price: Optional[float] = None
     excess_room_price: Optional[float] = None
@@ -101,7 +105,10 @@ class InvoiceOut(BaseModel):
     plan_base_price: float
     excess_consultations: int
     excess_doctors: int
+    excess_users: int = 0
     excess_charges: float
+    addons_charges: float = 0.0
+    lines: list[dict] = []
     total_amount: float
     currency: str
     status: str
@@ -109,6 +116,25 @@ class InvoiceOut(BaseModel):
     paid_at: Optional[datetime] = None
     pdf_url: Optional[str] = None
     created_at: datetime
+
+    @field_validator("lines", mode="before")
+    @classmethod
+    def _parse_lines(cls, v):
+        if v is None:
+            return []
+        if isinstance(v, str):
+            import json
+
+            try:
+                return json.loads(v)
+            except ValueError:
+                return []
+        return v
+
+    @field_validator("excess_users", "addons_charges", mode="before")
+    @classmethod
+    def _none_to_zero(cls, v):
+        return v or 0
 
     class Config:
         from_attributes = True

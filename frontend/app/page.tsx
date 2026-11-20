@@ -21,7 +21,7 @@ export default function Home() {
               Iniciar sesión
             </Link>
             <Link
-              href="/reserva"
+              href="/booking"
               className="inline-flex items-center px-4 py-2 bg-brand-600 text-white text-sm font-medium rounded-lg hover:bg-brand-700 transition-colors"
             >
               Reservar cita
@@ -51,7 +51,7 @@ export default function Home() {
             </p>
             <div className="mt-10 flex flex-col sm:flex-row gap-4">
               <Link
-                href="/reserva"
+                href="/booking"
                 className="inline-flex items-center justify-center px-8 py-3.5 bg-brand-600 text-white font-medium rounded-lg hover:bg-brand-700 transition-colors text-base"
               >
                 Reservar consulta
@@ -117,8 +117,8 @@ export default function Home() {
             </p>
           </div>
           <div className="p-6 rounded-xl border border-surface-200 bg-white hover:shadow-md transition-shadow">
-            <div className="w-10 h-10 rounded-lg bg-purple-50 flex items-center justify-center mb-4">
-              <svg className="w-5 h-5 text-purple-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+            <div className="w-10 h-10 rounded-lg bg-brand-50 flex items-center justify-center mb-4">
+              <svg className="w-5 h-5 text-brand-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
               </svg>
             </div>
@@ -128,8 +128,8 @@ export default function Home() {
             </p>
           </div>
           <div className="p-6 rounded-xl border border-surface-200 bg-white hover:shadow-md transition-shadow">
-            <div className="w-10 h-10 rounded-lg bg-indigo-50 flex items-center justify-center mb-4">
-              <svg className="w-5 h-5 text-indigo-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+            <div className="w-10 h-10 rounded-lg bg-brand-50 flex items-center justify-center mb-4">
+              <svg className="w-5 h-5 text-brand-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
                 <line x1="12" y1="1" x2="12" y2="23" />
                 <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
               </svg>
@@ -140,8 +140,8 @@ export default function Home() {
             </p>
           </div>
           <div className="p-6 rounded-xl border border-surface-200 bg-white hover:shadow-md transition-shadow">
-            <div className="w-10 h-10 rounded-lg bg-rose-50 flex items-center justify-center mb-4">
-              <svg className="w-5 h-5 text-rose-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+            <div className="w-10 h-10 rounded-lg bg-danger-50 flex items-center justify-center mb-4">
+              <svg className="w-5 h-5 text-danger-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
                 <rect x="4" y="2" width="16" height="20" rx="2" />
                 <path d="M9 22v-4h6v4" />
               </svg>
@@ -157,7 +157,7 @@ export default function Home() {
       {/* Footer */}
       <footer className="border-t border-surface-200">
         <div className="max-w-7xl mx-auto px-6 py-8 flex items-center justify-between">
-          <p className="text-sm text-surface-500">© 2024 Telemed. Todos los derechos reservados.</p>
+          <p className="text-sm text-surface-500">© 2026 Telemed. Todos los derechos reservados.</p>
           <p className="text-sm text-surface-400">Cumplimiento RGPD · Datos encriptados · Video seguro</p>
         </div>
       </footer>

@@ -3,7 +3,9 @@
 import { useEffect, useState } from 'react'
 import { useSearchParams, useRouter } from 'next/navigation'
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080/api/v1'
+import { getApiBase, getToken } from '@/lib/api'
+
+const API_BASE = getApiBase()
 
 export default function WaitingRoomPage() {
   const searchParams = useSearchParams()
@@ -17,7 +19,7 @@ export default function WaitingRoomPage() {
   const [message, setMessage] = useState('Verificando tu posición en la sala de espera...')
   const [jitsiUrl, setJitsiUrl] = useState('')
 
-  const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null
+  const token = getToken()
 
   const checkStatus = async () => {
     if (!consultationId || !token) return

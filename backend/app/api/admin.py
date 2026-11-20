@@ -4,7 +4,9 @@ from sqlalchemy.orm import Session
 from sqlalchemy.orm import joinedload
 
 from app.api.auth import get_current_user
+from app.core.permissions import clinic_scoped, ensure_same_clinic, has_perm, require_perm
 from app.db.session import get_db
+from app.services import patients as patient_svc
 from app.models.consultation import Consultation, ConsultationStatus
 from app.models.user import Patient, User
 
@@ -13,6 +15,8 @@ router = APIRouter()
 
 class MedicalProfessionalUpdate(BaseModel):
     is_active: bool | None = None
+    is_medical_professional: bool | None = None
+    commission_pct: float | None = None
     role: str | None = None
     specialty: str | None = None
     full_name: str | None = None
@@ -27,17 +31,19 @@ class MedicalProfessionalOut(BaseModel):
     role: str | None = None
     is_active: bool
     is_medical_professional: bool
+    commission_pct: float | None = None
 
     class Config:
         from_attributes = True
 
 
 def _require_admin_clinic(current_user: User):
-    if current_user.is_superuser:
-        return
-    role = getattr(current_user, "role", None)
-    allowed = {"owner", "medical_admin", "administration", "reception"}
-    if role not in allowed:
+    """Back-office access: anyone who manages patients/agenda/staff for the clinic."""
+    if not (
+        has_perm(current_user, "patients.read")
+        or has_perm(current_user, "consultations.manage")
+        or has_perm(current_user, "staff.manage")
+    ):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized")
 
 
@@ -49,7 +55,7 @@ def list_medical_professionals(
     _require_admin_clinic(current_user)
 
     return (
-        db.query(User)
+        clinic_scoped(db.query(User), User, current_user)
         .filter(User.is_medical_professional.is_(True))
         .order_by(User.full_name.asc())
         .all()
@@ -63,15 +69,20 @@ def update_medical_professional(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    _require_admin_clinic(current_user)
+    if not has_perm(current_user, "staff.manage"):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized")
 
-    user = db.query(User).filter(User.id == user_id).first()
-    if not user or not user.is_medical_professional:
+    user = ensure_same_clinic(db.query(User).filter(User.id == user_id).first(), current_user)
+    if user.is_superuser:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+    if payload.role == "owner" and current_user.role != "owner" and not current_user.is_superuser:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only an owner can grant owner")
 
     data = payload.model_dump(exclude_unset=True)
     for k, v in data.items():
         setattr(user, k, v)
+    if "role" in data and data["role"] is not None and "is_medical_professional" not in data:
+        user.is_medical_professional = data["role"] == "specialist" or user.is_medical_professional
 
     db.commit()
     db.refresh(user)
@@ -97,14 +108,13 @@ def list_patients(
 ):
     _require_admin_clinic(current_user)
 
-    query = db.query(Patient)
-    if q:
-        term = f"%{q.strip()}%"
-        query = query.filter((Patient.email.ilike(term)) | (Patient.full_name.ilike(term)))
-    query = query.order_by(Patient.created_at.desc())
-    if limit and limit > 0:
-        query = query.limit(min(limit, 500))
-    return query.all()
+    rows = (
+        clinic_scoped(db.query(Patient), Patient, current_user)
+        .order_by(Patient.created_at.desc())
+        .all()
+    )
+    rows = patient_svc.search(rows, q)
+    return rows[: min(limit, 500)] if limit and limit > 0 else rows
 
 
 class AdminDoctorOut(BaseModel):
@@ -144,9 +154,8 @@ def list_consultations(
 ):
     _require_admin_clinic(current_user)
 
-    query = (
-        db.query(Consultation)
-        .options(joinedload(Consultation.patient), joinedload(Consultation.doctor))
+    query = clinic_scoped(db.query(Consultation), Consultation, current_user).options(
+        joinedload(Consultation.patient), joinedload(Consultation.doctor)
     )
 
     if day:
@@ -159,6 +168,8 @@ def list_consultations(
         end = start + timedelta(days=1)
         query = query.filter(Consultation.scheduled_at >= start).filter(Consultation.scheduled_at < end)
 
+    if not has_perm(current_user, "consultations.manage"):
+        doctor_id = current_user.id  # doctors only see their own agenda here
     if doctor_id is not None:
         query = query.filter(Consultation.doctor_id == doctor_id)
     if patient_id is not None:
@@ -217,14 +228,15 @@ def update_consultation(
 ):
     _require_admin_clinic(current_user)
 
-    consultation = (
+    consultation = ensure_same_clinic(
         db.query(Consultation)
         .options(joinedload(Consultation.patient), joinedload(Consultation.doctor))
         .filter(Consultation.id == consultation_id)
-        .first()
+        .first(),
+        current_user,
     )
-    if not consultation:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Consultation not found")
+    if not has_perm(current_user, "consultations.manage"):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized")
 
     data = payload.model_dump(exclude_unset=True)
 
@@ -242,7 +254,7 @@ def update_consultation(
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid status")
 
     if "doctor_id" in data and data["doctor_id"] is not None:
-        doctor = db.query(User).filter(User.id == data["doctor_id"]).first()
+        doctor = clinic_scoped(db.query(User), User, current_user).filter(User.id == data["doctor_id"]).first()
         if not doctor or not doctor.is_medical_professional:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Doctor not found")
 
@@ -272,3 +284,62 @@ def update_consultation(
         "patient": consultation.patient,
         "doctor": consultation.doctor,
     }
+
+
+class PatientCreate(BaseModel):
+    full_name: str
+    email: str
+    phone: str | None = None
+    tax_id: str | None = None
+    address: str | None = None
+
+
+class PatientUpdate(BaseModel):
+    full_name: str | None = None
+    phone: str | None = None
+    tax_id: str | None = None
+    address: str | None = None
+
+
+class PatientDetail(PatientOut):
+    tax_id: str | None = None
+    address: str | None = None
+
+
+@router.post("/patients", response_model=PatientDetail, status_code=201)
+def create_patient(
+    payload: PatientCreate,
+    current_user: User = Depends(require_perm("patients.write")),
+    db: Session = Depends(get_db),
+):
+    if patient_svc.find_by_email(db, current_user.clinic_id, payload.email):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Patient email already registered")
+    p = Patient(**payload.model_dump(), clinic_id=current_user.clinic_id)
+    db.add(p)
+    db.commit()
+    db.refresh(p)
+    return p
+
+
+@router.get("/patients/{patient_id}", response_model=PatientDetail)
+def get_patient(
+    patient_id: int,
+    current_user: User = Depends(require_perm("patients.read")),
+    db: Session = Depends(get_db),
+):
+    return ensure_same_clinic(db.query(Patient).filter(Patient.id == patient_id).first(), current_user)
+
+
+@router.patch("/patients/{patient_id}", response_model=PatientDetail)
+def update_patient(
+    patient_id: int,
+    payload: PatientUpdate,
+    current_user: User = Depends(require_perm("patients.write")),
+    db: Session = Depends(get_db),
+):
+    p = ensure_same_clinic(db.query(Patient).filter(Patient.id == patient_id).first(), current_user)
+    for k, v in payload.model_dump(exclude_unset=True).items():
+        setattr(p, k, v)
+    db.commit()
+    db.refresh(p)
+    return p

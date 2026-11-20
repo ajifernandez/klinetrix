@@ -13,6 +13,7 @@ from app.core.security import (
     verify_password,
 )
 from app.core.config import get_settings
+from app.core.permissions import ROLES, enabled_addons, home_for, perms_for
 from app.db.session import get_db
 from app.models.user import User
 from app.schemas.user import (
@@ -26,6 +27,7 @@ from app.schemas.user import User as UserSchema
 from app.schemas.user import (
     UserLogin,
     UserLoginResponse,
+    UserMe,
 )
 from app.services.email import get_email_service
 
@@ -154,17 +156,7 @@ def login(user_credentials: UserLogin, db: Session = Depends(get_db)):
     )
     refresh_token = create_refresh_token(data={"sub": str(user.id)})
 
-    # Determine dashboard URL based on user role
-    dashboard_url = "/"  # default fallback to landing page
-
-    if user.is_superuser:
-        dashboard_url = "/superadmin"
-    elif getattr(user, "role", None) in ["owner", "medical_admin", "admin"]:
-        dashboard_url = "/admin"
-    elif getattr(user, "role", None) in ["specialist"] or getattr(user, "is_medical_professional", False):
-        dashboard_url = "/doctor"
-    elif getattr(user, "role", None) in ["reception", "administration"]:
-        dashboard_url = "/admin"
+    dashboard_url = home_for(user)
 
     return {
         "access_token": access_token,
@@ -335,17 +327,25 @@ def register_medical_professional(
             status_code=status.HTTP_400_BAD_REQUEST, detail="Email already registered"
         )
 
+    if registration_data.role not in ROLES:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid role")
+    if registration_data.role == "owner" and not (
+        current_user.is_superuser or current_user.role == "owner"
+    ):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only an owner can create owners")
+
     # Check if license number already exists
-    existing_license = (
-        db.query(User)
-        .filter(User.license_number == registration_data.license_number)
-        .first()
-    )
-    if existing_license:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="License number already registered",
+    if registration_data.license_number:
+        existing_license = (
+            db.query(User)
+            .filter(User.license_number == registration_data.license_number)
+            .first()
         )
+        if existing_license:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="License number already registered",
+            )
 
     # Generate temporary password
     temp_password = generate_temporary_password()
@@ -356,9 +356,11 @@ def register_medical_professional(
     user = User(
         email=registration_data.email,
         full_name=registration_data.full_name,
-        license_number=registration_data.license_number,
+        license_number=registration_data.license_number or None,
         specialty=registration_data.specialty,
-        is_medical_professional=True,
+        role=registration_data.role,
+        clinic_id=current_user.clinic_id,
+        is_medical_professional=registration_data.role == "specialist",
         hashed_password=temp_password_hash,  # Will be replaced on first login
         temporary_password=temp_password_hash,
         temporary_password_expires=temp_password_expires,
@@ -383,6 +385,7 @@ def register_medical_professional(
     return {
         "message": "Medical professional registered successfully",
         "user_id": user.id,
+        "temporary_password": temp_password,  # shown once to the creating admin
     }
 
 
@@ -411,7 +414,23 @@ def refresh_access_token(request: UserLogin, db: Session = Depends(get_db)):
     }
 
 
-@router.get("/me", response_model=UserSchema)
-def get_current_user_info(current_user: User = Depends(get_current_user)):
-    """Get current user information"""
-    return current_user
+@router.get("/me", response_model=UserMe)
+def get_current_user_info(
+    current_user: User = Depends(get_current_user), db: Session = Depends(get_db)
+):
+    """Current user + permissions + clinic branding + enabled add-ons."""
+    clinic = current_user.clinic
+    return {
+        **UserSchema.model_validate(current_user).model_dump(),
+        "permissions": sorted(perms_for(current_user)),
+        "addons": enabled_addons(db, current_user.clinic_id),
+        "home": home_for(current_user),
+        "clinic": {
+            "id": clinic.id,
+            "name": clinic.name,
+            "logo_url": clinic.logo_url,
+            "primary_color": clinic.primary_color,
+            "status": clinic.status,
+            "plan_name": clinic.plan.name if clinic.plan else None,
+        } if clinic else None,
+    }
