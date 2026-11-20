@@ -1,7 +1,8 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useCallback } from 'react'
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import {
   IconStethoscope,
   IconUsers,
@@ -51,13 +52,55 @@ export default function SidebarLayout({
   title,
   subtitle,
   navItems,
-  logoHref = '/',
+  logoHref,
   logoutHref,
   onLogout,
   rightActions,
   impersonationBanner,
 }: SidebarLayoutProps) {
+  const router = useRouter()
   const [sidebarOpen, setSidebarOpen] = useState(true)
+
+  const handleLogoClick = useCallback(() => {
+    // If explicit logoHref is provided, use it
+    if (logoHref) {
+      router.push(logoHref)
+      return
+    }
+    // Determine dashboard from stored token
+    if (typeof window === 'undefined') return
+    if (localStorage.getItem('superadmin_token')) {
+      router.push('/superadmin')
+    } else if (localStorage.getItem('admin_token')) {
+      router.push('/admin')
+    } else if (localStorage.getItem('doctor_token')) {
+      router.push('/doctor')
+    } else if (localStorage.getItem('it_token')) {
+      router.push('/it/medical-professionals')
+    } else if (localStorage.getItem('impersonation_token')) {
+      // Check impersonation info for target role
+      const info = localStorage.getItem('impersonation_info')
+      if (info) {
+        try {
+          const parsed = JSON.parse(info)
+          const role = parsed?.target_user_role || parsed?.role
+          if (role === 'specialist') {
+            router.push('/doctor')
+          } else if (role === 'it_admin') {
+            router.push('/it/medical-professionals')
+          } else {
+            router.push('/admin')
+          }
+          return
+        } catch {
+          // fall through
+        }
+      }
+      router.push('/admin')
+    } else {
+      router.push('/')
+    }
+  }, [logoHref, router])
 
   return (
     <div className="min-h-screen bg-surface-50 flex">
@@ -69,14 +112,14 @@ export default function SidebarLayout({
       >
         {/* Logo */}
         <div className="h-16 flex items-center px-4 border-b border-surface-700">
-          <Link href={logoHref} className="flex items-center gap-3 flex-1 min-w-0">
+          <button onClick={handleLogoClick} className="flex items-center gap-3 flex-1 min-w-0 cursor-pointer">
             <div className="w-8 h-8 bg-brand-600 rounded-lg flex items-center justify-center flex-shrink-0">
               <IconStethoscope className="w-5 h-5 text-white" />
             </div>
             {sidebarOpen && (
               <span className="text-lg font-semibold truncate">Telemed</span>
             )}
-          </Link>
+          </button>
         </div>
 
         {/* Navigation */}
