@@ -9,8 +9,12 @@ import { Card } from '@/components/ui/components'
 import {
   IconUsers,
   IconCalendar,
-  IconSettings,
   IconHome,
+  IconDollarSign,
+  IconFileText,
+  IconShield,
+  IconActivity,
+  IconClipboard,
 } from '@/components/ui/icons'
 
 export default function AdminHomePage() {
@@ -74,7 +78,11 @@ export default function AdminHomePage() {
     { label: 'Personal', href: '/it/medical-professionals', icon: IconUsers },
     { label: 'Pacientes', href: '/admin/patients', icon: IconUsers },
     { label: 'Consultas', href: '/admin/consultations', icon: IconCalendar },
-    { label: 'Configuración', href: '/admin', icon: IconSettings },
+    { label: 'Pagos', href: '/admin/payments', icon: IconDollarSign },
+    { label: 'Prescripciones', href: '/admin/prescriptions', icon: IconFileText },
+    { label: 'Plantillas', href: '/doctor/templates', icon: IconClipboard },
+    { label: 'Audit Logs', href: '/admin/audit-logs', icon: IconShield },
+    { label: 'Monitorización', href: '/admin/monitoring', icon: IconActivity },
   ]
 
   const quickActions = [
@@ -93,11 +101,46 @@ export default function AdminHomePage() {
       color: 'bg-success-50 text-success-600',
     },
     {
-      title: 'Citas / Consultas',
-      description: 'Lista por día, reasignación, estado',
+      title: 'Consultas',
+      description: 'Citas por día, reasignación, estado',
       href: '/admin/consultations',
       icon: <IconCalendar className="w-6 h-6" />,
       color: 'bg-warning-50 text-warning-600',
+    },
+    {
+      title: 'Pagos',
+      description: 'Transacciones, cobros y pendientes',
+      href: '/admin/payments',
+      icon: <IconDollarSign className="w-6 h-6" />,
+      color: 'bg-brand-50 text-brand-600',
+    },
+    {
+      title: 'Prescripciones',
+      description: 'Recetas electrónicas y medicamentos',
+      href: '/admin/prescriptions',
+      icon: <IconFileText className="w-6 h-6" />,
+      color: 'bg-success-50 text-success-600',
+    },
+    {
+      title: 'Plantillas clínicas',
+      description: 'Plantillas de historia clínica reutilizables',
+      href: '/doctor/templates',
+      icon: <IconClipboard className="w-6 h-6" />,
+      color: 'bg-brand-50 text-brand-600',
+    },
+    {
+      title: 'Audit Logs',
+      description: 'Registro de auditoría RGPD',
+      href: '/admin/audit-logs',
+      icon: <IconShield className="w-6 h-6" />,
+      color: 'bg-warning-50 text-warning-600',
+    },
+    {
+      title: 'Monitorización',
+      description: 'Métricas del sistema y uso',
+      href: '/admin/monitoring',
+      icon: <IconActivity className="w-6 h-6" />,
+      color: 'bg-danger-50 text-danger-600',
     },
   ]
 
@@ -119,7 +162,7 @@ export default function AdminHomePage() {
         </Link>
       }
     >
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
         {quickActions.map((action) => (
           <Link key={action.href} href={action.href}>
             <Card className="hover:shadow-md transition-shadow cursor-pointer h-full">
