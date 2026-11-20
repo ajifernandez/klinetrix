@@ -63,13 +63,13 @@ export default function SuperadminPage() {
                 return
             }
 
-            const data = await res.json()
+            const data: ClinicSummary[] = await res.json()
             setClinics(data)
 
             // Calculate stats
-            const active = data.filter(c => c.status === 'active').length
-            const suspended = data.filter(c => c.status === 'suspended').length
-            const totalRevenue = data.reduce((sum, c) => sum + c.monthly_revenue, 0)
+            const active = data.filter((c: ClinicSummary) => c.status === 'active').length
+            const suspended = data.filter((c: ClinicSummary) => c.status === 'suspended').length
+            const totalRevenue = data.reduce((sum, c: ClinicSummary) => sum + c.monthly_revenue, 0)
 
             setStats({
                 total_clinics: data.length,
