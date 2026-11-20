@@ -15,6 +15,7 @@ import {
   IconHome,
   IconCalendar,
   IconArrowRight,
+  IconActivity,
 } from '@/components/ui/icons'
 
 type ClinicalRecord = {
