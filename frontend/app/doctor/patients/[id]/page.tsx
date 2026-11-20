@@ -370,7 +370,7 @@ export default function DoctorPatientDetailPage() {
       } : undefined}
       rightActions={
         <div className="flex items-center gap-3">
-          <Button variant="outline" size="sm" onClick={exportHistory}>
+          <Button variant="secondary" size="sm" onClick={exportHistory}>
             <IconFileText className="w-4 h-4" />
             Exportar PDF
           </Button>
@@ -491,7 +491,7 @@ export default function DoctorPatientDetailPage() {
                 Nueva nota clínica
               </Button>
               <Button
-                variant="outline"
+                variant="secondary"
                 size="sm"
                 className="w-full justify-start"
                 onClick={() => setActiveTab('notes')}
@@ -500,7 +500,7 @@ export default function DoctorPatientDetailPage() {
                 Ver historial
               </Button>
               <Button
-                variant="outline"
+                variant="secondary"
                 size="sm"
                 className="w-full justify-start"
                 onClick={exportHistory}
@@ -888,7 +888,7 @@ export default function DoctorPatientDetailPage() {
                 <Button variant="primary" size="sm" onClick={handleUpdateRecord} disabled={saving}>
                   {saving ? 'Guardando...' : 'Actualizar'}
                 </Button>
-                <Button variant="outline" size="sm" onClick={() => { handleDelete(selectedRecord.id); setShowModal(false) }}>
+                <Button variant="secondary" size="sm" onClick={() => { handleDelete(selectedRecord.id); setShowModal(false) }}>
                   Eliminar
                 </Button>
               </div>
