@@ -77,6 +77,14 @@ class EmailService:
         except Exception as e:
             return {"success": False, "error": str(e)}
 
+    def send_dunning_email(self, to_email: str, full_name: str, d: dict):
+        locked = d["stage"] == "locked"
+        subject = ("Cuenta bloqueada por impago" if locked else "No hemos podido cobrar tu factura") + f" {d['invoice_number']}"
+        body = (f"<p>Hola {full_name},</p><p>No hemos podido cobrar la factura {d['invoice_number']} ({d['amount']:.2f} €): {d['reason']}.</p>"
+                + ("<p><b>Tu cuenta ha sido bloqueada.</b> Entra con un administrador, actualiza la tarjeta en Suscripción y paga la factura para reactivarla.</p>"
+                   if locked else f"<p>Es el intento {d['attempts']}. Volveremos a intentarlo mañana; puedes actualizar tu tarjeta en Suscripción para evitar el bloqueo.</p>"))
+        SendGridAPIClient(self.api_key).send(Mail(from_email=(self.from_email, self.from_name), to_emails=to_email, subject=subject, html_content=body))
+
     def send_portal_link(self, to_email: str, full_name: str, url: str, clinic_name: str):
         message = Mail(from_email=(self.from_email, self.from_name), to_emails=to_email,
                        subject=f"Tu acceso al portal de {clinic_name}",
@@ -238,6 +246,12 @@ class DevEmailService:
         print("\n--- DEV EMAIL (24h reminder) ---")
         print(f"To: {to_email}")
         print(body)
+        print("--- END DEV EMAIL ---\n")
+
+    @staticmethod
+    def send_dunning_email(to_email: str, full_name: str, d: dict):
+        print("\n--- DEV EMAIL (dunning) ---")
+        print(f"To: {to_email} · {d['stage']} · factura {d['invoice_number']} · intento {d['attempts']} · {d['reason']}")
         print("--- END DEV EMAIL ---\n")
 
     @staticmethod

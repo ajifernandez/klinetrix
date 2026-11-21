@@ -5,6 +5,7 @@ import SidebarLayout from '@/components/ui/layout'
 import { Alert, Button, Card, Input, Spinner } from '@/components/ui/components'
 import { api } from '@/lib/api'
 import { useAction, useLoad } from '@/lib/hooks'
+import { useSession } from '@/lib/session'
 
 const FIELDS: [string, string, string?][] = [
   ['name', 'Nombre comercial'], ['legal_name', 'Razón social'], ['tax_id', 'CIF / NIF'],
@@ -14,7 +15,20 @@ const FIELDS: [string, string, string?][] = [
   ['slot_minutes', 'Agenda: minutos por hueco', 'number'],
 ]
 
+function LabKey() {
+  const [k, setK] = useState<any>(null)
+  const act = useAction()
+  return (
+    <div className="mt-6 pt-6 border-t border-surface-200">
+      <div className="text-sm font-medium text-surface-800">Integración con laboratorio</div>
+      <p className="text-xs text-surface-500 mb-2">Tu laboratorio envía los resultados con <code>POST {'{dominio}'}/api/v1/labs/import</code> y la cabecera <code>X-Lab-Key</code>. Identifica al paciente por email o NIF.</p>
+      {k ? <input readOnly value={k.api_key} onFocus={(e) => e.target.select()} className="w-full px-3 py-2 border border-surface-300 rounded-lg text-xs font-mono" /> : <Button size="sm" variant="secondary" disabled={act.busy} onClick={() => act.run(async () => setK(await api<any>('/labs/api-key')))}>Mostrar clave de API</Button>}
+    </div>
+  )
+}
+
 export default function ClinicSettingsPage() {
+  const { session } = useSession()
   const { data, loading, reload } = useLoad<any>('/clinic/settings')
   const [form, setForm] = useState<any>({})
   const [saved, setSaved] = useState(false)
@@ -65,6 +79,7 @@ export default function ClinicSettingsPage() {
               <Input key={k} label={label} type={t || 'text'} value={form[k] ?? ''} onChange={(e) => { setSaved(false); setForm({ ...form, [k]: e.target.value }) }} />
             ))}
           </div>
+          {session?.addons.includes('lab_integration') && <LabKey />}
           <p className="text-xs text-surface-500 mt-3">Enlace público de reservas: <code>/booking?clinic={data?.slug}</code></p>
           <div className="mt-6"><Button onClick={save} disabled={act.busy}>Guardar cambios</Button></div>
         </Card>

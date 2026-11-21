@@ -50,7 +50,11 @@ function layout(items: AgendaItem[]) {
   return out
 }
 
+export type AgendaBlock = { id: number; doctor_id: number | null; start: string; end: string; reason: string | null }
+
 type Props = {
+  blocks?: AgendaBlock[]
+  onBlock?: (b: AgendaBlock) => void
   weekStart: Date
   days?: number                       // 7 = week, 1 = day
   items: AgendaItem[]
@@ -64,7 +68,7 @@ type Props = {
   onMove: (item: AgendaItem, date: string, time: string) => void
 }
 
-export default function WeekCalendar({ weekStart, days = 7, items, startHour, endHour, slotMinutes, colorByDoctor, doctorIndex = {}, onSlot, onSelect, onMove }: Props) {
+export default function WeekCalendar({ blocks = [], onBlock, weekStart, days = 7, items, startHour, endHour, slotMinutes, colorByDoctor, doctorIndex = {}, onSlot, onSelect, onMove }: Props) {
   const hours = Array.from({ length: endHour - startHour }, (_, i) => startHour + i)
   const dayList = Array.from({ length: days }, (_, i) => { const d = new Date(weekStart); d.setDate(d.getDate() + i); return d })
   const todayIso = iso(new Date())
@@ -131,6 +135,17 @@ export default function WeekCalendar({ weekStart, days = 7, items, startHour, en
                       <span className="absolute -left-1 -top-1.5 w-2.5 h-2.5 rounded-full bg-danger-500" />
                     </div>
                   )}
+                  {blocks.filter((b) => b.start.slice(0, 10) <= key && b.end.slice(0, 10) >= key).map((b) => {
+                    const dayStart = new Date(key + 'T00:00:00').getTime(), s = Math.max(new Date(b.start).getTime(), dayStart + startHour * 3600e3), e = Math.min(new Date(b.end).getTime(), dayStart + endHour * 3600e3)
+                    if (e <= s) return null
+                    return (
+                      <div key={'b' + b.id} onClick={(ev) => { ev.stopPropagation(); onBlock?.(b) }} title={b.reason || 'Bloqueado'}
+                        className="absolute inset-x-0 z-[5] cursor-pointer text-[10px] text-surface-500 px-1 overflow-hidden border-y border-surface-300"
+                        style={{ top: ((s - dayStart) / 3600e3 - startHour) * HOUR_PX, height: ((e - s) / 3600e3) * HOUR_PX, background: 'repeating-linear-gradient(135deg,#f1f5f9,#f1f5f9 6px,#e2e8f0 6px,#e2e8f0 12px)' }}>
+                        🔒 {b.reason || 'Bloqueado'}{b.doctor_id ? '' : ' (clínica)'}
+                      </div>
+                    )
+                  })}
                   {laid.map(({ item, col, cols }) => {
                     const top = ((minutesOf(item.start) - startHour * 60) / 60) * HOUR_PX
                     const height = Math.max(22, (item.duration / 60) * HOUR_PX - 2)

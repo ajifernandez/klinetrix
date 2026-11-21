@@ -10,6 +10,7 @@ from app.db.session import get_db
 from app.models.clinic import Clinic
 from app.models.clinic_ops import ClinicService, PatientInvoice
 from app.models.consultation import Consultation, ConsultationStatus
+from app.models.extras import AgendaBlock
 from app.models.user import Patient, User
 from app.services import patients as patient_svc
 
@@ -35,6 +36,10 @@ def _end(c: Consultation) -> datetime:
 def assert_free(db: Session, doctor_id: int, start: datetime, minutes: int, ignore_id: int | None = None) -> None:
     """409 if the doctor already has an active appointment overlapping [start, start+minutes)."""
     end = start + timedelta(minutes=minutes)
+    doc = db.query(User).filter(User.id == doctor_id).first()
+    blk = _blocked(db, doc.clinic_id if doc else None, doctor_id, start, end)
+    if blk:
+        raise HTTPException(status.HTTP_409_CONFLICT, detail=f"Franja bloqueada ({blk.reason or 'no disponible'}) de {blk.start:%H:%M} a {blk.end:%H:%M}")
     day = datetime(start.year, start.month, start.day)
     rows = (
         db.query(Consultation)
@@ -46,6 +51,15 @@ def assert_free(db: Session, doctor_id: int, start: datetime, minutes: int, igno
     for c in rows:
         if c.id != ignore_id and c.scheduled_at < end and _end(c) > start:
             raise HTTPException(status.HTTP_409_CONFLICT, detail=f"El médico ya tiene una cita a las {c.scheduled_at:%H:%M}")
+
+
+def _blocked(db: Session, clinic_id: int | None, doctor_id: int, start: datetime, end: datetime) -> AgendaBlock | None:
+    return (
+        db.query(AgendaBlock)
+        .filter(AgendaBlock.clinic_id == clinic_id, (AgendaBlock.doctor_id == doctor_id) | (AgendaBlock.doctor_id.is_(None)),
+                AgendaBlock.start < end, AgendaBlock.end > start)
+        .first()
+    )
 
 
 def _item(c: Consultation, invoiced: set[int]) -> dict:
@@ -91,9 +105,19 @@ def week(
     return {
         "config": clinic_hours(db, user.clinic_id),
         "addons": {"whatsapp": clinic_has_addon(db, user.clinic_id, "whatsapp_reminders"),
+                   "calendar": clinic_has_addon(db, user.clinic_id, "calendar_sync"),
                    "video": clinic_has_addon(db, user.clinic_id, "video_consultation")},
         "doctors": [{"id": d.id, "name": d.full_name, "specialty": d.specialty} for d in docs_q.order_by(User.full_name).all()],
         "items": [_item(r, invoiced) for r in rows],
+        "blocks": [
+            {"id": b.id, "doctor_id": b.doctor_id, "start": b.start.isoformat(), "end": b.end.isoformat(), "reason": b.reason}
+            for b in clinic_scoped(db.query(AgendaBlock), AgendaBlock, user)
+            .filter(AgendaBlock.start < datetime(end.year, end.month, end.day) + timedelta(days=1),
+                    AgendaBlock.end > datetime(start.year, start.month, start.day))
+            .filter((AgendaBlock.doctor_id == user.id) | (AgendaBlock.doctor_id.is_(None)) if own_only else (AgendaBlock.id > 0))
+            .all()
+            if not doctor_id or b.doctor_id in (None, doctor_id)
+        ],
     }
 
 
@@ -245,7 +269,85 @@ def compute_slots(db: Session, doctor: User, day: date, minutes: int | None = No
     out = []
     while t + timedelta(minutes=step) <= close:
         e = t + timedelta(minutes=step)
-        if t > datetime.utcnow() and not any(b0 < e and b1 > t for b0, b1 in busy):
+        if t > datetime.utcnow() and not any(b0 < e and b1 > t for b0, b1 in busy) and not _blocked(db, doctor.clinic_id, doctor.id, t, e):
             out.append(t.strftime("%H:%M"))
         t += timedelta(minutes=cfg["slot_minutes"])
     return out
+
+
+class BlockIn(BaseModel):
+    doctor_id: int | None = None   # None = whole clinic (only managers)
+    start: datetime
+    end: datetime
+    reason: str | None = Field(None, max_length=150)
+
+
+@router.post("/blocks", status_code=201)
+def create_block(p: BlockIn, user: User = Depends(_agenda), db: Session = Depends(get_db)):
+    """Block a time range (lunch, guardia, holiday). Doctors block their own agenda; managers anyone's or the clinic's."""
+    if p.end <= p.start:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="La hora de fin debe ser posterior al inicio")
+    manage = has_perm(user, "consultations.manage")
+    doctor_id = p.doctor_id if manage else user.id
+    if doctor_id and not clinic_scoped(db.query(User), User, user).filter(User.id == doctor_id).first():
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Doctor not found")
+    b = AgendaBlock(clinic_id=user.clinic_id, doctor_id=doctor_id, start=p.start, end=p.end, reason=p.reason, created_by_id=user.id)
+    db.add(b)
+    db.commit()
+    return {"id": b.id}
+
+
+@router.delete("/blocks/{bid}")
+def delete_block(bid: int, user: User = Depends(_agenda), db: Session = Depends(get_db)):
+    b = ensure_same_clinic(db.query(AgendaBlock).filter(AgendaBlock.id == bid).first(), user)
+    if not has_perm(user, "consultations.manage") and b.doctor_id != user.id:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Not authorized")
+    db.delete(b)
+    db.commit()
+    return {"detail": "deleted"}
+
+
+# ─── Calendar sync (add-on calendar_sync): private iCal feed per user ──────
+
+@router.get("/ical-link")
+def ical_link(user: User = Depends(_agenda), db: Session = Depends(get_db)):
+    import secrets
+
+    if not clinic_has_addon(db, user.clinic_id, "calendar_sync"):
+        raise HTTPException(status.HTTP_402_PAYMENT_REQUIRED, detail="La sincronización de calendarios es un add-on no contratado")
+    if not user.ical_token:
+        user.ical_token = secrets.token_urlsafe(24)
+        db.commit()
+    return {"path": f"/api/v1/agenda/ical/{user.ical_token}.ics"}
+
+
+@router.post("/ical-link/reset")
+def ical_reset(user: User = Depends(_agenda), db: Session = Depends(get_db)):
+    """Rotate the secret URL (revokes every calendar already subscribed)."""
+    user.ical_token = None
+    db.commit()
+    return ical_link(user, db)
+
+
+@router.get("/ical/{token}.ics")
+def ical_feed(token: str, db: Session = Depends(get_db)):
+    """Public by secret token (calendar apps cannot send auth headers). Own appointments, -30d .. +180d."""
+    from fastapi.responses import Response
+
+    user = db.query(User).filter(User.ical_token == token).first() if len(token) >= 20 else None
+    if not user or not user.is_active or not clinic_has_addon(db, user.clinic_id, "calendar_sync"):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not found")
+    now = datetime.utcnow()
+    q = db.query(Consultation).options(joinedload(Consultation.patient)).filter(
+        Consultation.clinic_id == user.clinic_id, Consultation.scheduled_at >= now - timedelta(days=30),
+        Consultation.scheduled_at <= now + timedelta(days=180), Consultation.status.notin_(INACTIVE))
+    q = q.filter(Consultation.doctor_id == user.id)
+    esc = lambda s: (s or "").replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,").replace("\n", "\\n")  # noqa: E731
+    f = lambda d: d.strftime("%Y%m%dT%H%M%SZ")  # noqa: E731
+    lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Telemed//Agenda//ES", "CALSCALE:GREGORIAN", "X-WR-CALNAME:Agenda Telemed"]
+    for c in q.order_by(Consultation.scheduled_at).all():
+        lines += ["BEGIN:VEVENT", f"UID:consulta-{c.id}@telemed", f"DTSTAMP:{f(now)}", f"DTSTART:{f(c.scheduled_at)}", f"DTEND:{f(_end(c))}",
+                  f"SUMMARY:{esc((c.patient.full_name if c.patient else 'Paciente'))} — {esc(c.specialty)}",
+                  f"DESCRIPTION:{esc(c.reason_for_visit)}", "END:VEVENT"]
+    lines.append("END:VCALENDAR")
+    return Response("\r\n".join(lines) + "\r\n", media_type="text/calendar; charset=utf-8")

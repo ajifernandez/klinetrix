@@ -235,8 +235,8 @@ Integrar el recordatorio de citas de whatsapp-reminder como módulo dentro de Te
 | **Fase 2** | Arquitectura SaaS (multi-tenencia, planes, billing) | ✓ | Completado (Nov 2026) |
 | **Fase 3** | RGPD + sala de espera + prescripciones + recordatorios + seguros + monitorización | ✓ | Completado (Nov 2026) |
 | **Fase 4** | Roles y permisos por rol, aislamiento por clínica, UI unificada, facturación de la clínica (facturas, aseguradoras, tarifas, liquidaciones), add-ons y facturación de plataforma, recordatorios automáticos | ✓ | Completado (Nov 2026) |
-| **V1.5** | Agenda con huecos libres + backup + VeriFactu | Pendiente | |
-| **V2.0** | Laboratorios + FHIR + escalabilidad | Pendiente | |
+| **Fase 5** | Agenda semanal, facturación SaaS tipo Plytix, autofacturas, documentos clínicos, portal del paciente, laboratorios, imagen, FHIR, iCal, backup, cadena de hash de facturas | ✓ | Completado (Nov 2026) |
+| **Pendiente** | Envío VeriFactu a la AEAT, firma electrónica cualificada, pasarela de aseguradoras, escalabilidad (separar servicios) | Pendiente | |
 
 ### Fase 3 — Detalles implementados
 

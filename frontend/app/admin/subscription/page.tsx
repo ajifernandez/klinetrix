@@ -36,7 +36,7 @@ export default function SubscriptionPage() {
   const addCard = () => act.run(async () => { const r = await api<any>(`/clinic/billing/card/setup?return_url=${encodeURIComponent(window.location.origin + '/admin/subscription')}`, { method: 'POST' }); window.location.href = r.url })
   const pay = (id: number) => act.run(async () => { const r = await api<any>(`/clinic/billing/invoices/${id}/pay`, { method: 'POST' }); setMsg(r.success ? 'Pago realizado.' : 'El pago no se pudo completar: ' + (r.message || '')); invoices.reload(); reload() })
 
-  const pending = (invoices.data || []).filter((i) => ['sent', 'overdue'].includes(i.status) && i.kind !== 'credit_note')
+  const pending = (invoices.data || []).filter((i) => ['sent', 'overdue', 'lost'].includes(i.status) && i.kind !== 'credit_note')
 
   return (
     <SidebarLayout title="Suscripción y add-ons" subtitle="Lo que tu clínica paga por usar Telemed (solo tarjeta)">
@@ -120,7 +120,7 @@ export default function SubscriptionPage() {
                   <Td center><StatusBadge status={i.status} /></Td>
                   <Td right><div className="flex gap-2 justify-end">
                     <Button size="sm" variant="secondary" onClick={() => openFile(`/clinic/billing/invoices/${i.id}/pdf`)}>PDF</Button>
-                    {owner && ['sent', 'overdue'].includes(i.status) && i.kind !== 'credit_note' && <Button size="sm" onClick={() => pay(i.id)} disabled={act.busy || !info.data?.card}>Pagar ahora</Button>}
+                    {owner && ['sent', 'overdue', 'lost'].includes(i.status) && i.kind !== 'credit_note' && <Button size="sm" onClick={() => pay(i.id)} disabled={act.busy || !info.data?.card}>Pagar ahora</Button>}
                   </div></Td>
                 </Tr>
               ))}

@@ -20,6 +20,7 @@ export default function InvoicesPage() {
   const list = useLoad<Inv[]>('/clinic/invoices' + (qs ? '?' + qs : ''))
   const summary = useLoad<any>('/clinic/billing/summary')
   const [modal, setModal] = useState(false)
+  const [chain, setChain] = useState<any>(null)
   const act = useAction()
   const manage = can(session, 'billing.manage')
 
@@ -29,7 +30,9 @@ export default function InvoicesPage() {
 
   return (
     <SidebarLayout title="Facturas" subtitle="Facturación de la clínica a pacientes y aseguradoras"
-      rightActions={manage && <Button size="sm" onClick={() => setModal(true)}><IconPlus className="w-4 h-4" />Nueva factura</Button>}>
+      rightActions={<div className="flex gap-2"><Button size="sm" variant="secondary" onClick={() => act.run(async () => setChain(await api<any>('/clinic/invoices/verify-chain')))}>Verificar integridad</Button>
+        {manage && <Button size="sm" onClick={() => setModal(true)}><IconPlus className="w-4 h-4" />Nueva factura</Button>}</div>}>
+      {chain && <Alert variant={chain.valid ? 'success' : 'error'} className="mb-4">{chain.valid ? `Cadena de facturas íntegra: ${chain.checked} registros verificados, ninguno alterado.` : `¡Atención! Registros alterados o eliminados: ${chain.broken.join(', ')}`}</Alert>}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
         <StatCard label="Facturado" value={money(summary.data?.invoiced)} icon={<IconDollarSign className="w-5 h-5" />} />
         <StatCard label="Cobrado" value={money(summary.data?.collected)} color="success" icon={<IconCheck className="w-5 h-5" />} />

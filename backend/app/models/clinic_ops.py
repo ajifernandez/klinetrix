@@ -66,6 +66,9 @@ class PatientInvoice(Base):
     notes = Column(Text, nullable=True)
     created_by_id = Column(Integer, ForeignKey("users.id"), nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
+    # Tamper-evident chain (groundwork for VeriFactu): sha256 over this invoice + the previous record's hash
+    record_hash = Column(String(64), nullable=True)
+    prev_hash = Column(String(64), nullable=True)
 
     lines = relationship("PatientInvoiceLine", back_populates="invoice", cascade="all, delete-orphan")
     patient = relationship("Patient")

@@ -397,6 +397,7 @@ def _invoice_out(inv: PatientInvoice, detail: bool = False) -> dict:
         "currency": inv.currency, "status": inv.status,
         "paid_at": inv.paid_at.isoformat() if inv.paid_at else None,
         "payment_method": inv.payment_method, "notes": inv.notes,
+        "hash": (inv.record_hash or "")[:16] or None,
     }
     if detail:
         out["lines"] = [
@@ -412,6 +413,15 @@ def _invoice_out(inv: PatientInvoice, detail: bool = False) -> dict:
         )
         out["insurer"] = _insurer_out(inv.insurer) if inv.insurer else None
     return out
+
+
+def _record_hash(inv: PatientInvoice) -> str:
+    import hashlib
+
+    raw = "|".join(str(x) for x in (
+        inv.clinic_id, inv.number, inv.issue_date, inv.payer_type, inv.patient_id, inv.insurer_id,
+        f"{D(inv.subtotal):.2f}", f"{D(inv.tax_total):.2f}", f"{D(inv.total):.2f}", inv.prev_hash or ""))
+    return hashlib.sha256(raw.encode()).hexdigest()
 
 
 def _build_invoice(
@@ -434,6 +444,14 @@ def _build_invoice(
         inv.lines.append(PatientInvoiceLine(
             description=l["description"], quantity=q, unit_price=p, tax_pct=t))
     inv.subtotal, inv.tax_total, inv.total = subtotal, tax, subtotal + tax
+    # tamper-evident chain: each record hashes its own content + the previous record's hash
+    prev = (
+        db.query(PatientInvoice.record_hash)
+        .filter(PatientInvoice.clinic_id == clinic.id, PatientInvoice.record_hash.isnot(None))
+        .order_by(PatientInvoice.id.desc()).first()
+    )
+    inv.prev_hash = prev[0] if prev else ""
+    inv.record_hash = _record_hash(inv)
     db.add(inv)
     db.flush()
     return inv
@@ -552,6 +570,19 @@ def invoice_from_consultation(
     for inv in created:
         db.refresh(inv)
     return [_invoice_out(i, detail=True) for i in created]
+
+
+@router.get("/invoices/verify-chain")
+def verify_chain(user: User = Depends(require_perm("billing.view")), db: Session = Depends(get_db)):
+    """Recompute the hash chain: any edited/deleted invoice breaks every link after it."""
+    rows = (db.query(PatientInvoice).filter(PatientInvoice.clinic_id == user.clinic_id, PatientInvoice.record_hash.isnot(None))
+            .order_by(PatientInvoice.id).all())
+    prev, broken = "", []
+    for r in rows:
+        if r.prev_hash != prev or _record_hash(r) != r.record_hash:
+            broken.append(r.number)
+        prev = r.record_hash
+    return {"checked": len(rows), "valid": not broken, "broken": broken}
 
 
 @router.get("/invoices/{invoice_id}")
@@ -983,11 +1014,9 @@ def pay_platform_invoice(
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Nothing to pay")
     att = charge_invoice(db, inv, manual=True)
     if att.success and inv.status == "paid":
-        c = db.query(Clinic).filter(Clinic.id == inv.clinic_id).first()
-        if c and c.status == "suspended" and not db.query(Invoice).filter(
-            Invoice.clinic_id == c.id, Invoice.status.in_(["sent", "overdue"]), Invoice.kind != "credit_note").count():
-            c.status, c.suspended_at, c.suspension_reason, c.payment_failures = "active", None, None, 0
-            db.commit()
+        from app.services.saas_billing import reactivate_if_clear
+
+        reactivate_if_clear(db, inv.clinic_id)
     return {"success": att.success, "message": att.gateway_status, "status": inv.status}
 
 
