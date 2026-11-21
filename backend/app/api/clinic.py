@@ -927,6 +927,7 @@ def _billing_out(b: ClinicBilling) -> dict:
         "company_name": b.company_name, "vat_name": b.vat_name, "address": b.address, "city": b.city,
         "zip_code": b.zip_code, "country": b.country or "ES", "email": b.email, "vat_excluded": bool(b.vat_excluded),
         "card": {"brand": b.card_brand, "last4": b.card_last4, "exp": b.card_exp} if b.payment_method_id else None,
+        "gateway_live": __import__("app.services.gateway", fromlist=["is_live"]).is_live(),
     }
 
 
@@ -948,6 +949,25 @@ def set_billing_info(
         setattr(b, k, v)
     db.commit()
     return _billing_out(b)
+
+
+@router.get("/onboarding")
+def onboarding(user: User = Depends(require_perm("settings.manage")), db: Session = Depends(get_db)):
+    """Checklist to get a new clinic operational. The card is what we charge the subscription to."""
+    from app.services.saas_billing import get_billing
+
+    c = _my_clinic(db, user)
+    b = get_billing(db, c.id)
+    doctors = db.query(User).filter(User.clinic_id == c.id, User.is_medical_professional.is_(True), User.is_active.is_(True)).count()
+    steps = [
+        {"key": "card", "label": "Añade la tarjeta de la clínica (con ella cobramos la suscripción)", "done": bool(b.payment_method_id), "href": "/admin/subscription"},
+        {"key": "billing", "label": "Completa tus datos de facturación (razón social y CIF)", "done": bool(b.company_name and b.vat_name), "href": "/admin/subscription"},
+        {"key": "clinic", "label": "Datos de la clínica para tus facturas (dirección, teléfono)", "done": bool(c.tax_id and c.address), "href": "/admin/settings"},
+        {"key": "logo", "label": "Sube el logo de la clínica", "done": bool(c.logo_data), "href": "/admin/settings"},
+        {"key": "team", "label": "Da de alta a tus médicos", "done": doctors > 0, "href": "/admin/personal"},
+        {"key": "services", "label": "Define tus tarifas", "done": db.query(ClinicService).filter(ClinicService.clinic_id == c.id).count() > 0, "href": "/admin/services"},
+    ]
+    return {"steps": steps, "complete": all(s["done"] for s in steps)}
 
 
 @router.post("/billing/card/setup")
@@ -984,6 +1004,10 @@ def card_confirm(
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=f"No se pudo confirmar la tarjeta: {exc}")
     b.payment_method_id, b.card_brand, b.card_last4, b.card_exp = card.payment_method_id, card.brand, card.last4, card.exp
     db.commit()
+    clinic = _my_clinic(db, user)
+    if clinic.status == "suspended" and (clinic.suspension_reason or "").startswith("Prueba gratuita terminada"):
+        clinic.status, clinic.suspended_at, clinic.suspension_reason = "active", None, None   # card added: trial converts to paid
+        db.commit()
     return _billing_out(b)
 
 

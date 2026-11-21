@@ -80,6 +80,15 @@ clic en un hueco = nueva cita, arrastrar = mover, avisos de solape (409), línea
 * **La clínica → médicos (autofacturas):** `/admin/self-invoices`: una por profesional y mes con lo cobrado × su %, IRPF configurable (datos fiscales en Equipo), PDF con logo.
 * **Nosotros → clínica (modelo Plytix, solo tarjeta):** plan base + asientos + extras + add-ons, + IVA. Factura registrada con nº correlativo (`TM-2026-000001`), datos de emisor/cliente congelados, email, cobro off-session con la tarjeta guardada en Stripe (Checkout en modo `setup`), 3 reintentos diarios, vencimiento → morosidad → suspensión, abonos (reembolso + nota de crédito), recibo en PDF. Superadmin: `/superadmin/billing` (ejecutar, cobrar, abonar, intentos) y `/superadmin/issuer` (datos fiscales nuestros). Clínica: `/admin/subscription` (tarjeta, datos fiscales, facturas, pagar ahora). Sin `STRIPE_SECRET_KEY` real usa un gateway simulado. El cron diario se activa con `SAAS_BILLING_AUTO=1`; mientras tanto se lanza a mano.
 
+## Tarjeta de la clínica (único método de pago)
+
+El **owner** añade la tarjeta en *Facturación y tarjeta* (`/admin/subscription`): Stripe aloja el formulario, nosotros solo guardamos marca, últimos 4 dígitos y caducidad. Es la tarjeta con la que cobramos cada mes.
+
+* Mientras falte, el owner ve un aviso permanente en toda la aplicación (con los días de prueba que le quedan) y una lista de **puesta en marcha** en su inicio (tarjeta, datos fiscales, logo, médicos, tarifas).
+* Fin de la prueba: con tarjeta pasa a *activa*; sin tarjeta tiene 7 días de gracia y después se **bloquea**.
+* Una clínica bloqueada solo puede entrar a *Facturación y tarjeta*: ve el motivo, añade/cambia la tarjeta y paga; al pagar se desbloquea sola. El resto del personal ve que la cuenta está suspendida y que debe avisar al owner.
+* Si Stripe no está configurado en el servidor, la pantalla avisa de que el cobro está en **modo simulado**.
+
 ## Cobro fallido, bloqueo y copias
 
 * Tarjeta rechazada → email "no hemos podido cobrar" y reintento diario; **al 3.er fallo la factura pasa a *impagada* y la clínica se bloquea** (email de bloqueo). Al pagar (tarjeta nueva + "Pagar ahora") se desbloquea sola.

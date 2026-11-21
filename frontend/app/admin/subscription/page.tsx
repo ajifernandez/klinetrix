@@ -26,7 +26,7 @@ export default function SubscriptionPage() {
     const p = new URLSearchParams(window.location.search)
     const sid = p.get('card_session')
     if (sid) {
-      act.run(async () => { await api(`/clinic/billing/card/confirm?session_id=${encodeURIComponent(sid)}`, { method: 'POST' }); setMsg('Tarjeta guardada correctamente.'); info.reload() })
+      act.run(async () => { await api(`/clinic/billing/card/confirm?session_id=${encodeURIComponent(sid)}`, { method: 'POST' }); setMsg('Tarjeta guardada correctamente.'); info.reload(); sessionStorage.removeItem('session_cache'); setTimeout(() => window.location.reload(), 1200) })
       window.history.replaceState({}, '', '/admin/subscription')
     } else if (p.get('card') === 'cancelled') setMsg('Has cancelado el alta de la tarjeta.')
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -39,11 +39,13 @@ export default function SubscriptionPage() {
   const pending = (invoices.data || []).filter((i) => ['sent', 'overdue', 'lost'].includes(i.status) && i.kind !== 'credit_note')
 
   return (
-    <SidebarLayout title="Suscripción y add-ons" subtitle="Lo que tu clínica paga por usar Telemed (solo tarjeta)">
+    <SidebarLayout title="Facturación y tarjeta" subtitle="Tarjeta de la clínica, datos fiscales, plan, add-ons y facturas de Telemed">
       {loading || !s ? <Spinner /> : (
         <div className="space-y-6">
           {act.error && <Alert variant="error">{act.error}</Alert>}
           {msg && <Alert variant="info">{msg}</Alert>}
+          {owner && info.data && !info.data.gateway_live && <Alert variant="warning">El cobro con tarjeta está en <strong>modo simulado</strong> (Stripe no está configurado en este servidor): la tarjeta no se valida ni se cobra nada. El administrador de la plataforma debe configurar <code>STRIPE_SECRET_KEY</code>.</Alert>}
+          {owner && !info.data?.card && <Alert variant="warning"><strong>Falta la tarjeta de la clínica.</strong> Es el único método de pago: la usamos para cobrar la suscripción cada mes. Añádela abajo (el formulario seguro lo gestiona Stripe; nosotros no vemos el número).</Alert>}
           {pending.length > 0 && <Alert variant="warning">Tienes {pending.length} factura(s) pendiente(s) de pago por {money(pending.reduce((t, i) => t + i.total_amount, 0))}.</Alert>}
 
           <div className="grid grid-cols-1 md:grid-cols-4 gap-4">

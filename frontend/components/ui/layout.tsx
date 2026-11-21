@@ -48,6 +48,11 @@ export default function SidebarLayout({ children, title, subtitle, rightActions 
   const guard = guardFor(pathname)
   const allowed = !session || (can(session, guard?.perm) && (!guard?.addon || session.addons.includes(guard.addon) || session.is_superuser))
   const brand = session?.clinic?.name || 'Telemed'
+  const b = session?.billing
+  const locked = !!session && !session.is_superuser && session.clinic?.status === 'suspended'
+  const onBilling = pathname.startsWith('/admin/subscription')
+  const trialDays = b?.trial_ends_at ? Math.ceil((new Date(b.trial_ends_at).getTime() - Date.now()) / 86400000) : null
+  const needCard = !!b && !b.has_card && !locked
 
   return (
     <div className="min-h-screen bg-surface-50 flex">
@@ -162,8 +167,28 @@ export default function SidebarLayout({ children, title, subtitle, rightActions 
           </div>
         )}
 
+        {needCard && !onBilling && (
+          <div className={`border-b px-4 sm:px-6 py-2.5 flex items-center justify-between gap-3 text-sm ${trialDays !== null && trialDays <= 3 ? 'bg-danger-50 border-danger-200 text-danger-800' : 'bg-brand-50 border-brand-200 text-brand-800'}`}>
+            <span>
+              {trialDays !== null ? (trialDays > 0 ? `Te quedan ${trialDays} día(s) de prueba. ` : 'Tu prueba ha terminado. ') : ''}
+              <strong>Añade la tarjeta de la clínica</strong> para activar la suscripción: es la que usaremos para cobrar el servicio.
+            </span>
+            <Link href="/admin/subscription"><Button size="sm">Añadir tarjeta</Button></Link>
+          </div>
+        )}
         <main className="flex-1 p-4 sm:p-6 overflow-y-auto">
-          {allowed ? (
+          {locked && !onBilling ? (
+            <div className="max-w-lg mx-auto mt-16 text-center">
+              <IconAlertTriangle className="w-10 h-10 text-danger-500 mx-auto" />
+              <h2 className="mt-4 text-lg font-semibold text-surface-900">La cuenta de la clínica está suspendida</h2>
+              <p className="mt-2 text-sm text-surface-600">{b?.suspension_reason || session?.clinic?.name + ': el servicio está suspendido por un pago pendiente.'}</p>
+              {b ? (
+                <Link href="/admin/subscription"><Button className="mt-5">Actualizar tarjeta y pagar</Button></Link>
+              ) : (
+                <p className="mt-3 text-sm text-surface-500">Contacta con el propietario de la clínica para regularizar el pago.</p>
+              )}
+            </div>
+          ) : allowed ? (
             children
           ) : (
             <div className="max-w-md mx-auto mt-16 text-center">

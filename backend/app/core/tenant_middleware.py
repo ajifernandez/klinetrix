@@ -9,6 +9,10 @@ from app.models.clinic import Clinic
 from app.models.user import User
 
 
+# A locked clinic must still be able to log in, see why, and PAY (add a card / pay the invoice) to unlock itself.
+SUSPENDED_ALLOWED = ("/api/v1/auth/", "/api/v1/clinic/billing/", "/api/v1/clinic/subscription")
+
+
 class TenantMiddleware(BaseHTTPMiddleware):
     """Detect clinic from request and attach clinic_id to request.state.
     
@@ -74,7 +78,7 @@ class TenantMiddleware(BaseHTTPMiddleware):
 
                     if clinic:
                         # Check if clinic is suspended
-                        if clinic.status == "suspended":
+                        if clinic.status == "suspended" and not request.url.path.startswith(SUSPENDED_ALLOWED):
                             return JSONResponse(
                                 status_code=HTTP_403_FORBIDDEN,
                                 content={

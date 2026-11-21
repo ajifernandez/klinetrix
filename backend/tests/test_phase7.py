@@ -46,6 +46,59 @@ def test_lost_invoice_locks_clinic_sends_dunning_and_payment_unlocks(world, db_s
     assert world["b"].status == "active"
 
 
+def test_owner_sees_billing_state_and_onboarding_checklist(client, world, db_session, fake_gw):
+    h = H(world["owner_a"])
+    me = client.get("/api/v1/auth/me", headers=h).json()
+    assert me["billing"]["has_card"] is False and me["billing"]["gateway_live"] is False
+    assert client.get("/api/v1/auth/me", headers=H(world["recep_a"])).json()["billing"] is None   # only whoever can pay sees it
+    steps = {s["key"]: s["done"] for s in client.get("/api/v1/clinic/onboarding", headers=h).json()["steps"]}
+    assert steps["card"] is False and steps["team"] is True and steps["services"] is False
+    client.post("/api/v1/clinic/billing/card/confirm?session_id=cs_fake", headers=h)
+    me = client.get("/api/v1/auth/me", headers=h).json()
+    assert me["billing"]["has_card"] is True and me["billing"]["card_last4"] == "4242"
+    assert {s["key"]: s["done"] for s in client.get("/api/v1/clinic/onboarding", headers=h).json()["steps"]}["card"] is True
+    assert client.get("/api/v1/clinic/onboarding", headers=H(world["recep_a"])).status_code == 403
+
+
+def test_locked_clinic_can_still_pay_to_unlock_itself(client, world, db_session, fake_gw, monkeypatch):
+    # TenantMiddleware opens its own session from app.db.session; other test modules swap that global, so pin it here
+    from tests.conftest import TestingSessionLocal
+    monkeypatch.setattr("app.db.session.SessionLocal", TestingSessionLocal)
+    db = db_session
+    world["a"].status, world["a"].suspension_reason = "suspended", "Factura TM-1 impagada"
+    db.commit()
+    h = H(world["owner_a"])
+    assert client.get("/api/v1/admin/patients", headers=h).status_code == 403                 # work is blocked...
+    assert client.get("/api/v1/auth/me", headers=h).json()["billing"]["status"] == "suspended"  # ...but the owner sees why
+    assert client.post("/api/v1/clinic/billing/card/setup?return_url=http://x/admin/subscription", headers=h).status_code == 200  # still allowed
+    assert client.post("/api/v1/clinic/billing/card/confirm?session_id=cs_fake", headers=h).status_code == 200
+    month = datetime.utcnow().strftime("%Y-%m")
+    db.add(Invoice(clinic_id=world["a"].id, month=month, plan_base_price=100, excess_charges=0, addons_charges=0,
+                   total_amount=Decimal("100"), status="draft", due_date=datetime.utcnow()))
+    db.commit()
+    inv = db.query(Invoice).filter(Invoice.clinic_id == world["a"].id).first()
+    from app.services.saas_billing import register_invoice
+    register_invoice(db, inv)
+    assert client.get("/api/v1/clinic/billing/invoices", headers=h).status_code == 200
+    assert client.post(f"/api/v1/clinic/billing/invoices/{inv.id}/pay", headers=h).json()["success"] is True
+    assert client.get("/api/v1/admin/patients", headers=h).status_code == 200                 # paying unlocked it
+
+
+def test_trial_converts_with_card_and_locks_without(world, db_session, fake_gw):
+    db = db_session
+    now = datetime.utcnow()
+    for c in (world["a"], world["b"]):
+        c.status, c.trial_ends_at = "trial", now - timedelta(days=1)
+    db.add(ClinicBilling(clinic_id=world["a"].id, stripe_customer_id="c", payment_method_id="pm_4242", card_last4="4242"))
+    db.commit()
+    run_billing(db, now.strftime("%Y-%m"), now=now)
+    db.refresh(world["a"]); db.refresh(world["b"])
+    assert world["a"].status == "active" and world["b"].status == "trial"      # no card yet: grace period
+    run_billing(db, now.strftime("%Y-%m"), now=now + timedelta(days=8))
+    db.refresh(world["b"])
+    assert world["b"].status == "suspended" and "Prueba gratuita" in world["b"].suspension_reason
+
+
 def test_invoice_hash_chain_detects_tampering(client, world, db_session):
     db = db_session
     h = H(world["owner_a"])

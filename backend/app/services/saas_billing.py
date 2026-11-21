@@ -22,6 +22,7 @@ from app.services.gateway import get_gateway
 
 MAX_AUTO_ATTEMPTS = 3  # after the 3rd failed charge the invoice is LOST and the clinic is locked (Plytix-style)
 RETRY_EVERY = timedelta(days=1)
+TRIAL_GRACE_DAYS = 7
 D = lambda v: Decimal(str(v or 0))  # noqa: E731
 CENT = Decimal("0.01")
 
@@ -213,6 +214,14 @@ def run_billing(db: Session, month: str, now: datetime | None = None) -> dict:
     3) charge sent invoices whose retry window opened, 4) flag overdue ones (feeds auto-suspension)."""
     now = now or datetime.utcnow()
     out = {"generated": 0, "paid": 0, "failed": 0, "overdue": 0}
+    # Trials: when they end the clinic goes active if it has a card; without one it gets 7 days of grace, then is locked.
+    for clinic in db.query(Clinic).filter(Clinic.status == "trial", Clinic.trial_ends_at.isnot(None), Clinic.trial_ends_at < now).all():
+        if get_billing(db, clinic.id).payment_method_id:
+            clinic.status = "active"
+        elif now - clinic.trial_ends_at > timedelta(days=TRIAL_GRACE_DAYS):
+            clinic.status, clinic.suspended_at = "suspended", now
+            clinic.suspension_reason = "Prueba gratuita terminada sin tarjeta de pago. Añade una tarjeta para reactivar la cuenta."
+        db.commit()
     for clinic in db.query(Clinic).filter(Clinic.status == "active").all():
         if not clinic.plan:
             continue
