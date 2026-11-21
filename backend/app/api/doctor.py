@@ -8,6 +8,8 @@ from app.db.session import get_db
 from app.models.consent import PatientConsent
 from app.models.consultation import Consultation
 from app.models.history import ClinicalRecord as ClinicalRecordModel
+from app.services import records as record_svc
+from app.services.audit import log_access
 from app.models.insurance import Insurance
 from app.models.prescription import Prescription
 from app.models.user import Patient, User
@@ -151,6 +153,17 @@ def get_patient_summary(
     }
 
 
+def _with_amendments(rows: list[ClinicalRecordModel]) -> list[ClinicalRecordModel]:
+    """Attach `amended_by` (ids of later notes that correct each note) for the API output."""
+    by: dict[int, list[int]] = {}
+    for r in rows:
+        if r.amends_id:
+            by.setdefault(r.amends_id, []).append(r.id)
+    for r in rows:
+        r.amended_by = sorted(by.get(r.id, []))
+    return rows
+
+
 @router.get("/patients/{patient_id}/history", response_model=list[ClinicalRecordSchema])
 def get_patient_history(
     patient_id: int,
@@ -158,12 +171,20 @@ def get_patient_history(
     db: Session = Depends(get_db),
 ):
     _patient_or_404(db, patient_id, current_user)
-    return (
+    rows = (
         db.query(ClinicalRecordModel)
         .filter(ClinicalRecordModel.patient_id == patient_id)
         .order_by(ClinicalRecordModel.created_at.desc())
         .all()
     )
+    return _with_amendments(rows)
+
+
+@router.get("/patients/{patient_id}/history/verify")
+def verify_history(patient_id: int, current_user: User = Depends(_clinical_read), db: Session = Depends(get_db)):
+    """Recompute the hash chain of the patient's notes: any altered or removed note breaks it."""
+    _patient_or_404(db, patient_id, current_user)
+    return record_svc.verify_chain(db, patient_id)
 
 
 @router.post("/patients/{patient_id}/history", response_model=ClinicalRecordSchema)
@@ -174,48 +195,28 @@ def create_patient_record(
     db: Session = Depends(get_db),
 ):
     patient = _patient_or_404(db, patient_id, current_user)
-    record = ClinicalRecordModel(
-        patient_id=patient_id,
-        clinic_id=patient.clinic_id,
-        chief_complaint=payload.chief_complaint,
-        background=payload.background,
-        assessment=payload.assessment,
-        plan=payload.plan,
-        allergies=payload.allergies,
-        medications=payload.medications,
-    )
-    db.add(record)
+    if payload.amends_id:
+        original = db.query(ClinicalRecordModel).filter(
+            ClinicalRecordModel.id == payload.amends_id, ClinicalRecordModel.patient_id == patient_id).first()
+        if not original:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="La nota a corregir no existe en este paciente")
+    record = record_svc.add_record(
+        db, patient, current_user.id,
+        payload.model_dump(include=set(record_svc.FIELDS)), amends_id=payload.amends_id)
     db.commit()
     db.refresh(record)
-    return record
+    log_access(db, "AMEND_RECORD" if payload.amends_id else "CREATE_RECORD", "ClinicalRecord", record.id,
+               user_id=current_user.id, user_email=current_user.email, patient_id=patient_id, clinic_id=patient.clinic_id,
+               details=f"corrige nota #{payload.amends_id}" if payload.amends_id else None)
+    return _with_amendments([record])[0]
 
 
-def _record_or_404(db: Session, patient_id: int, record_id: int, user: User) -> ClinicalRecordModel:
-    _patient_or_404(db, patient_id, user)
-    record = (
-        db.query(ClinicalRecordModel)
-        .filter(ClinicalRecordModel.id == record_id, ClinicalRecordModel.patient_id == patient_id)
-        .first()
-    )
-    if not record:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Record not found")
-    return record
+_IMMUTABLE = "Las notas clínicas no se pueden editar ni borrar. Para rectificar, añade una nota de corrección enlazada a la original."
 
 
-@router.put("/patients/{patient_id}/history/{record_id}", response_model=ClinicalRecordSchema)
-def update_patient_record(
-    patient_id: int,
-    record_id: int,
-    payload: ClinicalRecordUpdate,
-    current_user: User = Depends(_clinical_write),
-    db: Session = Depends(get_db),
-):
-    record = _record_or_404(db, patient_id, record_id, current_user)
-    for field, value in payload.model_dump(exclude_unset=True).items():
-        setattr(record, field, value)
-    db.commit()
-    db.refresh(record)
-    return record
+@router.put("/patients/{patient_id}/history/{record_id}", include_in_schema=False)
+def update_patient_record(patient_id: int, record_id: int, current_user: User = Depends(_clinical_write)):
+    raise HTTPException(status_code=status.HTTP_405_METHOD_NOT_ALLOWED, detail=_IMMUTABLE)
 
 
 @router.get("/consultations", response_model=list[ConsultationWithPatient])
@@ -232,14 +233,6 @@ def get_doctor_consultations(
     )
 
 
-@router.delete("/patients/{patient_id}/history/{record_id}")
-def delete_patient_record(
-    patient_id: int,
-    record_id: int,
-    current_user: User = Depends(_clinical_write),
-    db: Session = Depends(get_db),
-):
-    record = _record_or_404(db, patient_id, record_id, current_user)
-    db.delete(record)
-    db.commit()
-    return {"detail": "Record deleted"}
+@router.delete("/patients/{patient_id}/history/{record_id}", include_in_schema=False)
+def delete_patient_record(patient_id: int, record_id: int, current_user: User = Depends(_clinical_write)):
+    raise HTTPException(status_code=status.HTTP_405_METHOD_NOT_ALLOWED, detail=_IMMUTABLE)

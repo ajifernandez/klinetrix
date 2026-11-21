@@ -106,3 +106,40 @@ def test_whatsapp(
     if not ok:
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, detail="No se pudo enviar: revisa la URL y que WhatsApp esté conectado")
     return {"sent": True}
+
+
+@router.get("/whatsapp/status")
+def whatsapp_status(user: User = Depends(require_addon(reminder.WHATSAPP_ADDON))):
+    """Check if the internal WhatsApp service is connected.
+
+    Calls the whatsapp-reminder container's /api/estado-auth endpoint
+    to get the current connection state.
+    """
+    import os
+    import urllib.request
+
+    api_key = os.getenv("WHATSAPP_API_KEY", "")
+    if not api_key:
+        return {"connected": False, "detail": "WhatsApp API key no configurada"}
+
+    internal_url = os.getenv("WHATSAPP_REMINDER_URL", "http://whatsapp-reminder:3000")
+    try:
+        req = urllib.request.Request(
+            internal_url.rstrip("/") + "/api/estado-auth",
+            headers={"X-API-Key": api_key},
+            method="GET",
+        )
+        resp = urllib.request.urlopen(req, timeout=5)
+        data = json.loads(resp.read().decode())
+        estado = data.get("estado", "desconectado")
+        return {
+            "connected": estado in ("conectado", "conectando"),
+            "estado": estado,
+            "salud": data.get("salud"),
+        }
+    except Exception as exc:
+        return {
+            "connected": False,
+            "estado": "indisponible",
+            "detail": f"No se puede conectar al servicio: {exc}",
+        }

@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import Column, DateTime, ForeignKey, Integer, Text
+from sqlalchemy import Column, DateTime, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import relationship
 
 from app.db.session import Base
@@ -22,5 +22,20 @@ class ClinicalRecord(Base):
 
     created_at = Column(DateTime, default=datetime.utcnow)
 
+    # Clinical notes are append-only: who wrote it, which note it corrects, and a tamper-evident hash chain per patient
+    author_id = Column(Integer, ForeignKey("users.id"), nullable=True, index=True)  # NULL = written before authorship was recorded
+    amends_id = Column(Integer, ForeignKey("clinical_records.id"), nullable=True, index=True)
+    record_hash = Column(String(64), nullable=True)
+    prev_hash = Column(String(64), nullable=True)
+
     patient = relationship("Patient", back_populates="clinical_records")
     clinic = relationship("Clinic")
+    author = relationship("User", foreign_keys=[author_id])
+
+    @property
+    def author_name(self):
+        return self.author.full_name if self.author else None
+
+    @property
+    def short_hash(self):
+        return (self.record_hash or "")[:12] or None

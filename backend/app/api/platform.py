@@ -500,3 +500,15 @@ def remove_discount(clinic_id: int, discount_id: int, db: Session = Depends(get_
     db.commit()
     log_change(db, clinic_id, admin, "discount_removed", d.reason)
     return {"detail": "deactivated"}
+
+
+@router.post("/clinics/{clinic_id}/seed-demo")
+def seed_demo_data(clinic_id: int, db: Session = Depends(get_db), admin: User = Depends(_require_superadmin)):
+    """Load the full multi-specialty demo into a clinic (sales demos). Idempotent; logins <key>.demo<id>@telemed.es / Demo123!."""
+    from app.services.demo_seed import seed_full_demo
+
+    clinic = _clinic_or_404(db, clinic_id)
+    res = seed_full_demo(db, clinic)
+    if not res.get("skipped"):
+        log_change(db, clinic_id, admin, "demo_loaded", f"{res.get('doctors')} médicos, {res.get('consultations')} citas")
+    return res

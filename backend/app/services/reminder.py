@@ -2,8 +2,9 @@
 
 * Email 24h before: every clinic.
 * WhatsApp (24h + 1h): ONLY clinics with the `whatsapp_reminders` add-on enabled.
-  The add-on talks to a whatsapp-reminder instance (POST /api/mensaje {telefono, texto});
-  URL/template live in the clinic's add-on config, falling back to WHATSAPP_REMINDER_URL.
+  The add-on talks to a whatsapp-reminder instance.
+  - If the service runs as a Docker container (telemed_whatsapp), uses /api/mensaje-auth with API key.
+  - Otherwise falls back to the clinic's configured URL or WHATSAPP_REMINDER_URL env var.
 """
 import json
 import os
@@ -58,12 +59,41 @@ class _Safe(dict):
 
 
 def send_whatsapp(url: str, phone: str, text: str) -> bool:
-    if not url or not phone:
+    """Send a WhatsApp message via the internal Docker service or an external URL.
+
+    If WHATSAPP_API_KEY is set, uses the internal /api/mensaje-auth endpoint
+    on the whatsapp-reminder container. Otherwise falls back to the clinic's
+    configured URL using the legacy /api/mensaje endpoint.
+    """
+    if not phone:
         return False
     digits = "".join(ch for ch in phone if ch.isdigit())
     if len(digits) == 9:  # Spanish national number -> international
         digits = "34" + digits
-    body = json.dumps({"telefono": digits, "texto": text, "phone": digits, "message": text}).encode()
+    body = json.dumps({"telefono": digits, "texto": text}).encode()
+
+    # Try internal Docker service first if API key is configured
+    api_key = os.getenv("WHATSAPP_API_KEY", "")
+    if api_key:
+        internal_url = os.getenv("WHATSAPP_REMINDER_URL", "http://whatsapp-reminder:3000")
+        try:
+            req = urllib.request.Request(
+                internal_url.rstrip("/") + "/api/mensaje-auth",
+                data=body,
+                headers={
+                    "Content-Type": "application/json",
+                    "X-API-Key": api_key,
+                },
+                method="POST",
+            )
+            urllib.request.urlopen(req, timeout=8)
+            return True
+        except Exception:
+            pass  # Fall through to external URL if configured
+
+    # Fallback: external URL configured per clinic (legacy /api/mensaje)
+    if not url:
+        return False
     try:
         req = urllib.request.Request(
             url.rstrip("/") + "/api/mensaje" if not url.rstrip("/").endswith("/api/mensaje") else url,
