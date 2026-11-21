@@ -1,4 +1,5 @@
 import './globals.css'
+import CookieBanner from '@/components/CookieBanner'
 import type { Metadata } from 'next'
 import { Inter } from 'next/font/google'
 
@@ -23,6 +24,7 @@ export default function RootLayout({
         <main className="min-h-screen bg-surface-50 text-surface-900">
             {children}
         </main>
+        <CookieBanner />
       </body>
     </html>
   )

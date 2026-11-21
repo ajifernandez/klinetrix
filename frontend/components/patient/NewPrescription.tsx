@@ -14,13 +14,21 @@ export function NewPrescription({ patientId, onClose, onDone }: { patientId?: nu
   const [diagnosis, setDiagnosis] = useState('')
   const [notes, setNotes] = useState('')
   const [items, setItems] = useState<Item[]>([{ ...BLANK }])
+  const [warnings, setWarnings] = useState<{ level: string; message: string }[] | null>(null)
   const act = useAction()
-  const set = (i: number, patch: Partial<Item>) => setItems(items.map((it, k) => (k === i ? { ...it, ...patch } : it)))
+  const set = (i: number, patch: Partial<Item>) => { setWarnings(null); setItems(items.map((it, k) => (k === i ? { ...it, ...patch } : it))) }
 
-  const submit = () => act.run(async () => {
+  // 1st click: safety check (allergies, duplicates, known interactions). Warnings need a second, explicit click.
+  const check = () => act.run(async () => {
+    const meds = items.map((i) => i.medication_name).filter(Boolean)
+    const r = await api<{ warnings: { level: string; message: string }[] }>('/prescriptions/check', { method: 'POST', json: { patient_id: Number(pid), medications: meds } })
+    if (r.warnings.length) setWarnings(r.warnings)
+    else await issue()
+  })
+  const issue = async () => {
     await api('/prescriptions', { method: 'POST', json: { patient_id: Number(pid), diagnosis, notes, items: items.filter((i) => i.medication_name) } })
     onDone()
-  })
+  }
 
   return (
     <Modal open onClose={onClose} title="Nueva receta">
@@ -40,8 +48,14 @@ export function NewPrescription({ patientId, onClose, onDone }: { patientId?: nu
         ))}
         <Button variant="ghost" size="sm" onClick={() => setItems([...items, { ...BLANK }])}>+ Añadir medicamento</Button>
         <Field label="Indicaciones"><textarea className={inputCls} rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
+        {warnings && (
+          <div className="space-y-2">
+            {warnings.map((w, i) => <Alert key={i} variant={w.level === 'danger' ? 'error' : 'warning'}>{w.message}</Alert>)}
+            <p className="text-xs text-surface-500">Revisa los avisos. Si el criterio clínico lo justifica, pulsa «Emitir igualmente».</p>
+          </div>
+        )}
         <div className="flex justify-end gap-2"><Button variant="secondary" onClick={onClose}>Cancelar</Button>
-          <Button onClick={submit} disabled={act.busy || !pid || !items.some((i) => i.medication_name && i.dosage && i.frequency)}>Emitir receta</Button></div>
+          <Button variant={warnings ? 'danger' : 'primary'} onClick={() => act.run(warnings ? issue : check)} disabled={act.busy || !pid || !items.some((i) => i.medication_name && i.dosage && i.frequency)}>{warnings ? 'Emitir igualmente' : 'Emitir receta'}</Button></div>
       </div>
     </Modal>
   )

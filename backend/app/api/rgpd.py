@@ -310,6 +310,55 @@ def export_patient_data(
 
 # --- Right to be Forgotten ---
 
+@router.get("/export/{patient_id}/fhir")
+def export_patient_fhir(
+    patient_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """FHIR R4 Bundle (add-on fhir_export): Patient, Encounter, MedicationRequest, Consent. For interoperability with regional HCE systems."""
+    from app.core.permissions import clinic_has_addon
+    from app.models.prescription import Prescription
+
+    patient = ensure_same_clinic(db.query(Patient).filter(Patient.id == patient_id).first(), current_user)
+    if not has_perm(current_user, "clinical.read"):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized")
+    if not current_user.is_superuser and not clinic_has_addon(db, current_user.clinic_id, "fhir_export"):
+        raise HTTPException(status_code=status.HTTP_402_PAYMENT_REQUIRED, detail="La exportación FHIR es un add-on no contratado")
+    pid = f"patient-{patient.id}"
+    iso = lambda d: d.isoformat() if d else None  # noqa: E731
+    entries = [{"resource": {
+        "resourceType": "Patient", "id": pid,
+        "identifier": [{"system": "urn:oid:1.3.6.1.4.1.0", "value": patient.tax_id}] if patient.tax_id else [],
+        "name": [{"text": patient.full_name}],
+        "telecom": [t for t in ({"system": "email", "value": patient.email}, {"system": "phone", "value": patient.phone}) if t["value"]],
+        "address": [{"text": patient.address}] if patient.address else [],
+    }}]
+    for c in db.query(Consultation).filter(Consultation.patient_id == patient_id).all():
+        entries.append({"resource": {
+            "resourceType": "Encounter", "id": f"encounter-{c.id}", "status": {"completed": "finished", "cancelled": "cancelled", "in_progress": "in-progress"}.get(c.status, "planned"),
+            "class": {"system": "http://terminology.hl7.org/CodeSystem/v3-ActCode", "code": "VR" if c.consultation_type == "video" else "AMB"},
+            "subject": {"reference": f"Patient/{pid}"}, "period": {"start": iso(c.scheduled_at), "end": iso(c.ended_at)},
+            "reasonCode": [{"text": c.reason_for_visit}] if c.reason_for_visit else [],
+        }})
+    for r in db.query(Prescription).filter(Prescription.patient_id == patient_id).all():
+        for i, item in enumerate(r.items):
+            entries.append({"resource": {
+                "resourceType": "MedicationRequest", "id": f"rx-{r.id}-{i}", "status": "active" if r.status == "active" else "cancelled", "intent": "order",
+                "medicationCodeableConcept": {"text": item.medication_name}, "subject": {"reference": f"Patient/{pid}"},
+                "authoredOn": iso(r.prescription_date),
+                "dosageInstruction": [{"text": f"{item.dosage} {item.frequency} {item.duration or ''}".strip()}],
+            }})
+    for k in db.query(PatientConsent).filter(PatientConsent.patient_id == patient_id).all():
+        entries.append({"resource": {
+            "resourceType": "Consent", "id": f"consent-{k.id}", "status": "active" if k.is_active else "inactive",
+            "scope": {"coding": [{"code": "patient-privacy"}]}, "category": [{"text": k.consent_type}],
+            "patient": {"reference": f"Patient/{pid}"}, "dateTime": iso(k.consented_at),
+        }})
+    log_access(db, "EXPORT_FHIR", "Patient", patient_id, user_id=current_user.id, patient_id=patient_id, clinic_id=patient.clinic_id)
+    return {"resourceType": "Bundle", "type": "collection", "timestamp": datetime.utcnow().isoformat() + "Z", "entry": entries}
+
+
 @router.delete("/forget/{patient_id}", status_code=200)
 def right_to_be_forgotten(
     patient_id: int,

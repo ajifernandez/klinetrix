@@ -142,3 +142,19 @@ docker exec telemed_nginx certbot renew --dry-run
 1. Verify PostgreSQL is running: `docker ps | grep telemed_db`
 2. Check connection string in `.env`
 3. Restart database: `docker-compose -f infra/docker-compose.yml restart db`
+
+## Backups automáticos
+
+El servicio `backup` (imagen `prodrigestivill/postgres-backup-local`) hace un `pg_dump` diario de PostgreSQL en `./backups` del stack
+(`BACKUP_DIR` para cambiar la ruta) y conserva 7 diarios, 4 semanales y 6 mensuales.
+
+```bash
+# ver copias
+ls -lh /mnt/pool/stacks/telemed/backups/daily/
+# restaurar (sustituye el fichero; PARA el backend antes)
+docker compose stop backend
+gunzip -c backups/daily/telemed_db-YYYYMMDD.sql.gz | docker exec -i telemed_db psql -U telemed_user -d telemed_db
+docker compose start backend
+```
+
+Los datos de pacientes van cifrados dentro de la base de datos: la copia es inútil sin `ENCRYPTION_KEY`, guárdala **aparte** (no dentro de la misma carpeta).

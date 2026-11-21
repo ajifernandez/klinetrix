@@ -225,10 +225,12 @@ def test_card_charge_success_marks_paid_and_failure_retries(world, db_session, f
     # the same day no new attempt (retry window = 1 day); next day it retries
     assert run_billing(db, month)["failed"] == 0
     assert run_billing(db, month, now=datetime.utcnow() + timedelta(days=1, minutes=1))["failed"] == 1
-    # after the grace period the unpaid invoice becomes overdue and counts towards suspension
-    assert run_billing(db, month, now=datetime.utcnow() + timedelta(days=40))["overdue"] == 1
+    # 3rd failed charge: the invoice is LOST and the clinic is locked (Plytix-style)
+    out = run_billing(db, month, now=datetime.utcnow() + timedelta(days=2, minutes=2))
     db.refresh(b)
-    assert b.status == "overdue"
+    db.refresh(world["b"])
+    assert out["lost"] == 1 and b.status == "lost" and b.payment_attempts == 3
+    assert world["b"].status == "suspended" and "impagada" in world["b"].suspension_reason
 
 
 def test_credit_note_refunds_and_registers(world, db_session, fake_gw):

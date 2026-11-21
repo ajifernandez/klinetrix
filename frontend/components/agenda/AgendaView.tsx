@@ -28,6 +28,9 @@ export default function AgendaView({ title, subtitle }: { title: string; subtitl
   const data = useLoad<any>(`/agenda?${qs}`)
   const [sel, setSel] = useState<AgendaItem | null>(null)
   const [create, setCreate] = useState<{ date: string; time: string } | null>(null)
+  const [blocking, setBlocking] = useState<{ date: string; time: string } | null>(null)
+  const [block, setBlock] = useState<any>(null)
+  const [ical, setIcal] = useState<string | null>(null)
   const act = useAction()
   const cfg = data.data?.config || { start_hour: 8, end_hour: 21, slot_minutes: 30 }
   const doctors: any[] = data.data?.doctors || []
@@ -55,7 +58,11 @@ export default function AgendaView({ title, subtitle }: { title: string; subtitl
 
   return (
     <SidebarLayout title={title} subtitle={subtitle}
-      rightActions={<Button size="sm" onClick={() => setCreate({ date: iso(new Date()), time: '09:00' })}><IconPlus className="w-4 h-4" />Nueva cita</Button>}>
+      rightActions={<div className="flex gap-2">
+        {data.data?.addons?.calendar && <Button size="sm" variant="secondary" onClick={() => act.run(async () => { const r = await api<any>('/agenda/ical-link'); setIcal(window.location.origin + r.path) })}>Sincronizar calendario</Button>}
+        <Button size="sm" variant="secondary" onClick={() => setBlocking({ date: iso(new Date()), time: '14:00' })}>Bloquear franja</Button>
+        <Button size="sm" onClick={() => setCreate({ date: iso(new Date()), time: '09:00' })}><IconPlus className="w-4 h-4" />Nueva cita</Button>
+      </div>}>
       <div className="flex flex-wrap items-center gap-3 mb-4">
         <div className="flex items-center gap-1">
           <Button size="sm" variant="secondary" onClick={() => shift(-1)}><IconChevronRight className="w-4 h-4 rotate-180" /></Button>
@@ -82,11 +89,31 @@ export default function AgendaView({ title, subtitle }: { title: string; subtitl
         </div>
       )}
 
-      <WeekCalendar weekStart={weekStart} days={days} items={data.data?.items || []} startHour={cfg.start_hour} endHour={cfg.end_hour}
+      <WeekCalendar blocks={data.data?.blocks || []} onBlock={setBlock} weekStart={weekStart} days={days} items={data.data?.items || []} startHour={cfg.start_hour} endHour={cfg.end_hour}
         slotMinutes={cfg.slot_minutes} colorByDoctor={manage && !doctor && doctors.length > 1} doctorIndex={doctorIndex}
         onSlot={(date, time) => setCreate({ date, time })} onSelect={setSel} onMove={onMove} />
       <p className="text-xs text-surface-500 mt-2">Haz clic en un hueco para crear una cita · arrastra una cita para moverla · 💬 = recordatorio WhatsApp · € = facturada</p>
 
+      {blocking && <BlockModal init={blocking} doctors={doctors} manage={manage} onClose={() => setBlocking(null)} onDone={() => { setBlocking(null); data.reload() }} />}
+      <Modal open={!!block} onClose={() => setBlock(null)} title="Franja bloqueada">
+        {block && (
+          <div className="space-y-4 text-sm">
+            <p><strong>{block.reason || 'Bloqueado'}</strong><br />{new Date(block.start).toLocaleString('es-ES')} → {new Date(block.end).toLocaleString('es-ES')}</p>
+            <div className="flex justify-end gap-2"><Button variant="secondary" onClick={() => setBlock(null)}>Cerrar</Button>
+              <Button variant="danger" onClick={() => act.run(async () => { await api(`/agenda/blocks/${block.id}`, { method: 'DELETE' }); setBlock(null); data.reload() })}>Quitar bloqueo</Button></div>
+          </div>
+        )}
+      </Modal>
+      <Modal open={!!ical} onClose={() => setIcal(null)} title="Sincronizar con tu calendario">
+        {ical && (
+          <div className="space-y-3 text-sm">
+            <p className="text-surface-600">Suscríbete a esta dirección desde Google Calendar (<em>Otros calendarios → Desde URL</em>), Apple Calendar u Outlook. Es privada: quien la tenga ve tus citas.</p>
+            <input readOnly value={ical} onFocus={(e) => e.target.select()} className="w-full px-3 py-2 border border-surface-300 rounded-lg text-xs font-mono" />
+            <div className="flex justify-between"><Button size="sm" variant="ghost" onClick={() => act.run(async () => { const r = await api<any>('/agenda/ical-link/reset', { method: 'POST' }); setIcal(window.location.origin + r.path) })}>Generar enlace nuevo (revoca el anterior)</Button>
+              <Button size="sm" onClick={() => navigator.clipboard?.writeText(ical)}>Copiar</Button></div>
+          </div>
+        )}
+      </Modal>
       {sel && <Details item={sel} doctors={doctors} addons={data.data?.addons || {}} onClose={() => setSel(null)}
         onChanged={() => { setSel(null); data.reload() }} />}
       {create && <Create init={create} doctors={doctors} addons={data.data?.addons || {}} defaultDoctor={doctor} manage={manage}
@@ -198,6 +225,31 @@ function Create({ init, doctors, addons, defaultDoctor, manage, onClose, onDone 
         {addons.whatsapp && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.wa} onChange={(e) => setF({ ...f, wa: e.target.checked })} />Recordar por WhatsApp</label>}
         <div className="flex justify-end gap-2"><Button variant="secondary" onClick={onClose}>Cancelar</Button>
           <Button onClick={submit} disabled={act.busy || (newPatient ? !f.name || !f.email : !f.patient_id) || (manage && !f.doctor_id)}>Crear cita</Button></div>
+      </div>
+    </Modal>
+  )
+}
+
+function BlockModal({ init, doctors, manage, onClose, onDone }: { init: { date: string; time: string }; doctors: any[]; manage: boolean; onClose: () => void; onDone: () => void }) {
+  const [f, setF] = useState({ doctor: manage ? 'all' : '', date: init.date, from: init.time, to: '15:00', reason: 'Comida' })
+  const act = useAction()
+  const submit = () => act.run(async () => {
+    await api('/agenda/blocks', { method: 'POST', json: { doctor_id: manage && f.doctor !== 'all' ? Number(f.doctor) : manage ? null : undefined, start: `${f.date}T${f.from}:00`, end: `${f.date}T${f.to}:00`, reason: f.reason } })
+    onDone()
+  })
+  return (
+    <Modal open onClose={onClose} title="Bloquear franja">
+      <div className="space-y-4">
+        {act.error && <Alert variant="error">{act.error}</Alert>}
+        {manage && <Select label="Aplica a" value={f.doctor} onChange={(e) => setF({ ...f, doctor: e.target.value })} options={[{ value: 'all', label: 'Toda la clínica' }, ...doctors.map((d) => ({ value: String(d.id), label: d.name }))]} />}
+        <div className="grid grid-cols-3 gap-3">
+          <Input label="Día" type="date" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} />
+          <Input label="Desde" type="time" value={f.from} onChange={(e) => setF({ ...f, from: e.target.value })} />
+          <Input label="Hasta" type="time" value={f.to} onChange={(e) => setF({ ...f, to: e.target.value })} />
+        </div>
+        <Input label="Motivo" value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} />
+        <p className="text-xs text-surface-500">Nadie podrá dar citas en esa franja ni se ofrecerá como hueco libre en la reserva online.</p>
+        <div className="flex justify-end gap-2"><Button variant="secondary" onClick={onClose}>Cancelar</Button><Button onClick={submit} disabled={act.busy}>Bloquear</Button></div>
       </div>
     </Modal>
   )

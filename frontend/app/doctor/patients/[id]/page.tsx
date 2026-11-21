@@ -4,6 +4,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { useRouter, useParams } from 'next/navigation'
 import { getApiBase, getToken } from '@/lib/api'
 import SidebarLayout from '@/components/ui/layout'
+import { PatientLabs, PatientImaging } from '@/components/patient/PatientAddons'
+import { useSession } from '@/lib/session'
 import { PatientDocuments, PatientPrescriptions, SummaryAlerts } from '@/components/patient/PatientClinical'
 import { ConsentCard, InsuranceCard, PrivacyCard } from '@/components/patient/PatientAdmin'
 import { Card, Badge, Button, Input, Textarea, EmptyState } from '@/components/ui/components'
@@ -63,7 +65,7 @@ type Patient = {
   created_at: string
 }
 
-type TabKey = 'summary' | 'antecedentes' | 'notes' | 'prescriptions' | 'documents' | 'admin'
+type TabKey = 'summary' | 'antecedentes' | 'notes' | 'prescriptions' | 'documents' | 'labs' | 'imaging' | 'admin'
 
 const tabs: { key: TabKey; label: string; icon: any }[] = [
   { key: 'summary', label: 'Resumen', icon: IconActivity },
@@ -71,6 +73,8 @@ const tabs: { key: TabKey; label: string; icon: any }[] = [
   { key: 'notes', label: 'Notas clínicas', icon: IconClipboard },
   { key: 'prescriptions', label: 'Recetas', icon: IconFileText },
   { key: 'documents', label: 'Documentos', icon: IconFileText },
+  { key: 'labs', label: 'Analíticas', icon: IconBarChart },
+  { key: 'imaging', label: 'Imágenes', icon: IconVideo },
   { key: 'admin', label: 'Seguro y consentimientos', icon: IconShield },
 ]
 
@@ -102,10 +106,11 @@ export default function DoctorPatientDetailPage() {
   const [patient, setPatient] = useState<Patient | null>(null)
   const [history, setHistory] = useState<ClinicalRecord[]>([])
   const [q, setQ] = useState('')
+  const { session: sess } = useSession()
   const [activeTab, setActiveTab] = useState<TabKey>('summary')
   useEffect(() => {
     const t = new URLSearchParams(window.location.search).get('tab') as TabKey | null
-    if (t && ['summary', 'antecedentes', 'notes', 'prescriptions', 'documents', 'admin'].includes(t)) setActiveTab(t)
+    if (t && ['summary', 'antecedentes', 'notes', 'prescriptions', 'documents', 'labs', 'imaging', 'admin'].includes(t)) setActiveTab(t)
   }, [])
   const [showNewNote, setShowNewNote] = useState(false)
   const [createForm, setCreateForm] = useState({
@@ -418,7 +423,7 @@ export default function DoctorPatientDetailPage() {
 
       {/* Tabs */}
       <div className="flex items-center gap-1 mb-6 overflow-x-auto border-b border-surface-200">
-        {tabs.map((tab) => {
+        {tabs.filter((t) => !({ labs: 'lab_integration', imaging: 'medical_imaging' } as Record<string, string>)[t.key] || sess?.addons.includes(({ labs: 'lab_integration', imaging: 'medical_imaging' } as Record<string, string>)[t.key])).map((tab) => {
           const Icon = tab.icon
           const isActive = activeTab === tab.key
           return (
@@ -546,6 +551,8 @@ export default function DoctorPatientDetailPage() {
 
       {activeTab === 'prescriptions' && <PatientPrescriptions patientId={Number(patientId)} />}
       {activeTab === 'documents' && <PatientDocuments patientId={Number(patientId)} />}
+      {activeTab === 'labs' && <PatientLabs patientId={Number(patientId)} />}
+      {activeTab === 'imaging' && <PatientImaging patientId={Number(patientId)} />}
 
       {activeTab === 'admin' && (
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">

@@ -161,7 +161,7 @@ export default function Home() {
       <footer className="border-t border-surface-200">
         <div className="max-w-7xl mx-auto px-6 py-8 flex items-center justify-between">
           <p className="text-sm text-surface-500">© 2026 Telemed. Todos los derechos reservados.</p>
-          <p className="text-sm text-surface-400">Cumplimiento RGPD · Datos encriptados · Video seguro</p>
+          <p className="text-sm text-surface-400"><a href="/privacidad" className="hover:underline">Privacidad</a> · <a href="/terminos" className="hover:underline">Términos</a> · Datos cifrados · RGPD</p>
         </div>
       </footer>
     </div>

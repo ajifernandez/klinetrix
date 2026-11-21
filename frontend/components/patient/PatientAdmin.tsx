@@ -118,6 +118,15 @@ export function PrivacyCard({ patientId, patientName }: { patientId: number; pat
     a.click()
     URL.revokeObjectURL(url)
   })
+  const fhir = () => act.run(async () => {
+    const data = await api<any>(`/rgpd/export/${patientId}/fhir`)
+    const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/fhir+json' }))
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `paciente_${patientId}_fhir.json`
+    a.click()
+    URL.revokeObjectURL(url)
+  })
   const forget = () => act.run(async () => { await api(`/rgpd/forget/${patientId}`, { method: 'DELETE' }); setDone(true); setOpen(false) })
 
   return (
@@ -128,6 +137,7 @@ export function PrivacyCard({ patientId, patientName }: { patientId: number; pat
       {done && <Alert variant="success" className="mb-3">Datos anonimizados. Las historias y consultas se conservan sin datos identificativos.</Alert>}
       <div className="flex flex-wrap gap-2">
         <Button size="sm" variant="secondary" onClick={exportData} disabled={act.busy}>Descargar todos sus datos (JSON)</Button>
+        {session?.addons.includes('fhir_export') && <Button size="sm" variant="secondary" onClick={fhir} disabled={act.busy}>Exportar FHIR</Button>}
         {canForget && <Button size="sm" variant="danger" onClick={() => setOpen(true)}>Derecho al olvido…</Button>}
       </div>
       <Modal open={open} onClose={() => setOpen(false)} title="Anonimizar paciente">

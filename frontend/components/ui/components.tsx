@@ -412,7 +412,7 @@ const STATUS: Record<string, [BadgeVariant, string]> = {
   failed: ['danger', 'Fallido'], refunded: ['neutral', 'Reembolsado'],
   confirmed: ['info', 'Confirmada'], waiting: ['warning', 'En espera'], in_progress: ['info', 'En curso'],
   no_show: ['danger', 'No asistió'], active: ['success', 'Activa'], suspended: ['danger', 'Suspendida'],
-  trial: ['warning', 'Prueba'], draft: ['neutral', 'Borrador'], sent: ['info', 'Enviada'], overdue: ['danger', 'Vencida'],
+  trial: ['warning', 'Prueba'], lost: ['danger', 'Impagada'], draft: ['neutral', 'Borrador'], sent: ['info', 'Enviada'], overdue: ['danger', 'Vencida'],
 }
 
 export function StatusBadge({ status }: { status: string }) {

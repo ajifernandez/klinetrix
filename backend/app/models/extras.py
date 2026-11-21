@@ -1,0 +1,56 @@
+"""Add-on data: lab results, medical imaging, and agenda blocks (guardias, comidas...)."""
+from datetime import datetime
+
+from sqlalchemy import Column, DateTime, Float, ForeignKey, Integer, LargeBinary, String, Text
+
+from app.db.session import Base
+
+
+class LabResult(Base):
+    """One analytical parameter value (add-on lab_integration): entered by hand or pushed by a laboratory."""
+    __tablename__ = "lab_results"
+
+    id = Column(Integer, primary_key=True)
+    clinic_id = Column(Integer, ForeignKey("clinics.id"), nullable=False, index=True)
+    patient_id = Column(Integer, ForeignKey("patients.id"), nullable=False, index=True)
+    parameter = Column(String(100), nullable=False, index=True)  # e.g. Glucosa
+    value = Column(Float, nullable=False)
+    unit = Column(String(30), nullable=True)
+    ref_min = Column(Float, nullable=True)
+    ref_max = Column(Float, nullable=True)
+    taken_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+    source = Column(String(30), default="manual")  # manual | lab
+    lab_name = Column(String(100), nullable=True)
+    external_id = Column(String(100), nullable=True, index=True)  # idempotent imports
+    created_by_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class ImagingStudy(Base):
+    """Medical image (add-on medical_imaging). Stored in the DB: fine for MVP sizes, move to object storage later."""
+    __tablename__ = "imaging_studies"
+
+    id = Column(Integer, primary_key=True)
+    clinic_id = Column(Integer, ForeignKey("clinics.id"), nullable=False, index=True)
+    patient_id = Column(Integer, ForeignKey("patients.id"), nullable=False, index=True)
+    title = Column(String(150), nullable=False)
+    modality = Column(String(30), nullable=True)  # Rx, Eco, Dermatoscopia, TAC, RM, Foto...
+    notes = Column(Text, nullable=True)
+    mime = Column(String(40), nullable=False)
+    data = Column(LargeBinary, nullable=False)
+    taken_at = Column(DateTime, default=datetime.utcnow)
+    uploaded_by_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class AgendaBlock(Base):
+    """Time the agenda cannot be booked: lunch, guardia, vacation. doctor_id NULL = whole clinic."""
+    __tablename__ = "agenda_blocks"
+
+    id = Column(Integer, primary_key=True)
+    clinic_id = Column(Integer, ForeignKey("clinics.id"), nullable=False, index=True)
+    doctor_id = Column(Integer, ForeignKey("users.id"), nullable=True, index=True)
+    start = Column(DateTime, nullable=False, index=True)
+    end = Column(DateTime, nullable=False)
+    reason = Column(String(150), nullable=True)
+    created_by_id = Column(Integer, ForeignKey("users.id"), nullable=True)

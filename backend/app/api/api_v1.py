@@ -22,6 +22,8 @@ from app.api.platform import router as platform_router
 from app.api.agenda import router as agenda_router
 from app.api.documents import router as documents_router
 from app.api.portal import router as portal_router
+from app.api.labs import router as labs_router
+from app.api.imaging import router as imaging_router
 from app.core.permissions import require_addon
 from fastapi import Depends
 
@@ -51,3 +53,5 @@ api_router.include_router(addons_router, prefix="/addons", tags=["addons"])
 api_router.include_router(agenda_router, prefix="/agenda", tags=["agenda"])
 api_router.include_router(documents_router, prefix="/documents", tags=["documents"])
 api_router.include_router(portal_router, prefix="/portal", tags=["patient-portal"])
+api_router.include_router(labs_router, prefix="/labs", tags=["labs"])
+api_router.include_router(imaging_router, prefix="/imaging", tags=["imaging"])

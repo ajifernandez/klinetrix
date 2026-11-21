@@ -124,6 +124,59 @@ def create_prescription(
     }
 
 
+# Small built-in table of well-known risky pairs (substring match on the drug name). NOT a replacement for a
+# drug database: it flags the obvious ones so the doctor double-checks. ponytail: swap for CIMA/AEMPS data later.
+INTERACTIONS = [
+    (("warfarina", "acenocumarol", "sintrom"), ("ibuprofeno", "naproxeno", "diclofenaco", "aspirina", "ácido acetilsalicílico", "ketorolaco"), "Anticoagulante + AINE/antiagregante: riesgo de hemorragia"),
+    (("enalapril", "lisinopril", "ramipril", "losartán", "valsartán"), ("ibuprofeno", "naproxeno", "diclofenaco"), "IECA/ARA-II + AINE: riesgo de fallo renal y menor efecto antihipertensivo"),
+    (("enalapril", "lisinopril", "ramipril", "losartán", "valsartán"), ("espironolactona", "potasio"), "IECA/ARA-II + ahorrador de potasio: riesgo de hiperpotasemia"),
+    (("sildenafilo", "tadalafilo"), ("nitroglicerina", "isosorbida"), "Inhibidor PDE5 + nitrato: hipotensión grave (contraindicado)"),
+    (("simvastatina", "atorvastatina"), ("claritromicina", "eritromicina", "itraconazol"), "Estatina + macrólido/azol: riesgo de rabdomiólisis"),
+    (("metformina",), ("contraste yodado",), "Metformina + contraste yodado: suspender temporalmente"),
+    (("tramadol", "fluoxetina", "sertralina", "paroxetina"), ("tramadol", "fluoxetina", "sertralina", "paroxetina", "linezolid"), "Combinación serotoninérgica: riesgo de síndrome serotoninérgico"),
+]
+ALLERGY_CLASSES = {"penicilina": ("amoxicilina", "ampicilina", "penicilina", "amoxicilina-clavulánico", "augmentine"),
+                   "aines": ("ibuprofeno", "naproxeno", "diclofenaco", "aspirina", "ketorolaco", "dexketoprofeno"),
+                   "sulfamidas": ("sulfametoxazol", "cotrimoxazol")}
+
+
+class CheckBody(BaseModel):
+    patient_id: int
+    medications: list[str] = Field(min_length=1, max_length=30)
+
+
+@router.post("/check")
+def check_prescription(body: CheckBody, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Warnings BEFORE issuing: allergy match, duplicate of an active medication, known risky combinations."""
+    from app.models.history import ClinicalRecord
+
+    if not has_perm(current_user, "clinical.write"):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized")
+    patient = ensure_same_clinic(db.query(Patient).filter(Patient.id == body.patient_id).first(), current_user)
+    new = [m.strip().lower() for m in body.medications if m.strip()]
+    warnings: list[dict] = []
+    allergies = " ".join(
+        (r.allergies or "") for r in db.query(ClinicalRecord).filter(ClinicalRecord.patient_id == patient.id).order_by(ClinicalRecord.created_at.desc()).limit(5)
+    ).lower()
+    for m in new:
+        if allergies and m in allergies:
+            warnings.append({"level": "danger", "message": f"{m}: el paciente tiene registrada alergia a este fármaco"})
+        for cls, drugs in ALLERGY_CLASSES.items():
+            if cls in allergies and any(d in m for d in drugs):
+                warnings.append({"level": "danger", "message": f"{m}: alergia registrada a {cls}"})
+    active = [i.medication_name.lower() for rx in db.query(Prescription).filter(Prescription.patient_id == patient.id, Prescription.status == "active").all() for i in rx.items]
+    for m in new:
+        if any(m in a or a in m for a in active):
+            warnings.append({"level": "warning", "message": f"{m}: ya hay una receta activa con este medicamento"})
+    pool = new + active
+    for a_set, b_set, msg in INTERACTIONS:
+        hit_a = [m for m in pool if any(x in m for x in a_set)]
+        hit_b = [m for m in pool if any(x in m for x in b_set) and m not in hit_a]
+        if hit_a and hit_b and (any(m in new for m in hit_a + hit_b)):
+            warnings.append({"level": "warning", "message": f"{', '.join(sorted(set(hit_a + hit_b)))}: {msg}"})
+    return {"warnings": warnings}
+
+
 def _rx_out(p: Prescription) -> dict:
     return {
         "id": p.id,

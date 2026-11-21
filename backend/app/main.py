@@ -18,6 +18,9 @@ from app.models.consent import PatientConsent  # noqa: F401
 from app.models.plan import Plan, ClinicUsage, ClinicLimitOverride, Invoice  # noqa: F401
 from app.models.addon import Addon, ClinicAddon  # noqa: F401
 from app.models.clinic_ops import ClinicService, InsuranceProvider, PatientInvoice, PatientInvoiceLine  # noqa: F401
+from app.models.extras import AgendaBlock, ImagingStudy, LabResult  # noqa: F401
+from app.models.saas import ClinicBilling, InvoiceIssuer, InvoicePaymentAttempt  # noqa: F401
+from app.models.documents import ClinicalDocument, DocumentTemplate, SelfInvoice  # noqa: F401
 from app.db.migrate import ensure_columns
 from app.models.insurance import Insurance  # noqa: F401
 from app.models.prescription import Prescription, PrescriptionItem  # noqa: F401
@@ -47,12 +50,15 @@ ADDON_CATALOG = [
     ("patient_portal", "Portal del paciente", "Acceso del paciente por enlace de email a sus citas (con anulación), recetas, documentos y facturas.", "39.00", "flat", True, 0, "0", None),
     ("insurer_gateway", "Pasarela de aseguradoras", "Conexión directa con sociedades médicas (Adeslas, Sanitas, Asisa...) para validar la tarjeta y facturar automáticamente.", "59.00", "flat", False, 0, "0", None),
     ("signature_pad", "Firma biométrica", "Licencia por cada tableta de firma en recepción (consentimientos y documentos).", "9.00", "per_unit", False, 0, "0", None),
-    ("lab_integration", "Integración con laboratorios", "Pedir analíticas y recibir resultados dentro de la historia clínica.", "49.00", "flat", False, 0, "0", None),
-    ("medical_imaging", "Imagen médica", "Almacenamiento y visor de radiografías y dermatoscopías.", "59.00", "flat", False, 0, "0", None),
-    ("calendar_sync", "Sincronización de calendarios", "Google Calendar / iCal para médicos y pacientes.", "9.00", "per_user", False, 0, "0", None),
+    ("lab_integration", "Integración con laboratorios", "Pedir analíticas y recibir resultados dentro de la historia clínica.", "49.00", "flat", True, 0, "0", None),
+    ("medical_imaging", "Imagen médica", "Almacenamiento y visor de radiografías y dermatoscopías.", "59.00", "flat", True, 0, "0", None),
+    ("calendar_sync", "Sincronización de calendarios", "Google Calendar / iCal para médicos y pacientes.", "9.00", "per_user", True, 0, "0", None),
     ("e_signature", "Firma electrónica", "Firma con validez legal de recetas, partes y consentimientos.", "19.00", "flat", False, 0, "0", None),
-    ("fhir_export", "Interoperabilidad FHIR", "Exportación e integración con sistemas de historia clínica regionales.", "49.00", "flat", False, 0, "0", None),
+    ("fhir_export", "Interoperabilidad FHIR", "Exportación e integración con sistemas de historia clínica regionales.", "49.00", "flat", True, 0, "0", None),
 ]
+
+
+RELEASED_NOW = {"patient_portal", "lab_integration", "medical_imaging", "calendar_sync", "fhir_export"}
 
 
 def _seed_addons():
@@ -69,8 +75,8 @@ def _seed_addons():
             else:
                 if row.released is None:
                     row.released = released
-                if code == "patient_portal" and row.released is False:
-                    row.released = True  # the portal now exists; price/description edits are left alone
+                if code in RELEASED_NOW and row.released is False:
+                    row.released = True  # feature now exists; price/description edits are left alone
                 if row.pricing_model == "flat" and model == "metered" and not row.included_units:
                     # first deploy of metering: move WhatsApp/video to bundle + overage (price edits stay untouched)
                     row.pricing_model, row.included_units = model, inc

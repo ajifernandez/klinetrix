@@ -20,7 +20,7 @@ from app.models.saas import ClinicBilling, InvoiceIssuer, InvoicePaymentAttempt
 from app.services.billing import calculate_monthly_bill, generate_invoice
 from app.services.gateway import get_gateway
 
-MAX_AUTO_ATTEMPTS = 3
+MAX_AUTO_ATTEMPTS = 3  # after the 3rd failed charge the invoice is LOST and the clinic is locked (Plytix-style)
 RETRY_EVERY = timedelta(days=1)
 D = lambda v: Decimal(str(v or 0))  # noqa: E731
 CENT = Decimal("0.01")
@@ -101,6 +101,50 @@ def _notify(db: Session, inv: Invoice) -> None:
         print(f"Invoice email failed for {inv.name}: {exc}")
 
 
+def _dunning(db: Session, inv: Invoice, stage: str) -> None:
+    """E-mail the clinic about a failed payment: 'retry' (we will try again) or 'locked' (account suspended)."""
+    from app.services.email import get_email_service
+
+    billing = get_billing(db, inv.clinic_id)
+    if not billing.email:
+        return
+    svc = get_email_service()
+    try:
+        if hasattr(svc, "send_dunning_email"):
+            svc.send_dunning_email(billing.email, billing.company_name or "", {
+                "invoice_number": inv.name, "amount": float(inv.total_amount), "stage": stage,
+                "attempts": inv.payment_attempts or 0, "reason": inv.gateway_status or "",
+            })
+    except Exception as exc:  # noqa: BLE001
+        print(f"Dunning email failed for {inv.name}: {exc}")
+
+
+def mark_lost(db: Session, inv: Invoice) -> None:
+    """Retries exhausted: invoice LOST, clinic locked until it pays (paying reactivates it)."""
+    inv.status = "lost"
+    clinic = db.query(Clinic).filter(Clinic.id == inv.clinic_id).first()
+    if clinic and clinic.status != "suspended":
+        clinic.status = "suspended"
+        clinic.suspended_at = datetime.utcnow()
+        clinic.suspension_reason = f"Factura {inv.name} impagada tras {inv.payment_attempts} intentos de cobro."
+        clinic.payment_failures = (clinic.payment_failures or 0) + 1
+    db.commit()
+    _dunning(db, inv, "locked")
+
+
+def reactivate_if_clear(db: Session, clinic_id: int) -> bool:
+    """Lift the lock when the clinic has no unpaid invoice left."""
+    clinic = db.query(Clinic).filter(Clinic.id == clinic_id).first()
+    if not clinic or clinic.status != "suspended":
+        return False
+    if db.query(Invoice).filter(Invoice.clinic_id == clinic_id, Invoice.kind != "credit_note",
+                                Invoice.status.in_(["sent", "overdue", "lost"])).count():
+        return False
+    clinic.status, clinic.suspended_at, clinic.suspension_reason, clinic.payment_failures = "active", None, None, 0
+    db.commit()
+    return True
+
+
 def charge_invoice(db: Session, inv: Invoice, *, manual: bool = False) -> InvoicePaymentAttempt:
     """One charge attempt against the clinic's saved card. Stripe's answer decides paid or not."""
     if inv.status == "paid":
@@ -178,7 +222,7 @@ def run_billing(db: Session, month: str, now: datetime | None = None) -> dict:
             if inv:
                 register_invoice(db, inv)
                 out["generated"] += 1
-    pending = db.query(Invoice).filter(Invoice.status == "sent", Invoice.kind != "credit_note").all()
+    pending = db.query(Invoice).filter(Invoice.status.in_(["sent", "overdue"]), Invoice.kind != "credit_note").all()
     for inv in pending:
         last = (
             db.query(func.max(InvoicePaymentAttempt.created_at)).filter(InvoicePaymentAttempt.invoice_id == inv.id).scalar()
@@ -187,6 +231,14 @@ def run_billing(db: Session, month: str, now: datetime | None = None) -> dict:
             if get_billing(db, inv.clinic_id).payment_method_id:
                 att = charge_invoice(db, inv)
                 out["paid" if att.success else "failed"] += 1
+                if att.success:
+                    reactivate_if_clear(db, inv.clinic_id)
+                elif (inv.payment_attempts or 0) >= MAX_AUTO_ATTEMPTS:
+                    mark_lost(db, inv)
+                    out["lost"] = out.get("lost", 0) + 1
+                    continue
+                else:
+                    _dunning(db, inv, "retry")
         if inv.status == "sent" and inv.due_date and inv.due_date < now:
             inv.status = "overdue"
             clinic = db.query(Clinic).filter(Clinic.id == inv.clinic_id).first()

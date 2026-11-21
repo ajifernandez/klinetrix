@@ -147,7 +147,7 @@ class Invoice(Base):
 
     # Status
     status = Column(
-        Enum("draft", "sent", "paid", "overdue", name="invoice_statuses"),
+        Enum("draft", "sent", "paid", "overdue", "lost", name="invoice_statuses"),
         default="draft",
         nullable=False,
     )

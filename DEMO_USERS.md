@@ -68,13 +68,26 @@ clic en un hueco = nueva cita, arrastrar = mover, avisos de solape (409), línea
 | `waiting_room` | Sala de espera virtual (cola, posición, tiempo estimado) | disponible |
 | `patient_portal` | Portal del paciente (`/portal`): acceso por enlace de email, sus citas (puede anular con >2 h), recetas, documentos en PDF y facturas | disponible |
 | `video_consultation` | Citas de tipo vídeo con sala Jitsi | disponible |
-| `lab_integration`, `medical_imaging`, `calendar_sync`, `e_signature`, `fhir_export` | — | próximamente |
+| `lab_integration` | Pestaña *Analíticas*: tendencias por parámetro, alta manual y recepción de resultados del laboratorio (`POST /api/v1/labs/import` con clave de API) | disponible |
+| `medical_imaging` | Pestaña *Imágenes*: subir y ver radiografías, ecografías, fotos (PNG/JPG ≤ 4 MB, accesos auditados) | disponible |
+| `calendar_sync` | Enlace iCal privado de la agenda (Google/Apple/Outlook), revocable | disponible |
+| `fhir_export` | Exportar paciente como Bundle FHIR R4 (Patient, Encounter, MedicationRequest, Consent) | disponible |
+| `e_signature`, `signature_pad`, `insurer_gateway` | Requieren proveedor externo (firma cualificada, tabletas, convenios con aseguradoras) | próximamente |
 
 ## Facturación (dos niveles)
 
 * **La clínica → pacientes/aseguradoras/médicos:** `/admin/invoices` (numeración `F-2026-0001`, split aseguradora/copago, imprimir/PDF), `/admin/payments`, `/admin/insurers` (liquidación por mutua), `/admin/settlements` (% de cada médico, CSV).
 * **La clínica → médicos (autofacturas):** `/admin/self-invoices`: una por profesional y mes con lo cobrado × su %, IRPF configurable (datos fiscales en Equipo), PDF con logo.
 * **Nosotros → clínica (modelo Plytix, solo tarjeta):** plan base + asientos + extras + add-ons, + IVA. Factura registrada con nº correlativo (`TM-2026-000001`), datos de emisor/cliente congelados, email, cobro off-session con la tarjeta guardada en Stripe (Checkout en modo `setup`), 3 reintentos diarios, vencimiento → morosidad → suspensión, abonos (reembolso + nota de crédito), recibo en PDF. Superadmin: `/superadmin/billing` (ejecutar, cobrar, abonar, intentos) y `/superadmin/issuer` (datos fiscales nuestros). Clínica: `/admin/subscription` (tarjeta, datos fiscales, facturas, pagar ahora). Sin `STRIPE_SECRET_KEY` real usa un gateway simulado. El cron diario se activa con `SAAS_BILLING_AUTO=1`; mientras tanto se lanza a mano.
+
+## Cobro fallido, bloqueo y copias
+
+* Tarjeta rechazada → email "no hemos podido cobrar" y reintento diario; **al 3.er fallo la factura pasa a *impagada* y la clínica se bloquea** (email de bloqueo). Al pagar (tarjeta nueva + "Pagar ahora") se desbloquea sola.
+* Facturas de la clínica a pacientes encadenadas con hash SHA-256 (base de VeriFactu): *Facturas → Verificar integridad* detecta cualquier alteración o borrado. **No** envía a la AEAT (requiere certificado y alta como software de facturación).
+* Servicio `backup` en el compose: pg_dump diario (7 diarios, 4 semanales, 6 mensuales) en `./backups`; restauración en `docs/MAINTENANCE.md`.
+* Bloqueos de agenda (comida, guardia, vacaciones) por médico o de toda la clínica; no se pueden reservar ni salen como hueco libre.
+* Recetas: aviso previo por alergia registrada, medicamento ya activo e interacciones conocidas (tabla básica; no sustituye a una base de datos de medicamentos).
+* Páginas `/privacidad` y `/terminos` y aviso de cookies técnicas.
 
 ## Historial y vista previa (superadmin)
 

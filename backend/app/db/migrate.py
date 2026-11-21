@@ -61,6 +61,9 @@ NEW_COLUMNS = [
     ("addons", "unit_label", "VARCHAR(30)"),
     ("clinic_addons", "quantity", "INTEGER DEFAULT 1"),
     ("patient_consents", "signature", "TEXT"),
+    ("patient_invoices", "record_hash", "VARCHAR(64)"),
+    ("patient_invoices", "prev_hash", "VARCHAR(64)"),
+    ("users", "ical_token", "VARCHAR"),
     ("clinical_documents", "patient_signature", "TEXT"),
 ]
 
@@ -68,6 +71,9 @@ NEW_COLUMNS = [
 def ensure_columns(engine) -> None:
     if engine.dialect.name != "postgresql":
         return
+    # PostgreSQL enums can only grow outside a transaction block
+    with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
+        conn.execute(text("ALTER TYPE invoice_statuses ADD VALUE IF NOT EXISTS 'lost'"))
     with engine.begin() as conn:
         for table, col, ddl in NEW_COLUMNS:
             conn.execute(text(f'ALTER TABLE {table} ADD COLUMN IF NOT EXISTS {col} {ddl}'))
