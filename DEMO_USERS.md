@@ -80,6 +80,21 @@ clic en un hueco = nueva cita, arrastrar = mover, avisos de solape (409), línea
 * **La clínica → médicos (autofacturas):** `/admin/self-invoices`: una por profesional y mes con lo cobrado × su %, IRPF configurable (datos fiscales en Equipo), PDF con logo.
 * **Nosotros → clínica (modelo Plytix, solo tarjeta):** plan base + asientos + extras + add-ons, + IVA. Factura registrada con nº correlativo (`TM-2026-000001`), datos de emisor/cliente congelados, email, cobro off-session con la tarjeta guardada en Stripe (Checkout en modo `setup`), 3 reintentos diarios, vencimiento → morosidad → suspensión, abonos (reembolso + nota de crédito), recibo en PDF. Superadmin: `/superadmin/billing` (ejecutar, cobrar, abonar, intentos) y `/superadmin/issuer` (datos fiscales nuestros). Clínica: `/admin/subscription` (tarjeta, datos fiscales, facturas, pagar ahora). Sin `STRIPE_SECRET_KEY` real usa un gateway simulado. El cron diario se activa con `SAAS_BILLING_AUTO=1`; mientras tanto se lanza a mano.
 
+## Plan gratuito y alta autoservicio
+
+* `/signup` («Probar gratis» en la home y el login): el prospecto crea su clínica en el plan **Free** y entra directamente, con **datos de ejemplo** (4 pacientes y citas ficticios, tarifas, una doctora demo). Sin tarjeta, sin facturas.
+* Free tiene **topes duros**: 2 facultativos y 2 usuarios administrativos (al intentar más: «Mejora tu plan»). El propietario ve un aviso con *Ver planes*.
+* Mejora autoservicio en *Facturación y tarjeta → Planes*: para un plan de pago exige tarjeta; bajar a Free exige encajar en los topes.
+* Antiabuso: honeypot, 5 altas/hora por IP, email único. `SELF_SIGNUP=0` desactiva el registro.
+* Planes editables en `/superadmin/plans` (precio, facultativos incluidos, precios extra, marcar como gratuito).
+
+## Ofertas y condiciones especiales por clínica (superadmin → ficha de la clínica)
+
+* **Plan a medida**: precio, facultativos incluidos, administrativos gratis y precios extra propios de esa clínica (ej.: un «Pro» con 8 facultativos a 199 €). Lo vacío sigue el plan estándar.
+* **Descuentos** (% o €), para *n* facturas o sin límite, sobre todo / solo plan / solo add-ons, con **motivo** que sale como línea negativa en la factura. Ej.: 100 % en 1 factura tras un incidente grave = mes gratis (se emite una factura de 0 €); 20 % durante 12 facturas como oferta de lanzamiento.
+* **Factura ya emitida y sin pagar**: *Facturación → Descontar* emite una nota de crédito sin mover dinero; baja el importe pendiente y, si queda a 0, se salda y se desbloquea la clínica. En una ya pagada, *Abonar* reembolsa a la tarjeta.
+* **Previsualizar factura** muestra el efecto antes de generar nada. Todo queda en el **historial de cambios**.
+
 ## Tarjeta de la clínica (único método de pago)
 
 El **owner** añade la tarjeta en *Facturación y tarjeta* (`/admin/subscription`): Stripe aloja el formulario, nosotros solo guardamos marca, últimos 4 dígitos y caducidad. Es la tarjeta con la que cobramos cada mes.

@@ -71,6 +71,7 @@ const PLATFORM: NavSection[] = [
     items: [
       { label: 'Resumen', href: '/superadmin', icon: IconHome },
       { label: 'Facturación', href: '/superadmin/billing', icon: IconDollarSign },
+      { label: 'Planes', href: '/superadmin/plans', icon: IconBarChart },
       { label: 'Add-ons', href: '/superadmin/addons', icon: IconSettings },
       { label: 'Datos fiscales', href: '/superadmin/issuer', icon: IconBuilding },
       { label: 'Emulación', href: '/superadmin/impersonate', icon: IconMask },

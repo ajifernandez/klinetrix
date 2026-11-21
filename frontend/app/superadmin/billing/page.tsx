@@ -88,7 +88,7 @@ export default function PlatformBillingPage() {
                     {!i.number && <Button size="sm" variant="secondary" onClick={() => register(i)}>Registrar</Button>}
                     {i.number && i.status !== 'paid' && i.kind !== 'credit_note' && <Button size="sm" disabled={act.busy} onClick={() => charge(i)}>Cobrar</Button>}
                     {i.status !== 'paid' && i.kind !== 'credit_note' && <Button size="sm" variant="ghost" onClick={() => confirm('¿Marcar como cobrada manualmente (fuera de Stripe)?') && paid(i.id)}>Marcar cobrada</Button>}
-                    {i.status === 'paid' && i.kind !== 'credit_note' && i.refunded < i.total_amount && <Button size="sm" variant="ghost" onClick={() => setCredit({ inv: i, amount: '', reason: '' })}>Abonar</Button>}
+                    {['paid', 'sent', 'overdue', 'lost'].includes(i.status) && i.kind !== 'credit_note' && i.refunded < i.total_amount && <Button size="sm" variant="ghost" onClick={() => setCredit({ inv: i, amount: '', reason: '' })}>{i.status === 'paid' ? 'Abonar' : 'Descontar'}</Button>}
                   </div>
                 </Td>
               </Tr>
@@ -100,7 +100,7 @@ export default function PlatformBillingPage() {
       <Modal open={!!credit} onClose={() => setCredit(null)} title={`Abono de ${credit?.inv?.name || ''}`}>
         {credit && (
           <div className="space-y-4">
-            <p className="text-sm text-surface-600">Se reembolsa a la tarjeta del cliente y se emite una nota de crédito correlativa. Total factura {money(credit.inv.total_amount)}, ya abonado {money(credit.inv.refunded)}.</p>
+            <p className="text-sm text-surface-600">{credit.inv.status === 'paid' ? 'Se reembolsa a la tarjeta del cliente y se emite una nota de crédito correlativa.' : 'La factura aún no está cobrada: no se mueve dinero, se emite una nota de crédito y baja el importe pendiente (si queda a 0, la factura se da por saldada y se desbloquea la clínica).'} Total factura {money(credit.inv.total_amount)}, ya abonado {money(credit.inv.refunded)}.</p>
             <Input label="Importe (vacío = todo lo restante)" type="number" step="0.01" value={credit.amount} onChange={(e) => setCredit({ ...credit, amount: e.target.value })} />
             <Input label="Motivo" value={credit.reason} onChange={(e) => setCredit({ ...credit, reason: e.target.value })} />
             <div className="flex justify-end gap-2"><Button variant="secondary" onClick={() => setCredit(null)}>Cancelar</Button><Button onClick={doCredit} disabled={act.busy}>Emitir abono</Button></div>

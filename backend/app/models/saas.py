@@ -62,3 +62,41 @@ class InvoicePaymentAttempt(Base):
     gateway_status = Column(Text, nullable=True)
     card_last4 = Column(String, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class ClinicPlanOverride(Base):
+    """Per-clinic custom deal on top of its plan (e.g. a 'Pro' with more professionals, a negotiated price).
+    Any NULL field falls back to the plan's value."""
+    __tablename__ = "clinic_plan_overrides"
+    __table_args__ = (UniqueConstraint("clinic_id", name="uq_plan_override_clinic"),)
+
+    id = Column(Integer, primary_key=True)
+    clinic_id = Column(Integer, ForeignKey("clinics.id"), nullable=False, index=True)
+    monthly_price = Column(Numeric(10, 2), nullable=True)
+    doctors_limit = Column(Integer, nullable=True)          # facultativos included in the price
+    included_users = Column(Integer, nullable=True)         # free administrative users
+    excess_doctor_price = Column(Numeric(10, 2), nullable=True)
+    excess_user_price = Column(Numeric(10, 2), nullable=True)
+    notes = Column(Text, nullable=True)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class ClinicDiscount(Base):
+    """Discount / free months / goodwill credit applied automatically to upcoming invoices of ONE clinic.
+
+    kind: percent (value = %) or fixed (value = EUR off). Limited by remaining_uses (number of invoices) and/or dates.
+    remaining_uses = NULL means no limit (permanent until valid_to / deactivated)."""
+    __tablename__ = "clinic_discounts"
+
+    id = Column(Integer, primary_key=True)
+    clinic_id = Column(Integer, ForeignKey("clinics.id"), nullable=False, index=True)
+    kind = Column(String(10), nullable=False, default="percent")  # percent | fixed
+    value = Column(Numeric(10, 2), nullable=False)
+    applies_to = Column(String(10), nullable=False, default="all")  # all | plan | addons
+    reason = Column(String(200), nullable=False)
+    remaining_uses = Column(Integer, nullable=True)
+    valid_from = Column(DateTime, nullable=True)
+    valid_to = Column(DateTime, nullable=True)
+    is_active = Column(Boolean, default=True)
+    created_by_email = Column(String, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)

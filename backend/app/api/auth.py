@@ -334,6 +334,12 @@ def register_medical_professional(
     ):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only an owner can create owners")
 
+    from app.services.billing import free_plan_cap_error
+
+    cap = free_plan_cap_error(db, current_user.clinic_id, registration_data.role, registration_data.role == "specialist")
+    if cap:
+        raise HTTPException(status_code=status.HTTP_402_PAYMENT_REQUIRED, detail=cap)
+
     # Check if license number already exists
     if registration_data.license_number:
         existing_license = (
@@ -431,6 +437,7 @@ def get_current_user_info(
             "has_card": bool(b.payment_method_id), "card_last4": b.card_last4, "status": clinic.status,
             "trial_ends_at": clinic.trial_ends_at.isoformat() if clinic.trial_ends_at else None,
             "gateway_live": is_live(),
+            "is_free": bool(clinic.plan and clinic.plan.is_free),
             "suspension_reason": clinic.suspension_reason if clinic.status == "suspended" else None,
         }
     return {

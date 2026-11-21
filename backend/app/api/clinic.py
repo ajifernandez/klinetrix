@@ -798,6 +798,18 @@ def update_staff(
             raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Invalid role")
         if (data["role"] == "owner" or target.role == "owner") and user.role != "owner" and not user.is_superuser:
             raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Only an owner can change owner roles")
+    from app.services.billing import free_plan_cap_error
+
+    # Free plans have hard caps: reactivating someone, or turning a non-clinical user into a clinical one, must fit them
+    new_role = data.get("role", target.role)
+    is_clinical = lambda role, flag: role in ("specialist", "medical_admin") or bool(flag)  # noqa: E731
+    now_clinical = is_clinical(new_role, data.get("is_medical_professional", target.is_medical_professional))
+    reactivating = data.get("is_active") is True and not target.is_active
+    turns_clinical = target.is_active and now_clinical and not is_clinical(target.role, target.is_medical_professional)
+    if reactivating or turns_clinical:
+        cap = free_plan_cap_error(db, user.clinic_id, new_role, now_clinical)
+        if cap:
+            raise HTTPException(status.HTTP_402_PAYMENT_REQUIRED, detail=cap)
     if target.id == user.id and (data.get("is_active") is False or ("role" in data and data["role"] != user.role)):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="You cannot deactivate or demote yourself")
     for k, v in data.items():
@@ -959,15 +971,67 @@ def onboarding(user: User = Depends(require_perm("settings.manage")), db: Sessio
     c = _my_clinic(db, user)
     b = get_billing(db, c.id)
     doctors = db.query(User).filter(User.clinic_id == c.id, User.is_medical_professional.is_(True), User.is_active.is_(True)).count()
-    steps = [
+    free = bool(c.plan and c.plan.is_free)
+    steps = ([] if free else [
         {"key": "card", "label": "Añade la tarjeta de la clínica (con ella cobramos la suscripción)", "done": bool(b.payment_method_id), "href": "/admin/subscription"},
         {"key": "billing", "label": "Completa tus datos de facturación (razón social y CIF)", "done": bool(b.company_name and b.vat_name), "href": "/admin/subscription"},
+    ]) + [
         {"key": "clinic", "label": "Datos de la clínica para tus facturas (dirección, teléfono)", "done": bool(c.tax_id and c.address), "href": "/admin/settings"},
         {"key": "logo", "label": "Sube el logo de la clínica", "done": bool(c.logo_data), "href": "/admin/settings"},
         {"key": "team", "label": "Da de alta a tus médicos", "done": doctors > 0, "href": "/admin/personal"},
         {"key": "services", "label": "Define tus tarifas", "done": db.query(ClinicService).filter(ClinicService.clinic_id == c.id).count() > 0, "href": "/admin/services"},
     ]
     return {"steps": steps, "complete": all(s["done"] for s in steps)}
+
+
+@router.get("/plans")
+def available_plans(user: User = Depends(require_perm("subscription.view")), db: Session = Depends(get_db)):
+    """Plans the owner can choose from (for upgrading from Free or changing plan)."""
+    from app.models.plan import Plan as PlanModel
+
+    clinic = _my_clinic(db, user)
+    return [{
+        "id": p.id, "name": p.name, "description": p.description, "monthly_price": float(p.monthly_price), "is_free": bool(p.is_free),
+        "doctors_limit": p.doctors_limit, "included_users": p.included_users, "excess_doctor_price": float(p.excess_doctor_price or 0),
+        "excess_user_price": float(p.excess_user_price or 0), "current": p.id == clinic.plan_id,
+    } for p in db.query(PlanModel).filter(PlanModel.is_active.is_(True)).order_by(PlanModel.monthly_price).all()]
+
+
+class ChangePlanIn(BaseModel):
+    plan_id: int
+
+
+@router.post("/billing/plan")
+def change_plan(p: ChangePlanIn, user: User = Depends(require_perm("settings.manage")), db: Session = Depends(get_db)):
+    """Self-service plan change by the owner. Paid plans need a card on file; Free needs the team to fit its caps.
+    Clinics with a negotiated deal (custom terms / active discounts) must go through us."""
+    from app.models.plan import Plan as PlanModel
+    from app.models.saas import ClinicDiscount, ClinicPlanOverride
+    from app.services.billing import active_discounts, clinic_licenses
+    from app.services.plan_history import log_change
+    from app.services.saas_billing import get_billing
+
+    clinic = _my_clinic(db, user)
+    new = db.query(PlanModel).filter(PlanModel.id == p.plan_id, PlanModel.is_active.is_(True)).first()
+    if not new:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Plan not found")
+    if new.id == clinic.plan_id:
+        return {"plan": new.name}
+    if db.query(ClinicPlanOverride).filter(ClinicPlanOverride.clinic_id == clinic.id).first() or active_discounts(clinic.id, db):
+        raise HTTPException(status.HTTP_409_CONFLICT, detail="Tu clínica tiene condiciones especiales: contacta con nosotros para cambiar de plan.")
+    if new.is_free:
+        lic = clinic_licenses(clinic.id, db)
+        if lic["doctors"] > (new.doctors_limit or 0) or lic["admins"] > (new.included_users or 0):
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=f"El plan gratuito admite {new.doctors_limit} facultativos y {new.included_users} administrativos: desactiva usuarios antes de bajar de plan.")
+    elif not get_billing(db, clinic.id).payment_method_id:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Añade primero la tarjeta de la clínica: es el medio de pago de los planes de pago.")
+    old = clinic.plan.name if clinic.plan else "—"
+    clinic.plan_id = new.id
+    if clinic.status == "trial" and not new.is_free:
+        clinic.status = "active"
+    db.commit()
+    log_change(db, clinic.id, user, "plan_changed_by_owner", f"{old} → {new.name}")
+    return {"plan": new.name}
 
 
 @router.post("/billing/card/setup")

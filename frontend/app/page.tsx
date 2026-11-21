@@ -24,10 +24,10 @@ export default function Home() {
               Iniciar sesión
             </Link>
             <Link
-              href="/booking"
+              href="/signup"
               className="inline-flex items-center px-4 py-2 bg-brand-600 text-white text-sm font-medium rounded-lg hover:bg-brand-700 transition-colors"
             >
-              Reservar cita
+              Probar gratis
             </Link>
           </div>
         </div>
@@ -54,10 +54,10 @@ export default function Home() {
             </p>
             <div className="mt-10 flex flex-col sm:flex-row gap-4">
               <Link
-                href="/booking"
+                href="/signup"
                 className="inline-flex items-center justify-center px-8 py-3.5 bg-brand-600 text-white font-medium rounded-lg hover:bg-brand-700 transition-colors text-base"
               >
-                Reservar consulta
+                Probar gratis
               </Link>
               <Link
                 href="/login"

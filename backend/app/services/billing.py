@@ -48,6 +48,20 @@ def clinic_seats(clinic_id: int, db: Session) -> int:
     return clinic_licenses(clinic_id, db)["total"]
 
 
+def free_plan_cap_error(db: Session, clinic_id: int | None, role: str | None, is_doctor: bool, extra: int = 1) -> str | None:
+    """Free plans have HARD caps. Returns the message to show when adding `extra` more users of this kind would exceed them."""
+    clinic = db.query(Clinic).filter(Clinic.id == clinic_id).first() if clinic_id else None
+    if not clinic or not clinic.plan or not clinic.plan.is_free:
+        return None
+    lic = clinic_licenses(clinic_id, db)
+    clinical = is_doctor or role in ("specialist", "medical_admin")
+    if clinical and lic["doctors"] + extra > (clinic.plan.doctors_limit or 0):
+        return f"El plan gratuito incluye {clinic.plan.doctors_limit} facultativos. Mejora tu plan para añadir más."
+    if not clinical and lic["admins"] + extra > (clinic.plan.included_users if clinic.plan.included_users is not None else 2):
+        return f"El plan gratuito incluye {clinic.plan.included_users} usuarios administrativos. Mejora tu plan para añadir más."
+    return None
+
+
 def addon_units_used(clinic_id: int, code: str, month: str, db: Session) -> int:
     from app.models.addon import AddonUsage
 
@@ -112,52 +126,101 @@ def addon_charges(clinic_id: int, admins: int, db: Session, month: str | None = 
     return total, lines
 
 
-def calculate_monthly_bill(clinic_id: int, month: str, db: Session) -> dict:
-    """Monthly bill the PLATFORM charges a clinic.
+def effective_terms(clinic: Clinic, db: Session) -> dict:
+    """Plan terms for THIS clinic: plan values, replaced by its custom deal (ClinicPlanOverride) and
+    extended by active temporary limit overrides (extra included doctors)."""
+    from app.models.saas import ClinicPlanOverride
 
-    total = plan base + excess consultations + excess doctors + excess seats + add-ons
-    Returns the breakdown plus invoice `lines`.
+    plan = clinic.plan
+    ov = db.query(ClinicPlanOverride).filter(ClinicPlanOverride.clinic_id == clinic.id).first()
+    pick = lambda mine, base: base if mine is None else mine  # noqa: E731
+    extra_docs = get_effective_limit(clinic, "doctors", db) - (plan.doctors_limit or 0)  # temporary overrides only
+    return {
+        "monthly_price": Decimal(str(pick(ov.monthly_price if ov else None, plan.monthly_price) or 0)),
+        "doctors_limit": pick(ov.doctors_limit if ov else None, plan.doctors_limit or 0) + max(0, extra_docs),
+        "included_users": pick(ov.included_users if ov else None, plan.included_users if plan.included_users is not None else 2),
+        "excess_doctor_price": Decimal(str(pick(ov.excess_doctor_price if ov else None, plan.excess_doctor_price) or 0)),
+        "excess_user_price": Decimal(str(pick(ov.excess_user_price if ov else None, plan.excess_user_price) or 0)),
+        "custom": bool(ov),
+    }
+
+
+def active_discounts(clinic_id: int, db: Session) -> list:
+    from app.models.saas import ClinicDiscount
+
+    now = datetime.utcnow()
+    rows = db.query(ClinicDiscount).filter(ClinicDiscount.clinic_id == clinic_id, ClinicDiscount.is_active.is_(True)).order_by(ClinicDiscount.id).all()
+    return [d for d in rows
+            if (d.remaining_uses is None or d.remaining_uses > 0)
+            and (d.valid_from is None or d.valid_from <= now) and (d.valid_to is None or d.valid_to >= now)]
+
+
+def calculate_monthly_bill(clinic_id: int, month: str, db: Session) -> dict:
+    """Monthly bill the PLATFORM charges a clinic (net of VAT).
+
+    plan (or the clinic's custom price) + extra facultativo licences + extra admin users + add-ons
+    - the clinic's active discounts. Free plans bill 0. Consultations/patients are unlimited.
+    Pure calculation: discounts are only *consumed* when the invoice is generated.
     """
     clinic = db.query(Clinic).filter(Clinic.id == clinic_id).first()
     zero = {
         "plan_base_price": 0.0, "excess_consultations": 0, "excess_doctors": 0, "excess_users": 0,
-        "excess_charges": 0.0, "addons_charges": 0.0, "total_amount": 0.0, "lines": [], "seats": 0,
-        "doctors": 0, "admins": 0,
+        "excess_charges": 0.0, "addons_charges": 0.0, "discount_total": 0.0, "discount_ids": [],
+        "total_amount": 0.0, "lines": [], "seats": 0, "doctors": 0, "admins": 0,
     }
     if not clinic or not clinic.plan:
         return zero
 
     plan = clinic.plan
     D = lambda v: Decimal(str(v or 0))  # noqa: E731
-
     lic = clinic_licenses(clinic_id, db)
-    # Consultations/patients are unlimited: only licences and add-ons are priced.
-    excess_doctors = max(0, lic["doctors"] - (plan.doctors_limit or 0))
-    excess_users = max(0, lic["admins"] - (plan.included_users if plan.included_users is not None else 2))
+    if plan.is_free:
+        return {**zero, "seats": lic["total"], "doctors": lic["doctors"], "admins": lic["admins"],
+                "lines": [{"concept": f"Plan {plan.name} (gratuito)", "qty": 1, "unit": 0.0, "amount": 0.0}]}
 
-    d_ch = D(excess_doctors) * D(plan.excess_doctor_price)
-    u_ch = D(excess_users) * D(plan.excess_user_price)
+    t = effective_terms(clinic, db)
+    # Consultations/patients are unlimited: only licences and add-ons are priced.
+    excess_doctors = max(0, lic["doctors"] - t["doctors_limit"])
+    excess_users = max(0, lic["admins"] - t["included_users"])
+
+    d_ch = D(excess_doctors) * t["excess_doctor_price"]
+    u_ch = D(excess_users) * t["excess_user_price"]
     excess_charges = d_ch + u_ch
     a_total, a_lines = addon_charges(clinic_id, lic["admins"], db, month)
 
-    lines = [{"concept": f"Plan {plan.name}", "qty": 1, "unit": float(D(plan.monthly_price)),
-              "amount": float(D(plan.monthly_price))}]
+    plan_label = f"Plan {plan.name}" + (" (condiciones personalizadas)" if t["custom"] else "")
+    lines = [{"concept": plan_label, "qty": 1, "unit": float(t["monthly_price"]), "amount": float(t["monthly_price"])}]
     if excess_doctors:
-        lines.append({"concept": f"Licencias de facultativo extra (incluidas {plan.doctors_limit})", "qty": excess_doctors,
-                      "unit": float(D(plan.excess_doctor_price)), "amount": float(d_ch)})
+        lines.append({"concept": f"Licencias de facultativo extra (incluidas {t['doctors_limit']})", "qty": excess_doctors,
+                      "unit": float(t["excess_doctor_price"]), "amount": float(d_ch)})
     if excess_users:
-        lines.append({"concept": f"Usuarios administrativos extra (incluidos {plan.included_users})", "qty": excess_users,
-                      "unit": float(D(plan.excess_user_price)), "amount": float(u_ch)})
+        lines.append({"concept": f"Usuarios administrativos extra (incluidos {t['included_users']})", "qty": excess_users,
+                      "unit": float(t["excess_user_price"]), "amount": float(u_ch)})
     lines += a_lines
 
-    total = D(plan.monthly_price) + excess_charges + a_total
+    gross = t["monthly_price"] + excess_charges + a_total
+    discount = Decimal("0")
+    ids: list[int] = []
+    for d in active_discounts(clinic_id, db):
+        base = {"plan": t["monthly_price"], "addons": a_total}.get(d.applies_to, gross)
+        amt = (base * D(d.value) / 100) if d.kind == "percent" else D(d.value)
+        amt = min(amt.quantize(Decimal("0.01")), gross - discount)  # never below zero
+        if amt <= 0:
+            continue
+        discount += amt
+        ids.append(d.id)
+        lines.append({"concept": f"Descuento: {d.reason}", "qty": 1, "unit": float(-amt), "amount": float(-amt)})
+
+    total = gross - discount
     return {
-        "plan_base_price": float(plan.monthly_price),
+        "plan_base_price": float(t["monthly_price"]),
         "excess_consultations": 0,
         "excess_doctors": excess_doctors,
         "excess_users": excess_users,
         "excess_charges": float(excess_charges),
         "addons_charges": float(a_total),
+        "discount_total": float(discount),
+        "discount_ids": ids,
         "total_amount": float(total),
         "lines": lines,
         "seats": lic["total"],
@@ -203,6 +266,7 @@ def generate_invoice(clinic_id: int, month: str, db: Session) -> Optional[Invoic
         excess_users=bill["excess_users"],
         excess_charges=Decimal(str(bill["excess_charges"])),
         addons_charges=Decimal(str(bill["addons_charges"])),
+        discount_total=Decimal(str(bill["discount_total"])),
         total_amount=Decimal(str(bill["total_amount"])),
         lines=json.dumps(bill["lines"]),
         currency=clinic.plan.currency,
@@ -210,6 +274,15 @@ def generate_invoice(clinic_id: int, month: str, db: Session) -> Optional[Invoic
         due_date=due_date,
     )
     db.add(invoice)
+    # the discounts used on this invoice are consumed now (a draft that is never generated consumes nothing)
+    from app.models.saas import ClinicDiscount
+
+    for did in bill["discount_ids"]:
+        d = db.query(ClinicDiscount).filter(ClinicDiscount.id == did).first()
+        if d and d.remaining_uses is not None:
+            d.remaining_uses -= 1
+            if d.remaining_uses <= 0:
+                d.is_active = False
     db.commit()
     db.refresh(invoice)
     return invoice

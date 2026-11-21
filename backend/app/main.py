@@ -19,7 +19,7 @@ from app.models.plan import Plan, ClinicUsage, ClinicLimitOverride, Invoice  # n
 from app.models.addon import Addon, ClinicAddon  # noqa: F401
 from app.models.clinic_ops import ClinicService, InsuranceProvider, PatientInvoice, PatientInvoiceLine  # noqa: F401
 from app.models.extras import AgendaBlock, ImagingStudy, LabResult  # noqa: F401
-from app.models.saas import ClinicBilling, InvoiceIssuer, InvoicePaymentAttempt  # noqa: F401
+from app.models.saas import ClinicBilling, ClinicDiscount, ClinicPlanOverride, InvoiceIssuer, InvoicePaymentAttempt  # noqa: F401
 from app.models.documents import ClinicalDocument, DocumentTemplate, SelfInvoice  # noqa: F401
 from app.db.migrate import ensure_columns
 from app.models.insurance import Insurance  # noqa: F401
@@ -154,6 +154,22 @@ def _seed_clinic_defaults():
         db.close()
 
 
+
+
+def _ensure_free_plan():
+    """The Free plan always exists: lets a prospect explore the product (hard caps, no invoices, no card)."""
+    from decimal import Decimal
+
+    db = SessionLocal()
+    try:
+        if not db.query(Plan).filter(Plan.is_free.is_(True)).first():
+            db.add(Plan(name="Free", description="Prueba el producto sin coste: 2 facultativos, 2 usuarios administrativos, sin add-ons de pago",
+                        monthly_price=Decimal("0"), currency="EUR", consultations_limit=0, doctors_limit=2, rooms_limit=0,
+                        storage_limit_gb=1, included_users=2, excess_user_price=Decimal("0"), excess_doctor_price=Decimal("0"),
+                        excess_consultation_price=Decimal("0"), excess_room_price=Decimal("0"), is_free=True))
+            db.commit()
+    finally:
+        db.close()
 
 
 def _seed_default_plan():
@@ -566,6 +582,7 @@ async def lifespan(app: FastAPI):
     # Startup
     _create_tables()
     _seed_default_plan()
+    _ensure_free_plan()
     _seed_addons()
     _seed_demo_data()
     _assign_plan_to_clinic()

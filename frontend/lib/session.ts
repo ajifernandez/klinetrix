@@ -13,7 +13,7 @@ export type Session = {
   permissions: string[]
   addons: string[]
   home: string
-  billing: { has_card: boolean; card_last4: string | null; status: string; trial_ends_at: string | null; gateway_live: boolean; suspension_reason: string | null } | null
+  billing: { has_card: boolean; card_last4: string | null; status: string; trial_ends_at: string | null; gateway_live: boolean; is_free: boolean; suspension_reason: string | null } | null
   clinic: { id: number; name: string; logo_url?: string | null; primary_color?: string | null; status?: string | null; plan_name?: string | null } | null
 }
 

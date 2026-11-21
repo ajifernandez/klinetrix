@@ -18,7 +18,7 @@ from app.models.addon import Addon, ClinicAddon, PlanChangeLog
 from app.services.plan_history import log_change
 from app.models.clinic import Clinic
 from app.models.plan import Invoice, Plan
-from app.models.saas import ClinicBilling, InvoicePaymentAttempt
+from app.models.saas import ClinicBilling, ClinicDiscount, ClinicPlanOverride, InvoicePaymentAttempt
 from app.models.user import User
 from app.services.billing import calculate_monthly_bill, clinic_seats
 
@@ -408,3 +408,92 @@ def preview_bill(clinic_id: int, month: str | None = None, db: Session = Depends
     vat = (net * rate / 100).quantize(Decimal("0.01"))
     return {"clinic": clinic.name, "month": month, "lines": bill["lines"], "net": float(net), "vat_rate": float(rate),
             "vat": float(vat), "total": float(net + vat), "doctors": bill["doctors"], "admins": bill["admins"]}
+
+
+# ─── Special deals per clinic (custom plan terms, discounts, goodwill credits) ─────────────
+
+class OverrideIn(BaseModel):
+    monthly_price: float | None = Field(None, ge=0)
+    doctors_limit: int | None = Field(None, ge=0)
+    included_users: int | None = Field(None, ge=0)
+    excess_doctor_price: float | None = Field(None, ge=0)
+    excess_user_price: float | None = Field(None, ge=0)
+    notes: str | None = None
+
+
+def _override_out(o) -> dict:
+    f = lambda v: None if v is None else float(v)  # noqa: E731
+    return {"monthly_price": f(o.monthly_price), "doctors_limit": o.doctors_limit, "included_users": o.included_users,
+            "excess_doctor_price": f(o.excess_doctor_price), "excess_user_price": f(o.excess_user_price), "notes": o.notes} if o else None
+
+
+@router.get("/clinics/{clinic_id}/deal")
+def get_deal(clinic_id: int, db: Session = Depends(get_db), _: User = Depends(_require_superadmin)):
+    _clinic_or_404(db, clinic_id)
+    o = db.query(ClinicPlanOverride).filter(ClinicPlanOverride.clinic_id == clinic_id).first()
+    ds = db.query(ClinicDiscount).filter(ClinicDiscount.clinic_id == clinic_id).order_by(ClinicDiscount.id.desc()).all()
+    return {
+        "override": _override_out(o),
+        "discounts": [{"id": d.id, "kind": d.kind, "value": float(d.value), "applies_to": d.applies_to, "reason": d.reason,
+                       "remaining_uses": d.remaining_uses, "valid_from": d.valid_from.isoformat() if d.valid_from else None,
+                       "valid_to": d.valid_to.isoformat() if d.valid_to else None, "is_active": d.is_active,
+                       "by": d.created_by_email, "created_at": d.created_at.isoformat()} for d in ds],
+    }
+
+
+@router.put("/clinics/{clinic_id}/override")
+def set_override(clinic_id: int, payload: OverrideIn, db: Session = Depends(get_db), admin: User = Depends(_require_superadmin)):
+    """Custom plan terms for this clinic only. Send all nulls to go back to the standard plan."""
+    _clinic_or_404(db, clinic_id)
+    o = db.query(ClinicPlanOverride).filter(ClinicPlanOverride.clinic_id == clinic_id).first()
+    data = payload.model_dump()
+    custom = {k: v for k, v in data.items() if k != "notes" and v is not None}
+    if not custom:
+        if o:
+            db.delete(o)
+            db.commit()
+        log_change(db, clinic_id, admin, "deal_removed", "Condiciones estándar del plan")
+        return {"override": None}
+    if not o:
+        o = ClinicPlanOverride(clinic_id=clinic_id)
+        db.add(o)
+    for k, v in data.items():
+        setattr(o, k, v)
+    db.commit()
+    log_change(db, clinic_id, admin, "deal_set", ", ".join(f"{k}={v}" for k, v in custom.items()) + (f" · {payload.notes}" if payload.notes else ""))
+    return {"override": _override_out(o)}
+
+
+class DiscountIn(BaseModel):
+    kind: str = Field("percent", pattern="^(percent|fixed)$")
+    value: float = Field(gt=0)
+    applies_to: str = Field("all", pattern="^(all|plan|addons)$")
+    reason: str = Field(min_length=3, max_length=200)
+    invoices: int | None = Field(1, ge=1, le=120, description="How many invoices it applies to; null = until valid_to / removed")
+    valid_to: datetime | None = None
+
+
+@router.post("/clinics/{clinic_id}/discounts", status_code=201)
+def add_discount(clinic_id: int, p: DiscountIn, db: Session = Depends(get_db), admin: User = Depends(_require_superadmin)):
+    """E.g. 100% for 1 invoice after a serious incident, 20% for 12 months as a launch offer, 50 EUR off once."""
+    _clinic_or_404(db, clinic_id)
+    if p.kind == "percent" and p.value > 100:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="El porcentaje no puede superar 100")
+    d = ClinicDiscount(clinic_id=clinic_id, kind=p.kind, value=p.value, applies_to=p.applies_to, reason=p.reason,
+                       remaining_uses=p.invoices, valid_to=p.valid_to, created_by_email=admin.email)
+    db.add(d)
+    db.commit()
+    log_change(db, clinic_id, admin, "discount_added",
+               f"{p.value}{'%' if p.kind == 'percent' else ' €'} sobre {p.applies_to} · {p.invoices or 'sin límite de'} factura(s) · {p.reason}")
+    return {"id": d.id}
+
+
+@router.delete("/clinics/{clinic_id}/discounts/{discount_id}")
+def remove_discount(clinic_id: int, discount_id: int, db: Session = Depends(get_db), admin: User = Depends(_require_superadmin)):
+    d = db.query(ClinicDiscount).filter(ClinicDiscount.id == discount_id, ClinicDiscount.clinic_id == clinic_id).first()
+    if not d:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Discount not found")
+    d.is_active = False
+    db.commit()
+    log_change(db, clinic_id, admin, "discount_removed", d.reason)
+    return {"detail": "deactivated"}

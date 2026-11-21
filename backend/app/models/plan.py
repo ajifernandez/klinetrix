@@ -52,6 +52,9 @@ class Plan(Base):
     excess_doctor_price = Column(Numeric(10, 2), nullable=False, default=0.0)
     excess_room_price = Column(Numeric(10, 2), nullable=False, default=0.0)
 
+    # Free plan: no invoicing, HARD caps (doctors_limit / included_users) instead of paid overage
+    is_free = Column(Boolean, nullable=True, default=False)
+
     # Metadata
     is_active = Column(Boolean, default=True)
     created_at = Column(DateTime, default=datetime.utcnow)
@@ -142,6 +145,7 @@ class Invoice(Base):
     gateway_id = Column(String, nullable=True)
     gateway_status = Column(Text, nullable=True)
     billing_date = Column(DateTime, nullable=True)
+    discount_total = Column(Numeric(10, 2), nullable=True, default=0)  # already subtracted from net_total
     total_amount = Column(Numeric(10, 2), nullable=False, default=0.0)
     currency = Column(String(3), default="EUR")
 
