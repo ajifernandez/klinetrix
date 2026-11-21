@@ -379,6 +379,7 @@ def right_to_be_forgotten(
     patient.phone = None
     patient.tax_id = None
     patient.address = None
+    from app.services.records import rehash_patient
 
     # Anonymize related data
     db.query(Consultation).filter(Consultation.patient_id == patient_id).update(
@@ -394,6 +395,8 @@ def right_to_be_forgotten(
             "medications": "ANONYMIZED",
         }
     )
+    db.flush()
+    rehash_patient(db, patient_id)  # anonymisation is a logged legal action: re-seal the chain so verification stays valid
 
     # Revoke all consents
     db.query(PatientConsent).filter(

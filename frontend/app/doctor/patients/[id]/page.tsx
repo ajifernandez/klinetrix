@@ -23,8 +23,6 @@ import {
   IconPlus,
   IconCheck,
   IconX,
-  IconEdit,
-  IconTrash,
   IconArrowLeft,
   IconShield,
   IconDollarSign,
@@ -36,6 +34,11 @@ import {
 type ClinicalRecord = {
   id: number
   patient_id: number
+  author_name?: string | null
+  author_id?: number | null
+  amends_id?: number | null
+  amended_by?: number[]
+  short_hash?: string | null
   chief_complaint?: string | null
   background?: string | null
   assessment?: string | null
@@ -125,16 +128,8 @@ export default function DoctorPatientDetailPage() {
   })
   const [saving, setSaving] = useState(false)
   const [templates, setTemplates] = useState<ClinicalTemplate[]>([])
-  const [selectedRecord, setSelectedRecord] = useState<ClinicalRecord | null>(null)
-  const [showModal, setShowModal] = useState(false)
-  const [editForm, setEditForm] = useState({
-    chief_complaint: '',
-    background: '',
-    assessment: '',
-    plan: '',
-    allergies: '',
-    medications: '',
-  })
+  const [amending, setAmending] = useState<ClinicalRecord | null>(null)   // note being corrected (notes are append-only)
+  const [integrity, setIntegrity] = useState<{ checked: number; valid: boolean; broken: number[]; legacy_unsigned: number } | null>(null)
   const [impersonationInfo, setImpersonationInfo] = useState<{
     impersonatorEmail: string
     targetEmail: string
@@ -237,62 +232,35 @@ export default function DoctorPatientDetailPage() {
       const res = await fetch(`${apiBase}/doctor/patients/${patientId}/history`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify(payload),
+        body: JSON.stringify(amending ? { ...payload, amends_id: amending.id } : payload),
       })
-      if (!res.ok) throw new Error(await res.text())
+      if (!res.ok) throw new Error((await res.json().catch(() => null))?.detail || 'No se pudo guardar la nota')
       await loadHistory()
+      setAmending(null)
       setShowNewNote(false)
       setCreateForm({ chief_complaint: '', background: '', assessment: '', plan: '', allergies: '', medications: '', icd9: '', vitals: '' })
     } catch (e: any) { setError(e?.message || 'Error creando nota') }
     finally { setSaving(false) }
   }
 
-  const handleDelete = async (recordId: number) => {
-    if (!confirm('¿Seguro que quieres eliminar esta nota?')) return
-    const token = getToken()
-    if (!token) return
-    try {
-      const res = await fetch(`${apiBase}/doctor/patients/${patientId}/history/${recordId}`, {
-        method: 'DELETE',
-        headers: { Authorization: `Bearer ${token}` },
-      })
-      if (!res.ok) throw new Error(await res.text())
-      await loadHistory()
-    } catch (e: any) { setError(e?.message || 'Error eliminando nota') }
-  }
-
-  const openRecordModal = (record: ClinicalRecord) => {
-    setSelectedRecord(record)
-    setEditForm({
-      chief_complaint: record.chief_complaint || '',
-      background: record.background || '',
-      assessment: record.assessment || '',
-      plan: record.plan || '',
-      allergies: record.allergies || '',
-      medications: record.medications || '',
+  // Clinical notes are append-only: a mistake is fixed by a NEW note that points at the original
+  const startCorrection = (record: ClinicalRecord) => {
+    setAmending(record)
+    setCreateForm({
+      chief_complaint: record.chief_complaint || '', background: record.background || '', assessment: record.assessment || '',
+      plan: record.plan || '', allergies: record.allergies || '', medications: record.medications || '', icd9: '', vitals: '',
     })
-    setShowModal(true)
+    setShowNewNote(true)
+    window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
-  const handleUpdateRecord = async () => {
-    if (!selectedRecord) return
-    setSaving(true); setError(null)
+  const verifyIntegrity = async () => {
     const token = getToken()
     if (!token) return
     try {
-      const payload = Object.fromEntries(
-        Object.entries(editForm).filter(([_, v]) => v.trim() !== '')
-      )
-      const res = await fetch(`${apiBase}/doctor/patients/${patientId}/history/${selectedRecord.id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify(payload),
-      })
-      if (!res.ok) throw new Error(await res.text())
-      await loadHistory()
-      setShowModal(false); setSelectedRecord(null)
-    } catch (e: any) { setError(e?.message || 'Error actualizando nota') }
-    finally { setSaving(false) }
+      const res = await fetch(`${apiBase}/doctor/patients/${patientId}/history/verify`, { headers: { Authorization: `Bearer ${token}` } })
+      if (res.ok) setIntegrity(await res.json())
+    } catch { /* ignore */ }
   }
 
   const exportHistory = async () => {
@@ -575,21 +543,37 @@ export default function DoctorPatientDetailPage() {
                 className="pl-10"
               />
             </div>
-            <Button variant="primary" size="sm" onClick={() => setShowNewNote(true)}>
+            <Button variant="secondary" size="sm" onClick={verifyIntegrity}>Verificar integridad</Button>
+            <Button variant="primary" size="sm" onClick={() => { setAmending(null); setShowNewNote(true) }}>
               <IconPlus className="w-4 h-4" />
               Nueva nota
             </Button>
           </div>
 
+          {integrity && (
+            <div className={`rounded-lg border px-4 py-3 text-sm ${integrity.valid ? 'bg-success-50 border-success-200 text-success-800' : 'bg-danger-50 border-danger-200 text-danger-800'}`}>
+              {integrity.valid
+                ? `Historia íntegra: ${integrity.checked} notas selladas verificadas, ninguna alterada.${integrity.legacy_unsigned ? ` (${integrity.legacy_unsigned} nota(s) antiguas sin sello.)` : ''}`
+                : `¡Atención! Se han detectado notas alteradas o eliminadas: #${integrity.broken.join(', #')}.`}
+            </div>
+          )}
+          <p className="text-xs text-surface-500">Las notas clínicas no se pueden editar ni borrar: cada una queda firmada con su autor, fecha y huella. Para rectificar, usa «Corregir» y se añadirá una nota nueva enlazada a la original.</p>
+
           {/* New Note Form */}
           {showNewNote && (
             <Card className="border-brand-200 bg-brand-50/30">
               <div className="flex items-center justify-between mb-4">
-                <h3 className="text-base font-semibold text-surface-900">Nueva nota clínica</h3>
-                <button onClick={() => setShowNewNote(false)} className="text-surface-400 hover:text-surface-600">
+                <h3 className="text-base font-semibold text-surface-900">{amending ? `Corrección de la nota #${amending.id}` : 'Nueva nota clínica'}</h3>
+                <button onClick={() => { setShowNewNote(false); setAmending(null) }} className="text-surface-400 hover:text-surface-600">
                   <IconX className="w-5 h-5" />
                 </button>
               </div>
+
+              {amending && (
+                <div className="mb-4 rounded-lg bg-warning-50 border border-warning-200 px-3 py-2 text-sm text-warning-800">
+                  Se guardará como una <strong>nueva nota</strong> firmada por ti que corrige la #{amending.id}; la original se conserva intacta. Modifica solo lo que haya que rectificar.
+                </div>
+              )}
 
               {/* Template Selector */}
               {templates.length > 0 && (
@@ -703,7 +687,7 @@ export default function DoctorPatientDetailPage() {
                     ) : (
                       <>
                         <IconCheck className="w-4 h-4" />
-                        Guardar nota
+                        {amending ? 'Guardar corrección' : 'Guardar nota'}
                       </>
                     )}
                   </Button>
@@ -712,6 +696,7 @@ export default function DoctorPatientDetailPage() {
                     size="sm"
                     onClick={() => {
                       setShowNewNote(false)
+                      setAmending(null)
                       setCreateForm({ chief_complaint: '', background: '', assessment: '', plan: '', allergies: '', medications: '', icd9: '', vitals: '' })
                     }}
                   >
@@ -733,28 +718,21 @@ export default function DoctorPatientDetailPage() {
                     <div className="flex-1">
                       <div className="flex items-center gap-2 mb-1">
                         <Badge variant="info">Nota #{record.id}</Badge>
+                        {record.amends_id && <Badge variant="warning">Corrige la nota #{record.amends_id}</Badge>}
+                        {record.amended_by && record.amended_by.length > 0 && <Badge variant="neutral">Corregida en #{record.amended_by.join(', #')}</Badge>}
                         <span className="text-xs text-surface-400">{formatDateTime(record.created_at)}</span>
                         <span className="text-xs text-surface-400">· {getTimeAgo(record.created_at)}</span>
                       </div>
                       <h4 className="font-medium text-surface-900">
                         {record.chief_complaint || 'Sin motivo'}
                       </h4>
+                      <p className="text-xs text-surface-500 mt-0.5">
+                        {record.author_name ? `Escrita por ${record.author_name}` : 'Autor no registrado (anterior al control de autoría)'}
+                        {record.short_hash && <span title="Huella de integridad de la nota"> · 🔒 {record.short_hash}</span>}
+                      </p>
                     </div>
                     <div className="flex items-center gap-1">
-                      <button
-                        onClick={() => openRecordModal(record)}
-                        className="p-1.5 rounded-md text-surface-400 hover:text-brand-600 hover:bg-brand-50 transition-colors"
-                        title="Ver / Editar"
-                      >
-                        <IconEdit className="w-4 h-4" />
-                      </button>
-                      <button
-                        onClick={() => handleDelete(record.id)}
-                        className="p-1.5 rounded-md text-surface-400 hover:text-danger-600 hover:bg-danger-50 transition-colors"
-                        title="Eliminar"
-                      >
-                        <IconTrash className="w-4 h-4" />
-                      </button>
+                      <Button size="sm" variant="ghost" onClick={() => startCorrection(record)}>Corregir</Button>
                     </div>
                   </div>
 
@@ -803,86 +781,6 @@ export default function DoctorPatientDetailPage() {
         </div>
       )}
 
-      {/* Edit Modal */}
-      {showModal && selectedRecord && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <Card className="w-full max-w-2xl max-h-[85vh] overflow-y-auto">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-base font-semibold text-surface-900">
-                Editar nota #{selectedRecord.id}
-              </h3>
-              <button onClick={() => setShowModal(false)} className="text-surface-400 hover:text-surface-600">
-                <IconX className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-surface-700 mb-1">Motivo de consulta</label>
-                <Textarea
-                  rows={2}
-                  value={editForm.chief_complaint}
-                  onChange={(e) => setEditForm({ ...editForm, chief_complaint: e.target.value })}
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-surface-700 mb-1">Antecedentes</label>
-                <Textarea
-                  rows={3}
-                  value={editForm.background}
-                  onChange={(e) => setEditForm({ ...editForm, background: e.target.value })}
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-surface-700 mb-1">Valoración</label>
-                <Textarea
-                  rows={3}
-                  value={editForm.assessment}
-                  onChange={(e) => setEditForm({ ...editForm, assessment: e.target.value })}
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-surface-700 mb-1">Plan</label>
-                <Textarea
-                  rows={3}
-                  value={editForm.plan}
-                  onChange={(e) => setEditForm({ ...editForm, plan: e.target.value })}
-                />
-              </div>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-surface-700 mb-1">Alergias</label>
-                  <Input
-                    value={editForm.allergies}
-                    onChange={(e) => setEditForm({ ...editForm, allergies: e.target.value })}
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-surface-700 mb-1">Medicación</label>
-                  <Input
-                    value={editForm.medications}
-                    onChange={(e) => setEditForm({ ...editForm, medications: e.target.value })}
-                  />
-                </div>
-              </div>
-            </div>
-
-            <div className="flex items-center justify-between mt-6 pt-4 border-t border-surface-200">
-              <div className="flex items-center gap-2">
-                <Button variant="primary" size="sm" onClick={handleUpdateRecord} disabled={saving}>
-                  {saving ? 'Guardando...' : 'Actualizar'}
-                </Button>
-                <Button variant="secondary" size="sm" onClick={() => { handleDelete(selectedRecord.id); setShowModal(false) }}>
-                  Eliminar
-                </Button>
-              </div>
-              <Button variant="ghost" size="sm" onClick={() => setShowModal(false)}>
-                Cerrar
-              </Button>
-            </div>
-          </Card>
-        </div>
-      )}
     </SidebarLayout>
   )
 }

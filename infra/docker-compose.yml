@@ -19,6 +19,8 @@ services:
       - SENDGRID_API_KEY=${SENDGRID_API_KEY}
       - SENDGRID_FROM_EMAIL=${SENDGRID_FROM_EMAIL}
       - JITSI_DOMAIN=${JITSI_DOMAIN}
+      - WHATSAPP_API_KEY=${WHATSAPP_API_KEY}
+      - WHATSAPP_REMINDER_URL=${WHATSAPP_REMINDER_URL}
     depends_on:
       - db
     networks:
@@ -168,10 +170,32 @@ services:
     networks:
       - telemed_net
 
+  # WhatsApp Reminder - Servicio interno para enviar mensajes WhatsApp
+  # La clínica vincula su WhatsApp escaneando el QR desde el navegador.
+  # El backend envía mensajes vía /api/mensaje-auth con API key.
+  whatsapp-reminder:
+    build:
+      context: ../infra/whatsapp-reminder
+      dockerfile: Dockerfile
+    container_name: telemed_whatsapp
+    restart: unless-stopped
+    environment:
+      - WHATSAPP_API_KEY=${WHATSAPP_API_KEY}
+      - LATIDO_URL=
+      - DIAG_URL=
+      - WR_SIN_ACTUALIZAR=1
+    volumes:
+      - whatsapp_data:/app/data
+      - wwebjs_auth:/app/.wwebjs_auth
+    networks:
+      - telemed_net
+
 volumes:
   postgres_data:
   prosody_config:
   prosody_plugins:
+  whatsapp_data:
+  wwebjs_auth:
 
 networks:
   telemed_net:

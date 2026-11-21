@@ -16,12 +16,18 @@ class ClinicalRecord(BaseModel):
     medications: Optional[str] = None
 
     created_at: datetime
+    author_id: Optional[int] = None
+    author_name: Optional[str] = None
+    amends_id: Optional[int] = None
+    amended_by: list[int] = []
+    short_hash: Optional[str] = None
 
     class Config:
         from_attributes = True
 
 
 class ClinicalRecordCreate(BaseModel):
+    amends_id: Optional[int] = None  # set when this note CORRECTS an earlier one
     chief_complaint: Optional[str] = None
     background: Optional[str] = None
     assessment: Optional[str] = None

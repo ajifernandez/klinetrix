@@ -1,0 +1,19 @@
+# Dependencies
+node_modules/
+
+# Runtime data (sessions, config, logs)
+data/
+.wwebjs_auth/
+.baileys_auth/
+
+# Build artifacts
+dist/
+
+# Large vendor binaries — downloaded at build time by npm/Docker
+vendor/baileys.bundle.mjs
+vendor/tessdata/
+
+# OS files
+.DS_Store
+*.swp
+*.swo

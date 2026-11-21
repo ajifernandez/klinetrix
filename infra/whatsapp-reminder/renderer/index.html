@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Recordatorios WhatsApp</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo" id="logoIcono">💬</span>
+      <img id="logoImagen" class="logo-imagen oculto" alt="Logo de la clínica" />
+      <div>
+        <h1 id="tituloApp">Recordatorios WhatsApp</h1>
+        <p class="sub" id="subtituloApp">Envía recordatorios de citas con un clic</p>
+      </div>
+    </div>
+    <div class="estado">
+      <span id="estadoPunto" class="punto desconectado"></span>
+      <span id="estadoTexto">Desconectado</span>
+      <span id="versionTexto" class="version" title="Versión instalada">v…</span>
+      <button id="btnActualizar" class="btn btn-gris pequeno" title="Comprueba si hay una versión nueva del software y la instala">⟳ Comprobar versión</button>
+      <button id="btnDiagnostico" class="btn btn-gris pequeno" title="Envía a soporte un informe técnico (sin datos de pacientes). Si no hay conexión, lo descarga y abre el correo">✉ Enviar diagnóstico</button>
+      <button id="btnApagar" class="btn btn-gris pequeno" title="Cierra la aplicación de forma segura (también WhatsApp)">⏻ Apagar</button>
+      <!-- oculto desde 2.2.1: no funcionaba bien; el soporte usa node update.js X.Y.Z | latest -->
+      <select id="selVersion" class="pequeno oculto" title="Instalar una versión anterior" disabled><option value="">Versión…</option></select>
+    </div>
+  </header>
+
+  <div class="contenedor">
+  <main>
+    <!-- Aviso de último problema, con ayuda para resolverlo -->
+    <!-- Conexión con problemas (estado «degradado»): causa y qué hacer -->
+    <div id="avisoSalud" class="aviso-salud oculto" role="status">
+      <b>⚠️ Conexión con WhatsApp con problemas<span id="avisoSaludDesde"></span></b>
+      <div id="avisoSaludCausa"></div>
+      <div id="avisoSaludConsejo" class="aviso-salud-consejo"></div>
+    </div>
+
+    <div id="bannerError" class="banner-error oculto">
+      <div class="banner-error-cabecera">
+        <span class="banner-error-icono">⚠️</span>
+        <span id="bannerErrorTexto" class="banner-error-texto"></span>
+        <div class="banner-error-botones">
+          <button id="btnBannerFix" class="btn btn-azul pequeno">¿Cómo lo arreglo?</button>
+          <button id="btnBannerCerrar" class="btn btn-gris pequeno" title="Cerrar aviso">✕</button>
+        </div>
+      </div>
+      <div id="bannerErrorDetalle" class="banner-error-detalle oculto"></div>
+    </div>
+
+    <!-- Panel de conexión -->
+    <section class="tarjeta conexion">
+      <div class="conexion-info">
+        <h2>1 · Conecta tu WhatsApp</h2>
+        <p id="ayudaConexion">
+          Pulsa <b>Conectar</b>. Aparecerá un código QR. Ábrelo con el móvil:
+          <b>WhatsApp → Ajustes → Dispositivos vinculados → Vincular dispositivo</b>.
+          Solo hace falta la primera vez.
+        </p>
+        <div class="botones">
+          <button id="btnConectar" class="btn btn-verde">Conectar WhatsApp</button>
+          <button id="btnCerrar" class="btn btn-gris" disabled>Cerrar sesión</button>
+        </div>
+        <label class="selector-latido" title="Cada 5 minutos y al cambiar de estado, la aplicación avisa a soporte de cómo está, para poder ayudar sin que tengas que enviar nada. Solo lleva el nombre del equipo, la versión y el estado de la conexión: nunca nombres, teléfonos ni citas.">
+          <input type="checkbox" id="chkLatido" checked />
+          Avisar a soporte del estado de la conexión <span class="auto-envio-nota">(sin datos de pacientes)</span>
+        </label>
+      </div>
+      <div id="qrCaja" class="qr-caja oculto">
+        <img id="qrImg" alt="Código QR" />
+        <p class="qr-nota">Escanea este código con tu teléfono</p>
+      </div>
+    </section>
+
+    <section class="tarjeta">
+      <div class="seccion-cabecera">
+        <h2>2 · Mensaje a enviar</h2>
+      </div>
+      <textarea id="mensajePlantilla" class="mensaje-plantilla" rows="4"></textarea>
+      <p class="ayuda-mensaje">Variables disponibles: <code>{nombre}</code>, <code>{telefono}</code>, <code>{fecha}</code>, <code>{hora}</code>, <code>{especialidad}</code>.</p>
+      <div class="mensaje-preview">
+        <div class="mensaje-preview-titulo">Vista previa con la primera cita</div>
+        <div id="mensajePreview" class="mensaje-preview-texto">Añade o importa una cita para ver la vista previa.</div>
+      </div>
+      <!-- v3: envío siempre manual, autoEnvio desactivado -->
+
+      <!-- Configuración avanzada (v3) -->
+      <details id="configAvanzado" class="oculto">
+        <summary class="config-avanzado-summary">⚙️ Configuración avanzada</summary>
+        <div class="config-avanzado-cuerpo">
+          <h3>Branding de la clínica</h3>
+          <div class="config-fila">
+            <label>Nombre de la clínica: <input type="text" id="clinicaNombre" placeholder="Ej. Clínica San José" /></label>
+          </div>
+          <div class="config-fila">
+            <label>Color principal: <input type="color" id="clinicaColor" value="#25D366" /></label>
+          </div>
+          <div class="config-fila">
+            <button type="button" id="btnSeleccionarLogo" class="btn btn-gris pequeno">📁 Seleccionar logo</button>
+            <input type="file" id="inputLogoFile" accept="image/png,image/jpeg,image/webp,image/gif" class="oculto" />
+            <span id="logoFileName" class="logo-file-name"></span>
+            <button type="button" id="btnLimpiarLogo" class="btn btn-gris pequeno">Quitar logo</button>
+          </div>
+          <div id="logoPreviewCaja" class="logo-preview-caja oculto">
+            <img id="logoPreviewImg" alt="Vista previa del logo" />
+            <p class="logo-preview-nota">Vista previa del logo</p>
+          </div>
+
+          <h3>Mensajes por especialidad</h3>
+          <p class="config-ayuda">Si dejas vacío, se usa el mensaje global de arriba para todas las especialidades.</p>
+          <div id="mensajesEspecialidadLista"></div>
+          <button type="button" id="btnAnadirMensajeEsp" class="btn btn-gris pequeno">+ Añadir especialidad</button>
+
+          <div class="config-botones">
+            <button type="button" id="btnGuardarConfigAvanzada" class="btn btn-verde">💾 Guardar configuración</button>
+            <button type="button" id="btnResetOnboarding" class="btn btn-gris pequeno">🔄 Repetir onboarding</button>
+          </div>
+        </div>
+      </details>
+    </section>
+
+    <!-- Panel de citas -->
+    <section class="tarjeta">
+      <div class="seccion-cabecera">
+        <h2>3 · Citas de hoy</h2>
+        <div class="botones">
+          <button id="btnPegar" class="btn btn-azul">📋 Importar citas (Excel, PDF o imagen)</button>
+          <button id="btnAnadir" class="btn btn-gris">+ Añadir fila</button>
+          <button id="btnVaciar" class="btn btn-gris" disabled>🗑 Vaciar lista</button>
+          <button id="btnExportarCsv" class="btn btn-gris oculto">📥 Exportar CSV</button>
+          <button id="btnEnviar" class="btn btn-verde" disabled>📤 Enviar recordatorios</button>
+        </div>
+      </div>
+      <p class="nota-envio">Entre mensaje y mensaje se espera 3–5 segundos, y cada 20 envíos hay una pausa de 30 segundos. Estas esperas imitan un uso normal y protegen tu número de WhatsApp de bloqueos.</p>
+
+      <div class="tabla-scroll">
+        <table id="tabla">
+          <thead>
+            <tr>
+              <th>Nombre</th>
+              <th>Teléfono</th>
+              <th>Fecha</th>
+              <th>Hora</th>
+              <th>Especialidad</th>
+              <th class="th-estado">Estado</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="tbody"></tbody>
+        </table>
+      </div>
+      <p id="vacio" class="vacio oculto">No hay citas. Pulsa «Añadir cita» para empezar.</p>
+
+      <div id="progresoCaja" class="progreso oculto">
+        <div class="barra"><div id="barraRelleno"></div></div>
+        <span id="progresoTexto"></span>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Registro: columna lateral fija en pantallas anchas, debajo en estrechas -->
+  <aside class="panel-registro">
+    <section class="tarjeta">
+      <div class="seccion-cabecera">
+        <h2>Registro</h2>
+        <button id="btnLimpiarLog" class="btn btn-gris pequeno">Limpiar</button>
+      </div>
+      <ul id="log" class="log"></ul>
+    </section>
+  </aside>
+
+  <footer class="footer">
+    <span>Hecho con ❤️ por <a href="https://github.com/ajifernandez" target="_blank" rel="noopener">Agustín Jiménez Fernández</a></span>
+    <span class="footer-separador">·</span>
+    <span>© 2026</span>
+    <span class="footer-separador">·</span>
+    <a href="https://github.com/ajifernandez/whatsapp-reminder" target="_blank" rel="noopener">GitHub</a>
+  </footer>
+  </div>
+
+  <!-- Modal: pegar desde Excel/CSV -->
+  <div id="modalPegar" class="modal oculto">
+    <div class="modal-caja">
+      <h2>Importar citas (Excel, CSV, PDF, imagen o texto)</h2>
+      <div id="dropImagen" class="drop-imagen" tabindex="0">
+        <p><b>Pega una captura</b> con <code>Ctrl+V</code>, <b>arrastra aquí un PDF o imagen</b>, o selecciónalo.</p>
+        <div class="botones">
+          <button id="btnImagen" type="button" class="btn btn-gris pequeno">Seleccionar PDF o imagen</button>
+        </div>
+        <input id="inputImagen" type="file" accept=".pdf,application/pdf,image/*" class="oculto" />
+      </div>
+      <p id="archivoEstado" class="pegar-preview"></p>
+      <p class="modal-ayuda">
+        O copia las filas en Excel/LibreOffice (o escríbelas) y pégalas abajo. Una cita por línea, columnas en este orden:
+      </p>
+      <code class="modal-orden">nombre · fecha · teléfono · hora · especialidad</code>
+      <p class="modal-ayuda pequeno-txt">
+        Separador automático: tabulador (Excel), <code>;</code> o <code>,</code>.
+        Fechas <code>dd/mm/aaaa</code> o <code>aaaa-mm-dd</code>. Si la primera línea es la cabecera, se ignora.
+        El texto copiado de un PDF también vale: se detectan teléfono, fecha y hora aunque no haya columnas claras.
+      </p>
+      <textarea id="areaPegar" rows="10" placeholder="Ana García	03/07/2026	34612345678	10:30	revisión&#10;Carlos López	03/07/2026	34687654321	17:00	nutrición"></textarea>
+      <p id="pegarPreview" class="pegar-preview"></p>
+      <div class="modal-botones">
+        <label class="modo-import">
+          <input type="checkbox" id="chkReemplazar" checked />
+          Reemplazar las citas actuales
+        </label>
+        <div class="botones">
+          <button id="btnCancelarPegar" class="btn btn-gris">Cancelar</button>
+          <button id="btnImportar" class="btn btn-azul">Importar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toasts" class="toasts"></div>
+
+  <!-- Modal: Onboarding wizard (v3) -->
+  <div id="modalOnboarding" class="modal oculto">
+    <div class="modal-caja onboarding-caja">
+      <!-- Progreso del wizard -->
+      <div class="onboarding-progreso">
+        <div class="onboarding-pasos" id="onboardingPasos">
+          <span class="onboarding-paso activo" data-paso="0">1</span>
+          <span class="onboarding-paso" data-paso="1">2</span>
+          <span class="onboarding-paso" data-paso="2">3</span>
+          <span class="onboarding-paso" data-paso="3">4</span>
+        </div>
+      </div>
+
+      <!-- Paso 0: Bienvenida -->
+      <div class="onboarding-paso-contenido" data-paso="0">
+        <div class="onboarding-icono">💬</div>
+        <h2>Bienvenido a Recordatorios WhatsApp</h2>
+        <p>Te ayudaremos a configurar la aplicación en solo unos minutos. Al final podrás enviar recordatorios de citas a tus pacientes con un clic.</p>
+        <p class="onboarding-nota">⚡ El envío de recordatorios es <b>manual</b>: tú decides cuándo enviar cada recordatorio. No hay envíos programados automáticos.</p>
+      </div>
+
+      <!-- Paso 1: Nombre de la clínica -->
+      <div class="onboarding-paso-contenido oculto" data-paso="1">
+        <h2>🏥 ¿Cómo se llama tu clínica?</h2>
+        <p>Personalizaremos la aplicación con el nombre de tu centro.</p>
+        <div class="onboarding-campo">
+          <label for="onboardingClinicaNombre">Nombre de la clínica</label>
+          <input type="text" id="onboardingClinicaNombre" placeholder="Ej. Clínica San José" />
+        </div>
+        <div class="onboarding-campo">
+          <label for="onboardingClinicaColor">Color principal <span class="pequeno-txt">(opcional)</span></label>
+          <input type="color" id="onboardingClinicaColor" value="#25D366" />
+        </div>
+      </div>
+
+      <!-- Paso 2: Conectar WhatsApp -->
+      <div class="onboarding-paso-contenido oculto" data-paso="2">
+        <h2>📱 Conecta tu WhatsApp</h2>
+        <p>Para enviar recordatorios, la aplicación necesita conectarse a tu WhatsApp. Pulsa <b>Conectar WhatsApp</b> y escanea el código QR con tu móvil.</p>
+        <p class="onboarding-instrucciones"><b>WhatsApp → Ajustes → Dispositivos vinculados → Vincular dispositivo</b></p>
+        <button id="btnOnboardingConectar" class="btn btn-verde">Conectar WhatsApp</button>
+        <div id="onboardingQrCaja" class="qr-caja oculto" style="margin-top:16px;">
+          <img id="onboardingQrImg" alt="Código QR" />
+          <p class="qr-nota">Escanea este código con tu teléfono</p>
+        </div>
+        <div id="onboardingQrEstado" class="onboarding-estado esperando">Esperando conexión…</div>
+      </div>
+
+      <!-- Paso 3: Importar citas -->
+      <div class="onboarding-paso-contenido oculto" data-paso="3">
+        <h2>📋 Importa tus citas</h2>
+        <p>Copia las citas desde Excel, un PDF o escríbelas a mano. Una cita por línea:</p>
+        <code class="modal-orden">nombre · fecha · teléfono · hora · especialidad</code>
+        <textarea id="onboardingCitas" rows="6" placeholder="Ana García	03/07/2026	34612345678	10:30	revisión&#10;Carlos López	03/07/2026	34687654321	17:00	nutrición"></textarea>
+        <p id="onboardingCitasPreview" class="pegar-preview"></p>
+      </div>
+
+      <!-- Paso 4: Listo -->
+      <div class="onboarding-paso-contenido oculto" data-paso="4">
+        <div class="onboarding-icono">✅</div>
+        <h2>¡Todo listo!</h2>
+        <p>Tu aplicación está configurada. Ahora puedes:</p>
+        <ul class="onboarding-lista">
+          <li>📤 <b>Enviar recordatorios</b> a las citas importadas con un clic</li>
+          <li>📋 <b>Importar más citas</b> desde Excel, PDF o imagen</li>
+          <li>✏️ <b>Editar el mensaje</b> de recordatorio</li>
+          <li>⚙️ <b>Personalizar</b> colores y mensajes por especialidad en Configuración avanzada</li>
+        </ul>
+        <p class="onboarding-nota">💡 Cada vez que abras la aplicación, solo necesitarás tener WhatsApp conectado para enviar recordatorios.</p>
+      </div>
+
+      <!-- Botones de navegación -->
+      <div class="onboarding-navegacion">
+        <button id="btnOnboardingAnterior" class="btn btn-gris oculto">← Atrás</button>
+        <div class="onboarding-botones-derecha">
+          <button id="btnOnboardingSaltar" class="btn btn-gris pequeno">Saltar</button>
+          <button id="btnOnboardingSiguiente" class="btn btn-verde">Siguiente →</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="parser.js"></script>
+  <script src="renderer.js"></script>
+</body>
+</html>

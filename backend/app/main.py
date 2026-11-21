@@ -125,6 +125,24 @@ def _backfill_tenancy():
         db.close()
 
 
+def _seed_full_demo():
+    """Rich multi-specialty demo (team, agenda, notes, invoices...) in the primary demo clinic. Opt out with DEMO_FULL_DATA=0."""
+    if not settings.SEED_DEMO_DATA or os.getenv("DEMO_FULL_DATA", "1") != "1":
+        return
+    from app.services.demo_seed import seed_full_demo
+
+    db = SessionLocal()
+    try:
+        clinic = db.query(Clinic).order_by(Clinic.id.asc()).first()
+        if clinic:
+            print(f"Full demo seed: {seed_full_demo(db, clinic)}")
+    except Exception as e:
+        print(f"Error seeding full demo: {e}")
+        db.rollback()
+    finally:
+        db.close()
+
+
 def _seed_clinic_defaults():
     """Demo tariffs, insurers and commissions so the billing screens aren't empty."""
     from decimal import Decimal
@@ -588,6 +606,7 @@ async def lifespan(app: FastAPI):
     _assign_plan_to_clinic()
     _backfill_tenancy()
     _seed_clinic_defaults()
+    _seed_full_demo()
     reminder_task = None
     if os.getenv("REMINDERS_ENABLED", "1") == "1":
         import asyncio
