@@ -4,16 +4,21 @@ import { useParams } from 'next/navigation'
 import Link from 'next/link'
 import SidebarLayout from '@/components/ui/layout'
 import { Alert, Button, Card, Spinner, StatusBadge } from '@/components/ui/components'
-import { fmtDate, money } from '@/lib/api'
-import { useLoad } from '@/lib/hooks'
+import { api, fmtDate, money, openFile } from '@/lib/api'
+import { useAction, useLoad } from '@/lib/hooks'
+import { useState } from 'react'
 
 export default function InvoiceDetailPage() {
   const { id } = useParams() as { id: string }
   const { data: inv, loading, error } = useLoad<any>(`/clinic/invoices/${id}`)
+  const act = useAction()
+  const [sent, setSent] = useState('')
 
   return (
     <SidebarLayout title={inv ? `Factura ${inv.number}` : 'Factura'}
-      rightActions={<div className="flex gap-2"><Link href="/admin/invoices"><Button size="sm" variant="secondary">Volver</Button></Link><Button size="sm" onClick={() => window.print()}>Imprimir / PDF</Button></div>}>
+      rightActions={<div className="flex gap-2"><Link href="/admin/invoices"><Button size="sm" variant="secondary">Volver</Button></Link>{inv?.payer_type === 'patient' && <Button size="sm" variant="secondary" disabled={act.busy} onClick={() => act.run(async () => { const r = await api<any>(`/clinic/invoices/${id}/send`, { method: 'POST' }); setSent(`Enviada a ${r.to}`) })}>Enviar por email</Button>}<Button size="sm" variant="secondary" onClick={() => openFile(`/clinic/invoices/${id}/pdf`)}>PDF</Button><Button size="sm" onClick={() => window.print()}>Imprimir</Button></div>}>
+      {sent && <Alert variant="success" className="mb-4">{sent}</Alert>}
+      {act.error && <Alert variant="error" className="mb-4">{act.error}</Alert>}
       {loading && <Spinner />}
       {error && <Alert variant="error">{error}</Alert>}
       {inv && (

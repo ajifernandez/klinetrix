@@ -18,7 +18,27 @@ class ClinicService(Base):
     price = Column(Numeric(10, 2), nullable=False, default=0)
     tax_pct = Column(Numeric(5, 2), nullable=False, default=0)
     duration_minutes = Column(Integer, default=30)
+    # % off the patient's FIRST visit with the clinic (100 = free first consultation)
+    first_visit_discount_pct = Column(Numeric(5, 2), nullable=True, default=0)
     is_active = Column(Boolean, default=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class PatientPackage(Base):
+    """Prepaid bundle of sessions (bono): sold once (one invoice), consumed one session per invoiced consultation."""
+    __tablename__ = "patient_packages"
+
+    id = Column(Integer, primary_key=True)
+    clinic_id = Column(Integer, ForeignKey("clinics.id"), nullable=False, index=True)
+    patient_id = Column(Integer, ForeignKey("patients.id"), nullable=False, index=True)
+    service_id = Column(Integer, ForeignKey("clinic_services.id"), nullable=True)  # NULL = valid for any service
+    name = Column(String(150), nullable=False)
+    total_sessions = Column(Integer, nullable=False)
+    used_sessions = Column(Integer, nullable=False, default=0)
+    price = Column(Numeric(10, 2), nullable=False, default=0)  # whole bundle
+    valid_until = Column(Date, nullable=True)
+    invoice_id = Column(Integer, ForeignKey("patient_invoices.id"), nullable=True)
+    status = Column(String(12), default="active")  # active | exhausted | expired | cancelled
     created_at = Column(DateTime, default=datetime.utcnow)
 
 

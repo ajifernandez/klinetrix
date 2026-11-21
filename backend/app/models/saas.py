@@ -92,6 +92,8 @@ class ClinicDiscount(Base):
     clinic_id = Column(Integer, ForeignKey("clinics.id"), nullable=False, index=True)
     kind = Column(String(10), nullable=False, default="percent")  # percent | fixed
     value = Column(Numeric(10, 2), nullable=False)
+    # discount = reduces the invoice; charge = extra line added (onboarding fee, custom service). Mirrors Plytix "Invoice set up".
+    line_type = Column(String(10), nullable=True, default="discount")
     applies_to = Column(String(10), nullable=False, default="all")  # all | plan | addons
     reason = Column(String(200), nullable=False)
     remaining_uses = Column(Integer, nullable=True)

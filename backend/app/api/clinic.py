@@ -23,7 +23,7 @@ from app.core.security import get_password_hash
 from app.db.session import get_db
 from app.models.addon import Addon, ClinicAddon
 from app.models.clinic import Clinic
-from app.models.clinic_ops import ClinicService, InsuranceProvider, PatientInvoice, PatientInvoiceLine
+from app.models.clinic_ops import ClinicService, InsuranceProvider, PatientInvoice, PatientInvoiceLine, PatientPackage
 from app.models.consultation import Consultation, Payment
 from app.models.insurance import Insurance
 from app.models.documents import SelfInvoice
@@ -53,6 +53,7 @@ class ClinicSettings(BaseModel):
     primary_color: str | None = None
     invoice_prefix: str | None = None
     default_tax_pct: float | None = None
+    email_invoices: bool | None = None
     agenda_start_hour: int | None = Field(None, ge=0, le=23)
     agenda_end_hour: int | None = Field(None, ge=1, le=24)
     slot_minutes: int | None = Field(None, ge=5, le=120)
@@ -64,6 +65,7 @@ def _clinic_out(c: Clinic) -> dict:
         "address": c.address, "phone": c.phone, "email": c.email, "logo_url": c.logo_url,
         "primary_color": c.primary_color, "logo_url": c.logo_url, "invoice_prefix": c.invoice_prefix or "F",
         "default_tax_pct": float(c.default_tax_pct or 0),
+        "email_invoices": bool(c.email_invoices),
         "agenda_start_hour": c.agenda_start_hour if c.agenda_start_hour is not None else 8,
         "agenda_end_hour": c.agenda_end_hour if c.agenda_end_hour is not None else 21,
         "slot_minutes": c.slot_minutes or 30,
@@ -108,6 +110,7 @@ class ServiceIn(BaseModel):
     price: float = Field(ge=0)
     tax_pct: float = Field(0, ge=0, le=100)
     duration_minutes: int = 30
+    first_visit_discount_pct: float = Field(0, ge=0, le=100)
     is_active: bool = True
 
 
@@ -117,6 +120,7 @@ class ServiceUpdate(BaseModel):
     price: float | None = Field(None, ge=0)
     tax_pct: float | None = Field(None, ge=0, le=100)
     duration_minutes: int | None = None
+    first_visit_discount_pct: float | None = Field(None, ge=0, le=100)
     is_active: bool | None = None
 
 
@@ -124,6 +128,7 @@ def _service_out(s: ClinicService) -> dict:
     return {
         "id": s.id, "name": s.name, "specialty": s.specialty, "price": float(s.price),
         "tax_pct": float(s.tax_pct), "duration_minutes": s.duration_minutes, "is_active": s.is_active,
+        "first_visit_discount_pct": float(s.first_visit_discount_pct or 0),
     }
 
 
@@ -452,6 +457,8 @@ def _build_invoice(
     )
     inv.prev_hash = prev[0] if prev else ""
     inv.record_hash = _record_hash(inv)
+    if inv.total <= 0:  # free first visit / fully covered: nothing to collect
+        inv.status, inv.paid_at, inv.payment_method = "paid", datetime.utcnow(), "bonificada"
     db.add(inv)
     db.flush()
     return inv
@@ -504,6 +511,7 @@ def create_invoice(
     )
     db.commit()
     db.refresh(inv)
+    _maybe_email_invoices(db, clinic, [inv])
     return _invoice_out(inv, detail=True)
 
 
@@ -539,9 +547,37 @@ def invoice_from_consultation(
     tax = D(str(svc.tax_pct if svc else clinic.default_tax_pct or 0))
     desc = f"{svc.name if svc else 'Consulta ' + (c.specialty or '')} — {c.scheduled_at:%d/%m/%Y}"
 
-    policy = _active_policy(db, c.patient_id)
+    if db.query(Payment).filter(Payment.consultation_id == c.id, Payment.method == "package").first():
+        raise HTTPException(status.HTTP_409_CONFLICT, detail="Consultation already covered by a package")
+
+    # 1) Prepaid package (bono): consumes a session instead of invoicing again
+    pkg = _usable_package(db, c)
+    if pkg:
+        pkg.used_sessions += 1
+        if pkg.used_sessions >= pkg.total_sessions:
+            pkg.status = "exhausted"
+        # the doctor still earns their share: record the session's value as a collected payment
+        per_session = _money(D(str(pkg.price)) / max(pkg.total_sessions, 1))
+        existing = db.query(Payment).filter(Payment.consultation_id == c.id).first()
+        if not existing:
+            db.add(Payment(consultation_id=c.id, clinic_id=c.clinic_id, amount=per_session, currency="EUR",
+                           status="completed", method="package", completed_at=datetime.utcnow()))
+        db.commit()
+        return []
+
+    # 2) First-visit discount configured on the service (100 = free first consultation)
+    first_disc = D(0)
+    if svc and D(str(svc.first_visit_discount_pct or 0)) > 0 and _is_first_visit(db, c):
+        first_disc = _money(fee * D(str(svc.first_visit_discount_pct)) / 100)
+    fee_billable = fee - first_disc
+
+    policy = _active_policy(db, c.patient_id) if fee_billable > 0 else None
     created = []
+    if first_disc > 0:
+        desc_first = {"description": f"Descuento primera consulta ({float(svc.first_visit_discount_pct):g}%)", "quantity": 1,
+                      "unit_price": -first_disc, "tax_pct": float(tax)}
     if policy and policy.provider_id:
+        fee = fee_billable  # the insurer/copay split is calculated on what is actually billable
         if policy.copay_amount is not None:
             patient_share = min(fee, _money(policy.copay_amount))
         else:
@@ -561,15 +597,55 @@ def invoice_from_consultation(
                 lines=[{"description": f"{desc} (copago)", "quantity": 1, "unit_price": patient_share,
                         "tax_pct": float(tax)}], due_date=None, notes=None))
     else:
+        lines = [{"description": desc, "quantity": 1, "unit_price": fee, "tax_pct": float(tax)}]
+        if first_disc > 0:
+            lines.append(desc_first)
         created.append(_build_invoice(
             db, clinic, user, patient_id=c.patient_id, payer_type="patient", insurer_id=None,
-            consultation_id=c.id,
-            lines=[{"description": desc, "quantity": 1, "unit_price": fee, "tax_pct": float(tax)}],
-            due_date=None, notes=None))
+            consultation_id=c.id, lines=lines, due_date=None, notes=None))
+    if first_disc > 0 and policy and policy.provider_id and created:
+        created[-1].notes = ((created[-1].notes or "") + f" Incluye descuento de primera consulta ({first_disc} €).").strip()
     db.commit()
     for inv in created:
         db.refresh(inv)
+        if inv.payer_type == "patient" and inv.status == "paid":
+            _sync_consultation_payment(db, inv, "bonificada")
+    db.commit()
+    _maybe_email_invoices(db, clinic, created)
     return [_invoice_out(i, detail=True) for i in created]
+
+
+def _usable_package(db: Session, c: Consultation) -> "PatientPackage | None":
+    today = date.today()
+    rows = (
+        db.query(PatientPackage)
+        .filter(PatientPackage.patient_id == c.patient_id, PatientPackage.clinic_id == c.clinic_id, PatientPackage.status == "active")
+        .order_by(PatientPackage.id).all()
+    )
+    for p in rows:
+        if p.used_sessions >= p.total_sessions or (p.valid_until and p.valid_until < today):
+            continue
+        if p.service_id and p.service_id != c.service_id:
+            continue
+        return p
+    return None
+
+
+def _is_first_visit(db: Session, c: Consultation) -> bool:
+    """First time this patient is invoiced for a consultation (cancelled invoices and package sessions count as visits)."""
+    prior_invoice = db.query(PatientInvoice).filter(
+        PatientInvoice.patient_id == c.patient_id, PatientInvoice.consultation_id.isnot(None),
+        PatientInvoice.consultation_id != c.id, PatientInvoice.status != "cancelled").first()
+    prior_package = db.query(Payment).filter(Payment.method == "package", Payment.consultation_id != c.id).join(
+        Consultation, Consultation.id == Payment.consultation_id).filter(Consultation.patient_id == c.patient_id).first()
+    return not prior_invoice and not prior_package
+
+
+def _maybe_email_invoices(db: Session, clinic: Clinic, invoices: list) -> None:
+    if clinic.email_invoices:
+        for inv in invoices:
+            if inv.payer_type == "patient":
+                _email_invoice(db, inv, quiet=True)
 
 
 @router.get("/invoices/verify-chain")
@@ -1222,3 +1298,125 @@ def self_invoice_pdf(
     {'<p style="color:#dc2626"><b>ANULADA</b></p>' if s.status == 'cancelled' else ''}"""
     return Response(render_pdf(inner), media_type="application/pdf",
                     headers={"Content-Disposition": f"inline; filename={s.number}.pdf"})
+
+
+# ─── Patient invoice PDF + e-mail ──────────────────────────────────────────
+
+def patient_invoice_pdf(db: Session, inv: PatientInvoice) -> bytes:
+    from html import escape
+
+    from app.services.pdfs import clinic_header, money, render_pdf
+
+    clinic = db.query(Clinic).filter(Clinic.id == inv.clinic_id).first()
+    p, ins = inv.patient, inv.insurer
+    to = (f"<b>{escape(ins.name)}</b>{' · CIF ' + escape(ins.tax_id) if ins.tax_id else ''}<br/>{escape(ins.address or '')}<br/>Paciente asegurado: {escape(p.full_name or '') if p else ''}"
+          if inv.payer_type == "insurer" and ins else
+          f"<b>{escape(p.full_name or '') if p else ''}</b>{' · NIF ' + escape(p.tax_id) if p and p.tax_id else ''}<br/>{escape((p.address or '') if p else '')}")
+    rows = "".join(f"<tr><td>{escape(l.description)}</td><td class='r'>{float(l.quantity):g}</td><td class='r'>{money(l.unit_price)}</td>"
+                   f"<td class='r'>{float(l.tax_pct):g}%</td><td class='r'>{money(D(str(l.quantity)) * D(str(l.unit_price)))}</td></tr>" for l in inv.lines)
+    inner = f"""{clinic_header(clinic)}<hr/>
+    <h1>FACTURA</h1><div class="muted">Nº {escape(inv.number)} · {inv.issue_date:%d/%m/%Y}{(' · vence ' + inv.due_date.strftime('%d/%m/%Y')) if inv.due_date else ''}</div>
+    <div class="box"><div class="muted">Facturado a</div>{to}</div>
+    <table style="margin-top:18px"><tr><th>Concepto</th><th class="r">Cant.</th><th class="r">Precio</th><th class="r">IVA</th><th class="r">Importe</th></tr>{rows}</table>
+    <table class="tot" style="margin-top:12px;width:260px;margin-left:auto">
+    <tr><td>Base imponible</td><td class="r">{money(inv.subtotal)}</td></tr><tr><td>IVA</td><td class="r">{money(inv.tax_total)}</td></tr>
+    <tr><td>Total</td><td class="r">{money(inv.total)}</td></tr></table>
+    <p class="muted" style="margin-top:18px">{'Pagada el ' + inv.paid_at.strftime('%d/%m/%Y') + ' (' + (inv.payment_method or '') + ').' if inv.status == 'paid' and inv.paid_at else ''}
+    {escape(inv.notes or '')}</p>
+    {'<p style="color:#dc2626"><b>ANULADA</b></p>' if inv.status == 'cancelled' else ''}
+    <p class="muted" style="margin-top:14px">Servicios sanitarios. Operación exenta de IVA según art. 20.Uno.3º LIVA cuando el IVA indicado es 0%. Huella: {(inv.record_hash or '')[:16]}</p>"""
+    return render_pdf(inner)
+
+
+@router.get("/invoices/{invoice_id}/pdf")
+def invoice_pdf(invoice_id: int, user: User = Depends(require_perm("billing.view")), db: Session = Depends(get_db)):
+    inv = ensure_same_clinic(db.query(PatientInvoice).filter(PatientInvoice.id == invoice_id).first(), user)
+    return Response(patient_invoice_pdf(db, inv), media_type="application/pdf",
+                    headers={"Content-Disposition": f"inline; filename={inv.number}.pdf"})
+
+
+def _email_invoice(db: Session, inv: PatientInvoice, quiet: bool = False) -> bool:
+    from app.services.email import get_email_service
+
+    to = inv.patient.email if inv.patient else None
+    if not to:
+        if quiet:
+            return False
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="El paciente no tiene email")
+    clinic = db.query(Clinic).filter(Clinic.id == inv.clinic_id).first()
+    svc = get_email_service()
+    try:
+        svc.send_patient_invoice(to, inv.patient.full_name or "", clinic.name if clinic else "", inv.number, float(inv.total), patient_invoice_pdf(db, inv))
+        return True
+    except Exception as exc:  # noqa: BLE001
+        if quiet:
+            print(f"Invoice email failed for {inv.number}: {exc}")
+            return False
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, detail=f"No se pudo enviar el email: {exc}")
+
+
+@router.post("/invoices/{invoice_id}/send")
+def send_invoice(invoice_id: int, user: User = Depends(require_perm("billing.manage")), db: Session = Depends(get_db)):
+    """E-mail the invoice (PDF attached) to the patient."""
+    inv = ensure_same_clinic(db.query(PatientInvoice).filter(PatientInvoice.id == invoice_id).first(), user)
+    if inv.payer_type != "patient":
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Solo se envían por email las facturas a pacientes")
+    _email_invoice(db, inv)
+    return {"sent": True, "to": inv.patient.email}
+
+
+# ─── Prepaid packages (bonos) ──────────────────────────────────────────────
+
+class PackageIn(BaseModel):
+    patient_id: int
+    name: str = Field(min_length=2, max_length=150)
+    sessions: int = Field(ge=2, le=100)
+    price: float = Field(gt=0)
+    service_id: int | None = None
+    valid_months: int | None = Field(12, ge=1, le=60)
+    tax_pct: float = Field(0, ge=0, le=100)
+
+
+def _pkg_out(p: PatientPackage) -> dict:
+    return {"id": p.id, "patient_id": p.patient_id, "name": p.name, "total_sessions": p.total_sessions, "used_sessions": p.used_sessions,
+            "remaining": max(0, p.total_sessions - p.used_sessions), "price": float(p.price), "service_id": p.service_id,
+            "valid_until": p.valid_until.isoformat() if p.valid_until else None, "status": p.status, "invoice_id": p.invoice_id}
+
+
+@router.post("/packages", status_code=201)
+def sell_package(p: PackageIn, user: User = Depends(require_perm("billing.manage")), db: Session = Depends(get_db)):
+    """Sell a bundle of sessions: creates the package and its (single) invoice; sessions are consumed when consultations are invoiced."""
+    clinic = _my_clinic(db, user)
+    ensure_same_clinic(db.query(Patient).filter(Patient.id == p.patient_id).first(), user)
+    if p.service_id:
+        ensure_same_clinic(db.query(ClinicService).filter(ClinicService.id == p.service_id).first(), user)
+    until = None
+    if p.valid_months:
+        y, m = divmod(date.today().month - 1 + p.valid_months, 12)
+        until = date(date.today().year + y, m + 1, min(date.today().day, 28))
+    inv = _build_invoice(db, clinic, user, patient_id=p.patient_id, payer_type="patient", insurer_id=None, consultation_id=None,
+                         lines=[{"description": f"Bono: {p.name} ({p.sessions} sesiones)", "quantity": 1, "unit_price": p.price, "tax_pct": p.tax_pct}],
+                         due_date=None, notes=None)
+    pkg = PatientPackage(clinic_id=clinic.id, patient_id=p.patient_id, service_id=p.service_id, name=p.name, total_sessions=p.sessions,
+                         price=_money(p.price), valid_until=until, invoice_id=inv.id)
+    db.add(pkg)
+    db.commit()
+    db.refresh(pkg)
+    db.refresh(inv)
+    _maybe_email_invoices(db, clinic, [inv])
+    return {**_pkg_out(pkg), "invoice": _invoice_out(inv)}
+
+
+@router.get("/patients/{patient_id}/packages")
+def patient_packages(patient_id: int, user: User = Depends(require_perm("patients.read")), db: Session = Depends(get_db)):
+    ensure_same_clinic(db.query(Patient).filter(Patient.id == patient_id).first(), user)
+    rows = db.query(PatientPackage).filter(PatientPackage.patient_id == patient_id).order_by(PatientPackage.id.desc()).all()
+    return [_pkg_out(r) for r in rows]
+
+
+@router.post("/packages/{package_id}/cancel")
+def cancel_package(package_id: int, user: User = Depends(require_perm("billing.manage")), db: Session = Depends(get_db)):
+    pkg = ensure_same_clinic(db.query(PatientPackage).filter(PatientPackage.id == package_id).first(), user)
+    pkg.status = "cancelled"
+    db.commit()
+    return _pkg_out(pkg)

@@ -434,7 +434,7 @@ def get_deal(clinic_id: int, db: Session = Depends(get_db), _: User = Depends(_r
     ds = db.query(ClinicDiscount).filter(ClinicDiscount.clinic_id == clinic_id).order_by(ClinicDiscount.id.desc()).all()
     return {
         "override": _override_out(o),
-        "discounts": [{"id": d.id, "kind": d.kind, "value": float(d.value), "applies_to": d.applies_to, "reason": d.reason,
+        "discounts": [{"id": d.id, "line_type": d.line_type or "discount", "kind": d.kind, "value": float(d.value), "applies_to": d.applies_to, "reason": d.reason,
                        "remaining_uses": d.remaining_uses, "valid_from": d.valid_from.isoformat() if d.valid_from else None,
                        "valid_to": d.valid_to.isoformat() if d.valid_to else None, "is_active": d.is_active,
                        "by": d.created_by_email, "created_at": d.created_at.isoformat()} for d in ds],
@@ -465,6 +465,7 @@ def set_override(clinic_id: int, payload: OverrideIn, db: Session = Depends(get_
 
 
 class DiscountIn(BaseModel):
+    line_type: str = Field("discount", pattern="^(discount|charge)$")
     kind: str = Field("percent", pattern="^(percent|fixed)$")
     value: float = Field(gt=0)
     applies_to: str = Field("all", pattern="^(all|plan|addons)$")
@@ -479,11 +480,13 @@ def add_discount(clinic_id: int, p: DiscountIn, db: Session = Depends(get_db), a
     _clinic_or_404(db, clinic_id)
     if p.kind == "percent" and p.value > 100:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="El porcentaje no puede superar 100")
-    d = ClinicDiscount(clinic_id=clinic_id, kind=p.kind, value=p.value, applies_to=p.applies_to, reason=p.reason,
+    if p.line_type == "charge" and p.kind != "fixed":
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Un cargo extra es siempre un importe fijo")
+    d = ClinicDiscount(clinic_id=clinic_id, line_type=p.line_type, kind=p.kind, value=p.value, applies_to=p.applies_to, reason=p.reason,
                        remaining_uses=p.invoices, valid_to=p.valid_to, created_by_email=admin.email)
     db.add(d)
     db.commit()
-    log_change(db, clinic_id, admin, "discount_added",
+    log_change(db, clinic_id, admin, "charge_added" if p.line_type == "charge" else "discount_added",
                f"{p.value}{'%' if p.kind == 'percent' else ' €'} sobre {p.applies_to} · {p.invoices or 'sin límite de'} factura(s) · {p.reason}")
     return {"id": d.id}
 

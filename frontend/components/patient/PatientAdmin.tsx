@@ -166,3 +166,43 @@ export function PatientInvoices({ patientId }: { patientId: number }) {
     </Card>
   )
 }
+
+/** Prepaid bundles (bonos): sell once, sessions are consumed when consultations are invoiced. */
+export function PackagesCard({ patientId }: { patientId: number }) {
+  const { session } = useSession()
+  const list = useLoad<any[]>(`/clinic/patients/${patientId}/packages`)
+  const services = useLoad<any[]>('/clinic/services')
+  const [open, setOpen] = useState(false)
+  const [f, setF] = useState({ name: '', sessions: '5', price: '', service_id: '' })
+  const act = useAction()
+  const sell = () => act.run(async () => {
+    await api('/clinic/packages', { method: 'POST', json: { patient_id: patientId, name: f.name, sessions: Number(f.sessions), price: Number(f.price), service_id: f.service_id ? Number(f.service_id) : null } })
+    setOpen(false); setF({ name: '', sessions: '5', price: '', service_id: '' }); list.reload()
+  })
+  const cancel = (id: number) => confirm('¿Anular este bono?') && act.run(async () => { await api(`/clinic/packages/${id}/cancel`, { method: 'POST' }); list.reload() })
+  const manage = can(session, 'billing.manage')
+  return (
+    <Card>
+      <div className="flex items-center justify-between mb-3"><h2 className="text-base font-semibold text-surface-900">Bonos de sesiones</h2>
+        {manage && <Button size="sm" variant="secondary" onClick={() => setOpen(true)}>Vender bono</Button>}</div>
+      {act.error && !open && <Alert variant="error" className="mb-3">{act.error}</Alert>}
+      {(list.data || []).length === 0 ? <p className="text-sm text-surface-500">Sin bonos. Un bono se factura una vez y cada sesión se descuenta al facturar la consulta.</p> : (
+        <ul className="space-y-2">{list.data!.map((p) => (
+          <li key={p.id} className="border border-surface-200 rounded-lg px-3 py-2 text-sm flex items-center justify-between">
+            <div><div className="font-medium">{p.name}</div><div className="text-xs text-surface-500">{p.remaining} de {p.total_sessions} sesiones · {money(p.price)}{p.valid_until ? ` · caduca ${fmtDate(p.valid_until)}` : ''}</div></div>
+            <div className="flex items-center gap-2">{p.status === 'active' ? <Badge variant="success">Activo</Badge> : <Badge>{p.status}</Badge>}{manage && p.status === 'active' && <Button size="sm" variant="ghost" onClick={() => cancel(p.id)}>Anular</Button>}</div>
+          </li>))}</ul>
+      )}
+      <Modal open={open} onClose={() => setOpen(false)} title="Vender bono">
+        <div className="space-y-4">
+          {act.error && <Alert variant="error">{act.error}</Alert>}
+          <Input label="Nombre" placeholder="Bono 5 sesiones de fisioterapia" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
+          <div className="grid grid-cols-2 gap-3"><Input label="Sesiones" type="number" min={2} value={f.sessions} onChange={(e) => setF({ ...f, sessions: e.target.value })} /><Input label="Precio total (€)" type="number" step="0.01" value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} /></div>
+          <Select label="Válido para" value={f.service_id} onChange={(e) => setF({ ...f, service_id: e.target.value })} options={[{ value: '', label: 'Cualquier servicio' }, ...(services.data || []).filter((s) => s.is_active).map((s) => ({ value: String(s.id), label: s.name }))]} />
+          <p className="text-xs text-surface-500">Se emite la factura del bono (pendiente de cobro) y caduca a los 12 meses.</p>
+          <div className="flex justify-end gap-2"><Button variant="secondary" onClick={() => setOpen(false)}>Cancelar</Button><Button onClick={sell} disabled={act.busy || !f.name || !f.price}>Vender</Button></div>
+        </div>
+      </Modal>
+    </Card>
+  )
+}

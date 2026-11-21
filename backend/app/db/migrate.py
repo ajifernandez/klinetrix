@@ -65,6 +65,9 @@ NEW_COLUMNS = [
     ("patient_invoices", "prev_hash", "VARCHAR(64)"),
     ("users", "ical_token", "VARCHAR"),
     ("plans", "is_free", "BOOLEAN DEFAULT FALSE"),
+    ("clinic_services", "first_visit_discount_pct", "NUMERIC(5,2) DEFAULT 0"),
+    ("clinics", "email_invoices", "BOOLEAN DEFAULT FALSE"),
+    ("clinic_discounts", "line_type", "VARCHAR(10) DEFAULT 'discount'"),
     ("invoices", "discount_total", "NUMERIC(10,2) DEFAULT 0"),
     ("clinical_documents", "patient_signature", "TEXT"),
 ]

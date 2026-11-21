@@ -5,7 +5,7 @@ import { useParams } from 'next/navigation'
 import Link from 'next/link'
 import SidebarLayout from '@/components/ui/layout'
 import { Alert, Button, Card, Input, Spinner, Table, Td, Tr, StatusBadge } from '@/components/ui/components'
-import { ConsentCard, InsuranceCard, PatientInvoices, PrivacyCard } from '@/components/patient/PatientAdmin'
+import { ConsentCard, InsuranceCard, PackagesCard, PatientInvoices, PrivacyCard } from '@/components/patient/PatientAdmin'
 import { api, fmtDateTime } from '@/lib/api'
 import { useAction, useLoad } from '@/lib/hooks'
 import { can, useSession } from '@/lib/session'
@@ -45,6 +45,7 @@ export default function AdminPatientPage() {
             {canWrite && <div className="mt-4"><Button onClick={save} disabled={act.busy}>Guardar</Button></div>}
           </Card>
           <InsuranceCard patientId={pid} />
+          {can(session, 'billing.view') && <PackagesCard patientId={pid} />}
           <ConsentCard patientId={pid} />
           <PrivacyCard patientId={pid} patientName={p.full_name || ''} />
           <Card padding={false}>

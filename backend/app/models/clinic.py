@@ -31,6 +31,7 @@ class Clinic(Base):
     # Logo (served by /clinic/logo/{id}); stored in DB so no extra volume is needed
     logo_data = Column(LargeBinary, nullable=True)
     logo_mime = Column(String, nullable=True)
+    email_invoices = Column(Boolean, nullable=True, default=False)  # e-mail every issued invoice to the patient
     # Agenda grid
     agenda_start_hour = Column(Integer, nullable=True, default=8)
     agenda_end_hour = Column(Integer, nullable=True, default=21)
