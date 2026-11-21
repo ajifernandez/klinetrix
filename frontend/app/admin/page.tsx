@@ -16,12 +16,27 @@ export default function AdminHomePage() {
   const agenda = useLoad<any[]>(can(session, 'consultations.manage') ? `/admin/consultations?day=${today()}` : null)
   const patients = useLoad<any[]>(can(session, 'patients.read') ? '/admin/patients' : null)
   const billing = useLoad<any>(can(session, 'billing.view') ? '/clinic/billing/summary' : null)
+  const onboarding = useLoad<any>(can(session, 'settings.manage') ? '/clinic/onboarding' : null)
   const plan = useLoad<any>(can(session, 'subscription.view') ? '/billing/my-plan' : null)
 
   const links = buildNav(session).flatMap((s) => s.items).filter((i) => i.href !== session?.home && i.href !== '/doctor/agenda')
 
   return (
     <SidebarLayout title={`Hola, ${session?.full_name?.split(' ')[0] || ''}`} subtitle={session?.clinic?.name}>
+      {onboarding.data && !onboarding.data.complete && (
+        <Card className="mb-6 border-brand-200">
+          <h2 className="text-base font-semibold text-surface-900 mb-1">Puesta en marcha de tu clínica</h2>
+          <p className="text-sm text-surface-500 mb-3">{onboarding.data.steps.filter((s: any) => s.done).length} de {onboarding.data.steps.length} pasos completados</p>
+          <ul className="space-y-1.5">
+            {onboarding.data.steps.map((s: any) => (
+              <li key={s.key} className="flex items-center gap-3 text-sm">
+                <span className={`w-5 h-5 rounded-full flex items-center justify-center text-xs ${s.done ? 'bg-success-500 text-white' : 'border-2 border-surface-300'}`}>{s.done ? '✓' : ''}</span>
+                {s.done ? <span className="text-surface-400 line-through">{s.label}</span> : <Link href={s.href} className="text-brand-700 hover:underline">{s.label}</Link>}
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
         {agenda.data && <StatCard label="Citas hoy" value={agenda.data.length} icon={<IconCalendar className="w-5 h-5" />} />}
         {patients.data && <StatCard label="Pacientes" value={patients.data.length} color="success" icon={<IconUsers className="w-5 h-5" />} />}

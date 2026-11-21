@@ -53,6 +53,7 @@ class UserMe(User):
     addons: list[str] = []
     clinic: Optional[ClinicBrief] = None
     home: str = "/"
+    billing: Optional[dict] = None
 
 
 class UserLogin(BaseModel):

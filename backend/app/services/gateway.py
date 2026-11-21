@@ -103,6 +103,12 @@ def set_gateway(gw) -> None:  # tests
     _override = gw
 
 
+def is_live() -> bool:
+    """True when real Stripe keys are configured (otherwise cards are simulated and nothing is charged)."""
+    key = os.getenv("STRIPE_SECRET_KEY", "")
+    return _override is None and key.startswith(("sk_live_", "sk_test_")) and "placeholder" not in key.lower()
+
+
 def get_gateway():
     if _override is not None:
         return _override

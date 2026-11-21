@@ -420,7 +420,21 @@ def get_current_user_info(
 ):
     """Current user + permissions + clinic branding + enabled add-ons."""
     clinic = current_user.clinic
+    billing = None
+    if clinic and "settings.manage" in perms_for(current_user):
+        # only the owner sees (and is nagged about) the platform billing state
+        from app.services.gateway import is_live
+        from app.services.saas_billing import get_billing
+
+        b = get_billing(db, clinic.id)
+        billing = {
+            "has_card": bool(b.payment_method_id), "card_last4": b.card_last4, "status": clinic.status,
+            "trial_ends_at": clinic.trial_ends_at.isoformat() if clinic.trial_ends_at else None,
+            "gateway_live": is_live(),
+            "suspension_reason": clinic.suspension_reason if clinic.status == "suspended" else None,
+        }
     return {
+        "billing": billing,
         **UserSchema.model_validate(current_user).model_dump(),
         "permissions": sorted(perms_for(current_user)),
         "addons": enabled_addons(db, current_user.clinic_id),
