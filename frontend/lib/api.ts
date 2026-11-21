@@ -46,6 +46,14 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * Single-segment collection paths (/agenda, /documents, /prescriptions, /consultations) are served at "/x/".
+ * Calling them with the slash avoids the proxy's 308 redirect, which also used to drop the query string.
+ */
+export function withSlash(path: string): string {
+  return path.replace(/^(\/[A-Za-z0-9_-]+)(\?|$)/, '$1/$2')
+}
+
 /** JSON request with bearer token. Throws ApiError(detail); 401 sends the user to /login. */
 export async function api<T = any>(path: string, init: RequestInit & { json?: unknown } = {}): Promise<T> {
   const token = getToken()
@@ -56,7 +64,7 @@ export async function api<T = any>(path: string, init: RequestInit & { json?: un
     headers['Content-Type'] = 'application/json'
     body = JSON.stringify(init.json)
   }
-  const res = await fetch(`${getApiBase()}${path}`, { ...init, headers, body })
+  const res = await fetch(`${getApiBase()}${withSlash(path)}`, { ...init, headers, body })
   if (res.status === 401 && typeof window !== 'undefined' && !window.location.pathname.startsWith('/login')) {
     clearSession()
     window.location.href = '/login'
