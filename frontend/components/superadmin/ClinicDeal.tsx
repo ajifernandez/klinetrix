@@ -12,7 +12,7 @@ export default function ClinicDeal({ clinicId, onChange }: { clinicId: number; o
   const deal = useLoad<any>(`/platform/clinics/${clinicId}/deal`)
   const [ov, setOv] = useState<any>({})
   const [notes, setNotes] = useState('')
-  const [d, setD] = useState({ kind: 'percent', value: '', reason: '', invoices: '1', unlimited: false })
+  const [d, setD] = useState({ line_type: 'discount', kind: 'percent', value: '', reason: '', invoices: '1', unlimited: false })
   const [msg, setMsg] = useState('')
   const act = useAction()
   useEffect(() => {
@@ -26,9 +26,9 @@ export default function ClinicDeal({ clinicId, onChange }: { clinicId: number; o
     setMsg('Condiciones guardadas'); deal.reload(); onChange()
   })
   const addDiscount = () => act.run(async () => {
-    await api(`/platform/clinics/${clinicId}/discounts`, { method: 'POST', json: { kind: d.kind, value: Number(d.value), reason: d.reason, invoices: d.unlimited ? null : Number(d.invoices) } })
-    setD({ kind: 'percent', value: '', reason: '', invoices: '1', unlimited: false })
-    setMsg('Descuento añadido: se aplicará automáticamente en las próximas facturas'); deal.reload(); onChange()
+    await api(`/platform/clinics/${clinicId}/discounts`, { method: 'POST', json: { line_type: d.line_type, kind: d.line_type === 'charge' ? 'fixed' : d.kind, value: Number(d.value), reason: d.reason, invoices: d.unlimited ? null : Number(d.invoices) } })
+    setD({ line_type: 'discount', kind: 'percent', value: '', reason: '', invoices: '1', unlimited: false })
+    setMsg('Línea añadida: se aplicará automáticamente en las próximas facturas'); deal.reload(); onChange()
   })
   const remove = (id: number) => act.run(async () => { await api(`/platform/clinics/${clinicId}/discounts/${id}`, { method: 'DELETE' }); deal.reload(); onChange() })
 
@@ -46,22 +46,24 @@ export default function ClinicDeal({ clinicId, onChange }: { clinicId: number; o
       </div>
       <div className="mt-3 flex gap-3 items-end"><div className="flex-1"><Input label="Nota interna" value={notes} onChange={(e) => setNotes(e.target.value)} /></div><Button onClick={saveOverride} disabled={act.busy}>Guardar condiciones</Button></div>
 
-      <h3 className="text-sm font-semibold text-surface-800 mt-6 mb-2">Descuentos y créditos</h3>
+      <h3 className="text-sm font-semibold text-surface-800 mt-6 mb-2">Líneas de factura: descuentos y cargos extra</h3>
+      <p className="text-xs text-surface-500 mb-2">Como el «Invoice set up» de Plytix: cada línea se añade sola a las próximas facturas. <strong>Puntual</strong> = 1 factura; <strong>recurrente</strong> = N facturas o sin límite.</p>
       <div className="grid grid-cols-2 md:grid-cols-6 gap-3 items-end">
-        <Select label="Tipo" value={d.kind} onChange={(e) => setD({ ...d, kind: e.target.value })} options={[{ value: 'percent', label: '% de descuento' }, { value: 'fixed', label: '€ de descuento' }]} />
-        <Input label={d.kind === 'percent' ? '%' : '€'} type="number" value={d.value} onChange={(e) => setD({ ...d, value: e.target.value })} />
-        <div className="md:col-span-2"><Input label="Motivo (queda en la factura)" placeholder="Incidente 12/11, oferta de lanzamiento…" value={d.reason} onChange={(e) => setD({ ...d, reason: e.target.value })} /></div>
-        <Input label="Nº de facturas" type="number" min={1} disabled={d.unlimited} value={d.invoices} onChange={(e) => setD({ ...d, invoices: e.target.value })} />
+        <Select label="Línea" value={d.line_type} onChange={(e) => setD({ ...d, line_type: e.target.value, kind: e.target.value === 'charge' ? 'fixed' : d.kind })} options={[{ value: 'discount', label: 'Descuento' }, { value: 'charge', label: 'Cargo extra' }]} />
+        <Select label="Importe" value={d.kind} disabled={d.line_type === 'charge'} onChange={(e) => setD({ ...d, kind: e.target.value })} options={[{ value: 'percent', label: '%' }, { value: 'fixed', label: '€ fijos' }]} />
+        <Input label="Valor" type="number" value={d.value} onChange={(e) => setD({ ...d, value: e.target.value })} />
+        <div className="md:col-span-2"><Input label="Concepto (sale en la factura)" placeholder="Incidente 12/11, alta y formación…" value={d.reason} onChange={(e) => setD({ ...d, reason: e.target.value })} /></div>
+        <Input label="Expira tras (facturas)" type="number" min={1} disabled={d.unlimited} value={d.invoices} onChange={(e) => setD({ ...d, invoices: e.target.value })} />
         <Button onClick={addDiscount} disabled={act.busy || !d.value || d.reason.length < 3}>Añadir</Button>
       </div>
       <label className="flex items-center gap-2 text-xs text-surface-500 mt-2"><input type="checkbox" checked={d.unlimited} onChange={(e) => setD({ ...d, unlimited: e.target.checked })} />Sin límite de facturas (hasta que lo quites)</label>
       <p className="text-xs text-surface-500 mt-1">Un mes gratis = 100 % en 1 factura. Para una factura ya emitida y sin pagar, usa «Abonar» en Facturación.</p>
 
       <div className="mt-3">
-        <Table head={['Descuento', 'Motivo', 'Quedan', 'Alta', '']} empty={<p className="text-sm text-surface-500">Sin descuentos.</p>}>
+        <Table head={['Línea', 'Concepto', 'Quedan', 'Alta', '']} empty={<p className="text-sm text-surface-500">Sin descuentos.</p>}>
           {(deal.data?.discounts || []).map((x: any) => (
             <Tr key={x.id}>
-              <Td className="font-medium">{x.kind === 'percent' ? `${x.value}%` : money(x.value)}</Td>
+              <Td className="font-medium">{x.line_type === 'charge' ? <Badge variant="warning">Cargo {money(x.value)}</Badge> : <Badge variant="success">{x.kind === 'percent' ? `-${x.value}%` : `-${money(x.value)}`}</Badge>}</Td>
               <Td className="text-xs">{x.reason}</Td>
               <Td>{x.is_active ? (x.remaining_uses == null ? 'Sin límite' : `${x.remaining_uses} factura(s)`) : <Badge>Agotado/retirado</Badge>}</Td>
               <Td className="text-xs">{fmtDate(x.created_at)} · {x.by}</Td>

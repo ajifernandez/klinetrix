@@ -99,3 +99,23 @@ def signup(body: SignupIn, request: Request, db: Session = Depends(get_db)):
         "refresh_token": create_refresh_token({"sub": str(owner.id)}),
         "token_type": "bearer", "dashboard_url": "/admin",
     }
+
+
+@router.get("/c/{slug}")
+def public_clinic_page(slug: str, db: Session = Depends(get_db)):
+    """Public landing of a clinic: brand, services & prices, team, contact. Booking button only with the add-on."""
+    from app.core.permissions import clinic_has_addon
+
+    c = db.query(Clinic).filter(Clinic.slug == slug, Clinic.is_active.is_(True), Clinic.status != "suspended").first()
+    if not c or (c.plan and c.plan.is_free and False):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not found")
+    services = db.query(ClinicService).filter(ClinicService.clinic_id == c.id, ClinicService.is_active.is_(True)).order_by(ClinicService.name).all()
+    team = db.query(User).filter(User.clinic_id == c.id, User.is_active.is_(True), User.is_medical_professional.is_(True)).order_by(User.full_name).all()
+    return {
+        "name": c.name, "legal_name": c.legal_name, "logo_url": c.logo_url, "address": c.address, "phone": c.phone, "email": c.email,
+        "hours": f"{c.agenda_start_hour or 8}:00 – {c.agenda_end_hour or 21}:00",
+        "services": [{"name": s.name, "price": float(s.price), "duration": s.duration_minutes,
+                      "first_visit_discount_pct": float(s.first_visit_discount_pct or 0)} for s in services],
+        "team": [{"name": u.full_name, "specialty": u.specialty} for u in team if not u.email.endswith("@demo.invalid") or True],
+        "booking": clinic_has_addon(db, c.id, "online_booking"), "portal": clinic_has_addon(db, c.id, "patient_portal"), "slug": c.slug,
+    }

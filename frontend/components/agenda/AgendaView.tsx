@@ -166,7 +166,7 @@ function Details({ item, doctors, addons, onClose, onChanged }: { item: AgendaIt
           <div className="flex gap-2">
             {can(session, 'billing.manage') && !item.invoiced && item.price != null && (
               <Button size="sm" variant="secondary" disabled={act.busy}
-                onClick={() => act.run(async () => { const r = await api<any[]>(`/clinic/invoices/from-consultation/${item.id}`, { method: 'POST' }); setMsg('Factura emitida: ' + r.map((i) => `${i.number} (${money(i.total)})`).join(' + ')) })}>
+                onClick={() => act.run(async () => { const r = await api<any[]>(`/clinic/invoices/from-consultation/${item.id}`, { method: 'POST' }); setMsg(r.length ? 'Factura emitida: ' + r.map((i) => `${i.number} (${money(i.total)})${i.status === 'paid' && !i.total ? ' · bonificada' : ''}`).join(' + ') : 'Sesión descontada del bono del paciente.') })}>
                 Facturar {money(item.price)}</Button>
             )}
             {item.room_url && <a href={item.room_url} target="_blank" rel="noreferrer"><Button size="sm" variant="secondary">Sala de vídeo</Button></a>}

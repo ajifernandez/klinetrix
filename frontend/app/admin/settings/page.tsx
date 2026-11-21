@@ -48,6 +48,7 @@ export default function ClinicSettingsPage() {
   const save = () => act.run(async () => {
     const body: any = {}
     FIELDS.forEach(([k, , t]) => { body[k] = t === 'number' ? Number(form[k] || 0) : form[k] ?? '' })
+    body.email_invoices = !!form.email_invoices
     if (body.agenda_end_hour <= body.agenda_start_hour) throw new Error('La última hora debe ser posterior a la primera')
     await api('/clinic/settings', { method: 'PATCH', json: body })
     setSaved(true)
@@ -80,7 +81,8 @@ export default function ClinicSettingsPage() {
             ))}
           </div>
           {session?.addons.includes('lab_integration') && <LabKey />}
-          <p className="text-xs text-surface-500 mt-3">Enlace público de reservas: <code>/booking?clinic={data?.slug}</code></p>
+          <label className="flex items-center gap-2 text-sm text-surface-700 mt-5"><input type="checkbox" checked={!!form.email_invoices} onChange={(e) => { setSaved(false); setForm({ ...form, email_invoices: e.target.checked }) }} />Enviar automáticamente cada factura al email del paciente (con el PDF adjunto)</label>
+          <p className="text-xs text-surface-500 mt-3">Página pública de la clínica: <code>/c/{data?.slug}</code> · Enlace público de reservas: <code>/booking?clinic={data?.slug}</code></p>
           <div className="mt-6"><Button onClick={save} disabled={act.busy}>Guardar cambios</Button></div>
         </Card>
       )}

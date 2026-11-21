@@ -201,7 +201,14 @@ def calculate_monthly_bill(clinic_id: int, month: str, db: Session) -> dict:
     gross = t["monthly_price"] + excess_charges + a_total
     discount = Decimal("0")
     ids: list[int] = []
-    for d in active_discounts(clinic_id, db):
+    rules = active_discounts(clinic_id, db)
+    # extra CHARGE lines first (they are part of what discounts on "all" apply to)
+    for d in [r for r in rules if (r.line_type or "discount") == "charge"]:
+        amt = D(d.value).quantize(Decimal("0.01"))
+        gross += amt
+        ids.append(d.id)
+        lines.append({"concept": f"Cargo: {d.reason}", "qty": 1, "unit": float(amt), "amount": float(amt)})
+    for d in [r for r in rules if (r.line_type or "discount") != "charge"]:
         base = {"plan": t["monthly_price"], "addons": a_total}.get(d.applies_to, gross)
         amt = (base * D(d.value) / 100) if d.kind == "percent" else D(d.value)
         amt = min(amt.quantize(Decimal("0.01")), gross - discount)  # never below zero

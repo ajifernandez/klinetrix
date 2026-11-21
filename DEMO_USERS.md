@@ -80,6 +80,13 @@ clic en un hueco = nueva cita, arrastrar = mover, avisos de solape (409), línea
 * **La clínica → médicos (autofacturas):** `/admin/self-invoices`: una por profesional y mes con lo cobrado × su %, IRPF configurable (datos fiscales en Equipo), PDF con logo.
 * **Nosotros → clínica (modelo Plytix, solo tarjeta):** plan base + asientos + extras + add-ons, + IVA. Factura registrada con nº correlativo (`TM-2026-000001`), datos de emisor/cliente congelados, email, cobro off-session con la tarjeta guardada en Stripe (Checkout en modo `setup`), 3 reintentos diarios, vencimiento → morosidad → suspensión, abonos (reembolso + nota de crédito), recibo en PDF. Superadmin: `/superadmin/billing` (ejecutar, cobrar, abonar, intentos) y `/superadmin/issuer` (datos fiscales nuestros). Clínica: `/admin/subscription` (tarjeta, datos fiscales, facturas, pagar ahora). Sin `STRIPE_SECRET_KEY` real usa un gateway simulado. El cron diario se activa con `SAAS_BILLING_AUTO=1`; mientras tanto se lanza a mano.
 
+## Facturación al paciente: bonos, primera visita, email
+
+* **Bonos de sesiones**: en la ficha del paciente → *Vender bono* (p. ej. 5 sesiones por 90 €). Se factura una vez; al facturar cada consulta se descuenta una sesión (no sale otra factura) y el médico cobra su comisión por el valor de cada sesión. Caducan a los 12 meses; pueden limitarse a un servicio.
+* **Primera consulta**: en cada tarifa, «% de descuento en la primera consulta» (100 = gratis). Se aplica sola una vez por paciente; una visita gratuita se emite numerada y saldada (0 €).
+* **Factura por email**: botón *Enviar por email* (PDF adjunto) o automático para todas con la opción de *Datos de la clínica*. PDF propio de cada factura.
+* **Página pública** de la clínica en `/c/{slug}`: servicios y tarifas, equipo, contacto y botones de reserva/portal si tiene esos add-ons.
+
 ## Plan gratuito y alta autoservicio
 
 * `/signup` («Probar gratis» en la home y el login): el prospecto crea su clínica en el plan **Free** y entra directamente, con **datos de ejemplo** (4 pacientes y citas ficticios, tarifas, una doctora demo). Sin tarjeta, sin facturas.
@@ -91,7 +98,7 @@ clic en un hueco = nueva cita, arrastrar = mover, avisos de solape (409), línea
 ## Ofertas y condiciones especiales por clínica (superadmin → ficha de la clínica)
 
 * **Plan a medida**: precio, facultativos incluidos, administrativos gratis y precios extra propios de esa clínica (ej.: un «Pro» con 8 facultativos a 199 €). Lo vacío sigue el plan estándar.
-* **Descuentos** (% o €), para *n* facturas o sin límite, sobre todo / solo plan / solo add-ons, con **motivo** que sale como línea negativa en la factura. Ej.: 100 % en 1 factura tras un incidente grave = mes gratis (se emite una factura de 0 €); 20 % durante 12 facturas como oferta de lanzamiento.
+* **Líneas de factura** (como el «Invoice set up» del backoffice de Plytix): por clínica se añaden líneas de tipo **Descuento** (% o € fijos) o **Cargo extra** (€ fijos: alta, formación, servicio a medida), **puntuales** (1 factura) o **recurrentes** (N facturas o sin límite), con concepto que sale en la factura. Un mes gratis = descuento 100 % puntual (factura de 0 €). Los descuentos se aplican sobre el total incluidos los cargos.
 * **Factura ya emitida y sin pagar**: *Facturación → Descontar* emite una nota de crédito sin mover dinero; baja el importe pendiente y, si queda a 0, se salda y se desbloquea la clínica. En una ya pagada, *Abonar* reembolsa a la tarjeta.
 * **Previsualizar factura** muestra el efecto antes de generar nada. Todo queda en el **historial de cambios**.
 

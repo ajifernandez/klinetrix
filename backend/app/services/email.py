@@ -77,6 +77,17 @@ class EmailService:
         except Exception as e:
             return {"success": False, "error": str(e)}
 
+    def send_patient_invoice(self, to_email: str, full_name: str, clinic_name: str, number: str, total: float, pdf: bytes):
+        import base64
+
+        from sendgrid.helpers.mail import Attachment, Disposition, FileContent, FileName, FileType
+
+        msg = Mail(from_email=(self.from_email, clinic_name or self.from_name), to_emails=to_email,
+                   subject=f"Factura {number} de {clinic_name}",
+                   html_content=f"<p>Hola {full_name},</p><p>Adjuntamos tu factura {number} por {total:.2f} €.</p><p>{clinic_name}</p>")
+        msg.attachment = Attachment(FileContent(base64.b64encode(pdf).decode()), FileName(f"{number}.pdf"), FileType("application/pdf"), Disposition("attachment"))
+        SendGridAPIClient(self.api_key).send(msg)
+
     def send_dunning_email(self, to_email: str, full_name: str, d: dict):
         locked = d["stage"] == "locked"
         subject = ("Cuenta bloqueada por impago" if locked else "No hemos podido cobrar tu factura") + f" {d['invoice_number']}"
@@ -246,6 +257,12 @@ class DevEmailService:
         print("\n--- DEV EMAIL (24h reminder) ---")
         print(f"To: {to_email}")
         print(body)
+        print("--- END DEV EMAIL ---\n")
+
+    @staticmethod
+    def send_patient_invoice(to_email: str, full_name: str, clinic_name: str, number: str, total: float, pdf: bytes):
+        print("\n--- DEV EMAIL (patient invoice) ---")
+        print(f"To: {to_email} · {clinic_name} · factura {number} · {total:.2f} € · PDF {len(pdf)} bytes")
         print("--- END DEV EMAIL ---\n")
 
     @staticmethod
