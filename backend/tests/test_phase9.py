@@ -128,6 +128,42 @@ def test_first_visit_discount_applies_once_and_free_visit_is_settled(client, wor
     assert float(db.query(Payment).filter(Payment.consultation_id == c4.id).first().amount) == 0.0
 
 
+# ─── agenda search / specialty filter ───────────────────────────────────────
+
+def test_agenda_search_by_patient_and_specialty_filter(client, world, db_session):
+    db = db_session
+    world["doc_a"].specialty = "Cardiología"
+    derm = mk_user(db, "derm@a.es", "specialist", world["a"], is_medical_professional=True, specialty="Dermatología")
+    from app.models.user import Patient
+    maria = Patient(full_name="María Fernández", email="maria@a.es", phone="655111222", clinic_id=world["a"].id)
+    db.add(maria)
+    db.commit()
+    c1 = new_consultation(world, None, patient=maria, days=3)                 # Cardiología (doc_a)
+    c2 = Consultation(patient_id=world["pat_a"].id, doctor_id=derm.id, clinic_id=world["a"].id, specialty="Dermatología",
+                      scheduled_at=datetime.utcnow() + timedelta(days=4), status="confirmed", reason_for_visit="Lunar sospechoso")
+    db.add(c2)
+    db.commit()
+    h = H(world["recep_a"])
+    # patient search: by name (accent-insensitive not required), phone, reason, doctor
+    ids = lambda q, **kw: [r["id"] for r in client.get("/api/v1/agenda/search", params={"q": q, **kw}, headers=h).json()["results"]]  # noqa: E731
+    assert ids("fernández") == [c1.id] and ids("655111") == [c1.id]
+    assert ids("lunar") == [c2.id] and ids("derm") == [c2.id]
+    assert set(ids("a.es")) == {c1.id, c2.id}                                   # e-mail match
+    assert ids("a.es", specialty="Dermatología") == [c2.id]
+    assert ids("zzzz") == []
+    assert client.get("/api/v1/agenda/search?q=a", headers=h).status_code == 422   # at least 2 characters
+    assert client.get("/api/v1/agenda/search?q=maria", headers=H(world["owner_b"])).json()["results"] == []   # tenant isolation
+    # a doctor only finds their own appointments
+    assert [r["id"] for r in client.get("/api/v1/agenda/search?q=a.es", headers=H(world["doc_a"])).json()["results"]] == [c1.id]
+    d = datetime.utcnow().date()
+    wk = lambda **kw: client.get("/api/v1/agenda/", params={"from": d, "to": d + timedelta(days=7), **kw}, headers=h).json()  # noqa: E731
+    full = wk()
+    assert set(full["specialties"]) == {"Cardiología", "Dermatología"} and len(full["items"]) == 2
+    only = wk(specialty="Dermatología")
+    assert [i["id"] for i in only["items"]] == [c2.id] and [x["name"] for x in only["doctors"]] == ["derm"]
+    assert set(only["specialties"]) == {"Cardiología", "Dermatología"}            # the picker keeps every option
+
+
 # ─── patient invoice PDF + e-mail ──────────────────────────────────────────
 
 def test_patient_invoice_pdf_and_email(client, world, db_session, capsys):

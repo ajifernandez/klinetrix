@@ -81,10 +81,12 @@ def week(
     start: date = Query(..., alias="from"),
     end: date = Query(..., alias="to"),
     doctor_id: int | None = None,
+    specialty: str | None = None,
     user: User = Depends(_agenda),
     db: Session = Depends(get_db),
 ):
-    """Appointments between two dates (inclusive) + grid config + doctors that can be shown."""
+    """Appointments between two dates (inclusive) + grid config + doctors that can be shown.
+    `specialty` narrows doctors and appointments to that specialty (reception/owner filter)."""
     if (end - start).days > 45:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Range too large")
     own_only = not has_perm(user, "consultations.manage")
@@ -96,13 +98,20 @@ def week(
         q = q.filter(Consultation.doctor_id == user.id)
     elif doctor_id:
         q = q.filter(Consultation.doctor_id == doctor_id)
+    if specialty and not own_only:
+        spec_ids = [u.id for u in clinic_scoped(db.query(User), User, user).filter(User.specialty == specialty).all()]
+        q = q.filter(Consultation.doctor_id.in_(spec_ids or [0]))
     rows = q.order_by(Consultation.scheduled_at).all()
     invoiced = {i for (i,) in db.query(PatientInvoice.consultation_id).filter(
         PatientInvoice.consultation_id.in_([r.id for r in rows]), PatientInvoice.status != "cancelled").all()} if rows else set()
     docs_q = clinic_scoped(db.query(User), User, user).filter(User.is_medical_professional.is_(True), User.is_active.is_(True))
     if own_only:
         docs_q = docs_q.filter(User.id == user.id)
+    all_specialties = sorted({d.specialty for d in docs_q.all() if d.specialty})
+    if specialty and not own_only:
+        docs_q = docs_q.filter(User.specialty == specialty)
     return {
+        "specialties": all_specialties,
         "config": clinic_hours(db, user.clinic_id),
         "addons": {"whatsapp": clinic_has_addon(db, user.clinic_id, "whatsapp_reminders"),
                    "calendar": clinic_has_addon(db, user.clinic_id, "calendar_sync"),
@@ -119,6 +128,44 @@ def week(
             if not doctor_id or b.doctor_id in (None, doctor_id)
         ],
     }
+
+
+@router.get("/search")
+def search_appointments(
+    q: str = Query(..., min_length=2, max_length=60),
+    specialty: str | None = None,
+    doctor_id: int | None = None,
+    user: User = Depends(_agenda),
+    db: Session = Depends(get_db),
+):
+    """Find appointments by patient (name, phone, e-mail), doctor or reason, across all dates (-1y .. +1y).
+    Patient fields are encrypted, so matching is done in Python after tenant scoping.
+    ponytail: scans one year of the clinic's appointments; add an indexed search table past ~100k rows."""
+    now = datetime.utcnow()
+    rows = (
+        clinic_scoped(db.query(Consultation), Consultation, user)
+        .options(joinedload(Consultation.patient), joinedload(Consultation.doctor))
+        .filter(Consultation.scheduled_at >= now - timedelta(days=365), Consultation.scheduled_at <= now + timedelta(days=365))
+    )
+    if not has_perm(user, "consultations.manage"):
+        rows = rows.filter(Consultation.doctor_id == user.id)
+    elif doctor_id:
+        rows = rows.filter(Consultation.doctor_id == doctor_id)
+    term = q.strip().lower()
+    out = []
+    for c in rows.order_by(Consultation.scheduled_at.desc()).all():
+        if specialty and (c.doctor.specialty if c.doctor else None) != specialty:
+            continue
+        hay = " ".join(filter(None, [c.patient.full_name if c.patient else "", c.patient.phone if c.patient else "",
+                                     c.patient.email if c.patient else "", c.doctor.full_name if c.doctor else "", c.reason_for_visit]))
+        if term in hay.lower():
+            out.append({"id": c.id, "start": c.scheduled_at.isoformat(), "patient_id": c.patient_id,
+                        "patient_name": c.patient.full_name if c.patient else None, "doctor_id": c.doctor_id,
+                        "doctor_name": c.doctor.full_name if c.doctor else None, "specialty": c.doctor.specialty if c.doctor else c.specialty,
+                        "status": c.status, "reason": c.reason_for_visit})
+        if len(out) >= 40:
+            break
+    return {"results": out}
 
 
 class NewAppointment(BaseModel):

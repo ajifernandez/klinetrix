@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import SidebarLayout from '@/components/ui/layout'
 import { Alert, Button, Input, Modal, Select, StatusBadge, Toggle } from '@/components/ui/components'
+import Combobox from '@/components/ui/Combobox'
 import { IconChevronRight, IconPlus } from '@/components/ui/icons'
 import { api, money } from '@/lib/api'
 import { useAction, useLoad } from '@/lib/hooks'
@@ -21,10 +22,13 @@ export default function AgendaView({ title, subtitle }: { title: string; subtitl
   const [view, setView] = useState<'week' | 'day'>('week')
   const [cursor, setCursor] = useState(() => new Date())
   const [doctor, setDoctor] = useState('')
+  const [specialty, setSpecialty] = useState('')
+  const [pq, setPq] = useState('')
+  const [results, setResults] = useState<any[] | null>(null)
   const weekStart = view === 'week' ? startOfWeek(cursor) : new Date(new Date(cursor).setHours(0, 0, 0, 0))
   const days = view === 'week' ? 7 : 1
   const to = new Date(weekStart); to.setDate(to.getDate() + days - 1)
-  const qs = `from=${iso(weekStart)}&to=${iso(to)}${doctor ? '&doctor_id=' + doctor : ''}`
+  const qs = `from=${iso(weekStart)}&to=${iso(to)}${doctor ? '&doctor_id=' + doctor : ''}${specialty ? '&specialty=' + encodeURIComponent(specialty) : ''}`
   const data = useLoad<any>(`/agenda?${qs}`)
   const [sel, setSel] = useState<AgendaItem | null>(null)
   const [create, setCreate] = useState<{ date: string; time: string } | null>(null)
@@ -34,8 +38,24 @@ export default function AgendaView({ title, subtitle }: { title: string; subtitl
   const act = useAction()
   const cfg = data.data?.config || { start_hour: 8, end_hour: 21, slot_minutes: 30 }
   const doctors: any[] = data.data?.doctors || []
+  const specialties: string[] = data.data?.specialties || []
   const doctorIndex = useMemo(() => Object.fromEntries(doctors.map((d, i) => [d.id, i])), [doctors])
   const manage = can(session, 'consultations.manage')
+
+  // patient / doctor / reason search across ALL dates (debounced); picking a result jumps to that week
+  useEffect(() => {
+    if (pq.trim().length < 2) { setResults(null); return }
+    const t = setTimeout(() => {
+      api<any>(`/agenda/search?q=${encodeURIComponent(pq.trim())}${specialty ? '&specialty=' + encodeURIComponent(specialty) : ''}${doctor ? '&doctor_id=' + doctor : ''}`)
+        .then((r) => setResults(r.results)).catch(() => setResults([]))
+    }, 300)
+    return () => clearTimeout(t)
+  }, [pq, specialty, doctor])
+  const [selId, setSelId] = useState<number | null>(null)
+  const jump = (r: any) => { setCursor(new Date(r.start)); setView('week'); setResults(null); setPq(''); setSelId(r.id) }
+  useEffect(() => { // open the picked appointment once its week has loaded
+    if (selId && data.data?.items) { const it = data.data.items.find((i: AgendaItem) => i.id === selId); if (it) { setSel(it); setSelId(null) } }
+  }, [selId, data.data])
 
   // refresh every minute: other users book while the agenda is open
   useEffect(() => { const t = setInterval(() => data.reload(), 60_000); return () => clearInterval(t) }, [data.reload])
@@ -71,9 +91,6 @@ export default function AgendaView({ title, subtitle }: { title: string; subtitl
         </div>
         <div className="text-base font-semibold text-surface-900 capitalize">{label}</div>
         <div className="ml-auto flex items-center gap-3">
-          {manage && doctors.length > 1 && (
-            <div className="w-56"><Select value={doctor} onChange={(e) => setDoctor(e.target.value)} options={[{ value: '', label: 'Todos los médicos' }, ...doctors.map((d) => ({ value: String(d.id), label: d.name }))]} /></div>
-          )}
           <div className="inline-flex rounded-lg border border-surface-300 overflow-hidden text-sm">
             {(['week', 'day'] as const).map((v) => (
               <button key={v} onClick={() => setView(v)} className={`px-3 py-1.5 ${view === v ? 'bg-brand-600 text-white' : 'bg-white text-surface-600 hover:bg-surface-50'}`}>{v === 'week' ? 'Semana' : 'Día'}</button>
@@ -81,6 +98,34 @@ export default function AgendaView({ title, subtitle }: { title: string; subtitl
           </div>
         </div>
       </div>
+      {manage && (
+        <div className="flex flex-wrap items-end gap-3 mb-4">
+          <div className="relative w-full sm:w-72">
+            <span className="block text-xs font-medium text-surface-500 mb-1">Buscar paciente, teléfono o motivo</span>
+            <input value={pq} onChange={(e) => setPq(e.target.value)} placeholder="Ej.: María, 655…, lunar" className="w-full px-3 py-2 border border-surface-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-brand-500" />
+            {results && (
+              <ul className="absolute z-40 mt-1 w-[26rem] max-w-[90vw] max-h-80 overflow-auto bg-white border border-surface-200 rounded-lg shadow-lg text-sm">
+                {results.length === 0 && <li className="px-3 py-2 text-surface-500">Sin coincidencias</li>}
+                {results.map((r) => (
+                  <li key={r.id} onClick={() => jump(r)} className="px-3 py-2 cursor-pointer hover:bg-brand-50 flex items-center justify-between gap-3">
+                    <div className="min-w-0"><div className="font-medium text-surface-900 truncate">{r.patient_name}</div>
+                      <div className="text-xs text-surface-500 truncate">{new Date(r.start).toLocaleString('es-ES', { dateStyle: 'medium', timeStyle: 'short' })} · {r.doctor_name}{r.specialty ? ` · ${r.specialty}` : ''}</div></div>
+                    <StatusBadge status={r.status} />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+          <div className="w-full sm:w-48">
+            <Combobox label="Especialidad" options={specialties.map((s) => ({ value: s, label: s }))} value={specialty} emptyLabel="Todas"
+              onChange={(v) => { setSpecialty(v); setDoctor('') }} placeholder="Todas" />
+          </div>
+          <div className="w-full sm:w-56">
+            <Combobox label="Médico" options={doctors.map((d) => ({ value: String(d.id), label: d.name, sub: d.specialty || undefined }))} value={doctor} emptyLabel="Todos" onChange={setDoctor} placeholder="Todos" />
+          </div>
+          {(doctor || specialty) && <Button size="sm" variant="ghost" onClick={() => { setDoctor(''); setSpecialty('') }}>Quitar filtros</Button>}
+        </div>
+      )}
       {act.error && <Alert variant="error" className="mb-3">{act.error}</Alert>}
       {data.error && <Alert variant="error" className="mb-3">{data.error}</Alert>}
       {manage && !doctor && doctors.length > 1 && (
@@ -186,6 +231,9 @@ function Create({ init, doctors, addons, defaultDoctor, manage, onClose, onDone 
   const services = useLoad<any[]>('/clinic/services')
   const [f, setF] = useState({ patient_id: '', name: '', email: '', phone: '', doctor_id: defaultDoctor || String(doctors[0]?.id || ''), service_id: '', date: init.date, time: init.time, type: 'in_person', reason: '', wa: !!addons.whatsapp })
   const [newPatient, setNewPatient] = useState(false)
+  const [spec, setSpec] = useState('')
+  const specs = Array.from(new Set(doctors.map((d) => d.specialty).filter(Boolean))) as string[]
+  const visibleDoctors = spec ? doctors.filter((d) => d.specialty === spec) : doctors
   const act = useAction()
   const svc = services.data?.find((s) => String(s.id) === f.service_id)
 
@@ -204,7 +252,8 @@ function Create({ init, doctors, addons, defaultDoctor, manage, onClose, onDone 
         {act.error && <Alert variant="error">{act.error}</Alert>}
         <div>
           {!newPatient ? (
-            <Select label="Paciente" value={f.patient_id} onChange={(e) => setF({ ...f, patient_id: e.target.value })} options={[{ value: '', label: 'Selecciona…' }, ...(patients.data || []).map((p) => ({ value: String(p.id), label: p.full_name || p.email }))]} />
+            <Combobox label="Paciente (escribe para buscar)" value={f.patient_id} onChange={(v) => setF({ ...f, patient_id: v })} placeholder="Nombre, email o teléfono"
+              options={(patients.data || []).map((p: any) => ({ value: String(p.id), label: p.full_name || p.email, sub: [p.email, p.phone].filter(Boolean).join(' · ') }))} />
           ) : (
             <div className="grid grid-cols-2 gap-3">
               <Input label="Nombre" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
@@ -214,7 +263,13 @@ function Create({ init, doctors, addons, defaultDoctor, manage, onClose, onDone 
           )}
           <button className="text-xs text-brand-600 mt-1" onClick={() => setNewPatient(!newPatient)}>{newPatient ? 'Elegir paciente existente' : '+ Paciente nuevo'}</button>
         </div>
-        {manage && <Select label="Médico" value={f.doctor_id} onChange={(e) => setF({ ...f, doctor_id: e.target.value })} options={doctors.map((d) => ({ value: String(d.id), label: `${d.name}${d.specialty ? ' — ' + d.specialty : ''}` }))} />}
+        {manage && (
+          <div className="grid grid-cols-3 gap-3">
+            <Combobox label="Especialidad" options={specs.map((s) => ({ value: s, label: s }))} value={spec} emptyLabel="Todas" onChange={(v) => { setSpec(v); if (v && doctors.find((d) => String(d.id) === f.doctor_id)?.specialty !== v) setF({ ...f, doctor_id: '' }) }} placeholder="Todas" />
+            <div className="col-span-2"><Combobox label="Médico" value={f.doctor_id} onChange={(v) => setF({ ...f, doctor_id: v })} placeholder="Buscar médico"
+              options={visibleDoctors.map((d) => ({ value: String(d.id), label: d.name, sub: d.specialty || undefined }))} /></div>
+          </div>
+        )}
         <Select label="Servicio / tarifa" value={f.service_id} onChange={(e) => setF({ ...f, service_id: e.target.value })} options={[{ value: '', label: 'Sin tarifa' }, ...(services.data || []).filter((s) => s.is_active).map((s) => ({ value: String(s.id), label: `${s.name} — ${money(s.price)} · ${s.duration_minutes} min` }))]} />
         <div className="grid grid-cols-3 gap-3">
           <Input label="Día" type="date" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} />
