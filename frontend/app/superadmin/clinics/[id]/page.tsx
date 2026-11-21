@@ -6,6 +6,7 @@ import Link from 'next/link'
 import { getToken } from '@/lib/api'
 import SidebarLayout from '@/components/ui/layout'
 import ClinicCommercial from '@/components/superadmin/ClinicCommercial'
+import ClinicDeal from '@/components/superadmin/ClinicDeal'
 import { Badge, Card, Alert, Button, ProgressBar, EmptyState } from '@/components/ui/components'
 import {
   IconBuilding,
@@ -297,6 +298,7 @@ export default function ClinicDetailPage() {
             </Card>
 
             <ClinicCommercial clinicId={clinic.clinic_id} planId={clinic.plan_id} onChange={loadClinic} />
+            <ClinicDeal clinicId={clinic.clinic_id} onChange={loadClinic} />
 
             {/* Overrides */}
             {clinic.overrides.length > 0 && (

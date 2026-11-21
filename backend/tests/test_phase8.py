@@ -1,0 +1,184 @@
+"""Free plan + self-signup, per-clinic deals (custom terms, discounts, credits)."""
+from datetime import datetime, timedelta
+from decimal import Decimal
+
+import pytest
+
+from app.api import signup as signup_mod
+from app.models.clinic import Clinic
+from app.models.plan import Invoice, Plan
+from app.models.saas import ClinicBilling, ClinicDiscount
+from app.models.user import User
+from app.services import gateway
+from app.services.billing import calculate_monthly_bill, generate_invoice
+from app.services.saas_billing import amount_due, charge_invoice, credit_note, register_invoice, run_billing
+from tests.test_clinic_ops import H, mk_user, world  # noqa: F401
+
+
+@pytest.fixture()
+def fake_gw():
+    gateway.set_gateway(gateway.FakeGateway())
+    yield
+    gateway.set_gateway(None)
+
+
+@pytest.fixture()
+def free_plan(db_session):
+    p = Plan(name="Free", monthly_price=Decimal("0"), is_free=True, doctors_limit=2, included_users=2, consultations_limit=0)
+    db_session.add(p)
+    db_session.commit()
+    return p
+
+
+def month():
+    return datetime.utcnow().strftime("%Y-%m")
+
+
+# ─── free plan + self sign-up ──────────────────────────────────────────────
+
+def test_self_signup_creates_free_clinic_with_demo_data(client, free_plan, db_session):
+    signup_mod._hits.clear()
+    r = client.post("/api/v1/public/signup", json={"clinic_name": "Clínica Prueba", "owner_name": "Eva", "email": "eva@prueba.es", "password": "supersecreta1"})
+    assert r.status_code == 201, r.text
+    h = {"Authorization": f"Bearer {r.json()['access_token']}"}
+    me = client.get("/api/v1/auth/me", headers=h).json()
+    assert me["role"] == "owner" and me["clinic"]["plan_name"] == "Free" and me["billing"]["is_free"] is True
+    steps = [s["key"] for s in client.get("/api/v1/clinic/onboarding", headers=h).json()["steps"]]
+    assert "card" not in steps                                            # free clinics are not asked for a card
+    wk = client.get(f"/api/v1/agenda?from={datetime.utcnow().date()}&to={(datetime.utcnow() + timedelta(days=3)).date()}", headers=h).json()
+    assert len(wk["items"]) == 4 and wk["doctors"][0]["name"].startswith("Dra.")   # demo appointments to explore
+    assert len(client.get("/api/v1/admin/patients", headers=h).json()) == 4
+    clinic = db_session.query(Clinic).filter(Clinic.name == "Clínica Prueba").first()
+    assert calculate_monthly_bill(clinic.id, month(), db_session)["total_amount"] == 0
+    # no invoice is ever generated for a free clinic
+    assert run_billing(db_session, month())["generated"] == 0
+
+
+def test_signup_guards(client, free_plan, monkeypatch):
+    signup_mod._hits.clear()
+    body = {"clinic_name": "X Clinic", "owner_name": "Eva", "email": "a@x.es", "password": "supersecreta1", "demo_data": False}
+    assert client.post("/api/v1/public/signup", json={**body, "website": "http://spam"}).json() == {"detail": "ok"}   # honeypot: silently ignored
+    assert client.post("/api/v1/public/signup", json=body).status_code == 201
+    assert client.post("/api/v1/public/signup", json=body).status_code == 400                                       # duplicate email
+    assert client.post("/api/v1/public/signup", json={**body, "email": "b@x.es", "password": "short"}).status_code == 422
+    signup_mod._hits.clear()
+    for i in range(5):
+        assert client.post("/api/v1/public/signup", json={**body, "email": f"u{i}@x.es", "clinic_name": f"C{i}x"}).status_code == 201
+    assert client.post("/api/v1/public/signup", json={**body, "email": "late@x.es"}).status_code == 429             # rate limited
+    signup_mod._hits.clear()
+    monkeypatch.setenv("SELF_SIGNUP", "0")
+    assert client.post("/api/v1/public/signup", json={**body, "email": "off@x.es"}).status_code == 404
+
+
+def test_free_plan_has_hard_caps(client, free_plan, db_session):
+    signup_mod._hits.clear()
+    r = client.post("/api/v1/public/signup", json={"clinic_name": "Caps Clinic", "owner_name": "Eva", "email": "caps@x.es", "password": "supersecreta1", "demo_data": False})
+    h = {"Authorization": f"Bearer {r.json()['access_token']}"}
+
+    def add(email, role):
+        return client.post("/api/v1/auth/register-medical-professional", headers=h, json={"email": email, "full_name": "N", "role": role})
+
+    assert add("d1@x.es", "specialist").status_code == 200 and add("d2@x.es", "specialist").status_code == 200
+    third = add("d3@x.es", "specialist")
+    assert third.status_code == 402 and "Mejora" in third.json()["detail"]
+    assert add("r1@x.es", "reception").status_code == 200 and add("r2@x.es", "reception").status_code == 200
+    assert add("r3@x.es", "reception").status_code == 402
+    # reactivating a deactivated user must fit the caps too
+    d1 = db_session.query(User).filter(User.email == "d1@x.es").first()
+    client.patch(f"/api/v1/clinic/staff/{d1.id}", headers=h, json={"is_active": False})
+    assert add("d3@x.es", "specialist").status_code == 200
+    assert client.patch(f"/api/v1/clinic/staff/{d1.id}", headers=h, json={"is_active": True}).status_code == 402
+
+
+def test_owner_upgrade_needs_card_and_deals_block_self_service(client, world, free_plan, db_session, fake_gw):
+    world["a"].plan_id = free_plan.id
+    db_session.commit()
+    h = H(world["owner_a"])
+    names = {p["name"]: p for p in client.get("/api/v1/clinic/plans", headers=h).json()}
+    assert names["Free"]["current"] is True and names["T"]["monthly_price"] == 100
+    assert client.post("/api/v1/clinic/billing/plan", headers=h, json={"plan_id": world["plan"].id}).status_code == 400      # no card yet
+    client.post("/api/v1/clinic/billing/card/setup?return_url=http://x", headers=h)
+    client.post("/api/v1/clinic/billing/card/confirm?session_id=cs_fake", headers=h)
+    assert client.post("/api/v1/clinic/billing/plan", headers=h, json={"plan_id": world["plan"].id}).json() == {"plan": "T"}
+    assert client.get("/api/v1/auth/me", headers=h).json()["billing"]["is_free"] is False
+    # a clinic with a negotiated deal cannot switch on its own
+    db_session.add(ClinicDiscount(clinic_id=world["a"].id, kind="percent", value=Decimal("20"), reason="Oferta", remaining_uses=3))
+    db_session.commit()
+    assert client.post("/api/v1/clinic/billing/plan", headers=h, json={"plan_id": free_plan.id}).status_code == 409
+
+
+# ─── special deals ─────────────────────────────────────────────────────────
+
+def test_percent_and_fixed_discounts_apply_and_are_consumed_once(client, world, db_session, superadmin_auth_headers):
+    s = superadmin_auth_headers
+    cid = world["a"].id
+    base = calculate_monthly_bill(cid, month(), db_session)["total_amount"]            # 100 plan
+    r = client.post(f"/api/v1/platform/clinics/{cid}/discounts", headers=s, json={"kind": "percent", "value": 25, "reason": "Incidente 12/11", "invoices": 1})
+    assert r.status_code == 201
+    client.post(f"/api/v1/platform/clinics/{cid}/discounts", headers=s, json={"kind": "fixed", "value": 10, "reason": "Cortesía", "invoices": 2})
+    bill = calculate_monthly_bill(cid, month(), db_session)
+    assert bill["discount_total"] == 25 + 10 and bill["total_amount"] == base - 35
+    assert [l["concept"] for l in bill["lines"] if l["amount"] < 0] == ["Descuento: Incidente 12/11", "Descuento: Cortesía"]
+    # preview shows it without consuming anything
+    pv = client.get(f"/api/v1/platform/clinics/{cid}/preview", headers=s).json()
+    assert pv["net"] == base - 35
+    assert len(client.get(f"/api/v1/platform/clinics/{cid}/deal", headers=s).json()["discounts"]) == 2
+    inv = generate_invoice(cid, month(), db_session)
+    assert float(inv.discount_total) == 35 and float(inv.total_amount) == base - 35
+    left = {d["reason"]: d["remaining_uses"] for d in client.get(f"/api/v1/platform/clinics/{cid}/deal", headers=s).json()["discounts"]}
+    assert left == {"Incidente 12/11": 0, "Cortesía": 1}
+    nxt = (datetime.utcnow().replace(day=1) + timedelta(days=40)).strftime("%Y-%m")
+    assert calculate_monthly_bill(cid, nxt, db_session)["discount_total"] == 10      # the one-off is gone, the 2-invoice one remains
+
+
+def test_discount_never_goes_below_zero_and_full_free_month_creates_paid_zero_invoice(client, world, db_session, superadmin_auth_headers, fake_gw):
+    s = superadmin_auth_headers
+    cid = world["a"].id
+    client.post(f"/api/v1/platform/clinics/{cid}/discounts", headers=s, json={"kind": "fixed", "value": 5000, "reason": "Mes gratis", "invoices": 1})
+    assert calculate_monthly_bill(cid, month(), db_session)["total_amount"] == 0
+    out = run_billing(db_session, month())
+    inv = db_session.query(Invoice).filter(Invoice.clinic_id == cid).first()
+    assert out["generated"] == 2 and inv.status == "paid" and float(inv.total_amount) == 0 and inv.name
+    assert inv.gateway_status == "Importe 0 €"
+    assert client.post(f"/api/v1/platform/clinics/{cid}/discounts", headers=s, json={"kind": "percent", "value": 150, "reason": "x y z"}).status_code == 400
+
+
+def test_custom_terms_override_the_plan_for_one_clinic(client, world, db_session, superadmin_auth_headers):
+    s = superadmin_auth_headers
+    mk_user(db_session, "doc2@a.es", "specialist", world["a"], is_medical_professional=True)
+    mk_user(db_session, "doc3@a.es", "specialist", world["a"], is_medical_professional=True)       # 3 doctors, plan includes 1 @30
+    std = calculate_monthly_bill(world["a"].id, month(), db_session)
+    assert std["excess_doctors"] == 2 and std["total_amount"] == 100 + 60
+    r = client.put(f"/api/v1/platform/clinics/{world['a'].id}/override", headers=s, json={"monthly_price": 150, "doctors_limit": 5, "notes": "Pro a medida"})
+    assert r.json()["override"]["doctors_limit"] == 5
+    bill = calculate_monthly_bill(world["a"].id, month(), db_session)
+    assert bill["total_amount"] == 150 and bill["excess_doctors"] == 0 and "personalizadas" in bill["lines"][0]["concept"]
+    assert calculate_monthly_bill(world["b"].id, month(), db_session)["total_amount"] == 100          # other clinics untouched
+    # clearing the override returns to the standard plan
+    client.put(f"/api/v1/platform/clinics/{world['a'].id}/override", headers=s, json={})
+    assert calculate_monthly_bill(world["a"].id, month(), db_session)["total_amount"] == 160
+    hist = [h["action"] for h in client.get(f"/api/v1/platform/clinics/{world['a'].id}/history", headers=s).json()]
+    assert hist[:2] == ["deal_removed", "deal_set"]
+    assert client.put(f"/api/v1/platform/clinics/{world['a'].id}/override", headers=H(world["owner_a"]), json={"monthly_price": 1}).status_code == 403
+
+
+def test_credit_note_on_unpaid_invoice_reduces_amount_due_and_can_unlock(client, world, db_session, fake_gw):
+    db = db_session
+    run_billing(db, month())
+    inv = db.query(Invoice).filter(Invoice.clinic_id == world["b"].id).first()
+    total = float(inv.total_amount)
+    note = credit_note(db, inv, amount=21, reason="Incidente grave 12/11")
+    assert float(note.total_amount) == -21 and inv.status == "sent" and float(amount_due(inv)) == total - 21   # no money moved
+    from app.services.saas_billing import get_billing
+    cb = get_billing(db, world["b"].id)
+    cb.stripe_customer_id, cb.payment_method_id, cb.card_last4 = "c", "pm_4242", "4242"
+    db.commit()
+    att = charge_invoice(db, inv, manual=True)
+    assert att.success and float(att.amount) == total - 21 and inv.status == "paid"                    # the card is charged the reduced amount
+    # a fully credited unpaid invoice is settled and unlocks the clinic
+    inv2 = db.query(Invoice).filter(Invoice.clinic_id == world["a"].id, Invoice.kind == "invoice").first()
+    world["a"].status, world["a"].suspension_reason = "suspended", "impago"
+    db.commit()
+    credit_note(db, inv2, reason="Condonada")
+    db.refresh(inv2); db.refresh(world["a"])
+    assert inv2.status == "paid" and inv2.gateway_status == "Cubierta por abono" and world["a"].status == "active"

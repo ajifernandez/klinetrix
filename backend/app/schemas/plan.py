@@ -22,6 +22,7 @@ class PlanBase(BaseModel):
     excess_doctor_price: float = 0.0
     excess_room_price: float = 0.0
     is_active: bool = True
+    is_free: bool = False
 
 
 class PlanCreate(PlanBase):
@@ -43,10 +44,17 @@ class PlanUpdate(BaseModel):
     excess_doctor_price: Optional[float] = None
     excess_room_price: Optional[float] = None
     is_active: Optional[bool] = None
+    is_free: Optional[bool] = None
 
 
 class PlanOut(PlanBase):
     id: int
+
+    @field_validator("is_free", mode="before")
+    @classmethod
+    def _free(cls, v):
+        return bool(v)
+
     created_at: datetime
     updated_at: datetime
 
@@ -120,6 +128,7 @@ class InvoiceOut(BaseModel):
     vat_total: float = 0.0
     payment_attempts: int = 0
     refunded: float = 0.0
+    discount_total: float = 0.0
     gateway_status: Optional[str] = None
     refund_of_id: Optional[int] = None
     due_date: datetime
@@ -146,7 +155,7 @@ class InvoiceOut(BaseModel):
     def _kind(cls, v):
         return v or "invoice"
 
-    @field_validator("net_total", "vat_rate", "vat_total", "payment_attempts", "refunded", mode="before")
+    @field_validator("net_total", "vat_rate", "vat_total", "payment_attempts", "refunded", "discount_total", mode="before")
     @classmethod
     def _zero(cls, v):
         return v or 0

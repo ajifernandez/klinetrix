@@ -1,0 +1,101 @@
+"""Self-service sign-up on the FREE plan: a prospect creates a clinic + owner and lands inside with demo data."""
+import os
+import re
+import secrets
+import time
+from datetime import datetime, timedelta
+
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from pydantic import BaseModel, EmailStr, Field
+from sqlalchemy.orm import Session
+
+from app.core.security import create_access_token, create_refresh_token, get_password_hash
+from app.db.session import get_db
+from app.models.clinic import Clinic
+from app.models.clinic_ops import ClinicService
+from app.models.consultation import Consultation, ConsultationStatus
+from app.models.plan import Plan
+from app.models.user import Patient, User
+from app.services.plan_history import log_change
+
+router = APIRouter()
+
+# ponytail: in-memory per-process counter; use Redis/DB if you run several backend replicas or get abused
+_hits: dict[str, list[float]] = {}
+MAX_PER_HOUR = 5
+
+
+class SignupIn(BaseModel):
+    clinic_name: str = Field(min_length=2, max_length=120)
+    owner_name: str = Field(min_length=2, max_length=120)
+    email: EmailStr
+    password: str = Field(min_length=8, max_length=128)
+    demo_data: bool = True
+    website: str | None = None  # honeypot: real users never fill it
+
+
+def _rate_limit(ip: str) -> None:
+    now = time.time()
+    hits = [t for t in _hits.get(ip, []) if now - t < 3600]
+    if len(hits) >= MAX_PER_HOUR:
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, detail="Demasiados registros desde esta red. Inténtalo más tarde.")
+    _hits[ip] = hits + [now]
+
+
+def _slug(db: Session, name: str) -> str:
+    base = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:30] or "clinica"
+    slug = base
+    while db.query(Clinic).filter(Clinic.slug == slug).first():
+        slug = f"{base}-{secrets.token_hex(2)}"
+    return slug
+
+
+def seed_demo(db: Session, clinic: Clinic) -> None:
+    """Example data so the prospect can see the agenda, billing and patient screens working."""
+    from decimal import Decimal
+
+    for name, price, mins in (("Primera consulta", "60", 45), ("Consulta de revisión", "40", 30)):
+        db.add(ClinicService(clinic_id=clinic.id, name=name, price=Decimal(price), tax_pct=0, duration_minutes=mins))
+    doctor = User(email=f"dra.demo.{clinic.id}@demo.invalid", full_name="Dra. Laura Demo", role="specialist", is_medical_professional=True,
+                  specialty="Medicina de familia", clinic_id=clinic.id, is_active=True, is_first_login=False,
+                  hashed_password=get_password_hash(secrets.token_urlsafe(24)), commission_pct=Decimal("60"))
+    db.add(doctor)
+    db.flush()
+    start = (datetime.utcnow() + timedelta(days=1)).replace(hour=9, minute=0, second=0, microsecond=0)
+    for i, (n, reason) in enumerate((("Ana Martín (ejemplo)", "Revisión anual"), ("Luis Gómez (ejemplo)", "Dolor lumbar"),
+                                      ("Marta Ruiz (ejemplo)", "Control de tensión"), ("Pablo Serra (ejemplo)", "Primera visita"))):
+        p = Patient(full_name=n, email=f"paciente{i}.{clinic.id}@demo.invalid", phone=f"60000000{i}", clinic_id=clinic.id)
+        db.add(p)
+        db.flush()
+        db.add(Consultation(patient_id=p.id, doctor_id=doctor.id, clinic_id=clinic.id, consultation_type="in_person",
+                            specialty=doctor.specialty, reason_for_visit=reason, scheduled_at=start + timedelta(hours=i, minutes=30 * (i % 2)),
+                            duration_minutes=30, status=ConsultationStatus.CONFIRMED.value, price=Decimal("40")))
+
+
+@router.post("/signup", status_code=201)
+def signup(body: SignupIn, request: Request, db: Session = Depends(get_db)):
+    if os.getenv("SELF_SIGNUP", "1") != "1":
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not found")
+    if body.website:  # bot
+        return {"detail": "ok"}
+    _rate_limit(request.client.host if request.client else "unknown")
+    if db.query(User).filter(User.email == body.email).first():
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Ya existe una cuenta con ese email. Inicia sesión.")
+    free = db.query(Plan).filter(Plan.is_free.is_(True), Plan.is_active.is_(True)).first()
+    if not free:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, detail="Registro no disponible ahora mismo")
+    clinic = Clinic(name=body.clinic_name, slug=_slug(db, body.clinic_name), plan_id=free.id, status="active")
+    db.add(clinic)
+    db.flush()
+    owner = User(email=body.email, full_name=body.owner_name, role="owner", clinic_id=clinic.id, is_active=True,
+                 is_first_login=False, hashed_password=get_password_hash(body.password))
+    db.add(owner)
+    if body.demo_data:
+        seed_demo(db, clinic)
+    db.commit()
+    log_change(db, clinic.id, owner, "clinic_created", "Alta autoservicio · plan Free")
+    return {
+        "access_token": create_access_token({"sub": str(owner.id)}),
+        "refresh_token": create_refresh_token({"sub": str(owner.id)}),
+        "token_type": "bearer", "dashboard_url": "/admin",
+    }

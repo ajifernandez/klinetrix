@@ -81,6 +81,8 @@ def register_invoice(db: Session, inv: Invoice) -> Invoice:
     inv.billing_date = datetime.utcnow()
     inv.status = "sent"
     inv.due_date = datetime.utcnow() + timedelta(days=issuer.grace_days)
+    if inv.total_amount <= 0:  # e.g. a free month granted as a 100% discount: nothing to collect
+        inv.status, inv.paid_at, inv.gateway_status = "paid", datetime.utcnow(), "Importe 0 €"
     db.commit()
     _notify(db, inv)
     return inv
@@ -146,6 +148,11 @@ def reactivate_if_clear(db: Session, clinic_id: int) -> bool:
     return True
 
 
+def amount_due(inv: Invoice) -> Decimal:
+    """What is still to be collected: invoice total minus credit notes issued against it (unpaid invoices)."""
+    return D(inv.total_amount) - D(inv.refunded)
+
+
 def charge_invoice(db: Session, inv: Invoice, *, manual: bool = False) -> InvoicePaymentAttempt:
     """One charge attempt against the clinic's saved card. Stripe's answer decides paid or not."""
     if inv.status == "paid":
@@ -153,15 +160,18 @@ def charge_invoice(db: Session, inv: Invoice, *, manual: bool = False) -> Invoic
     if not inv.number:
         register_invoice(db, inv)
     billing = get_billing(db, inv.clinic_id)
-    attempt = InvoicePaymentAttempt(invoice_id=inv.id, manual=manual, amount=inv.total_amount, card_last4=billing.card_last4)
+    due = amount_due(inv)
+    attempt = InvoicePaymentAttempt(invoice_id=inv.id, manual=manual, amount=due, card_last4=billing.card_last4)
     db.add(attempt)
-    if not billing.payment_method_id or not billing.stripe_customer_id:
+    if due <= 0:  # fully covered by credit notes
+        attempt.success, attempt.gateway_status = True, "Cubierta por abono"
+    elif not billing.payment_method_id or not billing.stripe_customer_id:
         attempt.gateway_status = "No hay tarjeta guardada"
         attempt.success = False
     else:
         res = get_gateway().charge(
             customer_id=billing.stripe_customer_id, payment_method_id=billing.payment_method_id,
-            amount=float(inv.total_amount), currency=inv.currency or "EUR", description=f"Telemed {inv.name}",
+            amount=float(due), currency=inv.currency or "EUR", description=f"Telemed {inv.name}",
             idempotency_key=f"inv{inv.id}-att{(inv.payment_attempts or 0) + 1}",
             metadata={"invoice_id": str(inv.id), "clinic_id": str(inv.clinic_id)},
         )
@@ -179,14 +189,20 @@ def charge_invoice(db: Session, inv: Invoice, *, manual: bool = False) -> Invoic
 
 
 def credit_note(db: Session, inv: Invoice, amount: float | None = None, reason: str = "") -> Invoice:
-    """Refund (full or partial) a paid invoice: refunds the card and registers a credit note."""
-    if inv.kind == "credit_note" or inv.status != "paid":
-        raise ValueError("Only paid invoices can be credited")
+    """Credit (full or partial) an issued invoice with a registered credit note.
+
+    * PAID invoice  -> the amount is refunded to the clinic's card.
+    * UNPAID invoice (sent/overdue/lost) -> no money moves: the amount due drops (goodwill, incident, special deal).
+      Fully credited invoices are settled and, if the clinic was locked for them, unlocked.
+    """
+    if inv.kind == "credit_note" or inv.status not in ("paid", "sent", "overdue", "lost"):
+        raise ValueError("Only registered invoices can be credited")
+    was_paid = inv.status == "paid"
     total = D(inv.total_amount)
     amt = D(amount) if amount else total - D(inv.refunded)
     if amt <= 0 or amt > total - D(inv.refunded):
         raise ValueError("Invalid credit amount")
-    if inv.gateway_id and not get_gateway().refund(inv.gateway_id, float(amt)):
+    if was_paid and inv.gateway_id and not get_gateway().refund(inv.gateway_id, float(amt)):
         raise ValueError("The gateway could not refund this payment")
     rate = D(inv.vat_rate)
     net = (amt / (1 + rate / 100)).quantize(CENT)
@@ -204,7 +220,11 @@ def credit_note(db: Session, inv: Invoice, amount: float | None = None, reason: 
     last = db.query(func.max(Invoice.number)).filter(Invoice.name.like(f"{issuer.series_prefix}-{year}-%")).scalar() or 0
     note.number, note.name = last + 1, f"{issuer.series_prefix}-{year}-{last + 1:06d}"
     inv.refunded = D(inv.refunded) + amt
+    if not was_paid and amount_due(inv) <= 0:
+        inv.status, inv.paid_at, inv.gateway_status = "paid", datetime.utcnow(), "Cubierta por abono"
     db.commit()
+    if not was_paid and inv.status == "paid":
+        reactivate_if_clear(db, inv.clinic_id)
     db.refresh(note)
     return note
 
@@ -226,7 +246,8 @@ def run_billing(db: Session, month: str, now: datetime | None = None) -> dict:
         if not clinic.plan:
             continue
         had = db.query(Invoice).filter(Invoice.clinic_id == clinic.id, Invoice.month == month, Invoice.kind != "credit_note").first()
-        if not had and calculate_monthly_bill(clinic.id, month, db)["total_amount"] > 0:
+        bill = calculate_monthly_bill(clinic.id, month, db)
+        if not had and (bill["total_amount"] > 0 or bill["discount_ids"]):
             inv = generate_invoice(clinic.id, month, db)
             if inv:
                 register_invoice(db, inv)

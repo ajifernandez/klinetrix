@@ -15,6 +15,7 @@ export default function SubscriptionPage() {
   const { data: s, loading, reload } = useLoad<any>('/clinic/subscription')
   const info = useLoad<any>('/clinic/billing/info')
   const invoices = useLoad<any[]>('/clinic/billing/invoices')
+  const plans = useLoad<any[]>('/clinic/plans')
   const [form, setForm] = useState<any>({})
   const [msg, setMsg] = useState('')
   const act = useAction()
@@ -34,6 +35,11 @@ export default function SubscriptionPage() {
 
   const saveInfo = () => act.run(async () => { await api('/clinic/billing/info', { method: 'PUT', json: Object.fromEntries(FIELDS.map(([k]) => [k, form[k] || null])) }); setMsg('Datos de facturación guardados.') })
   const addCard = () => act.run(async () => { const r = await api<any>(`/clinic/billing/card/setup?return_url=${encodeURIComponent(window.location.origin + '/admin/subscription')}`, { method: 'POST' }); window.location.href = r.url })
+  const choosePlan = (p: any) => confirm(`¿Cambiar al plan ${p.name}?${p.is_free ? '' : ' Se cobrará con la tarjeta de la clínica.'}`) && act.run(async () => {
+    await api('/clinic/billing/plan', { method: 'POST', json: { plan_id: p.id } })
+    sessionStorage.removeItem('session_cache')
+    window.location.reload()
+  })
   const pay = (id: number) => act.run(async () => { const r = await api<any>(`/clinic/billing/invoices/${id}/pay`, { method: 'POST' }); setMsg(r.success ? 'Pago realizado.' : 'El pago no se pudo completar: ' + (r.message || '')); invoices.reload(); reload() })
 
   const pending = (invoices.data || []).filter((i) => ['sent', 'overdue', 'lost'].includes(i.status) && i.kind !== 'credit_note')
@@ -77,6 +83,26 @@ export default function SubscriptionPage() {
               {owner && <div className="mt-4"><Button onClick={saveInfo} disabled={act.busy}>Guardar</Button></div>}
             </Card>
           </div>
+
+          <Card>
+            <h2 className="text-base font-semibold text-surface-900 mb-1">Planes</h2>
+            <p className="text-sm text-surface-500 mb-4">Pacientes y consultas ilimitados en todos. Se paga por licencia de facultativo; el propietario y 2 administrativos van incluidos.</p>
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+              {(plans.data || []).map((p) => (
+                <div key={p.id} className={`border rounded-lg p-4 flex flex-col ${p.current ? 'border-brand-500 bg-brand-50' : 'border-surface-200'}`}>
+                  <div className="font-semibold text-surface-900">{p.name}</div>
+                  <div className="text-2xl font-bold mt-1">{p.is_free ? 'Gratis' : money(p.monthly_price)}{!p.is_free && <span className="text-xs font-normal text-surface-500"> /mes</span>}</div>
+                  <ul className="text-xs text-surface-600 mt-2 space-y-1 flex-1">
+                    <li>{p.doctors_limit} facultativo(s) incluido(s)</li>
+                    <li>{p.included_users} administrativos gratis</li>
+                    {!p.is_free && <li>{money(p.excess_doctor_price)} por facultativo extra</li>}
+                    {p.is_free && <li>Sin add-ons de pago</li>}
+                  </ul>
+                  {p.current ? <Badge variant="info">Tu plan</Badge> : owner && <Button size="sm" className="mt-3" variant={p.is_free ? 'secondary' : 'primary'} disabled={act.busy} onClick={() => choosePlan(p)}>{p.is_free ? 'Bajar a gratis' : 'Elegir'}</Button>}
+                </div>
+              ))}
+            </div>
+          </Card>
 
           <Card>
             <h2 className="text-base font-semibold text-surface-900 mb-4">Desglose del mes (sin IVA)</h2>

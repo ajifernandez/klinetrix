@@ -52,7 +52,7 @@ export default function SidebarLayout({ children, title, subtitle, rightActions 
   const locked = !!session && !session.is_superuser && session.clinic?.status === 'suspended'
   const onBilling = pathname.startsWith('/admin/subscription')
   const trialDays = b?.trial_ends_at ? Math.ceil((new Date(b.trial_ends_at).getTime() - Date.now()) / 86400000) : null
-  const needCard = !!b && !b.has_card && !locked
+  const needCard = !!b && !b.has_card && !locked && !b.is_free
 
   return (
     <div className="min-h-screen bg-surface-50 flex">
@@ -167,6 +167,12 @@ export default function SidebarLayout({ children, title, subtitle, rightActions 
           </div>
         )}
 
+        {b?.is_free && !onBilling && (
+          <div className="border-b border-brand-200 bg-brand-50 text-brand-800 px-4 sm:px-6 py-2.5 flex items-center justify-between gap-3 text-sm">
+            <span>Estás en el <strong>plan gratuito</strong> (límite de 2 facultativos y 2 usuarios administrativos). Cuando quieras más, pasa a un plan de pago.</span>
+            <Link href="/admin/subscription"><Button size="sm">Ver planes</Button></Link>
+          </div>
+        )}
         {needCard && !onBilling && (
           <div className={`border-b px-4 sm:px-6 py-2.5 flex items-center justify-between gap-3 text-sm ${trialDays !== null && trialDays <= 3 ? 'bg-danger-50 border-danger-200 text-danger-800' : 'bg-brand-50 border-brand-200 text-brand-800'}`}>
             <span>

@@ -1,0 +1,75 @@
+'use client'
+
+import { useEffect, useState } from 'react'
+import { Alert, Badge, Button, Card, Input, Select, Table, Td, Tr } from '@/components/ui/components'
+import { api, fmtDate, money } from '@/lib/api'
+import { useAction, useLoad } from '@/lib/hooks'
+
+const FIELDS: [string, string][] = [['monthly_price', 'Precio mensual (€)'], ['doctors_limit', 'Facultativos incluidos'], ['included_users', 'Administrativos gratis'], ['excess_doctor_price', 'Precio facultativo extra (€)'], ['excess_user_price', 'Precio administrativo extra (€)']]
+
+/** Superadmin: a special deal for ONE clinic — custom plan terms, discounts and goodwill credits. */
+export default function ClinicDeal({ clinicId, onChange }: { clinicId: number; onChange: () => void }) {
+  const deal = useLoad<any>(`/platform/clinics/${clinicId}/deal`)
+  const [ov, setOv] = useState<any>({})
+  const [notes, setNotes] = useState('')
+  const [d, setD] = useState({ kind: 'percent', value: '', reason: '', invoices: '1', unlimited: false })
+  const [msg, setMsg] = useState('')
+  const act = useAction()
+  useEffect(() => {
+    if (deal.data) { setOv(Object.fromEntries(FIELDS.map(([k]) => [k, deal.data.override?.[k] ?? '']))); setNotes(deal.data.override?.notes || '') }
+  }, [deal.data])
+
+  const saveOverride = () => act.run(async () => {
+    const body: any = { notes: notes || null }
+    FIELDS.forEach(([k]) => { body[k] = ov[k] === '' || ov[k] == null ? null : Number(ov[k]) })
+    await api(`/platform/clinics/${clinicId}/override`, { method: 'PUT', json: body })
+    setMsg('Condiciones guardadas'); deal.reload(); onChange()
+  })
+  const addDiscount = () => act.run(async () => {
+    await api(`/platform/clinics/${clinicId}/discounts`, { method: 'POST', json: { kind: d.kind, value: Number(d.value), reason: d.reason, invoices: d.unlimited ? null : Number(d.invoices) } })
+    setD({ kind: 'percent', value: '', reason: '', invoices: '1', unlimited: false })
+    setMsg('Descuento añadido: se aplicará automáticamente en las próximas facturas'); deal.reload(); onChange()
+  })
+  const remove = (id: number) => act.run(async () => { await api(`/platform/clinics/${clinicId}/discounts/${id}`, { method: 'DELETE' }); deal.reload(); onChange() })
+
+  return (
+    <Card className="mb-6">
+      <h2 className="text-base font-semibold text-surface-900 mb-1">Ofertas y condiciones especiales</h2>
+      <p className="text-sm text-surface-500 mb-4">Solo afectan a esta clínica y quedan registradas en el historial. Los descuentos se aplican solos al generar la factura.</p>
+      {act.error && <Alert variant="error" className="mb-3">{act.error}</Alert>}
+      {msg && <Alert variant="success" className="mb-3">{msg}</Alert>}
+
+      <h3 className="text-sm font-semibold text-surface-800 mb-2">Plan a medida {deal.data?.override && <Badge variant="info">Activo</Badge>}</h3>
+      <p className="text-xs text-surface-500 mb-2">Deja en blanco lo que quieras que siga el plan estándar. Ej.: un «Pro» con 8 facultativos incluidos a 199 €.</p>
+      <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+        {FIELDS.map(([k, label]) => <Input key={k} label={label} type="number" step="0.01" value={ov[k] ?? ''} onChange={(e) => setOv({ ...ov, [k]: e.target.value })} />)}
+      </div>
+      <div className="mt-3 flex gap-3 items-end"><div className="flex-1"><Input label="Nota interna" value={notes} onChange={(e) => setNotes(e.target.value)} /></div><Button onClick={saveOverride} disabled={act.busy}>Guardar condiciones</Button></div>
+
+      <h3 className="text-sm font-semibold text-surface-800 mt-6 mb-2">Descuentos y créditos</h3>
+      <div className="grid grid-cols-2 md:grid-cols-6 gap-3 items-end">
+        <Select label="Tipo" value={d.kind} onChange={(e) => setD({ ...d, kind: e.target.value })} options={[{ value: 'percent', label: '% de descuento' }, { value: 'fixed', label: '€ de descuento' }]} />
+        <Input label={d.kind === 'percent' ? '%' : '€'} type="number" value={d.value} onChange={(e) => setD({ ...d, value: e.target.value })} />
+        <div className="md:col-span-2"><Input label="Motivo (queda en la factura)" placeholder="Incidente 12/11, oferta de lanzamiento…" value={d.reason} onChange={(e) => setD({ ...d, reason: e.target.value })} /></div>
+        <Input label="Nº de facturas" type="number" min={1} disabled={d.unlimited} value={d.invoices} onChange={(e) => setD({ ...d, invoices: e.target.value })} />
+        <Button onClick={addDiscount} disabled={act.busy || !d.value || d.reason.length < 3}>Añadir</Button>
+      </div>
+      <label className="flex items-center gap-2 text-xs text-surface-500 mt-2"><input type="checkbox" checked={d.unlimited} onChange={(e) => setD({ ...d, unlimited: e.target.checked })} />Sin límite de facturas (hasta que lo quites)</label>
+      <p className="text-xs text-surface-500 mt-1">Un mes gratis = 100 % en 1 factura. Para una factura ya emitida y sin pagar, usa «Abonar» en Facturación.</p>
+
+      <div className="mt-3">
+        <Table head={['Descuento', 'Motivo', 'Quedan', 'Alta', '']} empty={<p className="text-sm text-surface-500">Sin descuentos.</p>}>
+          {(deal.data?.discounts || []).map((x: any) => (
+            <Tr key={x.id}>
+              <Td className="font-medium">{x.kind === 'percent' ? `${x.value}%` : money(x.value)}</Td>
+              <Td className="text-xs">{x.reason}</Td>
+              <Td>{x.is_active ? (x.remaining_uses == null ? 'Sin límite' : `${x.remaining_uses} factura(s)`) : <Badge>Agotado/retirado</Badge>}</Td>
+              <Td className="text-xs">{fmtDate(x.created_at)} · {x.by}</Td>
+              <Td right>{x.is_active && <Button size="sm" variant="ghost" onClick={() => remove(x.id)}>Quitar</Button>}</Td>
+            </Tr>
+          ))}
+        </Table>
+      </div>
+    </Card>
+  )
+}
