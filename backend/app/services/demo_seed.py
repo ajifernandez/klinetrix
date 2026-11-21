@@ -105,6 +105,29 @@ SPEECH = ["Pablo Marín", "Alba Torres", "Iker Duran", "Claudia Mena", "Biel Pon
 GRID = [(h, m) for h in (9, 10, 11, 12, 13, 16, 17, 18, 19) for m in (0, 30)]
 
 
+# accounts that already exist in the live demo and must be REUSED (not duplicated) as the family doctors
+ALIASES = {"familia1": ["beatrizjc87@gmail.com"], "carlos": ["carlos.demo@telemed.es"]}
+
+
+def merge_user(db: Session, dup: User, keep: User) -> dict:
+    """Maintenance: move everything a duplicate doctor owns to another one, re-seal the affected note chains, delete the duplicate."""
+    from app.models.documents import SelfInvoice
+    from app.models.history import ClinicalRecord
+    from app.services.records import rehash_patient
+
+    patients = {r.patient_id for r in db.query(ClinicalRecord).filter(ClinicalRecord.author_id == dup.id).all()}
+    moved = {}
+    for model, col in ((Consultation, "doctor_id"), (Prescription, "doctor_id"), (ClinicalDocument, "doctor_id"),
+                       (AgendaBlock, "doctor_id"), (SelfInvoice, "doctor_id"), (ClinicalRecord, "author_id")):
+        moved[model.__tablename__] = db.query(model).filter(getattr(model, col) == dup.id).update({col: keep.id}, synchronize_session=False)
+    db.flush()
+    for pid in patients:  # authorship is part of each note's hash: re-seal (logged maintenance action)
+        rehash_patient(db, pid)
+    db.delete(dup)
+    db.commit()
+    return moved
+
+
 def seed_full_demo(db: Session, clinic: Clinic, owner: User | None = None) -> dict:
     from app.api.clinic import _build_invoice, _record_hash, _sync_consultation_payment
 
@@ -120,7 +143,9 @@ def seed_full_demo(db: Session, clinic: Clinic, owner: User | None = None) -> di
     # ── team ────────────────────────────────────────────────────────────────
     doctors: list[User] = []
     for i, (key, name, spec) in enumerate(STAFF):
-        u = db.query(User).filter(User.clinic_id == clinic.id, User.full_name == name).first() or db.query(User).filter(User.email == email(key)).first()
+        u = (db.query(User).filter(User.clinic_id == clinic.id, User.full_name == name).first()
+             or db.query(User).filter(User.email == email(key)).first()
+             or (db.query(User).filter(User.email.in_(ALIASES.get(key, []))).first() if primary else None))
         if not u:
             u = User(email=email(key), full_name=name, hashed_password=pw, role="specialist", is_active=True, is_first_login=False,
                      license_number=f"DEMO-{clinic.id}-{1000 + i}", clinic_id=clinic.id)

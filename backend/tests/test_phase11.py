@@ -61,6 +61,29 @@ def test_full_demo_seed_builds_a_complete_clinic(client, world, db_session):
     assert all(a["enabled"] for a in sub["addons"] if a["released"])
 
 
+def test_existing_family_doctors_are_reused_and_duplicates_can_be_merged(world, db_session):
+    from app.models.history import ClinicalRecord
+    from app.services.demo_seed import merge_user
+
+    db = db_session
+    world["a"].id  # clinic A is the oldest = "primary demo clinic"
+    beatriz = mk_user(db, "beatrizjc87@gmail.com", "specialist", world["a"], is_medical_professional=True)   # the live demo account
+    beatriz.full_name = "Beatriz Jiménez Canet"
+    db.commit()
+    seed_full_demo(db, world["a"], owner=world["owner_a"])
+    familia = db.query(User).filter(User.clinic_id == world["a"].id, User.specialty == "Medicina de familia").all()
+    assert beatriz.id in {u.id for u in familia} and len([u for u in familia if u.is_medical_professional and u.license_number and u.license_number.startswith("DEMO")]) == 1
+    # merging a duplicate keeps every note verifiable
+    dup = db.query(User).filter(User.clinic_id == world["a"].id, User.full_name == "Dr. Carlos López").first()
+    n_before = db.query(ClinicalRecord).filter(ClinicalRecord.author_id == dup.id).count()
+    pids = {r.patient_id for r in db.query(ClinicalRecord).filter(ClinicalRecord.author_id == dup.id)}
+    assert n_before > 0
+    moved = merge_user(db, dup, beatriz)
+    assert moved["clinical_records"] == n_before and db.query(User).filter(User.id == dup.id).first() is None
+    assert db.query(ClinicalRecord).filter(ClinicalRecord.author_id == beatriz.id).count() >= n_before
+    assert all(record_svc.verify_chain(db, pid)["valid"] for pid in pids)
+
+
 def test_demo_seed_is_idempotent_and_superadmin_can_load_it_anywhere(client, world, db_session, superadmin_auth_headers):
     first = client.post(f"/api/v1/platform/clinics/{world['a'].id}/seed-demo", headers=superadmin_auth_headers).json()
     assert first["skipped"] is False
