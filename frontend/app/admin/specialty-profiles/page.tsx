@@ -201,8 +201,8 @@ export default function SpecialtyProfilesPage() {
   return (
     <SidebarLayout title="Perfiles por especialidad" subtitle="Configura qué ve cada especialidad en el detalle del paciente" navItems={navItems}>
       <div>
-        {error && <Alert variant="error" onClose={() => setError('')}>{error}</Alert>}
-        {success && <Alert variant="success" onClose={() => setSuccess('')}>{success}</Alert>}
+        {error && <Alert variant="error">{error}</Alert>}
+        {success && <Alert variant="success">{success}</Alert>}
 
         {/* Header actions */}
         <div className="flex items-center justify-between mb-6">
