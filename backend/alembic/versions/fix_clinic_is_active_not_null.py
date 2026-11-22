@@ -19,7 +19,7 @@ import sqlalchemy as sa
 
 
 revision = 'fix_clinic_is_active_nn'
-down_revision = 'add_phase2_phase3_tables'
+down_revision = 'add_template_specialty_layout'
 branch_labels = None
 depends_on = None
 
