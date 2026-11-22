@@ -475,15 +475,15 @@ export default function DoctorPatientDetailPage() {
       {/* Tab Content */}
       {activeTab === 'summary' && (
         <div className="space-y-6">
-          {/* Dynamic summary sections based on layout_config */}
-          {layoutConfig.summary_sections.map((section) => {
-            if (section.type === 'alerts') {
-              return <SummaryAlerts key="alerts" patientId={Number(patientId)} />
-            }
-            if (section.type === 'antecedentes') {
-              return (
-                <Card key="antecedentes">
-                  <h3 className="text-base font-semibold text-surface-900 mb-4">{section.label}</h3>
+          {/* Alerts (always first) */}
+          {layoutConfig.summary_sections.find((s) => s.type === 'alerts') && <SummaryAlerts patientId={Number(patientId)} />}
+
+          {/* Antecedentes + Medicación side by side */}
+          {layoutConfig.summary_sections.some((s) => s.type === 'antecedentes' || s.type === 'medications') && (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              {layoutConfig.summary_sections.find((s) => s.type === 'antecedentes') && (
+                <Card>
+                  <h3 className="text-base font-semibold text-surface-900 mb-4">Antecedentes clínicos</h3>
                   {history.filter((r) => r.background?.trim()).length === 0 ? (
                     <p className="text-sm text-surface-500">No se han registrado antecedentes clínicos para este paciente.</p>
                   ) : (
@@ -500,35 +500,15 @@ export default function DoctorPatientDetailPage() {
                     </div>
                   )}
                 </Card>
-              )
-            }
-            if (section.type === 'allergies') {
-              const allergies = history.filter((r) => r.allergies?.trim())
-              return (
-                <Card key="allergies">
-                  <h3 className="text-base font-semibold text-surface-900 mb-4">{section.label}</h3>
-                  {allergies.length === 0 ? (
-                    <p className="text-sm text-surface-500">No se han registrado alergias para este paciente.</p>
-                  ) : (
-                    <div className="flex flex-wrap gap-2">
-                      {allergies.map((r) => (
-                        <Badge key={r.id} variant="danger">{r.allergies}</Badge>
-                      ))}
-                    </div>
-                  )}
-                </Card>
-              )
-            }
-            if (section.type === 'medications') {
-              const meds = history.filter((r) => r.medications?.trim())
-              return (
-                <Card key="medications">
-                  <h3 className="text-base font-semibold text-surface-900 mb-4">{section.label}</h3>
-                  {meds.length === 0 ? (
+              )}
+              {layoutConfig.summary_sections.find((s) => s.type === 'medications') && (
+                <Card>
+                  <h3 className="text-base font-semibold text-surface-900 mb-4">Medicación actual</h3>
+                  {history.filter((r) => r.medications?.trim()).length === 0 ? (
                     <p className="text-sm text-surface-500">No se ha registrado medicación para este paciente.</p>
                   ) : (
                     <div className="space-y-2">
-                      {meds.map((r) => (
+                      {history.filter((r) => r.medications?.trim()).map((r) => (
                         <div key={r.id} className="text-sm text-surface-700">
                           <span className="text-surface-500 text-xs">{formatDateTime(r.created_at)}: </span>
                           {r.medications}
@@ -537,69 +517,93 @@ export default function DoctorPatientDetailPage() {
                     </div>
                   )}
                 </Card>
-              )
-            }
-            if (section.type === 'vitals') {
-              const lastRecord = history[0]
-              return (
-                <Card key="vitals">
-                  <h3 className="text-base font-semibold text-surface-900 mb-4">{section.label}</h3>
-                  {!lastRecord ? (
-                    <p className="text-sm text-surface-500">Sin datos de signos vitales.</p>
-                  ) : (
-                    <p className="text-sm text-surface-700">
-                      <span className="text-surface-500 text-xs">{formatDateTime(lastRecord.created_at)}: </span>
-                      {lastRecord.chief_complaint || 'Sin datos'}
-                    </p>
-                  )}
-                </Card>
-              )
-            }
-            if (section.type === 'stats') {
-              return (
-                <div key="stats" className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  <Card>
-                    <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-xl bg-brand-50 flex items-center justify-center">
-                        <IconClipboard className="w-5 h-5 text-brand-600" />
-                      </div>
-                      <div>
-                        <p className="text-sm text-surface-500">Total notas</p>
-                        <p className="text-xl font-bold text-surface-900">{history.length}</p>
-                      </div>
-                    </div>
-                  </Card>
-                  <Card>
-                    <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-xl bg-success-50 flex items-center justify-center">
-                        <IconCalendar className="w-5 h-5 text-success-600" />
-                      </div>
-                      <div>
-                        <p className="text-sm text-surface-500">Última visita</p>
-                        <p className="text-sm font-medium text-surface-900">
-                          {history.length > 0 ? getTimeAgo(history[0].created_at) : 'Sin visitas'}
-                        </p>
-                      </div>
-                    </div>
-                  </Card>
-                  <Card>
-                    <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-xl bg-warning-50 flex items-center justify-center">
-                        <IconFileText className="w-5 h-5 text-warning-600" />
-                      </div>
-                      <div>
-                        <p className="text-sm text-surface-500">Alergias</p>
-                        <p className="text-sm font-medium text-surface-900">
-                          {history.some((r) => r.allergies?.trim()) ? 'Registradas' : 'Sin registrar'}
-                        </p>
-                      </div>
-                    </div>
-                  </Card>
+              )}
+            </div>
+          )}
+
+          {/* Allergies */}
+          {(() => {
+            const section = layoutConfig.summary_sections.find((s) => s.type === 'allergies')
+            if (!section) return null
+            const allergies = history.filter((r) => r.allergies?.trim())
+            return (
+              <Card key="allergies">
+                <h3 className="text-base font-semibold text-surface-900 mb-4">{section.label}</h3>
+                {allergies.length === 0 ? (
+                  <p className="text-sm text-surface-500">No se han registrado alergias para este paciente.</p>
+                ) : (
+                  <div className="flex flex-wrap gap-2">
+                    {allergies.map((r) => (
+                      <Badge key={r.id} variant="danger">{r.allergies}</Badge>
+                    ))}
+                  </div>
+                )}
+              </Card>
+            )
+          })()}
+
+          {/* Vitals */}
+          {(() => {
+            const section = layoutConfig.summary_sections.find((s) => s.type === 'vitals')
+            if (!section) return null
+            const lastRecord = history[0]
+            return (
+              <Card key="vitals">
+                <h3 className="text-base font-semibold text-surface-900 mb-4">{section.label}</h3>
+                {!lastRecord ? (
+                  <p className="text-sm text-surface-500">Sin datos de signos vitales.</p>
+                ) : (
+                  <p className="text-sm text-surface-700">
+                    <span className="text-surface-500 text-xs">{formatDateTime(lastRecord.created_at)}: </span>
+                    {lastRecord.chief_complaint || 'Sin datos'}
+                  </p>
+                )}
+              </Card>
+            )
+          })()}
+
+          {/* Stats */}
+          {layoutConfig.summary_sections.find((s) => s.type === 'stats') && (
+            <div key="stats" className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <Card>
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-brand-50 flex items-center justify-center">
+                    <IconClipboard className="w-5 h-5 text-brand-600" />
+                  </div>
+                  <div>
+                    <p className="text-sm text-surface-500">Total notas</p>
+                    <p className="text-xl font-bold text-surface-900">{history.length}</p>
+                  </div>
                 </div>
-              )
-            }
-            return null
-          })}
+              </Card>
+              <Card>
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-success-50 flex items-center justify-center">
+                    <IconCalendar className="w-5 h-5 text-success-600" />
+                  </div>
+                  <div>
+                    <p className="text-sm text-surface-500">Última visita</p>
+                    <p className="text-sm font-medium text-surface-900">
+                      {history.length > 0 ? getTimeAgo(history[0].created_at) : 'Sin visitas'}
+                    </p>
+                  </div>
+                </div>
+              </Card>
+              <Card>
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-warning-50 flex items-center justify-center">
+                    <IconFileText className="w-5 h-5 text-warning-600" />
+                  </div>
+                  <div>
+                    <p className="text-sm text-surface-500">Alergias</p>
+                    <p className="text-sm font-medium text-surface-900">
+                      {history.some((r) => r.allergies?.trim()) ? 'Registradas' : 'Sin registrar'}
+                    </p>
+                  </div>
+                </div>
+              </Card>
+            </div>
+          )}
 
           {/* Quick Actions (always shown) */}
           <Card>
