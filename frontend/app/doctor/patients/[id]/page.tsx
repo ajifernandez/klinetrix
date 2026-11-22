@@ -511,6 +511,30 @@ export default function DoctorPatientDetailPage() {
           {/* Alerts (always first) */}
           {layoutConfig.summary_sections.find((s) => s.type === 'alerts') && <SummaryAlerts patientId={Number(patientId)} />}
 
+          {/* Allergies FIRST — unique values only, no duplicates */}
+          {(() => {
+            const section = layoutConfig.summary_sections.find((s) => s.type === 'allergies')
+            if (!section) return null
+            // Collect all unique allergy strings across all clinical notes
+            const uniqueAllergies = [...new Set(history.flatMap((r) =>
+              r.allergies?.trim() ? r.allergies.split(',').map((a: string) => a.trim()).filter(Boolean) : []
+            ))]
+            return (
+              <Card key="allergies">
+                <h3 className="text-base font-semibold text-surface-900 mb-4">{section.label}</h3>
+                {uniqueAllergies.length === 0 ? (
+                  <p className="text-sm text-surface-500">No se han registrado alergias para este paciente.</p>
+                ) : (
+                  <div className="flex flex-wrap gap-2">
+                    {uniqueAllergies.map((a, i) => (
+                      <Badge key={i} variant="danger">{a}</Badge>
+                    ))}
+                  </div>
+                )}
+              </Card>
+            )
+          })()}
+
           {/* Antecedentes + Medicación side by side */}
           {layoutConfig.summary_sections.some((s) => s.type === 'antecedentes' || s.type === 'medications') && (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -553,27 +577,6 @@ export default function DoctorPatientDetailPage() {
               )}
             </div>
           )}
-
-          {/* Allergies */}
-          {(() => {
-            const section = layoutConfig.summary_sections.find((s) => s.type === 'allergies')
-            if (!section) return null
-            const allergies = history.filter((r) => r.allergies?.trim())
-            return (
-              <Card key="allergies">
-                <h3 className="text-base font-semibold text-surface-900 mb-4">{section.label}</h3>
-                {allergies.length === 0 ? (
-                  <p className="text-sm text-surface-500">No se han registrado alergias para este paciente.</p>
-                ) : (
-                  <div className="flex flex-wrap gap-2">
-                    {allergies.map((r) => (
-                      <Badge key={r.id} variant="danger">{r.allergies}</Badge>
-                    ))}
-                  </div>
-                )}
-              </Card>
-            )
-          })()}
 
           {/* Recent Visits */}
           <RecentVisits patientId={patientId} apiBase={apiBase} />
