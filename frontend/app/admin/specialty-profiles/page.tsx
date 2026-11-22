@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { SidebarLayout } from '@/components/ui/layout'
+import SidebarLayout from '@/components/ui/layout'
 import { Button, Badge, Card, Modal, Input, EmptyState, Alert } from '@/components/ui/components'
 import {
   IconStethoscope, IconSettings, IconPlus, IconX, IconCheck, IconSearch,
