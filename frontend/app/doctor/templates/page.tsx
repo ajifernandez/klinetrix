@@ -96,10 +96,15 @@ export default function DoctorTemplatesPage() {
       const data = (await res.json()) as ClinicalTemplate[]
       setTemplates(data)
       // Extract unique specialties for filter
-      const specs = [...new Set(data
-        .map((t) => t.specialty)
-        .filter((s): s is string => !!s)
-      )].sort()
+      const seen = new Set<string>()
+      const specs: string[] = []
+      data.forEach((t) => {
+        if (t.specialty && !seen.has(t.specialty)) {
+          seen.add(t.specialty)
+          specs.push(t.specialty)
+        }
+      })
+      specs.sort()
       setAllSpecialties(specs)
     } catch (e: any) {
       setError(e?.message || 'Error cargando plantillas')
