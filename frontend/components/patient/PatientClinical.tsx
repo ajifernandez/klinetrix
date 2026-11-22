@@ -10,21 +10,9 @@ import SignaturePad from '@/components/ui/SignaturePad'
 
 /** First thing the doctor sees: allergies, current medication, recent visits. */
 export function SummaryAlerts({ patientId }: { patientId: number }) {
-  const { data: s, loading } = useLoad<any>(`/doctor/patients/${patientId}/summary`)
-  if (loading) return <Spinner />
-  if (!s) return null
-  const noAllergy = !s.allergies || /sin alergias|ninguna|no conocidas/i.test(s.allergies)
-  return (
-    <div className="space-y-4 mb-6">
-      <div className={`flex items-start gap-3 rounded-xl border px-4 py-3 ${noAllergy ? 'bg-success-50 border-success-200' : 'bg-danger-50 border-danger-200'}`}>
-        <IconAlertTriangle className={`w-5 h-5 mt-0.5 ${noAllergy ? 'text-success-600' : 'text-danger-600'}`} />
-        <div className="text-sm">
-          <div className={`font-semibold ${noAllergy ? 'text-success-800' : 'text-danger-800'}`}>Alergias</div>
-          <div className={noAllergy ? 'text-success-700' : 'text-danger-700'}>{s.allergies || 'Sin alergias registradas'}</div>
-        </div>
-      </div>
-    </div>
-  )
+  /* Intentionally empty: allergies are now rendered by the layout_config 'allergies' section
+     with descriptive badges per clinical note, which is more detailed than a single aggregated string. */
+  return null
 }
 
 export function PatientPrescriptions({ patientId }: { patientId: number }) {
