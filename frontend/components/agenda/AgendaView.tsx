@@ -72,8 +72,15 @@ export default function AgendaView({ title, subtitle }: { title: string; subtitl
   }), [act, data])
 
   const onMove = (item: AgendaItem, date: string, time: string) => {
-    if (!manage && false) return
-    patch(item.id, { start: `${date}T${time}:00` })
+    const body = { start: `${date}T${time}:00` }
+    act.run(async () => {
+      try { await api(`/agenda/appointments/${item.id}`, { method: 'PATCH', json: body }) }
+      catch (e: any) {
+        if (!/ya tiene una cita/.test(e.message || '') || !confirm(`${e.message}. ¿Encajar la cita encima de todos modos?`)) throw e
+        await api(`/agenda/appointments/${item.id}`, { method: 'PATCH', json: { ...body, overlap: true } })
+      }
+      data.reload()
+    })
   }
 
   return (
@@ -179,6 +186,8 @@ function Details({ item, doctors, addons, onClose, onChanged }: { item: AgendaIt
   const [when, setWhen] = useState(item.start.slice(0, 16))
   const [doc, setDoc] = useState(String(item.doctor_id))
   const [wa, setWa] = useState(item.remind_whatsapp)
+  const [dur, setDur] = useState(String(item.duration))
+  const [overlap, setOverlap] = useState(false)
   const manage = can(session, 'consultations.manage')
   const patch = (body: any) => act.run(async () => { await api(`/agenda/appointments/${item.id}`, { method: 'PATCH', json: body }); onChanged() })
 
@@ -200,8 +209,12 @@ function Details({ item, doctors, addons, onClose, onChanged }: { item: AgendaIt
           <Input label="Fecha y hora" type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} />
           {manage ? <Select label="Médico" value={doc} onChange={(e) => setDoc(e.target.value)} options={doctors.map((d) => ({ value: String(d.id), label: d.name }))} /> : <div />}
         </div>
-        <Button size="sm" disabled={act.busy || (when === item.start.slice(0, 16) && doc === String(item.doctor_id))}
-          onClick={() => patch({ start: when + ':00', doctor_id: Number(doc) })}>Reprogramar</Button>
+        <div className="grid grid-cols-2 gap-3 items-end">
+          <Input label="Duración (min)" type="number" min={5} max={480} step={5} value={dur} onChange={(e) => setDur(e.target.value)} />
+          <label className="flex items-center gap-2 text-xs pb-2"><input type="checkbox" checked={overlap} onChange={(e) => setOverlap(e.target.checked)} />Permitir solape</label>
+        </div>
+        <Button size="sm" disabled={act.busy || (when === item.start.slice(0, 16) && doc === String(item.doctor_id) && dur === String(item.duration))}
+          onClick={() => patch({ start: when + ':00', doctor_id: Number(doc), duration: Number(dur), overlap })}>Guardar cambios</Button>
         {addons.whatsapp && (
           <div className="flex items-center justify-between border-t border-surface-200 pt-3">
             <div><div className="font-medium text-surface-800">Recordar por WhatsApp</div><div className="text-xs text-surface-500">{item.patient_phone || 'Sin teléfono'}</div></div>
@@ -234,7 +247,7 @@ function Details({ item, doctors, addons, onClose, onChanged }: { item: AgendaIt
 function Create({ init, doctors, addons, defaultDoctor, manage, onClose, onDone }: { init: { date: string; time: string }; doctors: any[]; addons: any; defaultDoctor: string; manage: boolean; onClose: () => void; onDone: () => void }) {
   const patients = useLoad<any[]>('/admin/patients')
   const services = useLoad<any[]>('/clinic/services')
-  const [f, setF] = useState({ patient_id: '', name: '', email: '', phone: '', doctor_id: defaultDoctor || String(doctors[0]?.id || ''), service_id: '', date: init.date, time: init.time, type: 'in_person', reason: '', wa: !!addons.whatsapp })
+  const [f, setF] = useState({ patient_id: '', name: '', email: '', phone: '', doctor_id: defaultDoctor || String(doctors[0]?.id || ''), service_id: '', date: init.date, time: init.time, duration: '', overlap: false, type: 'in_person', reason: '', wa: !!addons.whatsapp })
   const [newPatient, setNewPatient] = useState(false)
   const [spec, setSpec] = useState('')
   const specs = Array.from(new Set(doctors.map((d) => d.specialty).filter(Boolean))) as string[]
@@ -246,7 +259,7 @@ function Create({ init, doctors, addons, defaultDoctor, manage, onClose, onDone 
     await api('/agenda/appointments', { method: 'POST', json: {
       doctor_id: manage ? Number(f.doctor_id) : undefined, patient_id: newPatient ? undefined : Number(f.patient_id),
       patient_name: newPatient ? f.name : undefined, patient_email: newPatient ? f.email : undefined, patient_phone: newPatient ? f.phone || undefined : undefined,
-      start: `${f.date}T${f.time}:00`, service_id: svc ? svc.id : undefined, type: f.type, reason: f.reason || undefined, remind_whatsapp: addons.whatsapp && f.wa,
+      start: `${f.date}T${f.time}:00`, service_id: svc ? svc.id : undefined, duration: f.duration ? Number(f.duration) : undefined, overlap: f.overlap, type: f.type, reason: f.reason || undefined, remind_whatsapp: addons.whatsapp && f.wa,
     } })
     onDone()
   })
@@ -279,9 +292,11 @@ function Create({ init, doctors, addons, defaultDoctor, manage, onClose, onDone 
         <div className="grid grid-cols-3 gap-3">
           <Input label="Día" type="date" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} />
           <Input label="Hora" type="time" step={300} value={f.time} onChange={(e) => setF({ ...f, time: e.target.value })} />
+          <Input label="Duración (min)" type="number" min={5} max={480} step={5} placeholder={String(svc?.duration_minutes || 30)} value={f.duration} onChange={(e) => setF({ ...f, duration: e.target.value })} />
           <Select label="Tipo" value={f.type} onChange={(e) => setF({ ...f, type: e.target.value })} options={[{ value: 'in_person', label: 'Presencial' }, { value: 'phone', label: 'Teléfono' }, ...(addons.video ? [{ value: 'video', label: 'Videoconsulta' }] : [])]} />
         </div>
         <Input label="Motivo" value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} />
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.overlap} onChange={(e) => setF({ ...f, overlap: e.target.checked })} />Encajar aunque se solape con otra cita del médico</label>
         {addons.whatsapp && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.wa} onChange={(e) => setF({ ...f, wa: e.target.checked })} />Recordar por WhatsApp</label>}
         <div className="flex justify-end gap-2"><Button variant="secondary" onClick={onClose}>Cancelar</Button>
           <Button onClick={submit} disabled={act.busy || (newPatient ? !f.name || !f.email : !f.patient_id) || (manage && !f.doctor_id)}>Crear cita</Button></div>
