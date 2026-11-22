@@ -42,6 +42,7 @@ type ClinicalTemplate = {
   id: number
   name: string
   description?: string | null
+  specialty?: string | null
   chief_complaint?: string | null
   background?: string | null
   assessment?: string | null
@@ -64,6 +65,44 @@ const tabs: { key: TabKey; label: string; icon: any }[] = [
   { key: 'summary', label: 'Resumen', icon: IconActivity },
   { key: 'notes', label: 'Notas clínicas', icon: IconClipboard },
 ]
+
+// ─── Specialty layout types ──────────────────────────────────────────────────
+
+interface SummarySection {
+  type: string
+  label: string
+}
+
+interface NoteField {
+  field: string
+  label: string
+  required: boolean
+  type: 'input' | 'textarea'
+}
+
+interface LayoutConfig {
+  summary_sections: SummarySection[]
+  note_fields: NoteField[]
+}
+
+const DEFAULT_LAYOUT: LayoutConfig = {
+  summary_sections: [
+    { type: 'alerts', label: 'Alertas' },
+    { type: 'antecedentes', label: 'Antecedentes clínicos' },
+    { type: 'allergies', label: 'Alergias' },
+    { type: 'medications', label: 'Medicación actual' },
+    { type: 'stats', label: 'Estadísticas' },
+  ],
+  note_fields: [
+    { field: 'chief_complaint', label: 'Motivo de consulta', required: true, type: 'textarea' },
+    { field: 'vitals', label: 'Signos vitales', required: false, type: 'input' },
+    { field: 'background', label: 'Antecedentes', required: false, type: 'textarea' },
+    { field: 'assessment', label: 'Valoración', required: false, type: 'textarea' },
+    { field: 'plan', label: 'Plan de tratamiento', required: false, type: 'textarea' },
+    { field: 'allergies', label: 'Alergias', required: false, type: 'input' },
+    { field: 'medications', label: 'Medicación', required: false, type: 'input' },
+  ],
+}
 
 function formatDateTime(iso: string) {
   const d = new Date(iso)
@@ -119,6 +158,10 @@ export default function DoctorPatientDetailPage() {
     startedAt: string
   } | null>(null)
 
+  // Specialty-aware layout
+  const [doctorSpecialty, setDoctorSpecialty] = useState<string | null>(null)
+  const [layoutConfig, setLayoutConfig] = useState<LayoutConfig>(DEFAULT_LAYOUT)
+
   const loadPatient = async () => {
     const token = getToken()
     if (!token) { router.push('/login'); return }
@@ -150,15 +193,34 @@ export default function DoctorPatientDetailPage() {
     finally { setLoadingHistory(false) }
   }
 
-  const loadTemplates = async () => {
+  const loadTemplates = async (specialty?: string) => {
     const token = getToken()
     if (!token) return
     try {
-      const res = await fetch(`${apiBase}/templates`, {
+      const url = specialty
+        ? `${apiBase}/templates?specialty=${encodeURIComponent(specialty)}`
+        : `${apiBase}/templates`
+      const res = await fetch(url, {
         headers: { Authorization: `Bearer ${token}` },
       })
       if (res.ok) setTemplates((await res.json()) as ClinicalTemplate[])
     } catch { /* ignore */ }
+  }
+
+  const loadLayoutConfig = async (specialty: string) => {
+    const token = getToken()
+    if (!token) return
+    try {
+      const res = await fetch(`${apiBase}/templates/specialty-profiles/${encodeURIComponent(specialty)}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+      if (res.ok) {
+        const data = await res.json()
+        if (data.layout_config) {
+          setLayoutConfig(data.layout_config)
+        }
+      }
+    } catch { /* fallback to DEFAULT_LAYOUT */ }
   }
 
   useEffect(() => {
@@ -176,7 +238,23 @@ export default function DoctorPatientDetailPage() {
     }
     loadPatient()
     loadHistory()
-    loadTemplates()
+
+    // Load doctor's specialty and layout config
+    const token = getToken()
+    if (token) {
+      fetch(`${apiBase}/auth/me`, { headers: { Authorization: `Bearer ${token}` } })
+        .then(r => r.ok ? r.json() : null)
+        .then(data => {
+          if (data?.specialty) {
+            setDoctorSpecialty(data.specialty)
+            loadLayoutConfig(data.specialty)
+            loadTemplates(data.specialty)
+          } else {
+            loadTemplates()
+          }
+        })
+        .catch(() => loadTemplates())
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [patientId])
 
@@ -397,90 +475,150 @@ export default function DoctorPatientDetailPage() {
       {/* Tab Content */}
       {activeTab === 'summary' && (
         <div className="space-y-6">
-          {/* Alerts: allergies, medications, recent visits */}
-          <SummaryAlerts patientId={Number(patientId)} />
-
-          {/* Antecedentes clínicos - al mismo nivel que alergias/medicación */}
-          <Card>
-            <h3 className="text-base font-semibold text-surface-900 mb-4">Antecedentes clínicos</h3>
-            {history.filter((r) => r.background?.trim()).length === 0 ? (
-              <p className="text-sm text-surface-500">No se han registrado antecedentes clínicos para este paciente.</p>
-            ) : (
-              <div className="space-y-3">
-                {history.filter((r) => r.background?.trim()).map((r) => (
-                  <div key={r.id} className="border border-surface-200 rounded-lg p-4">
-                    <div className="flex items-center justify-between mb-2">
-                      <span className="text-sm font-medium text-surface-700">{formatDateTime(r.created_at)}</span>
-                      <Badge variant="neutral">{r.chief_complaint || 'Sin motivo'}</Badge>
+          {/* Dynamic summary sections based on layout_config */}
+          {layoutConfig.summary_sections.map((section) => {
+            if (section.type === 'alerts') {
+              return <SummaryAlerts key="alerts" patientId={Number(patientId)} />
+            }
+            if (section.type === 'antecedentes') {
+              return (
+                <Card key="antecedentes">
+                  <h3 className="text-base font-semibold text-surface-900 mb-4">{section.label}</h3>
+                  {history.filter((r) => r.background?.trim()).length === 0 ? (
+                    <p className="text-sm text-surface-500">No se han registrado antecedentes clínicos para este paciente.</p>
+                  ) : (
+                    <div className="space-y-3">
+                      {history.filter((r) => r.background?.trim()).map((r) => (
+                        <div key={r.id} className="border border-surface-200 rounded-lg p-4">
+                          <div className="flex items-center justify-between mb-2">
+                            <span className="text-sm font-medium text-surface-700">{formatDateTime(r.created_at)}</span>
+                            <Badge variant="neutral">{r.chief_complaint || 'Sin motivo'}</Badge>
+                          </div>
+                          <p className="text-sm text-surface-600 whitespace-pre-wrap">{r.background}</p>
+                        </div>
+                      ))}
                     </div>
-                    <p className="text-sm text-surface-600 whitespace-pre-wrap">{r.background}</p>
-                  </div>
-                ))}
-              </div>
-            )}
-          </Card>
+                  )}
+                </Card>
+              )
+            }
+            if (section.type === 'allergies') {
+              const allergies = history.filter((r) => r.allergies?.trim())
+              return (
+                <Card key="allergies">
+                  <h3 className="text-base font-semibold text-surface-900 mb-4">{section.label}</h3>
+                  {allergies.length === 0 ? (
+                    <p className="text-sm text-surface-500">No se han registrado alergias para este paciente.</p>
+                  ) : (
+                    <div className="flex flex-wrap gap-2">
+                      {allergies.map((r) => (
+                        <Badge key={r.id} variant="danger">{r.allergies}</Badge>
+                      ))}
+                    </div>
+                  )}
+                </Card>
+              )
+            }
+            if (section.type === 'medications') {
+              const meds = history.filter((r) => r.medications?.trim())
+              return (
+                <Card key="medications">
+                  <h3 className="text-base font-semibold text-surface-900 mb-4">{section.label}</h3>
+                  {meds.length === 0 ? (
+                    <p className="text-sm text-surface-500">No se ha registrado medicación para este paciente.</p>
+                  ) : (
+                    <div className="space-y-2">
+                      {meds.map((r) => (
+                        <div key={r.id} className="text-sm text-surface-700">
+                          <span className="text-surface-500 text-xs">{formatDateTime(r.created_at)}: </span>
+                          {r.medications}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </Card>
+              )
+            }
+            if (section.type === 'vitals') {
+              const lastRecord = history[0]
+              return (
+                <Card key="vitals">
+                  <h3 className="text-base font-semibold text-surface-900 mb-4">{section.label}</h3>
+                  {!lastRecord ? (
+                    <p className="text-sm text-surface-500">Sin datos de signos vitales.</p>
+                  ) : (
+                    <p className="text-sm text-surface-700">
+                      <span className="text-surface-500 text-xs">{formatDateTime(lastRecord.created_at)}: </span>
+                      {lastRecord.chief_complaint || 'Sin datos'}
+                    </p>
+                  )}
+                </Card>
+              )
+            }
+            if (section.type === 'stats') {
+              return (
+                <div key="stats" className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <Card>
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-xl bg-brand-50 flex items-center justify-center">
+                        <IconClipboard className="w-5 h-5 text-brand-600" />
+                      </div>
+                      <div>
+                        <p className="text-sm text-surface-500">Total notas</p>
+                        <p className="text-xl font-bold text-surface-900">{history.length}</p>
+                      </div>
+                    </div>
+                  </Card>
+                  <Card>
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-xl bg-success-50 flex items-center justify-center">
+                        <IconCalendar className="w-5 h-5 text-success-600" />
+                      </div>
+                      <div>
+                        <p className="text-sm text-surface-500">Última visita</p>
+                        <p className="text-sm font-medium text-surface-900">
+                          {history.length > 0 ? getTimeAgo(history[0].created_at) : 'Sin visitas'}
+                        </p>
+                      </div>
+                    </div>
+                  </Card>
+                  <Card>
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-xl bg-warning-50 flex items-center justify-center">
+                        <IconFileText className="w-5 h-5 text-warning-600" />
+                      </div>
+                      <div>
+                        <p className="text-sm text-surface-500">Alergias</p>
+                        <p className="text-sm font-medium text-surface-900">
+                          {history.some((r) => r.allergies?.trim()) ? 'Registradas' : 'Sin registrar'}
+                        </p>
+                      </div>
+                    </div>
+                  </Card>
+                </div>
+              )
+            }
+            return null
+          })}
 
-          {/* Quick Stats + Actions */}
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <div className="lg:col-span-2 grid grid-cols-1 md:grid-cols-3 gap-4">
-              <Card>
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-brand-50 flex items-center justify-center">
-                    <IconClipboard className="w-5 h-5 text-brand-600" />
-                  </div>
-                  <div>
-                    <p className="text-sm text-surface-500">Total notas</p>
-                    <p className="text-xl font-bold text-surface-900">{history.length}</p>
-                  </div>
-                </div>
-              </Card>
-              <Card>
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-success-50 flex items-center justify-center">
-                    <IconCalendar className="w-5 h-5 text-success-600" />
-                  </div>
-                  <div>
-                    <p className="text-sm text-surface-500">Última visita</p>
-                    <p className="text-sm font-medium text-surface-900">
-                      {history.length > 0 ? getTimeAgo(history[0].created_at) : 'Sin visitas'}
-                    </p>
-                  </div>
-                </div>
-              </Card>
-              <Card>
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-warning-50 flex items-center justify-center">
-                    <IconFileText className="w-5 h-5 text-warning-600" />
-                  </div>
-                  <div>
-                    <p className="text-sm text-surface-500">Alergias</p>
-                    <p className="text-sm font-medium text-surface-900">
-                      {history.some((r) => r.allergies?.trim()) ? 'Registradas' : 'Sin registrar'}
-                    </p>
-                  </div>
-                </div>
-              </Card>
+          {/* Quick Actions (always shown) */}
+          <Card>
+            <h3 className="text-sm font-medium text-surface-700 mb-3">Acciones rápidas</h3>
+            <div className="space-y-2">
+              <Button variant="primary" size="sm" className="w-full justify-start" onClick={() => setShowNewNote(true)}>
+                <IconPlus className="w-4 h-4" />
+                Nueva nota clínica
+              </Button>
+              <Button variant="secondary" size="sm" className="w-full justify-start" onClick={() => setActiveTab('notes')}>
+                <IconClipboard className="w-4 h-4" />
+                Ver historial
+              </Button>
+              <Button variant="secondary" size="sm" className="w-full justify-start" onClick={exportHistory}>
+                <IconFileText className="w-4 h-4" />
+                Exportar PDF
+              </Button>
             </div>
-
-            {/* Quick Actions */}
-            <Card>
-              <h3 className="text-sm font-medium text-surface-700 mb-3">Acciones rápidas</h3>
-              <div className="space-y-2">
-                <Button variant="primary" size="sm" className="w-full justify-start" onClick={() => setShowNewNote(true)}>
-                  <IconPlus className="w-4 h-4" />
-                  Nueva nota clínica
-                </Button>
-                <Button variant="secondary" size="sm" className="w-full justify-start" onClick={() => setActiveTab('notes')}>
-                  <IconClipboard className="w-4 h-4" />
-                  Ver historial
-                </Button>
-                <Button variant="secondary" size="sm" className="w-full justify-start" onClick={exportHistory}>
-                  <IconFileText className="w-4 h-4" />
-                  Exportar PDF
-                </Button>
-              </div>
-            </Card>
-          </div>
+          </Card>
         </div>
       )}
 
@@ -552,79 +690,40 @@ export default function DoctorPatientDetailPage() {
               )}
 
               <div className="space-y-4">
+                {/* Dynamic form fields based on layout_config */}
+                {layoutConfig.note_fields.map((field) => {
+                  const value = createForm[field.field as keyof typeof createForm] as string || ''
+                  const isTextarea = field.type === 'textarea'
+                  return (
+                    <div key={field.field}>
+                      <label className="block text-sm font-medium text-surface-700 mb-1">
+                        {field.label} {field.required && <span className="text-danger-500">*</span>}
+                      </label>
+                      {isTextarea ? (
+                        <Textarea
+                          placeholder={`Describe ${field.label.toLowerCase()}...`}
+                          value={value}
+                          onChange={(e) => setCreateForm({ ...createForm, [field.field]: e.target.value })}
+                          rows={field.field === 'chief_complaint' ? 2 : 3}
+                        />
+                      ) : (
+                        <Input
+                          placeholder={field.field === 'vitals' ? 'TA: 120/80, FC: 72, T: 36.5°C...' : `Ej: ${field.label}...`}
+                          value={value}
+                          onChange={(e) => setCreateForm({ ...createForm, [field.field]: e.target.value })}
+                        />
+                      )}
+                    </div>
+                  )
+                })}
+                {/* ICD-9 always available */}
                 <div>
-                  <label className="block text-sm font-medium text-surface-700 mb-1">
-                    Motivo de consulta <span className="text-danger-500">*</span>
-                  </label>
-                  <Textarea
-                    placeholder="Describe el motivo principal de la consulta..."
-                    value={createForm.chief_complaint}
-                    onChange={(e) => setCreateForm({ ...createForm, chief_complaint: e.target.value })}
-                    rows={2}
+                  <label className="block text-sm font-medium text-surface-700 mb-1">Código ICD-9</label>
+                  <Input
+                    placeholder="Ej: 401.1 - Hipertensión esencial benigna"
+                    value={createForm.icd9}
+                    onChange={(e) => setCreateForm({ ...createForm, icd9: e.target.value })}
                   />
-                </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-sm font-medium text-surface-700 mb-1">Signos vitales</label>
-                    <Input
-                      placeholder="TA: 120/80, FC: 72, T: 36.5°C..."
-                      value={createForm.vitals}
-                      onChange={(e) => setCreateForm({ ...createForm, vitals: e.target.value })}
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-surface-700 mb-1">Código ICD-9</label>
-                    <Input
-                      placeholder="Ej: 401.1 - Hipertensión esencial benigna"
-                      value={createForm.icd9}
-                      onChange={(e) => setCreateForm({ ...createForm, icd9: e.target.value })}
-                    />
-                  </div>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-surface-700 mb-1">Antecedentes</label>
-                  <Textarea
-                    placeholder="Antecedentes relevantes del paciente..."
-                    value={createForm.background}
-                    onChange={(e) => setCreateForm({ ...createForm, background: e.target.value })}
-                    rows={3}
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-surface-700 mb-1">Valoración</label>
-                  <Textarea
-                    placeholder="Valoración clínica del caso..."
-                    value={createForm.assessment}
-                    onChange={(e) => setCreateForm({ ...createForm, assessment: e.target.value })}
-                    rows={3}
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-surface-700 mb-1">Plan de tratamiento</label>
-                  <Textarea
-                    placeholder="Plan de tratamiento y seguimiento..."
-                    value={createForm.plan}
-                    onChange={(e) => setCreateForm({ ...createForm, plan: e.target.value })}
-                    rows={3}
-                  />
-                </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-sm font-medium text-surface-700 mb-1">Alergias</label>
-                    <Input
-                      placeholder="Alergias conocidas..."
-                      value={createForm.allergies}
-                      onChange={(e) => setCreateForm({ ...createForm, allergies: e.target.value })}
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-surface-700 mb-1">Medicación</label>
-                    <Input
-                      placeholder="Medicación actual..."
-                      value={createForm.medications}
-                      onChange={(e) => setCreateForm({ ...createForm, medications: e.target.value })}
-                    />
-                  </div>
                 </div>
                 <div className="flex items-center gap-3 pt-2">
                   <Button
