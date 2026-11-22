@@ -96,3 +96,25 @@ def test_bulk_send_audit_failures_and_permissions(client, world, db_session, cli
     assert client.post("/api/v1/addons/whatsapp/bulk/send", json={"day": day}, headers=H(world["doc_a"])).status_code == 403
     assert client.post("/api/v1/addons/whatsapp/bulk/send", json={"day": day, "consultation_ids": [c.id for c in clinic_day["cons"]]}, headers=H(world["owner_b"])).status_code == 402
     assert client.get("/api/v1/addons/whatsapp/bulk/preview", params={"day": day, "shift": "bad"}, headers=h).status_code == 422
+
+
+def test_overlap_and_custom_duration(client, world, db_session):
+    from datetime import datetime, timedelta
+    from tests.test_clinic_ops import H
+    h = H(world["recep_a"])
+    p = client.post("/api/v1/clinic/patients" , headers=h, json={}) if False else None
+    from app.models.user import Patient
+    pats = [Patient(full_name=f"Sol {i}", email=f"sol{i}@a.es", clinic_id=world["a"].id) for i in range(3)]
+    db_session.add_all(pats); db_session.commit()
+    start = (datetime.utcnow() + timedelta(days=3)).replace(hour=10, minute=0, second=0, microsecond=0).isoformat()
+    body = {"doctor_id": world["doc_a"].id, "start": start, "duration": 45}
+    r = client.post("/api/v1/agenda/appointments", headers=h, json={**body, "patient_id": pats[0].id}).json()
+    assert r["duration"] == 45
+    again = client.post("/api/v1/agenda/appointments", headers=h, json={**body, "patient_id": pats[1].id})
+    assert again.status_code == 409 and "ya tiene una cita" in again.json()["detail"]
+    ok = client.post("/api/v1/agenda/appointments", headers=h, json={**body, "patient_id": pats[1].id, "overlap": True, "duration": 15})
+    assert ok.status_code == 201 and ok.json()["duration"] == 15
+    third = client.post("/api/v1/agenda/appointments", headers=h, json={**body, "patient_id": pats[2].id})
+    assert third.status_code == 409
+    mv = client.patch(f"/api/v1/agenda/appointments/{ok.json()['id']}", headers=h, json={"duration": 20, "overlap": True})
+    assert mv.status_code == 200 and mv.json()["duration"] == 20

@@ -33,13 +33,16 @@ def _end(c: Consultation) -> datetime:
     return c.scheduled_at + timedelta(minutes=c.duration_minutes or 30)
 
 
-def assert_free(db: Session, doctor_id: int, start: datetime, minutes: int, ignore_id: int | None = None) -> None:
-    """409 if the doctor already has an active appointment overlapping [start, start+minutes)."""
+def assert_free(db: Session, doctor_id: int, start: datetime, minutes: int, ignore_id: int | None = None, allow_overlap: bool = False) -> None:
+    """409 if the doctor already has an active appointment overlapping [start, start+minutes).
+    allow_overlap = deliberate double-booking ("encaje"); blocked time (holidays, lunch) still refuses."""
     end = start + timedelta(minutes=minutes)
     doc = db.query(User).filter(User.id == doctor_id).first()
     blk = _blocked(db, doc.clinic_id if doc else None, doctor_id, start, end)
     if blk:
         raise HTTPException(status.HTTP_409_CONFLICT, detail=f"Franja bloqueada ({blk.reason or 'no disponible'}) de {blk.start:%H:%M} a {blk.end:%H:%M}")
+    if allow_overlap:
+        return
     day = datetime(start.year, start.month, start.day)
     rows = (
         db.query(Consultation)
@@ -180,6 +183,7 @@ class NewAppointment(BaseModel):
     type: str = "in_person"
     reason: str | None = None
     remind_whatsapp: bool = False
+    overlap: bool = False   # allow stacking on top of another appointment
 
 
 class MoveAppointment(BaseModel):
@@ -189,6 +193,7 @@ class MoveAppointment(BaseModel):
     status: str | None = None
     reason: str | None = None
     remind_whatsapp: bool | None = None
+    overlap: bool = False
 
 
 def _check_type(db: Session, user: User, t: str) -> None:
@@ -227,7 +232,7 @@ def create(p: NewAppointment, user: User = Depends(_agenda), db: Session = Depen
 
     svc = clinic_scoped(db.query(ClinicService), ClinicService, user).filter(ClinicService.id == p.service_id).first() if p.service_id else None
     minutes = p.duration or (svc.duration_minutes if svc else None) or clinic_hours(db, user.clinic_id)["slot_minutes"]
-    assert_free(db, doctor.id, p.start, minutes)
+    assert_free(db, doctor.id, p.start, minutes, allow_overlap=p.overlap)
 
     c = Consultation(
         patient_id=patient.id, doctor_id=doctor.id, clinic_id=doctor.clinic_id, consultation_type=p.type,
@@ -271,7 +276,7 @@ def move(cid: int, p: MoveAppointment, user: User = Depends(_agenda), db: Sessio
     new_len = data.get("duration") or c.duration_minutes or 30
     final_status = data.get("status", c.status)
     if final_status not in INACTIVE and (new_doc, new_start, new_len) != (c.doctor_id, c.scheduled_at, c.duration_minutes or 30):
-        assert_free(db, new_doc, new_start, new_len, ignore_id=c.id)
+        assert_free(db, new_doc, new_start, new_len, ignore_id=c.id, allow_overlap=p.overlap)
     c.doctor_id, c.scheduled_at, c.duration_minutes = new_doc, new_start, new_len
     if "status" in data:
         c.status = data["status"]
