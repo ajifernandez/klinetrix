@@ -266,7 +266,7 @@ export default function SpecialtyProfilesPage() {
                       </div>
                       <div>
                         <h3 className="font-semibold text-surface-700">{specialty}</h3>
-                        <Badge variant="secondary">Layout por defecto</Badge>
+                        <Badge variant="neutral">Layout por defecto</Badge>
                       </div>
                     </div>
                   </div>
