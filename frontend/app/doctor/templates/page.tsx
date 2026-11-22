@@ -506,6 +506,7 @@ export default function DoctorTemplatesPage() {
                   setCreateForm({
                     name: '',
                     description: '',
+                    specialty: '',
                     chief_complaint: '',
                     background: '',
                     assessment: '',
