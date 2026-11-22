@@ -287,7 +287,7 @@ export default function DoctorConsultationDetailPage() {
 
   return (
     <SidebarLayout title={`Consulta #${consultation.id}`} subtitle={`${consultation.specialty} - ${formatDate(consultation.scheduled_at)}`}
-      rightActions={consultation.patient ? <div className="flex gap-2"><Link href={`/doctor/patients/${consultation.patient.id}?tab=documents`}><Button size="sm" variant="secondary">Crear documento</Button></Link><Link href={`/doctor/patients/${consultation.patient.id}?tab=prescriptions`}><Button size="sm" variant="secondary">Nueva receta</Button></Link></div> : undefined}>
+      rightActions={consultation.patient ? <Link href={`/doctor/patients/${consultation.patient.id}?tab=documents`}><Button size="sm" variant="secondary">Crear documento</Button></Link> : undefined}>
       <div>
         {error && (
           <div className="rounded-md bg-danger-50 border border-danger-200 px-4 py-3 text-sm text-danger-700 mb-6">
