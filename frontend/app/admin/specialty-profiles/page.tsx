@@ -218,11 +218,9 @@ export default function SpecialtyProfilesPage() {
         {/* Specialty grid */}
         {profiles.length === 0 && specialties.length === 0 ? (
           <EmptyState
-            icon={IconStethoscope}
             title="No hay especialidades configuradas"
             description="Crea profesionales médicos con especialidad para que aparezcan aquí, o crea un perfil manualmente."
-            actionLabel="Nuevo perfil"
-            onAction={() => setShowNewModal(true)}
+            action={<Button onClick={() => setShowNewModal(true)}><IconPlus className="w-4 h-4 mr-1" />Nuevo perfil</Button>}
           />
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
