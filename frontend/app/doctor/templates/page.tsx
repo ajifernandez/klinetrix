@@ -668,6 +668,7 @@ export default function DoctorTemplatesPage() {
                   setEditForm({
                     name: '',
                     description: '',
+                    specialty: '',
                     chief_complaint: '',
                     background: '',
                     assessment: '',
