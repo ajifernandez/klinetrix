@@ -515,10 +515,16 @@ export default function DoctorPatientDetailPage() {
           {(() => {
             const section = layoutConfig.summary_sections.find((s) => s.type === 'allergies')
             if (!section) return null
-            // Collect all unique allergy strings across all clinical notes
-            const uniqueAllergies = [...new Set(history.flatMap((r) =>
-              r.allergies?.trim() ? r.allergies.split(',').map((a: string) => a.trim()).filter(Boolean) : []
-            ))]
+            const allergySet = new Set<string>()
+            history.forEach((r) => {
+              if (r.allergies?.trim()) {
+                r.allergies.split(',').forEach((a) => {
+                  const trimmed = a.trim()
+                  if (trimmed) allergySet.add(trimmed)
+                })
+              }
+            })
+            const uniqueAllergies = Array.from(allergySet)
             return (
               <Card key="allergies">
                 <h3 className="text-base font-semibold text-surface-900 mb-4">{section.label}</h3>
