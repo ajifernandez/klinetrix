@@ -2,10 +2,10 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { useRouter, useParams } from 'next/navigation'
-import { getApiBase, getToken } from '@/lib/api'
+import { getApiBase, getToken, fmtDateTime } from '@/lib/api'
 import SidebarLayout from '@/components/ui/layout'
 import { SummaryAlerts } from '@/components/patient/PatientClinical'
-import { Card, Badge, Button, Input, Textarea, EmptyState } from '@/components/ui/components'
+import { Card, Badge, Button, Input, Textarea, EmptyState, StatusBadge } from '@/components/ui/components'
 import {
   IconMail,
   IconPhone,
@@ -108,6 +108,39 @@ function formatDateTime(iso: string) {
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return iso
   return d.toLocaleString('es-ES')
+}
+
+function RecentVisits({ patientId, apiBase }: { patientId: string; apiBase: string }) {
+  const [visits, setVisits] = useState<any[] | null>(null)
+  useEffect(() => {
+    const token = getToken()
+    if (!token) return
+    fetch(`${apiBase}/doctor/patients/${patientId}/summary`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then(r => r.ok ? r.json() : null)
+      .then(data => setVisits(data?.recent_visits || []))
+      .catch(() => setVisits([]))
+  }, [apiBase, patientId])
+  return (
+    <Card>
+      <h3 className="text-base font-semibold text-surface-900 mb-4">Últimas visitas</h3>
+      {visits === null ? (
+        <p className="text-sm text-surface-500">Cargando...</p>
+      ) : visits.length === 0 ? (
+        <p className="text-sm text-surface-500">Sin visitas registradas.</p>
+      ) : (
+        <div className="space-y-2">
+          {visits.map((v) => (
+            <div key={v.id} className="flex items-center justify-between text-sm text-surface-600">
+              <span>{fmtDateTime(v.scheduled_at)}</span>
+              <StatusBadge status={v.status} />
+            </div>
+          ))}
+        </div>
+      )}
+    </Card>
+  )
 }
 
 function getTimeAgo(iso: string) {
@@ -541,6 +574,9 @@ export default function DoctorPatientDetailPage() {
               </Card>
             )
           })()}
+
+          {/* Recent Visits */}
+          <RecentVisits patientId={patientId} apiBase={apiBase} />
 
           {/* Vitals */}
           {(() => {
