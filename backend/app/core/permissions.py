@@ -38,7 +38,7 @@ ROLE_PERMS: dict[str, set[str]] = {
     },
     "specialist": {
         "patients.read", "clinical.read", "clinical.write", "consultations.own",
-        "templates.manage", "earnings.own",
+        "templates.manage",
     },
 }
 ROLE_PERMS["admin"] = ROLE_PERMS["medical_admin"]  # legacy alias

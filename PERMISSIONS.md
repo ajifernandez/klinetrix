@@ -48,7 +48,7 @@ Cada celda indica si el rol puede realizar la acción.
 | **Plantillas clínicas** | | | | | | | |
 | Gestionar plantillas clínicas | `templates.manage` | ✓ | ✓ | ✓ | ✗ | ✗ | ✓ |
 | **Ganancias** | | | | | | | |
-| Ver propias ganancias | `earnings.own` | ✓ | ✓ | ✗ | ✗ | ✗ | ✓ |
+| Ver propias ganancias | `earnings.own` | ✓ | ✓ | ✗ | ✗ | ✗ | ✗ |
 
 ---
 

@@ -18,7 +18,7 @@ const ROLE_HELP: Record<string, string> = {
   medical_admin: 'Gestiona personal, pacientes, historias y auditoría.',
   administration: 'Facturación, cobros, aseguradoras y tarifas.',
   reception: 'Citas, pacientes y cobros en mostrador.',
-  specialist: 'Su agenda, historias clínicas, recetas y ganancias.',
+  specialist: 'Su agenda, historias clínicas y recetas.',
 }
 
 export default function StaffPage() {
