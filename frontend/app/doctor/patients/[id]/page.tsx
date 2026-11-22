@@ -400,6 +400,26 @@ export default function DoctorPatientDetailPage() {
           {/* Alerts: allergies, medications, recent visits */}
           <SummaryAlerts patientId={Number(patientId)} />
 
+          {/* Antecedentes clínicos - al mismo nivel que alergias/medicación */}
+          <Card>
+            <h3 className="text-base font-semibold text-surface-900 mb-4">Antecedentes clínicos</h3>
+            {history.filter((r) => r.background?.trim()).length === 0 ? (
+              <p className="text-sm text-surface-500">No se han registrado antecedentes clínicos para este paciente.</p>
+            ) : (
+              <div className="space-y-3">
+                {history.filter((r) => r.background?.trim()).map((r) => (
+                  <div key={r.id} className="border border-surface-200 rounded-lg p-4">
+                    <div className="flex items-center justify-between mb-2">
+                      <span className="text-sm font-medium text-surface-700">{formatDateTime(r.created_at)}</span>
+                      <Badge variant="neutral">{r.chief_complaint || 'Sin motivo'}</Badge>
+                    </div>
+                    <p className="text-sm text-surface-600 whitespace-pre-wrap">{r.background}</p>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
+
           {/* Quick Stats + Actions */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             <div className="lg:col-span-2 grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -461,26 +481,6 @@ export default function DoctorPatientDetailPage() {
               </div>
             </Card>
           </div>
-
-          {/* Antecedentes clínicos - inline in summary */}
-          <Card>
-            <h3 className="text-base font-semibold text-surface-900 mb-4">Antecedentes clínicos</h3>
-            {history.filter((r) => r.background?.trim()).length === 0 ? (
-              <p className="text-sm text-surface-500">No se han registrado antecedentes clínicos para este paciente.</p>
-            ) : (
-              <div className="space-y-3">
-                {history.filter((r) => r.background?.trim()).map((r) => (
-                  <div key={r.id} className="border border-surface-200 rounded-lg p-4">
-                    <div className="flex items-center justify-between mb-2">
-                      <span className="text-sm font-medium text-surface-700">{formatDateTime(r.created_at)}</span>
-                      <Badge variant="neutral">{r.chief_complaint || 'Sin motivo'}</Badge>
-                    </div>
-                    <p className="text-sm text-surface-600 whitespace-pre-wrap">{r.background}</p>
-                  </div>
-                ))}
-              </div>
-            )}
-          </Card>
         </div>
       )}
 
