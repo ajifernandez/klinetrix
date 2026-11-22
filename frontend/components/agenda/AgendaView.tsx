@@ -255,8 +255,7 @@ function Details({ item, doctors, addons, onClose, onChanged }: { item: AgendaIt
             {item.room_url && <a href={item.room_url} target="_blank" rel="noreferrer"><Button size="sm" variant="secondary">Sala de vídeo</Button></a>}
           </div>
           <div className="flex gap-2">
-            {can(session, 'clinical.read') && <Link href={`/doctor/patients/${item.patient_id}`}><Button size="sm">Historia</Button></Link>}
-            {can(session, 'patients.read') && <Link href={`/doctor/patients/${item.patient_id}`}><Button size="sm" variant="secondary">Ficha</Button></Link>}
+            {(can(session, 'clinical.read') || can(session, 'patients.read')) && <Link href={`/doctor/patients/${item.patient_id}`}><Button size="sm" variant="secondary">Ficha</Button></Link>}
           </div>
         </div>
       </div>
