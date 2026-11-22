@@ -33,8 +33,7 @@ ROLE_PERMS: dict[str, set[str]] = {
         "billing.manage", "settlements.view", "insurance.manage", "services.manage",
     },
     "reception": {
-        "patients.read", "patients.write", "consultations.manage", "billing.view",
-        "billing.manage",
+        "patients.read", "patients.write", "consultations.manage",
     },
     "specialist": {
         "patients.read", "clinical.read", "clinical.write", "consultations.own",
