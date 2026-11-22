@@ -483,26 +483,42 @@ export default function DoctorPatientDetailPage() {
         </div>
       </Card>
 
-      {/* Tabs */}
-      <div className="flex items-center gap-1 mb-6 overflow-x-auto border-b border-surface-200">
-        {tabs.map((tab) => {
-          const Icon = tab.icon
-          const isActive = activeTab === tab.key
-          return (
-            <button
-              key={tab.key}
-              onClick={() => setActiveTab(tab.key)}
-              className={`flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 transition-colors whitespace-nowrap ${
-                isActive
-                  ? 'border-brand-600 text-brand-600'
-                  : 'border-transparent text-surface-500 hover:text-surface-700'
-              }`}
-            >
-              <Icon className="w-4 h-4" />
-              {tab.label}
-            </button>
-          )
-        })}
+      {/* Tabs + Quick Actions */}
+      <div className="flex items-center justify-between gap-4 mb-6 border-b border-surface-200">
+        <div className="flex items-center gap-1 overflow-x-auto">
+          {tabs.map((tab) => {
+            const Icon = tab.icon
+            const isActive = activeTab === tab.key
+            return (
+              <button
+                key={tab.key}
+                onClick={() => setActiveTab(tab.key)}
+                className={`flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 transition-colors whitespace-nowrap ${
+                  isActive
+                    ? 'border-brand-600 text-brand-600'
+                    : 'border-transparent text-surface-500 hover:text-surface-700'
+                }`}
+              >
+                <Icon className="w-4 h-4" />
+                {tab.label}
+              </button>
+            )
+          })}
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          <Button variant="primary" size="sm" onClick={() => setShowNewNote(true)}>
+            <IconPlus className="w-4 h-4" />
+            Nueva nota
+          </Button>
+          <Button variant="secondary" size="sm" onClick={() => setActiveTab('notes')}>
+            <IconClipboard className="w-4 h-4" />
+            Historial
+          </Button>
+          <Button variant="secondary" size="sm" onClick={exportHistory}>
+            <IconFileText className="w-4 h-4" />
+            PDF
+          </Button>
+        </div>
       </div>
 
       {/* Tab Content */}
@@ -650,24 +666,6 @@ export default function DoctorPatientDetailPage() {
             </div>
           )}
 
-          {/* Quick Actions (always shown) */}
-          <Card>
-            <h3 className="text-sm font-medium text-surface-700 mb-3">Acciones rápidas</h3>
-            <div className="space-y-2">
-              <Button variant="primary" size="sm" className="w-full justify-start" onClick={() => setShowNewNote(true)}>
-                <IconPlus className="w-4 h-4" />
-                Nueva nota clínica
-              </Button>
-              <Button variant="secondary" size="sm" className="w-full justify-start" onClick={() => setActiveTab('notes')}>
-                <IconClipboard className="w-4 h-4" />
-                Ver historial
-              </Button>
-              <Button variant="secondary" size="sm" className="w-full justify-start" onClick={exportHistory}>
-                <IconFileText className="w-4 h-4" />
-                Exportar PDF
-              </Button>
-            </div>
-          </Card>
         </div>
       )}
 
