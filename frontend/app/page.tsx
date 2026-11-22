@@ -48,8 +48,8 @@ export default function Home() {
               <span className="text-brand-600">segura y eficiente</span>
             </h1>
             <p className="mt-6 text-lg text-surface-600 leading-relaxed max-w-2xl">
-              Plataforma integral para clínicas y profesionales de la salud. Consultas por video,
-              historial clínico electrónico, gestión de citas y facturación — todo en un solo lugar
+              Plataforma integral para clínicas y profesionales de la salud.
+              Historial clínico electrónico, gestión de citas y facturación — todo en un solo lugar
               cumpliendo con RGPD.
             </p>
             <div className="mt-10 flex flex-col sm:flex-row gap-4">
@@ -82,13 +82,15 @@ export default function Home() {
           <div className="p-6 rounded-xl border border-surface-200 bg-white hover:shadow-md transition-shadow">
             <div className="w-10 h-10 rounded-lg bg-brand-50 flex items-center justify-center mb-4">
               <svg className="w-5 h-5 text-brand-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-                <polygon points="23,7 16,12 23,17" />
-                <rect x="1" y="5" width="15" height="14" rx="2" />
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                <polyline points="14,2 14,8 20,8" />
+                <line x1="16" y1="13" x2="8" y2="13" />
+                <line x1="16" y1="17" x2="8" y2="17" />
               </svg>
             </div>
-            <h3 className="text-base font-semibold text-surface-900 mb-2">Videoconsultas seguras</h3>
+            <h3 className="text-base font-semibold text-surface-900 mb-2">Consultas presenciales</h3>
             <p className="text-sm text-surface-600 leading-relaxed">
-              Videollamadas cifradas con Jitsi Meet auto-alojado. Sin datos compartidos con terceros.
+              Gestión completa de consultas presenciales con notas clínicas, diagnósticos ICD-9 y seguimiento.
             </p>
           </div>
           <div className="p-6 rounded-xl border border-surface-200 bg-white hover:shadow-md transition-shadow">

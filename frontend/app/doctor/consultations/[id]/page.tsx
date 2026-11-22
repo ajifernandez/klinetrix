@@ -96,7 +96,6 @@ export default function DoctorConsultationDetailPage() {
   const [consultation, setConsultation] = useState<Consultation | null>(null)
   const [patientHistory, setPatientHistory] = useState<ClinicalRecord[]>([])
   const [showHistoryModal, setShowHistoryModal] = useState(false)
-  const [videoStarted, setVideoStarted] = useState(false)
   
   // Form for current consultation notes
   const [consultationNotes, setConsultationNotes] = useState({
@@ -181,12 +180,6 @@ export default function DoctorConsultationDetailPage() {
     router.push('/login')
   }
 
-  const handleStartVideo = () => {
-    if (consultation?.jitsi_room_url) {
-      setVideoStarted(true)
-      window.open(consultation.jitsi_room_url, '_blank')
-    }
-  }
 
   const handleSaveNotes = async () => {
     if (!consultation?.patient?.id) return
@@ -322,44 +315,6 @@ export default function DoctorConsultationDetailPage() {
               </div>
             </div>
 
-            <div className="bg-white rounded-lg shadow-md p-6">
-              <h2 className="text-lg font-semibold text-surface-900 mb-4">🎥 Videoconsulta</h2>
-              {consultation.jitsi_room_url ? (
-                <div className="space-y-4">
-                  <div>
-                    <div className="text-sm font-medium text-surface-900">Sala Jitsi</div>
-                    <div className="text-sm text-surface-600 font-mono">
-                      {consultation.jitsi_room_name}
-                    </div>
-                  </div>
-                  <div>
-                    <div className="text-sm font-medium text-surface-900">Enlace</div>
-                    <div className="text-xs text-brand-600 break-all">
-                      {consultation.jitsi_room_url}
-                    </div>
-                  </div>
-                  <button
-                    onClick={handleStartVideo}
-                    className={`w-full px-4 py-3 rounded-md transition-colors font-medium ${
-                      videoStarted 
-                        ? 'bg-surface-600 text-white hover:bg-surface-700' 
-                        : 'bg-success-600 text-white hover:bg-success-700'
-                    }`}
-                  >
-                    {videoStarted ? '🎥 Video en Progreso' : '🎥 Iniciar Videoconsulta'}
-                  </button>
-                  {videoStarted && (
-                    <p className="text-xs text-surface-500 text-center">
-                      La videoconsulta se abrió en una nueva pestaña
-                    </p>
-                  )}
-                </div>
-              ) : (
-                <div className="text-center py-4">
-                  <div className="text-surface-500">No hay sala de video configurada</div>
-                </div>
-              )}
-            </div>
 
             <div className="bg-white rounded-lg shadow-md p-6">
               <h2 className="text-lg font-semibold text-surface-900 mb-4">📅 Detalles</h2>

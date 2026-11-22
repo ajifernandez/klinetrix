@@ -149,7 +149,7 @@ export default function WeekCalendar({ blocks = [], onBlock, weekStart, days = 7
                   {laid.map(({ item, col, cols }) => {
                     const top = ((minutesOf(item.start) - startHour * 60) / 60) * HOUR_PX
                     const height = Math.max(22, (item.duration / 60) * HOUR_PX - 2)
-                    const color = colorByDoctor ? PALETTE[(doctorIndex[item.doctor_id] ?? 0) % PALETTE.length] : PALETTE[item.type === 'phone' ? 2 : item.type === 'video' ? 0 : 1]
+                    const color = colorByDoctor ? PALETTE[(doctorIndex[item.doctor_id] ?? 0) % PALETTE.length] : PALETTE[item.type === 'phone' ? 2 : 1]
                     return (
                       <button
                         key={item.id}
