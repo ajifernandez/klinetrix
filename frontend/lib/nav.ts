@@ -35,7 +35,7 @@ const CLINIC: NavSection[] = [
     title: 'Recepción',
     items: [
       { label: 'Agenda de la clínica', href: '/admin/agenda', icon: IconCalendar, perm: 'consultations.manage', also: ['/admin/consultations'] },
-      { label: 'Pacientes', href: '/admin/patients', icon: IconUsers, perm: 'patients.read' },
+      { label: 'Pacientes', href: '/admin/patients', icon: IconUsers, perm: 'consultations.manage' },
     ],
   },
   {
