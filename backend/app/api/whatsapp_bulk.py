@@ -1,0 +1,131 @@
+"""Bulk WhatsApp reminders (add-on whatsapp_reminders): pick a day and a shift (+ specialty or doctor),
+review who will get it, send to all of them in one go."""
+from datetime import date, datetime, timedelta
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session, joinedload
+
+from app.core.permissions import clinic_scoped, require_addon, require_perm
+from app.db.session import get_db
+from app.models.consultation import Consultation, ConsultationStatus
+from app.models.extras import WhatsappBroadcast
+from app.models.user import User
+from app.services import reminder
+from app.services.billing import record_addon_usage
+
+router = APIRouter()
+_perm = require_perm("consultations.manage")
+_addon = Depends(require_addon(reminder.WHATSAPP_ADDON))
+MAX_PER_SEND = 300
+REMINDABLE = (ConsultationStatus.CONFIRMED.value, ConsultationStatus.PENDING.value, ConsultationStatus.WAITING.value)
+SHIFTS = {"all": None, "morning": (0, 14), "afternoon": (14, 24)}   # turno de mañana: antes de las 14:00
+SHIFT_LABEL = {"all": "todo el día", "morning": "mañana", "afternoon": "tarde"}
+
+
+def _when(day: date) -> str:
+    delta = (day - date.today()).days
+    return "hoy" if delta == 0 else "mañana" if delta == 1 else f"el {day:%d/%m}"
+
+
+def _query(db: Session, user: User, day: date, shift: str, specialty: str | None, doctor_id: int | None):
+    q = (
+        clinic_scoped(db.query(Consultation), Consultation, user)
+        .options(joinedload(Consultation.patient), joinedload(Consultation.doctor))
+        .filter(Consultation.scheduled_at >= datetime(day.year, day.month, day.day),
+                Consultation.scheduled_at < datetime(day.year, day.month, day.day) + timedelta(days=1),
+                Consultation.status.in_(REMINDABLE))
+    )
+    if doctor_id:
+        q = q.filter(Consultation.doctor_id == doctor_id)
+    rows = q.order_by(Consultation.scheduled_at).all()
+    rng = SHIFTS[shift]
+    out = []
+    for c in rows:
+        if rng and not (rng[0] <= c.scheduled_at.hour < rng[1]):
+            continue
+        if specialty and (c.doctor.specialty if c.doctor else None) != specialty:
+            continue
+        out.append(c)
+    return out
+
+
+def _item(c: Consultation) -> dict:
+    ph = c.patient.phone if c.patient else None
+    return {
+        "id": c.id, "time": c.scheduled_at.strftime("%H:%M"), "patient": c.patient.full_name if c.patient else None,
+        "phone": ph, "has_phone": bool(ph and sum(ch.isdigit() for ch in ph) >= 9),
+        "doctor": c.doctor.full_name if c.doctor else None, "specialty": c.doctor.specialty if c.doctor else c.specialty,
+        "status": c.status, "last_sent": c.whatsapp_last_sent_at.isoformat() if c.whatsapp_last_sent_at else None,
+    }
+
+
+@router.get("/whatsapp/bulk/preview")
+def preview(
+    day: date, shift: str = Query("all", pattern="^(all|morning|afternoon)$"), specialty: str | None = None, doctor_id: int | None = None,
+    user: User = Depends(_perm), _=_addon, db: Session = Depends(get_db),
+):
+    """Who would receive the reminder, with the rendered message of the first appointment as an example."""
+    rows = _query(db, user, day, shift, specialty, doctor_id)
+    cfg = reminder.whatsapp_config(db, user.clinic_id)
+    example = reminder.render_message(cfg["template"], rows[0], _when(day)) if rows else ""
+    return {
+        "day": day.isoformat(), "template": cfg["template"], "example": example, "when": _when(day),
+        "recipients": [_item(c) for c in rows],
+        "specialties": sorted({d.specialty for d in clinic_scoped(db.query(User), User, user).filter(User.is_medical_professional.is_(True), User.is_active.is_(True)).all() if d.specialty}),
+        "doctors": [{"id": d.id, "name": d.full_name, "specialty": d.specialty} for d in clinic_scoped(db.query(User), User, user)
+                    .filter(User.is_medical_professional.is_(True), User.is_active.is_(True)).order_by(User.full_name).all()],
+    }
+
+
+class BulkSend(BaseModel):
+    day: date
+    shift: str = Field("all", pattern="^(all|morning|afternoon)$")
+    specialty: str | None = None
+    doctor_id: int | None = None
+    consultation_ids: list[int] | None = Field(None, description="Subset chosen in the screen; omitted = everyone matching the filters")
+    template: str | None = Field(None, max_length=1000, description="One-off message for this send; omitted = the clinic template")
+    resend: bool = False   # also message those who already got a bulk message for this day
+
+
+@router.post("/whatsapp/bulk/send")
+def send_bulk(p: BulkSend, user: User = Depends(_perm), _=_addon, db: Session = Depends(get_db)):
+    rows = _query(db, user, p.day, p.shift, p.specialty, p.doctor_id)       # re-resolved server-side: the client cannot widen the audience
+    if p.consultation_ids is not None:
+        chosen = set(p.consultation_ids)
+        rows = [c for c in rows if c.id in chosen]
+    if not rows:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="No hay citas que cumplan esos filtros")
+    if len(rows) > MAX_PER_SEND:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=f"Máximo {MAX_PER_SEND} mensajes por envío: acota por médico o turno")
+    cfg = reminder.whatsapp_config(db, user.clinic_id)
+    template = (p.template or cfg["template"]).strip()
+    when = _when(p.day)
+    sent, failed, skipped = [], [], []
+    for c in rows:
+        name = c.patient.full_name if c.patient else "?"
+        if not (c.patient and c.patient.phone):
+            skipped.append({"id": c.id, "patient": name, "reason": "Sin teléfono"})
+            continue
+        if c.whatsapp_last_sent_at and c.whatsapp_last_sent_at.date() == date.today() and not p.resend:
+            skipped.append({"id": c.id, "patient": name, "reason": "Ya recibió un mensaje hoy"})
+            continue
+        if reminder.send_whatsapp(cfg["url"], c.patient.phone, reminder.render_message(template, c, when)):
+            c.whatsapp_last_sent_at = datetime.utcnow()
+            db.commit()
+            record_addon_usage(db, user.clinic_id, reminder.WHATSAPP_ADDON)      # metered: bundle + overage
+            sent.append({"id": c.id, "patient": name})
+        else:
+            failed.append({"id": c.id, "patient": name, "reason": "No se pudo enviar (WhatsApp desconectado o número sin WhatsApp)"})
+    parts = [x for x in (db.query(User).filter(User.id == p.doctor_id).first().full_name if p.doctor_id else None, p.specialty, SHIFT_LABEL[p.shift]) if x]
+    db.add(WhatsappBroadcast(clinic_id=user.clinic_id, user_id=user.id, user_name=user.full_name, day=p.day.isoformat(),
+                             filters=" · ".join(parts), total=len(rows), sent=len(sent), failed=len(failed), message=template))
+    db.commit()
+    return {"total": len(rows), "sent": len(sent), "failed": failed, "skipped": skipped}
+
+
+@router.get("/whatsapp/bulk/history")
+def history(user: User = Depends(_perm), _=_addon, db: Session = Depends(get_db)):
+    rows = clinic_scoped(db.query(WhatsappBroadcast), WhatsappBroadcast, user).order_by(WhatsappBroadcast.id.desc()).limit(30).all()
+    return [{"id": r.id, "at": r.created_at.isoformat(), "by": r.user_name, "day": r.day, "filters": r.filters,
+             "total": r.total, "sent": r.sent, "failed": r.failed} for r in rows]

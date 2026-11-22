@@ -65,6 +65,7 @@ NEW_COLUMNS = [
     ("patient_invoices", "prev_hash", "VARCHAR(64)"),
     ("users", "ical_token", "VARCHAR"),
     ("plans", "is_free", "BOOLEAN DEFAULT FALSE"),
+    ("consultations", "whatsapp_last_sent_at", "TIMESTAMP"),
     ("clinical_records", "author_id", "INTEGER"),
     ("clinical_records", "amends_id", "INTEGER"),
     ("clinical_records", "record_hash", "VARCHAR(64)"),
