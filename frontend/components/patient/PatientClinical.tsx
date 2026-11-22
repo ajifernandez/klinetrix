@@ -23,8 +23,7 @@ export function SummaryAlerts({ patientId }: { patientId: number }) {
           <div className={noAllergy ? 'text-success-700' : 'text-danger-700'}>{s.allergies || 'Sin alergias registradas'}</div>
         </div>
       </div>
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-        <Card><h3 className="text-sm font-semibold text-surface-900 mb-2">Medicación actual</h3><p className="text-sm text-surface-600 whitespace-pre-wrap">{s.medications || 'Ninguna registrada'}</p></Card>
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <Card><h3 className="text-sm font-semibold text-surface-900 mb-2">Últimas visitas</h3>
           {s.recent_visits.length ? s.recent_visits.map((v: any) => <div key={v.id} className="text-sm text-surface-600 flex justify-between gap-2"><span>{fmtDateTime(v.scheduled_at)}</span><StatusBadge status={v.status} /></div>) : <p className="text-sm text-surface-500">Sin visitas</p>}</Card>
       </div>
