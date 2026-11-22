@@ -19,15 +19,16 @@ const STATUS_FLOW: [string, string][] = [
 /** Weekly/daily agenda shared by reception (all doctors) and doctors (own column). */
 export default function AgendaView({ title, subtitle }: { title: string; subtitle?: string }) {
   const { session } = useSession()
-  const [view, setView] = useState<'week' | 'day'>('week')
+  const [view, setView] = useState<'week' | 'day' | 'specialty'>('week')
   const [cursor, setCursor] = useState(() => new Date())
   const [doctor, setDoctor] = useState('')
   const [specialty, setSpecialty] = useState('')
   const [pq, setPq] = useState('')
   const [results, setResults] = useState<any[] | null>(null)
   const weekStart = view === 'week' ? startOfWeek(cursor) : new Date(new Date(cursor).setHours(0, 0, 0, 0))
-  const days = view === 'week' ? 7 : 1
+  const days = (view === 'week' ? 7 : 1)
   const to = new Date(weekStart); to.setDate(to.getDate() + days - 1)
+  const dayList = Array.from({ length: days }, (_, i) => { const d = new Date(weekStart); d.setDate(d.getDate() + i); return d })
   const qs = `from=${iso(weekStart)}&to=${iso(to)}${doctor ? '&doctor_id=' + doctor : ''}${specialty ? '&specialty=' + encodeURIComponent(specialty) : ''}`
   const data = useLoad<any>(`/agenda?${qs}`)
   const [sel, setSel] = useState<AgendaItem | null>(null)
@@ -104,8 +105,10 @@ export default function AgendaView({ title, subtitle }: { title: string; subtitl
         <div className="text-base font-semibold text-surface-900 capitalize">{label}</div>
         <div className="ml-auto flex items-center gap-3">
           <div className="inline-flex rounded-lg border border-surface-300 overflow-hidden text-sm">
-            {(['week', 'day'] as const).map((v) => (
-              <button key={v} onClick={() => setView(v)} className={`px-3 py-1.5 ${view === v ? 'bg-brand-600 text-white' : 'bg-white text-surface-600 hover:bg-surface-50'}`}>{v === 'week' ? 'Semana' : 'Día'}</button>
+            {([
+              ['week', 'Semana'], ['day', 'Día'], ['specialty', 'Especialidad']
+            ] as const).map(([v, l]) => (
+              <button key={v} onClick={() => setView(v)} className={`px-3 py-1.5 ${view === v ? 'bg-brand-600 text-white' : 'bg-white text-surface-600 hover:bg-surface-50'}`}>{l}</button>
             ))}
           </div>
         </div>
@@ -146,10 +149,16 @@ export default function AgendaView({ title, subtitle }: { title: string; subtitl
         </div>
       )}
 
-      <WeekCalendar blocks={data.data?.blocks || []} onBlock={setBlock} weekStart={weekStart} days={days} items={data.data?.items || []} startHour={cfg.start_hour} endHour={cfg.end_hour}
-        slotMinutes={cfg.slot_minutes} colorByDoctor={manage && !doctor && doctors.length > 1} doctorIndex={doctorIndex}
-        onSlot={(date, time) => setCreate({ date, time })} onSelect={setSel} onMove={onMove} />
-      <p className="text-xs text-surface-500 mt-2">Haz clic en un hueco para crear una cita · arrastra una cita para moverla · 💬 = recordatorio WhatsApp · € = facturada</p>
+      {view === 'specialty' ? (
+        <SpecialtyView days={dayList} items={data.data?.items || []} doctors={doctors} onSelect={setSel} />
+      ) : (
+        <>
+          <WeekCalendar blocks={data.data?.blocks || []} onBlock={setBlock} weekStart={weekStart} days={days} items={data.data?.items || []} startHour={cfg.start_hour} endHour={cfg.end_hour}
+            slotMinutes={cfg.slot_minutes} colorByDoctor={manage && !doctor && doctors.length > 1} doctorIndex={doctorIndex}
+            onSlot={(date, time) => setCreate({ date, time })} onSelect={setSel} onMove={onMove} />
+          <p className="text-xs text-surface-500 mt-2">Haz clic en un hueco para crear una cita · arrastra una cita para moverla · 💬 = recordatorio WhatsApp · € = facturada</p>
+        </>
+      )}
 
       {blocking && <BlockModal init={blocking} doctors={doctors} manage={manage} onClose={() => setBlocking(null)} onDone={() => { setBlocking(null); data.reload() }} />}
       <Modal open={!!block} onClose={() => setBlock(null)} title="Franja bloqueada">
@@ -302,6 +311,117 @@ function Create({ init, doctors, addons, defaultDoctor, manage, onClose, onDone 
           <Button onClick={submit} disabled={act.busy || (newPatient ? !f.name || !f.email : !f.patient_id) || (manage && !f.doctor_id)}>Crear cita</Button></div>
       </div>
     </Modal>
+  )
+}
+
+/** Specialty view: for each day, show a table grouped by specialty with doctors and their appointments. */
+function SpecialtyView({ days, items, doctors, onSelect }: { days: Date[]; items: AgendaItem[]; doctors: any[]; onSelect: (item: AgendaItem) => void }) {
+  const todayIso = iso(new Date())
+  const DAYS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo']
+
+  // group doctors by specialty
+  const bySpecialty = useMemo(() => {
+    const m: Record<string, any[]> = {}
+    doctors.forEach((d) => {
+      const spec = d.specialty || 'Sin especialidad'
+      ;(m[spec] ||= []).push(d)
+    })
+    return m
+  }, [doctors])
+
+  // get all specialties (sorted), filtered by current filters
+  const allSpecialties = Object.keys(bySpecialty).sort()
+
+  // group items by date
+  const byDay = useMemo(() => {
+    const m: Record<string, AgendaItem[]> = {}
+    items.forEach((it) => {
+      const dayKey = it.start.slice(0, 10)
+      ;(m[dayKey] ||= []).push(it)
+    })
+    return m
+  }, [items])
+
+  return (
+    <div className="bg-white rounded-xl border border-surface-200 overflow-hidden">
+      <div className="overflow-auto max-h-[calc(100vh-14rem)]">
+        {days.map((d) => {
+          const dayKey = iso(d)
+          const isToday = dayKey === todayIso
+          const dayItems = byDay[dayKey] || []
+          const daySpecialties = new Set(dayItems.map((it) => it.specialty || 'Sin especialidad'))
+
+          return (
+            <div key={dayKey} className={`border-b border-surface-200 last:border-b-0 ${isToday ? 'bg-brand-50/30' : ''}`}>
+              {/* Day header */}
+              <div className="sticky top-0 z-10 bg-surface-50 border-b border-surface-200 px-4 py-2 flex items-center gap-3">
+                {isToday && <span className="w-2 h-2 rounded-full bg-brand-600" />}
+                <span className="text-sm font-semibold text-surface-900 capitalize">{DAYS[(d.getDay() + 6) % 7]}</span>
+                <span className="text-sm text-surface-500">{d.getDate()} de {d.toLocaleDateString('es-ES', { month: 'long' })}</span>
+                <span className="ml-auto text-xs text-surface-400">{dayItems.length} citas</span>
+              </div>
+
+              {/* Specialty table */}
+              <div className="overflow-x-auto">
+                <div className="inline-grid min-w-full" style={{ gridTemplateColumns: `repeat(${allSpecialties.length}, minmax(200px, 1fr))` }}>
+                  {/* Specialty headers */}
+                  {allSpecialties.map((spec) => {
+                    const specDoctors = bySpecialty[spec]
+                    const hasAppointments = daySpecialties.has(spec)
+                    return (
+                      <div key={spec} className={`border-b border-surface-200 px-3 py-2 ${hasAppointments ? 'bg-surface-50' : 'bg-surface-50/50'}`}>
+                        <div className="text-xs font-semibold text-surface-700 truncate">{spec}</div>
+                        <div className="text-[11px] text-surface-400">{specDoctors.length} médico{specDoctors.length > 1 ? 's' : ''}</div>
+                      </div>
+                    )
+                  })}
+
+                  {/* Doctor rows */}
+                  {allSpecialties.map((spec) => {
+                    const specDoctors = bySpecialty[spec]
+                    return (
+                      <div key={'doc-' + spec} className="border-b border-surface-100 py-1 px-3 min-h-[80px]">
+                        {specDoctors.map((doc) => {
+                          const docItems = dayItems.filter((it) => it.doctor_id === doc.id)
+                          return (
+                            <div key={doc.id} className="mb-2 last:mb-0">
+                              <div className="flex items-center gap-1.5 mb-1">
+                                <div className="w-5 h-5 rounded-full bg-brand-100 text-brand-700 flex items-center justify-center text-[10px] font-semibold flex-shrink-0">
+                                  {doc.name?.charAt(0)?.toUpperCase() || '?'}
+                                </div>
+                                <span className="text-xs font-medium text-surface-700 truncate">{doc.name}</span>
+                              </div>
+                              {docItems.length > 0 && (
+                                <div className="space-y-0.5">
+                                  {docItems.map((item) => (
+                                    <button
+                                      key={item.id}
+                                      onClick={(e) => { e.stopPropagation(); onSelect(item) }}
+                                      className="w-full text-left px-2 py-1 rounded bg-surface-50 hover:bg-brand-50 border border-surface-200 hover:border-brand-300 text-[11px] transition-colors"
+                                    >
+                                      <div className="flex items-center gap-1.5">
+                                        <span className="font-medium text-surface-900">{new Date(item.start).toTimeString().slice(0, 5)}</span>
+                                        <StatusBadge status={item.status} />
+                                      </div>
+                                      <div className="text-surface-600 truncate">{item.patient_name}</div>
+                                      {item.reason && <div className="text-surface-400 truncate">{item.reason}</div>}
+                                    </button>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          )
+                        })}
+                      </div>
+                    )
+                  })}
+                </div>
+              </div>
+            </div>
+          )
+        })}
+      </div>
+    </div>
   )
 }
 
