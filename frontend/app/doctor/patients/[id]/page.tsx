@@ -70,11 +70,11 @@ type Patient = {
 
 type TabKey = 'summary' | 'antecedentes' | 'notes' | 'prescriptions' | 'documents' | 'labs' | 'imaging' | 'admin'
 
-const tabs: { key: TabKey; label: string; icon: any }[] = [
+const tabs: { key: TabKey; label: string; icon: any; addon?: string }[] = [
   { key: 'summary', label: 'Resumen', icon: IconActivity },
   { key: 'antecedentes', label: 'Antecedentes', icon: IconFileText },
   { key: 'notes', label: 'Notas clínicas', icon: IconClipboard },
-  { key: 'prescriptions', label: 'Recetas', icon: IconFileText },
+  { key: 'prescriptions', label: 'Recetas', icon: IconFileText, addon: 'prescriptions' },
   { key: 'documents', label: 'Documentos', icon: IconFileText },
   { key: 'labs', label: 'Analíticas', icon: IconBarChart },
   { key: 'imaging', label: 'Imágenes', icon: IconVideo },
@@ -113,7 +113,7 @@ export default function DoctorPatientDetailPage() {
   const [activeTab, setActiveTab] = useState<TabKey>('summary')
   useEffect(() => {
     const t = new URLSearchParams(window.location.search).get('tab') as TabKey | null
-    if (t && ['summary', 'antecedentes', 'notes', 'prescriptions', 'documents', 'labs', 'imaging', 'admin'].includes(t)) setActiveTab(t)
+    if (t && ['summary', 'antecedentes', 'notes', 'documents', 'labs', 'imaging', 'admin'].includes(t)) setActiveTab(t)
   }, [])
   const [showNewNote, setShowNewNote] = useState(false)
   const [createForm, setCreateForm] = useState({
@@ -391,7 +391,7 @@ export default function DoctorPatientDetailPage() {
 
       {/* Tabs */}
       <div className="flex items-center gap-1 mb-6 overflow-x-auto border-b border-surface-200">
-        {tabs.filter((t) => !({ labs: 'lab_integration', imaging: 'medical_imaging' } as Record<string, string>)[t.key] || sess?.addons.includes(({ labs: 'lab_integration', imaging: 'medical_imaging' } as Record<string, string>)[t.key])).map((tab) => {
+        {tabs.filter((t) => !({ labs: 'lab_integration', imaging: 'medical_imaging', prescriptions: 'prescriptions' } as Record<string, string>)[t.key] || sess?.addons.includes(({ labs: 'lab_integration', imaging: 'medical_imaging', prescriptions: 'prescriptions' } as Record<string, string>)[t.key])).map((tab) => {
           const Icon = tab.icon
           const isActive = activeTab === tab.key
           return (
