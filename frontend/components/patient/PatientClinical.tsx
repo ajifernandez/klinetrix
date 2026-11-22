@@ -8,7 +8,7 @@ import { useAction, useLoad } from '@/lib/hooks'
 import { NewPrescription } from './NewPrescription'
 import SignaturePad from '@/components/ui/SignaturePad'
 
-/** First thing the doctor sees: allergies, current medication, recent visits, insurance, active prescriptions. */
+/** First thing the doctor sees: allergies, current medication, recent visits. */
 export function SummaryAlerts({ patientId }: { patientId: number }) {
   const { data: s, loading } = useLoad<any>(`/doctor/patients/${patientId}/summary`)
   if (loading) return <Spinner />
@@ -23,16 +23,11 @@ export function SummaryAlerts({ patientId }: { patientId: number }) {
           <div className={noAllergy ? 'text-success-700' : 'text-danger-700'}>{s.allergies || 'Sin alergias registradas'}</div>
         </div>
       </div>
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
         <Card><h3 className="text-sm font-semibold text-surface-900 mb-2">Medicación actual</h3><p className="text-sm text-surface-600 whitespace-pre-wrap">{s.medications || 'Ninguna registrada'}</p></Card>
-        <Card><h3 className="text-sm font-semibold text-surface-900 mb-2">Seguro</h3>
-          {s.insurances.length ? s.insurances.map((i: any) => <div key={i.id} className="text-sm text-surface-600">{i.provider_name} · {i.coverage_percentage}%</div>) : <p className="text-sm text-surface-500">Paciente privado</p>}</Card>
-        <Card><h3 className="text-sm font-semibold text-surface-900 mb-2">Recetas activas</h3>
-          {s.active_prescriptions.length ? s.active_prescriptions.map((p: any) => <div key={p.id} className="text-sm text-surface-600">{fmtDate(p.date)}: {p.items.join(', ')}</div>) : <p className="text-sm text-surface-500">Ninguna</p>}</Card>
         <Card><h3 className="text-sm font-semibold text-surface-900 mb-2">Últimas visitas</h3>
           {s.recent_visits.length ? s.recent_visits.map((v: any) => <div key={v.id} className="text-sm text-surface-600 flex justify-between gap-2"><span>{fmtDateTime(v.scheduled_at)}</span><StatusBadge status={v.status} /></div>) : <p className="text-sm text-surface-500">Sin visitas</p>}</Card>
       </div>
-      {!s.consents.includes('data_processing') && <Alert variant="warning">Este paciente no tiene registrado el consentimiento de tratamiento de datos (RGPD). Regístralo en la pestaña “Seguro y consentimientos”.</Alert>}
     </div>
   )
 }

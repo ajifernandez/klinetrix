@@ -4,13 +4,9 @@ import { useEffect, useMemo, useState } from 'react'
 import { useRouter, useParams } from 'next/navigation'
 import { getApiBase, getToken } from '@/lib/api'
 import SidebarLayout from '@/components/ui/layout'
-import { PatientLabs, PatientImaging } from '@/components/patient/PatientAddons'
-import { useSession } from '@/lib/session'
-import { PatientDocuments, PatientPrescriptions, SummaryAlerts } from '@/components/patient/PatientClinical'
-import { ConsentCard, InsuranceCard, PrivacyCard } from '@/components/patient/PatientAdmin'
+import { SummaryAlerts } from '@/components/patient/PatientClinical'
 import { Card, Badge, Button, Input, Textarea, EmptyState } from '@/components/ui/components'
 import {
-  IconUser,
   IconMail,
   IconPhone,
   IconCalendar,
@@ -23,12 +19,6 @@ import {
   IconPlus,
   IconCheck,
   IconX,
-  IconArrowLeft,
-  IconShield,
-  IconDollarSign,
-  IconBarChart,
-  IconVideo,
-  IconClock,
 } from '@/components/ui/icons'
 
 type ClinicalRecord = {
@@ -68,17 +58,11 @@ type Patient = {
   created_at: string
 }
 
-type TabKey = 'summary' | 'antecedentes' | 'notes' | 'prescriptions' | 'documents' | 'labs' | 'imaging' | 'admin'
+type TabKey = 'summary' | 'notes'
 
-const tabs: { key: TabKey; label: string; icon: any; addon?: string }[] = [
+const tabs: { key: TabKey; label: string; icon: any }[] = [
   { key: 'summary', label: 'Resumen', icon: IconActivity },
-  { key: 'antecedentes', label: 'Antecedentes', icon: IconFileText },
   { key: 'notes', label: 'Notas clínicas', icon: IconClipboard },
-  { key: 'prescriptions', label: 'Recetas', icon: IconFileText, addon: 'prescriptions' },
-  { key: 'documents', label: 'Documentos', icon: IconFileText },
-  { key: 'labs', label: 'Analíticas', icon: IconBarChart },
-  { key: 'imaging', label: 'Imágenes', icon: IconVideo },
-  { key: 'admin', label: 'Seguro y consentimientos', icon: IconShield },
 ]
 
 function formatDateTime(iso: string) {
@@ -109,11 +93,10 @@ export default function DoctorPatientDetailPage() {
   const [patient, setPatient] = useState<Patient | null>(null)
   const [history, setHistory] = useState<ClinicalRecord[]>([])
   const [q, setQ] = useState('')
-  const { session: sess } = useSession()
   const [activeTab, setActiveTab] = useState<TabKey>('summary')
   useEffect(() => {
     const t = new URLSearchParams(window.location.search).get('tab') as TabKey | null
-    if (t && ['summary', 'antecedentes', 'notes', 'documents', 'labs', 'imaging', 'admin'].includes(t)) setActiveTab(t)
+    if (t && ['summary', 'notes'].includes(t)) setActiveTab(t)
   }, [])
   const [showNewNote, setShowNewNote] = useState(false)
   const [createForm, setCreateForm] = useState({
@@ -391,7 +374,7 @@ export default function DoctorPatientDetailPage() {
 
       {/* Tabs */}
       <div className="flex items-center gap-1 mb-6 overflow-x-auto border-b border-surface-200">
-        {tabs.filter((t) => !({ labs: 'lab_integration', imaging: 'medical_imaging', prescriptions: 'prescriptions' } as Record<string, string>)[t.key] || sess?.addons.includes(({ labs: 'lab_integration', imaging: 'medical_imaging', prescriptions: 'prescriptions' } as Record<string, string>)[t.key])).map((tab) => {
+        {tabs.map((tab) => {
           const Icon = tab.icon
           const isActive = activeTab === tab.key
           return (
@@ -412,121 +395,92 @@ export default function DoctorPatientDetailPage() {
       </div>
 
       {/* Tab Content */}
-      {activeTab === 'summary' && <SummaryAlerts patientId={Number(patientId)} />}
       {activeTab === 'summary' && (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          {/* Quick Stats */}
-          <div className="lg:col-span-2 grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="space-y-6">
+          {/* Alerts: allergies, medications, recent visits */}
+          <SummaryAlerts patientId={Number(patientId)} />
+
+          {/* Quick Stats + Actions */}
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <div className="lg:col-span-2 grid grid-cols-1 md:grid-cols-3 gap-4">
+              <Card>
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-brand-50 flex items-center justify-center">
+                    <IconClipboard className="w-5 h-5 text-brand-600" />
+                  </div>
+                  <div>
+                    <p className="text-sm text-surface-500">Total notas</p>
+                    <p className="text-xl font-bold text-surface-900">{history.length}</p>
+                  </div>
+                </div>
+              </Card>
+              <Card>
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-success-50 flex items-center justify-center">
+                    <IconCalendar className="w-5 h-5 text-success-600" />
+                  </div>
+                  <div>
+                    <p className="text-sm text-surface-500">Última visita</p>
+                    <p className="text-sm font-medium text-surface-900">
+                      {history.length > 0 ? getTimeAgo(history[0].created_at) : 'Sin visitas'}
+                    </p>
+                  </div>
+                </div>
+              </Card>
+              <Card>
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-warning-50 flex items-center justify-center">
+                    <IconFileText className="w-5 h-5 text-warning-600" />
+                  </div>
+                  <div>
+                    <p className="text-sm text-surface-500">Alergias</p>
+                    <p className="text-sm font-medium text-surface-900">
+                      {history.some((r) => r.allergies?.trim()) ? 'Registradas' : 'Sin registrar'}
+                    </p>
+                  </div>
+                </div>
+              </Card>
+            </div>
+
+            {/* Quick Actions */}
             <Card>
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-brand-50 flex items-center justify-center">
-                  <IconClipboard className="w-5 h-5 text-brand-600" />
-                </div>
-                <div>
-                  <p className="text-sm text-surface-500">Total notas</p>
-                  <p className="text-xl font-bold text-surface-900">{history.length}</p>
-                </div>
-              </div>
-            </Card>
-            <Card>
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-success-50 flex items-center justify-center">
-                  <IconCalendar className="w-5 h-5 text-success-600" />
-                </div>
-                <div>
-                  <p className="text-sm text-surface-500">Última visita</p>
-                  <p className="text-sm font-medium text-surface-900">
-                    {history.length > 0 ? getTimeAgo(history[0].created_at) : 'Sin visitas'}
-                  </p>
-                </div>
-              </div>
-            </Card>
-            <Card>
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-warning-50 flex items-center justify-center">
-                  <IconShield className="w-5 h-5 text-warning-600" />
-                </div>
-                <div>
-                  <p className="text-sm text-surface-500">Alergias</p>
-                  <p className="text-sm font-medium text-surface-900">
-                    {history.some((r) => r.allergies?.trim()) ? 'Registradas' : 'Sin registrar'}
-                  </p>
-                </div>
+              <h3 className="text-sm font-medium text-surface-700 mb-3">Acciones rápidas</h3>
+              <div className="space-y-2">
+                <Button variant="primary" size="sm" className="w-full justify-start" onClick={() => setShowNewNote(true)}>
+                  <IconPlus className="w-4 h-4" />
+                  Nueva nota clínica
+                </Button>
+                <Button variant="secondary" size="sm" className="w-full justify-start" onClick={() => setActiveTab('notes')}>
+                  <IconClipboard className="w-4 h-4" />
+                  Ver historial
+                </Button>
+                <Button variant="secondary" size="sm" className="w-full justify-start" onClick={exportHistory}>
+                  <IconFileText className="w-4 h-4" />
+                  Exportar PDF
+                </Button>
               </div>
             </Card>
           </div>
 
-          {/* Quick Actions */}
+          {/* Antecedentes clínicos - inline in summary */}
           <Card>
-            <h3 className="text-sm font-medium text-surface-700 mb-3">Acciones rápidas</h3>
-            <div className="space-y-2">
-              <Button
-                variant="primary"
-                size="sm"
-                className="w-full justify-start"
-                onClick={() => setShowNewNote(true)}
-              >
-                <IconPlus className="w-4 h-4" />
-                Nueva nota clínica
-              </Button>
-              <Button
-                variant="secondary"
-                size="sm"
-                className="w-full justify-start"
-                onClick={() => setActiveTab('notes')}
-              >
-                <IconClipboard className="w-4 h-4" />
-                Ver historial
-              </Button>
-              <Button
-                variant="secondary"
-                size="sm"
-                className="w-full justify-start"
-                onClick={exportHistory}
-              >
-                <IconFileText className="w-4 h-4" />
-                Exportar PDF
-              </Button>
-            </div>
-          </Card>
-        </div>
-      )}
-
-      {activeTab === 'antecedentes' && (
-        <Card>
-          <h3 className="text-base font-semibold text-surface-900 mb-4">Antecedentes clínicos</h3>
-          {history.filter((r) => r.background?.trim()).length === 0 ? (
-            <EmptyState title="Sin antecedentes" description="No se han registrado antecedentes clínicos para este paciente." />
-          ) : (
-            <div className="space-y-4">
-              {history
-                .filter((r) => r.background?.trim())
-                .map((r) => (
+            <h3 className="text-base font-semibold text-surface-900 mb-4">Antecedentes clínicos</h3>
+            {history.filter((r) => r.background?.trim()).length === 0 ? (
+              <p className="text-sm text-surface-500">No se han registrado antecedentes clínicos para este paciente.</p>
+            ) : (
+              <div className="space-y-3">
+                {history.filter((r) => r.background?.trim()).map((r) => (
                   <div key={r.id} className="border border-surface-200 rounded-lg p-4">
                     <div className="flex items-center justify-between mb-2">
-                      <span className="text-sm font-medium text-surface-700">
-                        {formatDateTime(r.created_at)}
-                      </span>
+                      <span className="text-sm font-medium text-surface-700">{formatDateTime(r.created_at)}</span>
                       <Badge variant="neutral">{r.chief_complaint || 'Sin motivo'}</Badge>
                     </div>
                     <p className="text-sm text-surface-600 whitespace-pre-wrap">{r.background}</p>
                   </div>
                 ))}
-            </div>
-          )}
-        </Card>
-      )}
-
-      {activeTab === 'prescriptions' && <PatientPrescriptions patientId={Number(patientId)} />}
-      {activeTab === 'documents' && <PatientDocuments patientId={Number(patientId)} />}
-      {activeTab === 'labs' && <PatientLabs patientId={Number(patientId)} />}
-      {activeTab === 'imaging' && <PatientImaging patientId={Number(patientId)} />}
-
-      {activeTab === 'admin' && (
-        <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-          <InsuranceCard patientId={Number(patientId)} />
-          <ConsentCard patientId={Number(patientId)} />
-          <PrivacyCard patientId={Number(patientId)} patientName={patient.full_name || ''} />
+              </div>
+            )}
+          </Card>
         </div>
       )}
 
