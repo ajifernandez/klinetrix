@@ -168,7 +168,18 @@ export default function AgendaView({ title, subtitle }: { title: string; subtitl
           <WeekCalendar blocks={data.data?.blocks || []} onBlock={setBlock} weekStart={weekStart} days={days} items={data.data?.items || []} startHour={cfg.start_hour} endHour={cfg.end_hour}
             slotMinutes={cfg.slot_minutes} colorByDoctor={manage && !doctor && doctors.length > 1} doctorIndex={doctorIndex}
             onSlot={(date, time) => setCreate({ date, time })} onSelect={setSel} onMove={onMove} />
-          <p className="text-xs text-surface-500 mt-2">Haz clic en un hueco para crear una cita · arrastra una cita para moverla · 💬 = recordatorio WhatsApp · € = facturada</p>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-3 text-xs text-surface-500">
+            <span>Haz clic en un hueco para crear una cita · arrastra una cita para moverla · 💬 = recordatorio WhatsApp · € = facturada</span>
+            <div className="flex flex-wrap items-center gap-2 ml-auto">
+              <span className="font-medium text-surface-600">Estados:</span>
+              <StatusBadge status="confirmed" />
+              <StatusBadge status="waiting" />
+              <StatusBadge status="in_progress" />
+              <StatusBadge status="completed" />
+              <StatusBadge status="cancelled" />
+              <StatusBadge status="no_show" />
+            </div>
+          </div>
         </>
       )}
 
