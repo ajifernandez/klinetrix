@@ -313,7 +313,7 @@ function Create({ init, doctors, addons, defaultDoctor, manage, onClose, onDone 
           <Input label="Día" type="date" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} />
           <Input label="Hora" type="time" step={300} value={f.time} onChange={(e) => setF({ ...f, time: e.target.value })} />
           <Input label="Duración (min)" type="number" min={5} max={480} step={5} placeholder={String(svc?.duration_minutes || 30)} value={f.duration} onChange={(e) => setF({ ...f, duration: e.target.value })} />
-          <Select label="Tipo" value={f.type} onChange={(e) => setF({ ...f, type: e.target.value })} options={[{ value: 'in_person', label: 'Presencial' }, { value: 'phone', label: 'Teléfono' }, ...(addons.video ? [{ value: 'video', label: 'Videoconsulta' }] : [])]} />
+          <Select label="Tipo" value={f.type} onChange={(e) => setF({ ...f, type: e.target.value })} options={[{ value: 'in_person', label: 'Presencial' }, { value: 'phone', label: 'Teléfono' }]} />
         </div>
         <Input label="Motivo" value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} />
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.overlap} onChange={(e) => setF({ ...f, overlap: e.target.checked })} />Encajar aunque se solape con otra cita del médico</label>

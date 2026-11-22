@@ -96,10 +96,15 @@ export default function SpecialtyProfilesPage() {
         })
         if (usersRes.ok) {
           const users = await usersRes.json()
-          const specs = [...new Set(users
-            .map((u: any) => u.specialty)
-            .filter((s: string) => s && s.trim())
-          )].sort()
+          const seen = new Set<string>()
+          const specs: string[] = []
+          users.forEach((u: any) => {
+            if (u.specialty && u.specialty.trim() && !seen.has(u.specialty)) {
+              seen.add(u.specialty)
+              specs.push(u.specialty)
+            }
+          })
+          specs.sort()
           setSpecialties(specs)
         }
       } catch (e: any) {
