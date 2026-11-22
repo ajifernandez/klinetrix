@@ -41,18 +41,17 @@ export function useSession(): { session: Session | null; loading: boolean } {
       window.location.href = '/login'
       return
     }
-    const cached = readCache(token)
-    if (cached) {
-      setSession(cached)
-      setLoading(false)
-    }
-    // always refresh: permissions/add-ons can change while the session is open
+    // always fetch fresh: billing status, permissions, add-ons can change externally
     api<Session>('/auth/me')
       .then((s) => {
         setSession(s)
         sessionStorage.setItem(CACHE_KEY, JSON.stringify({ t: token.slice(-24), s }))
       })
-      .catch(() => {})
+      .catch(() => {
+        // fallback to cache only on network error
+        const cached = readCache(token)
+        if (cached) setSession(cached)
+      })
       .finally(() => setLoading(false))
   }, [])
 
