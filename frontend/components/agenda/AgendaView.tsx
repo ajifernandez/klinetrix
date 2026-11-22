@@ -36,7 +36,6 @@ export default function AgendaView({ title, subtitle }: { title: string; subtitl
   const [create, setCreate] = useState<{ date: string; time: string } | null>(null)
   const [blocking, setBlocking] = useState<{ date: string; time: string } | null>(null)
   const [block, setBlock] = useState<any>(null)
-  const [ical, setIcal] = useState<string | null>(null)
   const act = useAction()
   const cfg = data.data?.config || { start_hour: 8, end_hour: 21, slot_minutes: 30 }
   const doctors: any[] = data.data?.doctors || []
@@ -94,7 +93,6 @@ export default function AgendaView({ title, subtitle }: { title: string; subtitl
             <Button size="sm" variant="secondary">💬 Recordar por WhatsApp</Button>
           </Link>
         )}
-        {data.data?.addons?.calendar && <Button size="sm" variant="secondary" onClick={() => act.run(async () => { const r = await api<any>('/agenda/ical-link'); setIcal(window.location.origin + r.path) })}>Sincronizar calendario</Button>}
         <Button size="sm" variant="secondary" onClick={() => setBlocking({ date: iso(new Date()), time: '14:00' })}>Bloquear franja</Button>
         <Button size="sm" onClick={() => setCreate({ date: iso(new Date()), time: '09:00' })}><IconPlus className="w-4 h-4" />Nueva cita</Button>
       </div>}>
@@ -190,16 +188,6 @@ export default function AgendaView({ title, subtitle }: { title: string; subtitl
             <p><strong>{block.reason || 'Bloqueado'}</strong><br />{new Date(block.start).toLocaleString('es-ES')} → {new Date(block.end).toLocaleString('es-ES')}</p>
             <div className="flex justify-end gap-2"><Button variant="secondary" onClick={() => setBlock(null)}>Cerrar</Button>
               <Button variant="danger" onClick={() => act.run(async () => { await api(`/agenda/blocks/${block.id}`, { method: 'DELETE' }); setBlock(null); data.reload() })}>Quitar bloqueo</Button></div>
-          </div>
-        )}
-      </Modal>
-      <Modal open={!!ical} onClose={() => setIcal(null)} title="Sincronizar con tu calendario">
-        {ical && (
-          <div className="space-y-3 text-sm">
-            <p className="text-surface-600">Suscríbete a esta dirección desde Google Calendar (<em>Otros calendarios → Desde URL</em>), Apple Calendar u Outlook. Es privada: quien la tenga ve tus citas.</p>
-            <input readOnly value={ical} onFocus={(e) => e.target.select()} className="w-full px-3 py-2 border border-surface-300 rounded-lg text-xs font-mono" />
-            <div className="flex justify-between"><Button size="sm" variant="ghost" onClick={() => act.run(async () => { const r = await api<any>('/agenda/ical-link/reset', { method: 'POST' }); setIcal(window.location.origin + r.path) })}>Generar enlace nuevo (revoca el anterior)</Button>
-              <Button size="sm" onClick={() => navigator.clipboard?.writeText(ical)}>Copiar</Button></div>
           </div>
         )}
       </Modal>
