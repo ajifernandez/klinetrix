@@ -79,6 +79,11 @@ export default function AgendaView({ title, subtitle }: { title: string; subtitl
   return (
     <SidebarLayout title={title} subtitle={subtitle}
       rightActions={<div className="flex gap-2">
+        {manage && data.data?.addons?.whatsapp && (
+          <Link href={`/admin/whatsapp?day=${iso(view === 'day' ? weekStart : cursor)}${doctor ? '&doctor=' + doctor : ''}${specialty ? '&specialty=' + encodeURIComponent(specialty) : ''}`}>
+            <Button size="sm" variant="secondary">💬 Recordar por WhatsApp</Button>
+          </Link>
+        )}
         {data.data?.addons?.calendar && <Button size="sm" variant="secondary" onClick={() => act.run(async () => { const r = await api<any>('/agenda/ical-link'); setIcal(window.location.origin + r.path) })}>Sincronizar calendario</Button>}
         <Button size="sm" variant="secondary" onClick={() => setBlocking({ date: iso(new Date()), time: '14:00' })}>Bloquear franja</Button>
         <Button size="sm" onClick={() => setCreate({ date: iso(new Date()), time: '09:00' })}><IconPlus className="w-4 h-4" />Nueva cita</Button>

@@ -1,0 +1,98 @@
+"""Bulk WhatsApp reminders by day + shift + specialty/doctor."""
+from datetime import datetime, timedelta
+from decimal import Decimal
+
+import pytest
+
+from app.models.addon import Addon
+from app.models.consultation import Consultation
+from app.models.user import Patient
+from app.services import reminder
+from app.services.billing import addon_units_used
+from tests.test_clinic_ops import H, enable, mk_user, world  # noqa: F401
+
+
+@pytest.fixture()
+def clinic_day(world, db_session, monkeypatch):
+    """Tomorrow: cardiologist (2 morning, 1 afternoon), pediatrician (1 morning, 1 cancelled), one patient without phone."""
+    db = db_session
+    db.add(Addon(code="whatsapp_reminders", name="WA", monthly_price=Decimal("29"), pricing_model="metered", included_units=1, unit_price=Decimal("0.1")))
+    db.commit()
+    enable(db, world["a"], "whatsapp_reminders")
+    world["doc_a"].specialty = "Cardiología"
+    ped = mk_user(db, "ped@a.es", "specialist", world["a"], is_medical_professional=True)
+    ped.specialty, ped.full_name = "Pediatría", "Dra. Pediatra"
+    pats = [Patient(full_name=f"Paciente {i}", email=f"p{i}@a.es", phone=("6000000%02d" % i) if i != 3 else None, clinic_id=world["a"].id) for i in range(1, 6)]
+    db.add_all(pats)
+    db.commit()
+    day = (datetime.utcnow() + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+    spec = [(world["doc_a"], pats[0], 9, "confirmed"), (world["doc_a"], pats[1], 11, "confirmed"), (world["doc_a"], pats[2], 16, "confirmed"),
+            (ped, pats[3], 10, "confirmed"), (ped, pats[4], 12, "cancelled")]
+    cons = []
+    for doc, pat, h, st in spec:
+        c = Consultation(patient_id=pat.id, doctor_id=doc.id, clinic_id=world["a"].id, specialty=doc.specialty, scheduled_at=day.replace(hour=h),
+                         status=st, duration_minutes=30)
+        db.add(c)
+        cons.append(c)
+    db.commit()
+    sent = []
+    monkeypatch.setattr(reminder, "send_whatsapp", lambda url, phone, text: sent.append((phone, text)) or True)
+    return {"day": day.date().isoformat(), "cons": cons, "ped": ped, "sent": sent}
+
+
+def prev(client, h, day, **kw):
+    return client.get("/api/v1/addons/whatsapp/bulk/preview", params={"day": day, **kw}, headers=h).json()
+
+
+def test_preview_filters_by_shift_specialty_and_doctor(client, world, clinic_day):
+    h, day = H(world["recep_a"]), clinic_day["day"]
+    names = lambda r: [x["patient"] for x in r["recipients"]]  # noqa: E731
+    everyone = prev(client, h, day)
+    assert names(everyone) == ["Paciente 1", "Paciente 4", "Paciente 2", "Paciente 3"]       # the cancelled one is never reminded
+    assert names(prev(client, h, day, shift="morning")) == ["Paciente 1", "Paciente 4", "Paciente 2"]
+    assert names(prev(client, h, day, shift="afternoon")) == ["Paciente 3"]
+    assert names(prev(client, h, day, specialty="Pediatría")) == ["Paciente 4"]
+    assert names(prev(client, h, day, doctor_id=world["doc_a"].id, shift="morning")) == ["Paciente 1", "Paciente 2"]
+    assert {r["patient"]: r["has_phone"] for r in everyone["recipients"]}["Paciente 3"] is False   # shown, but flagged
+    assert "mañana" in everyone["example"] and "Paciente 1" in everyone["example"] and set(everyone["specialties"]) == {"Cardiología", "Pediatría"}
+    assert client.get("/api/v1/addons/whatsapp/bulk/preview", params={"day": day}, headers=H(world["owner_b"])).status_code == 402   # add-on is per clinic
+    enable(world["db"], world["b"], "whatsapp_reminders")
+    assert prev(client, H(world["owner_b"]), day)["recipients"] == []                         # tenant isolation
+
+
+def test_bulk_send_to_a_shift_meters_usage_and_never_double_sends(client, world, db_session, clinic_day):
+    h, day = H(world["recep_a"]), clinic_day["day"]
+    body = {"day": day, "specialty": "Cardiología", "shift": "morning"}
+    r = client.post("/api/v1/addons/whatsapp/bulk/send", json=body, headers=h).json()
+    assert r["total"] == 2 and r["sent"] == 2 and r["failed"] == [] and r["skipped"] == []
+    assert [p for p, _ in clinic_day["sent"]] == ["600000001", "600000002"]
+    assert all("Paciente" in t and "mañana" in t for _, t in clinic_day["sent"])
+    month = datetime.utcnow().strftime("%Y-%m")
+    assert addon_units_used(world["a"].id, "whatsapp_reminders", month, db_session) == 2          # metered like any other message
+    again = client.post("/api/v1/addons/whatsapp/bulk/send", json=body, headers=h).json()
+    assert again["sent"] == 0 and {s["reason"] for s in again["skipped"]} == {"Ya recibió un mensaje hoy"}
+    forced = client.post("/api/v1/addons/whatsapp/bulk/send", json={**body, "resend": True}, headers=h).json()
+    assert forced["sent"] == 2
+    # patient without phone is skipped, not an error; custom one-off text is used
+    clinic_day["sent"].clear()
+    r3 = client.post("/api/v1/addons/whatsapp/bulk/send", headers=h, json={"day": day, "shift": "afternoon", "template": "Aviso: {nombre}, cambio de hora. Llama a la clínica."}).json()
+    assert r3["sent"] == 0 and r3["skipped"] == [{"id": clinic_day["cons"][2].id, "patient": "Paciente 3", "reason": "Sin teléfono"}]
+    r4 = client.post("/api/v1/addons/whatsapp/bulk/send", headers=h, json={"day": day, "specialty": "Pediatría", "template": "Aviso: {nombre}, cambio de hora."}).json()
+    assert r4["sent"] == 1 and r4["total"] == 1 and clinic_day["sent"][-1] == ("600000004", "Aviso: Paciente 4, cambio de hora.")
+    ids = [c.id for c in clinic_day["cons"][:2]]
+    r5 = client.post("/api/v1/addons/whatsapp/bulk/send", headers=h, json={"day": day, "consultation_ids": ids[:1], "template": "Hola {nombre}, tu cita se retrasa 15 min.", "resend": True}).json()
+    assert r5["sent"] == 1 and clinic_day["sent"][-1][1] == "Hola Paciente 1, tu cita se retrasa 15 min."
+
+
+def test_bulk_send_audit_failures_and_permissions(client, world, db_session, clinic_day, monkeypatch):
+    h, day = H(world["recep_a"]), clinic_day["day"]
+    monkeypatch.setattr(reminder, "send_whatsapp", lambda *a, **k: False)                       # WhatsApp disconnected
+    r = client.post("/api/v1/addons/whatsapp/bulk/send", json={"day": day, "specialty": "Cardiología"}, headers=h).json()
+    assert r["sent"] == 0 and len(r["failed"]) == 2 and "desconectado" in r["failed"][0]["reason"]
+    hist = client.get("/api/v1/addons/whatsapp/bulk/history", headers=h).json()
+    assert hist[0]["filters"] == "Cardiología · todo el día" and hist[0]["total"] == 3 and hist[0]["failed"] == 2 and hist[0]["by"]
+    assert client.post("/api/v1/addons/whatsapp/bulk/send", json={"day": day, "specialty": "Neurología"}, headers=h).status_code == 400   # nobody matches
+    # doctors cannot broadcast; other clinics' appointments are unreachable; the add-on is required
+    assert client.post("/api/v1/addons/whatsapp/bulk/send", json={"day": day}, headers=H(world["doc_a"])).status_code == 403
+    assert client.post("/api/v1/addons/whatsapp/bulk/send", json={"day": day, "consultation_ids": [c.id for c in clinic_day["cons"]]}, headers=H(world["owner_b"])).status_code == 402
+    assert client.get("/api/v1/addons/whatsapp/bulk/preview", params={"day": day, "shift": "bad"}, headers=h).status_code == 422

@@ -54,3 +54,20 @@ class AgendaBlock(Base):
     end = Column(DateTime, nullable=False)
     reason = Column(String(150), nullable=True)
     created_by_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+
+
+class WhatsappBroadcast(Base):
+    """Audit of every bulk WhatsApp send: who sent a message to which shift, and how it went."""
+    __tablename__ = "whatsapp_broadcasts"
+
+    id = Column(Integer, primary_key=True)
+    clinic_id = Column(Integer, ForeignKey("clinics.id"), nullable=False, index=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    user_name = Column(String, nullable=True)
+    day = Column(String(10), nullable=False)          # YYYY-MM-DD of the appointments
+    filters = Column(String(300), nullable=True)      # human readable: "Pediatría · tarde"
+    total = Column(Integer, default=0)
+    sent = Column(Integer, default=0)
+    failed = Column(Integer, default=0)
+    message = Column(Text, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, index=True)

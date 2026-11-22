@@ -58,7 +58,7 @@ const CLINIC: NavSection[] = [
       { label: 'Equipo', href: '/admin/personal', icon: IconUsers, perm: 'staff.manage' },
       { label: 'Datos de la clínica', href: '/admin/settings', icon: IconBuilding, perm: 'settings.manage' },
       { label: 'Facturación y tarjeta', href: '/admin/subscription', icon: IconSettings, perm: 'subscription.view' },
-      { label: 'Recordatorios WhatsApp', href: '/admin/whatsapp', icon: IconMail, perm: 'settings.manage', addon: 'whatsapp_reminders' },
+      { label: 'Recordatorios WhatsApp', href: '/admin/whatsapp', icon: IconMail, perm: ['settings.manage', 'consultations.manage'], addon: 'whatsapp_reminders' },
       { label: 'Auditoría RGPD', href: '/admin/audit-logs', icon: IconShield, perm: 'audit.view' },
       { label: 'Monitorización', href: '/admin/monitoring', icon: IconActivity, perm: 'monitoring.view' },
     ],
