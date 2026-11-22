@@ -24,6 +24,7 @@ type ClinicalTemplate = {
   id: number
   name: string
   description?: string | null
+  specialty?: string | null
   chief_complaint?: string | null
   background?: string | null
   assessment?: string | null
@@ -45,6 +46,7 @@ export default function DoctorTemplatesPage() {
   const [createForm, setCreateForm] = useState({
     name: '',
     description: '',
+    specialty: '',
     chief_complaint: '',
     background: '',
     assessment: '',
@@ -56,6 +58,7 @@ export default function DoctorTemplatesPage() {
   const [editForm, setEditForm] = useState({
     name: '',
     description: '',
+    specialty: '',
     chief_complaint: '',
     background: '',
     assessment: '',
@@ -64,6 +67,9 @@ export default function DoctorTemplatesPage() {
     medications: '',
   })
   const [saving, setSaving] = useState(false)
+  const [doctorSpecialty, setDoctorSpecialty] = useState<string | null>(null)
+  const [specialtyFilter, setSpecialtyFilter] = useState<string>('')
+  const [allSpecialties, setAllSpecialties] = useState<string[]>([])
 
   const loadTemplates = async () => {
     const token = getToken()
@@ -89,6 +95,12 @@ export default function DoctorTemplatesPage() {
       }
       const data = (await res.json()) as ClinicalTemplate[]
       setTemplates(data)
+      // Extract unique specialties for filter
+      const specs = [...new Set(data
+        .map((t) => t.specialty)
+        .filter((s): s is string => !!s)
+      )].sort()
+      setAllSpecialties(specs)
     } catch (e: any) {
       setError(e?.message || 'Error cargando plantillas')
     } finally {
@@ -98,6 +110,18 @@ export default function DoctorTemplatesPage() {
 
   useEffect(() => {
     loadTemplates()
+    // Load doctor's specialty to pre-select
+    const token = getToken()
+    if (token) {
+      fetch(`${apiBase}/auth/me`, { headers: { Authorization: `Bearer ${token}` } })
+        .then(r => r.ok ? r.json() : null)
+        .then(data => {
+          if (data?.specialty) {
+            setDoctorSpecialty(data.specialty)
+          }
+        })
+        .catch(() => {})
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -116,7 +140,7 @@ export default function DoctorTemplatesPage() {
     }
     try {
       const payload = Object.fromEntries(
-        Object.entries(createForm).filter(([_, v]) => v.trim() !== '')
+        Object.entries({ ...createForm, specialty: createForm.specialty || doctorSpecialty || '' }).filter(([_, v]) => v && typeof v === 'string' ? v.trim() !== '' : true)
       )
       const res = await fetch(`${apiBase}/templates`, {
         method: 'POST',
@@ -136,6 +160,7 @@ export default function DoctorTemplatesPage() {
       setCreateForm({
         name: '',
         description: '',
+        specialty: '',
         chief_complaint: '',
         background: '',
         assessment: '',
@@ -155,6 +180,7 @@ export default function DoctorTemplatesPage() {
     setEditForm({
       name: t.name,
       description: t.description || '',
+      specialty: t.specialty || '',
       chief_complaint: t.chief_complaint || '',
       background: t.background || '',
       assessment: t.assessment || '',
@@ -202,6 +228,7 @@ export default function DoctorTemplatesPage() {
       setEditForm({
         name: '',
         description: '',
+        specialty: '',
         chief_complaint: '',
         background: '',
         assessment: '',
@@ -260,6 +287,11 @@ export default function DoctorTemplatesPage() {
       const val = t[f.key as keyof ClinicalTemplate]
       return typeof val === 'string' && val.trim().length > 0
     }).length
+
+  // Filter templates by specialty
+  const filteredTemplates = specialtyFilter
+    ? templates.filter(t => t.specialty === specialtyFilter)
+    : templates
 
   const navItems = [
     { label: 'Dashboard', href: '/doctor', icon: IconHome },
@@ -342,15 +374,35 @@ export default function DoctorTemplatesPage() {
                 onChange={(e) => setCreateForm({ ...createForm, name: e.target.value })}
               />
             </div>
-            <div>
-              <label className="block text-sm font-medium text-surface-700 mb-1">
-                Descripción
-              </label>
-              <Input
-                placeholder="Breve descripción de la plantilla (opcional)"
-                value={createForm.description}
-                onChange={(e) => setCreateForm({ ...createForm, description: e.target.value })}
-              />
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-sm font-medium text-surface-700 mb-1">
+                  Especialidad
+                </label>
+                <select
+                  className="w-full px-3 py-2 border border-surface-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-brand-500"
+                  value={createForm.specialty}
+                  onChange={(e) => setCreateForm({ ...createForm, specialty: e.target.value })}
+                >
+                  <option value="">Sin especialidad (visible para todos)</option>
+                  {allSpecialties.map(s => (
+                    <option key={s} value={s}>{s}</option>
+                  ))}
+                  {doctorSpecialty && !allSpecialties.includes(doctorSpecialty) && (
+                    <option value={doctorSpecialty}>{doctorSpecialty}</option>
+                  )}
+                </select>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-surface-700 mb-1">
+                  Descripción
+                </label>
+                <Input
+                  placeholder="Breve descripción de la plantilla (opcional)"
+                  value={createForm.description}
+                  onChange={(e) => setCreateForm({ ...createForm, description: e.target.value })}
+                />
+              </div>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
@@ -483,15 +535,35 @@ export default function DoctorTemplatesPage() {
                 onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
               />
             </div>
-            <div>
-              <label className="block text-sm font-medium text-surface-700 mb-1">
-                Descripción
-              </label>
-              <Input
-                placeholder="Breve descripción de la plantilla (opcional)"
-                value={editForm.description}
-                onChange={(e) => setEditForm({ ...editForm, description: e.target.value })}
-              />
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-sm font-medium text-surface-700 mb-1">
+                  Especialidad
+                </label>
+                <select
+                  className="w-full px-3 py-2 border border-surface-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-brand-500"
+                  value={editForm.specialty}
+                  onChange={(e) => setEditForm({ ...editForm, specialty: e.target.value })}
+                >
+                  <option value="">Sin especialidad (visible para todos)</option>
+                  {allSpecialties.map(s => (
+                    <option key={s} value={s}>{s}</option>
+                  ))}
+                  {doctorSpecialty && !allSpecialties.includes(doctorSpecialty) && (
+                    <option value={doctorSpecialty}>{doctorSpecialty}</option>
+                  )}
+                </select>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-surface-700 mb-1">
+                  Descripción
+                </label>
+                <Input
+                  placeholder="Breve descripción de la plantilla (opcional)"
+                  value={editForm.description}
+                  onChange={(e) => setEditForm({ ...editForm, description: e.target.value })}
+                />
+              </div>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
@@ -606,6 +678,23 @@ export default function DoctorTemplatesPage() {
         </Card>
       )}
 
+      {/* Specialty filter */}
+      {allSpecialties.length > 0 && (
+        <div className="mb-4">
+          <label className="block text-sm font-medium text-surface-700 mb-1">Filtrar por especialidad</label>
+          <select
+            className="w-full md:w-64 px-3 py-2 border border-surface-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-brand-500"
+            value={specialtyFilter}
+            onChange={(e) => setSpecialtyFilter(e.target.value)}
+          >
+            <option value="">Todas las especialidades</option>
+            {allSpecialties.map(s => (
+              <option key={s} value={s}>{s}</option>
+            ))}
+          </select>
+        </div>
+      )}
+
       {/* Templates list */}
       {loading ? (
         <div className="flex items-center justify-center py-12">
@@ -614,9 +703,9 @@ export default function DoctorTemplatesPage() {
             <span className="text-sm text-surface-500">Cargando plantillas…</span>
           </div>
         </div>
-      ) : templates.length > 0 ? (
+      ) : filteredTemplates.length > 0 ? (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {templates.map((t) => (
+          {filteredTemplates.map((t) => (
             <Card key={t.id} className="hover:shadow-md transition-shadow">
               <div className="flex items-start justify-between mb-3">
                 <div className="flex items-start gap-3 flex-1 min-w-0">
@@ -624,7 +713,10 @@ export default function DoctorTemplatesPage() {
                     <IconFileText className="w-5 h-5 text-brand-600" />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <h3 className="font-semibold text-surface-900 truncate">{t.name}</h3>
+                    <div className="flex items-center gap-2">
+                      <h3 className="font-semibold text-surface-900 truncate">{t.name}</h3>
+                      {t.specialty && <Badge variant="info">{t.specialty}</Badge>}
+                    </div>
                     {t.description && (
                       <p className="text-xs text-surface-500 mt-0.5 truncate">{t.description}</p>
                     )}
@@ -714,8 +806,8 @@ export default function DoctorTemplatesPage() {
         </div>
       ) : (
         <EmptyState
-          title="Sin plantillas clínicas"
-          description="Crea tu primera plantilla para agilizar la creación de notas médicas."
+          title={specialtyFilter ? 'Sin plantillas para esta especialidad' : 'Sin plantillas clínicas'}
+          description={specialtyFilter ? 'No hay plantillas configuradas para esta especialidad.' : 'Crea tu primera plantilla para agilizar la creación de notas médicas.'}
         />
       )}
     </SidebarLayout>
