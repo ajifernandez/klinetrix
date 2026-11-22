@@ -15,7 +15,7 @@ Todos los usuarios usan la contraseña **`Demo123!`**. Se entra por `/login`: el
 |-------|-----|------|--------|
 | `owner.demo@telemed.es` | **owner** | `/admin` | Todo: facturas, cobros, aseguradoras, tarifas, liquidaciones, equipo, datos de clínica, suscripción, auditoría, monitorización |
 | `admin.demo@telemed.es` | **medical_admin** | `/admin` | Equipo, pacientes, historias, recetas, auditoría, monitorización, aseguradoras/tarifas |
-| `recepcion.demo@telemed.es` | **reception** | `/admin` | Citas, pacientes (seguros y consentimientos), facturas y cobros en mostrador |
+| `recepcion.demo@telemed.es` | **reception** | `/admin` | Citas y pacientes (seguros y consentimientos) |
 | `carlos.demo@telemed.es` | **specialist** | `/doctor` | Su agenda, historias clínicas, recetas, plantillas, ganancias |
 | `beatrizjc87@gmail.com` | **specialist** | `/doctor` | Ídem |
 

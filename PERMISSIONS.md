@@ -10,7 +10,7 @@ Fuente de verdad: `backend/app/core/permissions.py`
 | **owner** | Propietario de una clínica. Puede hacer todo dentro de su clínica. | `/admin` |
 | **medical_admin** | Administrador médico. Gestiona personal, pacientes, consultas y auditoría. | `/admin` |
 | **administration** | Administración/finanzas. Gestiona facturación, seguros y pacientes. | `/admin` |
-| **reception** | Recepción. Gestiona citas, datos de pacientes y facturación básica. | `/admin` |
+| **reception** | Recepción. Gestiona citas y datos de pacientes. | `/admin` |
 | **specialist** | Médico especialista. Atiende pacientes, ve su agenda y historial clínico. | `/doctor` |
 
 ---
@@ -31,8 +31,8 @@ Cada celda indica si el rol puede realizar la acción.
 | Gestionar agenda de la clínica | `consultations.manage` | ✓ | ✓ | ✓ | ✓ | ✓ | ✗ |
 | Ver propia agenda | `consultations.own` | ✓ | ✓ | ✓ | ✗ | ✗ | ✓ |
 | **Facturación** | | | | | | | |
-| Ver facturación | `billing.view` | ✓ | ✓ | ✓ | ✓ | ✓ | ✗ |
-| Gestionar facturación (cobros) | `billing.manage` | ✓ | ✓ | ✗ | ✓ | ✓ | ✗ |
+| Ver facturación | `billing.view` | ✓ | ✓ | ✓ | ✓ | ✗ | ✗ |
+| Gestionar facturación (cobros) | `billing.manage` | ✓ | ✓ | ✗ | ✓ | ✗ | ✗ |
 | Ver liquidaciones de médicos | `settlements.view` | ✓ | ✓ | ✗ | ✓ | ✗ | ✗ |
 | **Seguros y servicios** | | | | | | | |
 | Gestionar seguros | `insurance.manage` | ✓ | ✓ | ✓ | ✓ | ✗ | ✗ |
