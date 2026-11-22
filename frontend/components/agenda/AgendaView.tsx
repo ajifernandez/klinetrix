@@ -19,7 +19,8 @@ const STATUS_FLOW: [string, string][] = [
 /** Weekly/daily agenda shared by reception (all doctors) and doctors (own column). */
 export default function AgendaView({ title, subtitle }: { title: string; subtitle?: string }) {
   const { session } = useSession()
-  const [view, setView] = useState<'week' | 'day' | 'specialty'>('week')
+  const [view, setView] = useState<'week' | 'day'>('week')
+  const [groupBySpecialty, setGroupBySpecialty] = useState(false)
   const [cursor, setCursor] = useState(() => new Date())
   const [doctor, setDoctor] = useState('')
   const [specialty, setSpecialty] = useState('')
@@ -65,6 +66,7 @@ export default function AgendaView({ title, subtitle }: { title: string; subtitl
   const label = view === 'week'
     ? `${weekStart.toLocaleDateString('es-ES', { day: 'numeric', month: 'short' })} – ${to.toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' })}`
     : weekStart.toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+  const isSpecialtyView = groupBySpecialty
 
   const patch = useCallback((id: number, body: any) => act.run(async () => {
     const r = await api<AgendaItem>(`/agenda/appointments/${id}`, { method: 'PATCH', json: body })
@@ -106,11 +108,21 @@ export default function AgendaView({ title, subtitle }: { title: string; subtitl
         <div className="ml-auto flex items-center gap-3">
           <div className="inline-flex rounded-lg border border-surface-300 overflow-hidden text-sm">
             {([
-              ['week', 'Semana'], ['day', 'Día'], ['specialty', 'Especialidad']
+              ['week', 'Semana'], ['day', 'Día']
             ] as const).map(([v, l]) => (
               <button key={v} onClick={() => setView(v)} className={`px-3 py-1.5 ${view === v ? 'bg-brand-600 text-white' : 'bg-white text-surface-600 hover:bg-surface-50'}`}>{l}</button>
             ))}
           </div>
+          {manage && (
+            <label className="flex items-center gap-2 text-sm text-surface-600 cursor-pointer select-none">
+              <div className="relative">
+                <input type="checkbox" checked={groupBySpecialty} onChange={(e) => setGroupBySpecialty(e.target.checked)} className="sr-only peer" />
+                <div className="w-9 h-5 bg-surface-300 peer-checked:bg-brand-600 rounded-full transition-colors" />
+                <div className="absolute left-0.5 top-0.5 w-4 h-4 bg-white rounded-full transition-transform peer-checked:translate-x-4" />
+              </div>
+              <span>Agrupar por especialidad</span>
+            </label>
+          )}
         </div>
       </div>
       {manage && (
@@ -149,7 +161,7 @@ export default function AgendaView({ title, subtitle }: { title: string; subtitl
         </div>
       )}
 
-      {view === 'specialty' ? (
+      {isSpecialtyView ? (
         <SpecialtyView days={dayList} items={data.data?.items || []} doctors={doctors} onSelect={setSel} />
       ) : (
         <>
