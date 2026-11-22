@@ -45,6 +45,9 @@ Cada celda indica si el rol puede realizar la acción.
 | **RGPD y auditoría** | | | | | | | |
 | Ver audit logs | `audit.view` | ✓ | ✓ | ✓ | ✗ | ✗ | ✗ |
 | Ver monitorización del sistema | `monitoring.view` | ✓ | ✓ | ✓ | ✗ | ✗ | ✗ |
+| **Recetas electrónicas** | | | | | | | |
+| Ver/crear recetas | `clinical.write` | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
+| *(Add-on no planificado aún — las clínicas usan recetas en papel)* | | | | | | | |
 | **Plantillas clínicas** | | | | | | | |
 | Gestionar plantillas clínicas | `templates.manage` | ✓ | ✓ | ✓ | ✗ | ✗ | ✓ |
 | **Ganancias** | | | | | | | |
