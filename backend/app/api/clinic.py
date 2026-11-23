@@ -55,6 +55,12 @@ class ClinicSettings(BaseModel):
     invoice_prefix: str | None = None
     default_tax_pct: float | None = None
     email_invoices: bool | None = None
+    # Postmark multi-tenant email config
+    postmark_server_token: str | None = None
+    from_email: str | None = None
+    from_name: str | None = None
+    reply_to_email: str | None = None
+    custom_domain_verified: bool | None = None
     agenda_start_hour: int | None = Field(None, ge=0, le=23)
     agenda_end_hour: int | None = Field(None, ge=1, le=24)
     slot_minutes: int | None = Field(None, ge=5, le=120)
@@ -67,6 +73,11 @@ def _clinic_out(c: Clinic) -> dict:
         "primary_color": c.primary_color, "logo_url": c.logo_url, "invoice_prefix": c.invoice_prefix or "F",
         "default_tax_pct": float(c.default_tax_pct or 0),
         "email_invoices": bool(c.email_invoices),
+        "postmark_server_token": c.postmark_server_token,
+        "from_email": c.from_email,
+        "from_name": c.from_name,
+        "reply_to_email": c.reply_to_email,
+        "custom_domain_verified": c.custom_domain_verified,
         "agenda_start_hour": c.agenda_start_hour if c.agenda_start_hour is not None else 8,
         "agenda_end_hour": c.agenda_end_hour if c.agenda_end_hour is not None else 21,
         "slot_minutes": c.slot_minutes or 30,
@@ -474,6 +485,10 @@ def _invoice_out(inv: PatientInvoice, detail: bool = False) -> dict:
         "paid_at": inv.paid_at.isoformat() if inv.paid_at else None,
         "payment_method": inv.payment_method, "notes": inv.notes,
         "hash": (inv.record_hash or "")[:16] or None,
+        "email_status": inv.email_status or "pending",
+        "postmark_message_id": inv.postmark_message_id,
+        "email_sent_at": inv.email_sent_at.isoformat() if inv.email_sent_at else None,
+        "email_error_detail": inv.email_error_detail,
     }
     if detail:
         out["lines"] = [
@@ -1687,19 +1702,43 @@ def invoice_pdf(invoice_id: int, user: User = Depends(require_perm("billing.view
 
 
 def _email_invoice_to(db: Session, inv: PatientInvoice, to_email: str, quiet: bool = False) -> bool:
-    """Send invoice PDF to a specific email address."""
-    from app.services.email import get_email_service
+    """Send invoice PDF to a specific email address using PostmarkProvider (multi-tenant)."""
+    from app.services.postmark import send_invoice_email as postmark_send
 
     if not to_email:
         if quiet:
             return False
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Email de destino vacío")
     clinic = db.query(Clinic).filter(Clinic.id == inv.clinic_id).first()
-    svc = get_email_service()
     try:
-        svc.send_patient_invoice(to_email, inv.patient.full_name or "", clinic.name if clinic else "", inv.number, float(inv.total), patient_invoice_pdf(db, inv))
+        pdf = patient_invoice_pdf(db, inv)
+        total_str = f"{float(inv.total):.2f}"
+        message_id = postmark_send(
+            invoice_id=inv.id,
+            invoice_number=inv.number,
+            clinic_id=inv.clinic_id,
+            patient_email=to_email,
+            patient_name=inv.patient.full_name or "Paciente",
+            total=total_str,
+            currency=inv.currency or "EUR",
+            pdf_bytes=pdf,
+            clinic_token=clinic.postmark_server_token if clinic else None,
+            from_email=clinic.from_email if clinic else None,
+            from_name=clinic.from_name if clinic else None,
+            reply_to_email=clinic.reply_to_email if clinic else clinic.email,
+        )
+        # Update tracking fields
+        inv.email_status = "sent"
+        inv.postmark_message_id = message_id
+        from datetime import datetime
+        inv.email_sent_at = datetime.utcnow()
+        inv.email_error_detail = None
+        db.commit()
         return True
     except Exception as exc:  # noqa: BLE001
+        inv.email_status = "failed"
+        inv.email_error_detail = str(exc)[:500]
+        db.commit()
         if quiet:
             print(f"Invoice email failed for {inv.number} to {to_email}: {exc}")
             return False
@@ -1731,6 +1770,18 @@ def send_invoice(invoice_id: int, payload: SendInvoiceIn, user: User = Depends(r
         if _email_invoice_to(db, inv, email, quiet=True):
             sent_to.append(email)
     return {"sent": True, "to": sent_to}
+
+
+@router.post("/invoices/{invoice_id}/resend")
+def resend_invoice(invoice_id: int, user: User = Depends(require_perm("billing.manage")), db: Session = Depends(get_db)):
+    """Re-send an invoice email to the patient's registered email address."""
+    inv = ensure_same_clinic(db.query(PatientInvoice).filter(PatientInvoice.id == invoice_id).first(), user)
+    if inv.payer_type != "patient":
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Solo se reenvían por email las facturas a pacientes")
+    if not inv.patient or not inv.patient.email:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="El paciente no tiene email registrado")
+    success = _email_invoice_to(db, inv, inv.patient.email, quiet=True)
+    return {"resent": success, "email_status": inv.email_status, "to": inv.patient.email}
 
 
 # ─── Prepaid packages (bonos) ──────────────────────────────────────────────
