@@ -28,12 +28,16 @@ class Settings:
     # Demo seed
     SEED_DEMO_DATA: bool = os.getenv("SEED_DEMO_DATA", "0") == "1"
 
+    # Redis (optional — for rate limiting, webhook idempotency, RGPD tokens)
+    REDIS_URL: str = ""
+
     # CORS origins (comma-separated)
     CORS_ORIGINS: list
 
     def __init__(self):
         self.SECRET_KEY = os.getenv("SECRET_KEY", "")
         self.ENCRYPTION_KEY = os.getenv("ENCRYPTION_KEY", "")
+        self.REDIS_URL = os.getenv("REDIS_URL", "")
         cors_raw = os.getenv(
             "CORS_ORIGINS",
             "http://localhost,http://localhost:3000,http://localhost:8080,"

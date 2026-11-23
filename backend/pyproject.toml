@@ -33,6 +33,7 @@ dependencies = [
     "stripe>=7.0.0",
     "python-dotenv>=1.0.0",
     "weasyprint>=67.0",
+    "redis>=5.0.0",
 ]
 
 [dependency-groups]

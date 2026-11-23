@@ -178,8 +178,8 @@ class EmailService:
         return {"success": True}
 
 
-# In-memory log of dev emails — accessible via /admin/pending-emails endpoint
-_dev_email_log: list[dict] = []
+# Dev email log stored in RedisStore (shared across replicas) with fallback to memory.
+_DEV_EMAIL_LIST_KEY = "dev_emails"
 
 
 # Dev mode — prints emails to stdout AND stores them in memory for the admin panel
@@ -195,7 +195,9 @@ class DevEmailService:
             "attachment_size": len(pdf) if pdf else None,
             "sent_at": datetime.utcnow().isoformat(),
         }
-        _dev_email_log.append(entry)
+        from app.services.redis_store import store
+
+        store.append_to_list(_DEV_EMAIL_LIST_KEY, entry, max_len=500)
         print(f"\n--- DEV EMAIL ---")
         print(f"To: {to_email}")
         print(f"Subject: {subject}")
@@ -296,12 +298,14 @@ def get_email_service():
 
 
 def get_dev_email_log() -> list[dict]:
-    """Return the in-memory log of dev emails (newest first)."""
-    return list(reversed(_dev_email_log))
+    """Return the log of dev emails (newest first)."""
+    from app.services.redis_store import store
+
+    return store.get_list(_DEV_EMAIL_LIST_KEY, max_count=100)
 
 
 def clear_dev_email_log() -> int:
-    """Clear the in-memory dev email log. Returns count of cleared entries."""
-    count = len(_dev_email_log)
-    _dev_email_log.clear()
-    return count
+    """Clear the dev email log. Returns count of cleared entries."""
+    from app.services.redis_store import store
+
+    return store.clear_list(_DEV_EMAIL_LIST_KEY)

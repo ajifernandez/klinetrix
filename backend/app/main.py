@@ -225,16 +225,16 @@ def _seed_default_plan():
         # Pricing is per LICENCE: unlimited patients/consultations, owner + 2 admin users free,
         # doctors_limit = facultativos included in the base price, extra ones at excess_doctor_price.
         default_plans = [
-            Plan(name="Starter", description="Clínica pequeña: 1 facultativo incluido", monthly_price=Decimal("49.00"),
+            Plan(name="Starter", description="Clínica pequeña: 1 facultativo incluido", monthly_price=Decimal("29.00"),
                  currency="EUR", consultations_limit=0, doctors_limit=1, rooms_limit=0, storage_limit_gb=10,
                  included_users=2, excess_user_price=Decimal("5.00"), excess_consultation_price=Decimal("0"),
                  excess_doctor_price=Decimal("29.00"), excess_room_price=Decimal("0")),
-            Plan(name="Professional", description="Clínica en crecimiento: 3 facultativos incluidos", monthly_price=Decimal("99.00"),
+            Plan(name="Professional", description="Clínica en crecimiento: 3 facultativos incluidos", monthly_price=Decimal("79.00"),
                  currency="EUR", consultations_limit=0, doctors_limit=3, rooms_limit=0, storage_limit_gb=50,
                  included_users=2, excess_user_price=Decimal("5.00"), excess_consultation_price=Decimal("0"),
                  excess_doctor_price=Decimal("25.00"), excess_room_price=Decimal("0")),
-            Plan(name="Enterprise", description="Grupo médico: 10 facultativos incluidos", monthly_price=Decimal("249.00"),
-                 currency="EUR", consultations_limit=0, doctors_limit=10, rooms_limit=0, storage_limit_gb=200,
+            Plan(name="Business", description="Grupo médico: 7 facultativos incluidos", monthly_price=Decimal("149.00"),
+                 currency="EUR", consultations_limit=0, doctors_limit=7, rooms_limit=0, storage_limit_gb=200,
                  included_users=2, excess_user_price=Decimal("4.00"), excess_consultation_price=Decimal("0"),
                  excess_doctor_price=Decimal("19.00"), excess_room_price=Decimal("0")),
         ]
@@ -618,6 +618,11 @@ def _seed_demo_data():
 async def lifespan(app: FastAPI):
     """Manage application lifecycle: startup and shutdown."""
     # Startup
+    # Initialize Redis store (falls back to in-memory if Redis not configured)
+    from app.services.redis_store import get_store
+
+    get_store(settings.REDIS_URL if settings.REDIS_URL else None)
+
     _create_tables()
     _seed_default_plan()
     _ensure_free_plan()

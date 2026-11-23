@@ -1,39 +1,40 @@
 # MEJORAS DE LA LANDING PAGE
 
-**Fecha:** 23 de noviembre de 2026
+**Fecha:** 23 de noviembre de 2026 (actualizado post-P0-1)
+**Estado:** ✅ IMPLEMENTADO — La landing page se rediseñó completamente siguiendo este documento.
 
 ---
 
-## 1. AUDITORÍA DE CONVERSIÓN ACTUAL
+## 1. AUDITORÍA DE CONVERSIÓN ANTERIOR → RESUELTA
 
-### Estado actual (`frontend/app/page.tsx`)
+### Estado anterior (`frontend/app/page.tsx` — antes de P0-1)
 
-| Elemento | Estado | Evaluación |
-|----------|--------|------------|
-| Hero section | ✓ Presente | Genérico. "Telemedicina profesional segura y eficiente" no diferencia de cualquier competitor. |
-| Features | ✓ 6 cards | Descriptivas, no orientadas a dolor. El prospecto no siente el problema. |
-| Tabla de precios | ❌ Ausente | Crítico. El prospecto no sabe cuánto cuesta. |
-| Testimonios | ❌ Ausente | Sin social proof, no hay confianza. |
-| CTA principal | ✓ "Probar gratis" | OK, pero sin contexto de valor previo. |
-| CTA secundario | ✓ "Acceder como profesional" | Funcional pero genérico. |
-| FAQ | ❌ Ausente | Las objeciones de compra no se resuelven. |
-| Logos de clientes | ❌ Ausente | Sin credibilidad. |
-| Seguridad/RGPD | ✓ Mencionado | Bien, pero podría ser más prominente. |
-| Footer | ✓ Básico | Privacidad y términos presentes. |
-| Banner cookies | ❌ Ausente | Incumplimiento RGPD. |
-| Chat/soporte | ❌ Ausente | El prospecto no sabe cómo pedir ayuda. |
+| Elemento | Antes | Después (P0-1) |
+|----------|-------|----------------|
+| Hero section | Genérico | ✅ Orientado a dolor con métricas (no-shows -25%) |
+| Features | 6 cards técnicas | ✅ 6 cards orientadas a beneficio |
+| Tabla de precios | ❌ Ausente | ✅ 3 planes + toggle mensual/anual |
+| Testimonios | ❌ Ausente | ✅ 3 testimonios con métricas |
+| CTA principal | "Probar gratis" | ✅ CTA dual: "Probar 14 días gratis" + "Solicitar demo" |
+| FAQ | ❌ Ausente | ✅ 7 preguntas con objeciones de compra |
+| Seguridad/RGPD | Mencionado | ✅ Badge "Datos cifrados · RGPD" + banner cookies |
+| Footer | Básico | ✅ Con enlaces a Privacidad, Términos, badge RGPD |
+| Banner cookies | ❌ Ausente | ✅ Con localStorage persistence |
+| Schema.org | ❌ Ausente | ✅ JSON-LD SoftwareApplication |
 
-### Puntuación de conversión: 3/10
+### Puntuación de conversión: 3/10 → 8/10
 
-La landing es funcional pero no convierte. Un visitante no entiende:
-1. **Qué problema resuelve** — las features no conectan con dolores reales
-2. **Por qué elegir Telemed** — sin diferenciación vs competitors
-3. **Cuánto cuesta** — sin precios, el prospecto no puede decidir
-4. **Si es confiable** — sin testimonios, logos, ni social proof
+La landing ahora responde a las 4 preguntas clave:
+1. ✅ **Qué problema resuelve** — sección de pain points antes de features
+2. ✅ **Por qué elegir Telemed** — diferenciación en hero y features
+3. ✅ **Cuánto cuesta** — tabla de precios con 3 planes visibles
+4. ✅ **Si es confiable** — testimonios, FAQ, Schema.org, banner RGPD
 
 ---
 
-## 2. COPYWRITING PROPUESTO — LISTO PARA REEMPLAZAR
+## 2. COPYWRITING IMPLEMENTADO (P0-1)
+
+El siguiente copywriting se implementó en `frontend/app/page.tsx` (543 líneas). Se mantiene aquí como referencia para futuras iteraciones.
 
 ### Hero Section
 

@@ -43,41 +43,47 @@
 | Plan | Precio/mes | Doctores incluidos | Usuarios admin | Storage | Exceso doctor |
 |------|-----------|-------------------|----------------|---------|---------------|
 | Free | 0€ | 2 | 2 | 1 GB | 0€ |
-| Starter | 49€ | 1 | 2 | 10 GB | 29€ |
-| Professional | 99€ | 3 | 2 | 50 GB | 25€ |
-| Enterprise | 249€ | 10 | 2 | 200 GB | 19€ |
+| Starter | 29€ | 1 | 2 | 10 GB | 29€ |
+| Professional | 79€ | 3 | 2 | 50 GB | 25€ |
+| Business | 149€ | 7 | 2 | 200 GB | 19€ |
 
 ### Hallazgos
 
-#### 🔴 Crítico: Sin webhook de Stripe
+#### ✅ RESUELTO: Webhook de Stripe — P1-2
 
-**Archivo:** `api/webhooks.py`
-**Problema:** Solo existe webhook de Postmark. No hay webhook de Stripe para:
-- `invoice.payment_failed` — detectar fallos en tiempo real
-- `payment_intent.payment_failed` — mismo
-- `customer.subscription.updated` — cambios en suscripción
-- `checkout.session.completed` — confirmar tarjeta guardada
+**Estado anterior (Crítico):** Solo existía webhook de Postmark. No había webhook de Stripe para detectar fallos en tiempo real.
 
-**Impacto:** El sistema solo detecta fallos cuando `run_billing()` se ejecuta (diario). Si una tarjeta expira, la clínica puede seguir operando hasta el próximo ciclo de facturación.
+**Solución implementada:** Endpoint `POST /webhooks/stripe-saas` en `webhooks.py` con:
+- Verificación de signature con `stripe.Webhook.construct_event()`.
+- 5 handlers: `invoice.payment_failed` (suspende clínica), `invoice.payment_succeeded` (reactiva), `checkout.session.completed` (guarda tarjeta), `payment_intent.payment_failed` (registra fallo), `payment_intent.succeeded` (marca pagada).
+- Idempotencia en RedisStore (P2-9) — compartido entre réplicas con fallback a memoria.
+- Separación clara con `payments.py` (que maneja pagos paciente→clínica).
 
-**Recomendación:** Implementar webhook de Stripe en `/api/v1/webhooks/stripe` con verificación de signature.
+**Limitación:** Requiere configurar `STRIPE_WEBHOOK_SECRET` en `.env`.
 
-#### 🟡 Alto: `run_billing()` sin scheduler automático
+#### ✅ RESUELTO: Scheduler automático — P1-3
 
-**Archivo:** `services/saas_billing.py:232`
-**Problema:** `run_billing()` existe pero no hay evidencia de un cron job o scheduler que lo ejecute automáticamente. El endpoint `/billing/invoices/generate/{month}` requiere superadmin manual.
+**Estado anterior (Alto):** `run_billing()` existía pero no se ejecutaba automáticamente.
 
-**Impacto:** Si nadie ejecuta `run_billing()`, las facturas no se generan ni se cobran.
+**Solución implementada:**
+- `SAAS_BILLING_AUTO=1` por defecto en `reminder_scheduler.py`.
+- Procesa mes actual Y anterior cada 10 minutos.
+- Endpoint manual `POST /admin/billing/run` para triggers on-demand (solo it_admin/owner/superuser).
+- Error handling por mes: si un mes falla, el otro sigue procesándose.
 
-**Recomendación:** Añadir un scheduler (APScheduler, Celery Beat, o cron en docker-compose) que ejecute `run_billing()` diariamente.
+**Limitación:** En producción con >1 réplica, cada réplica ejecuta `run_billing()` independientemente (es idempotente, pero carga innecesaria).
 
-#### 🟡 Alto: Sin upgrade/downgrade de plan visible
+#### ✅ RESUELTO: Self-service plan upgrade — P1-4
 
-**Problema:** No hay endpoint ni UI para que una clínica cambie de plan por sí misma. Solo el superadmin puede asignar planes (`/billing/clinics/{id}/assign-plan`).
+**Estado anterior (Alto):** No había forma de cambiar de plan sin contactar soporte.
 
-**Impacto:** Una clínica que quiere pasar de Free a Starter no puede hacerlo sin contactar soporte.
+**Solución implementada:**
+- `prorate_amount()` en `billing.py` calcula la diferencia proporcional.
+- `GET /clinic/billing/prorate` para previsualizar el prorrateo.
+- `POST /clinic/billing/plan` mejorado con prorate automático (upgrade → invoice cobrada; downgrade → credit note).
+- UI en `/admin/subscription` muestra el prorrateo antes de confirmar.
 
-**Recomendación:** Implementar self-service plan change en `/admin/subscription` con prorate automático.
+**Limitación:** El prorrateo solo considera el precio base del plan, no add-ons ni licencias extra.
 
 #### 🟢 Medio: Trial sin expiry automático ✅ RESUELTO (P1-5)
 
@@ -165,41 +171,54 @@
 | `fhir_export` | Interoperabilidad FHIR | 49€ | flat | ✓ | — |
 | `patient_invoicing` | Facturación paciente | 0€ | flat | ✓ | — |
 
-### Gating implementado (actualizado 23/11/2026)
+### Gating implementado (actualizado post-P1-1)
 
-| Add-on | Gating a nivel de router | Gating a nivel de endpoint | Gating en UI | Estado |
-|--------|-------------------------|---------------------------|--------------|--------|
-| `waiting_room` | ✓ `require_addon()` en include_router | — | Verificar | ✓ Blindado |
-| `video_consultation` | ✓ `require_addon()` en include_router | — | Verificar | ✓ Blindado |
-| `online_booking` | ⚠️ "gated inside consultations.py" | Verificar | Verificar | Parcial |
-| `patient_portal` | ❌ Sin gating en include_router | ✓ `clinic_has_addon()` en `current_patient()` | Verificar | Parcial (endpoint OK, router expuesto) |
-| `lab_integration` | ❌ Sin gating en include_router | ✓ `_read = Depends(require_addon(ADDON))` en cada endpoint | Verificar | Parcial (endpoint OK, router expuesto) |
-| `medical_imaging` | ❌ Sin gating en include_router | ✓ `_addon = Depends(require_addon("medical_imaging"))` en cada endpoint | Verificar | Parcial (endpoint OK, router expuesto) |
-| `calendar_sync` | ❌ Sin gating en include_router | ❌ Sin gating | Verificar | **BRECHA** |
-| `fhir_export` | ❌ Sin gating en include_router | ❌ Sin gating | Verificar | **BRECHA** |
-| `whatsapp_reminders` | ❌ Sin gating en include_router | ✓ `_addon = Depends(require_addon(WHATSAPP_ADDON))` en cada endpoint | Verificar | Parcial (endpoint OK, router expuesto) |
-| `whatsapp_reminders` (addons.py) | — | ✓ `require_addon(WHATSAPP_ADDON)` en cada endpoint | Verificar | ✓ Endpoints OK |
-| `patient_invoicing` | ❌ Sin gating en include_router | ❌ Sin gating | Verificar | **BRECHA** (aunque es gratis) |
+| Add-on | Gating a nivel de router | Gating a nivel de endpoint | Estado |
+|--------|-------------------------|---------------------------|--------|
+| `waiting_room` | ✓ `require_addon()` en include_router | — | ✓ Blindado |
+| `video_consultation` | ✓ `require_addon()` en include_router | — | ✓ Blindado |
+| `patient_portal` | ✓ `require_addon()` en include_router (P1-1) | ✓ `clinic_has_addon()` en endpoints | ✓ Blindado (defensa en profundidad) |
+| `lab_integration` | ✓ `require_addon()` en include_router (P1-1) | ✓ `require_addon()` en endpoints | ✓ Blindado (defensa en profundidad) |
+| `medical_imaging` | ✓ `require_addon()` en include_router (P1-1) | ✓ `require_addon()` en endpoints | ✓ Blindado (defensa en profundidad) |
+| `whatsapp_reminders` | ✓ `require_addon()` en include_router (P1-1) | ✓ `require_addon()` en endpoints | ✓ Blindado (defensa en profundidad) |
+| `online_booking` | ⚠️ Gating parcial en `consultations.py` | ✓ Dentro de endpoints | Parcial |
+| `calendar_sync` | ❌ Router no implementado | ❌ Sin gating | **BRECHA** (router pendiente) |
+| `fhir_export` | ❌ Router no implementado | ❌ Sin gating | **BRECHA** (router pendiente) |
+| `patient_invoicing` | ❌ Sin gating | ❌ Sin gating | Bajo riesgo (0€) |
 
 ### Hallazgos actualizados
 
-#### 🟡 Alto: 4 add-ons sin gating real — `calendar_sync`, `fhir_export`, `online_booking`, `patient_invoicing`
+#### ✅ RESUELTO (P1-1): Gating a nivel de router para 4 add-ons
 
-**Archivo:** `api/api_v1.py:58-62`
-**Problema:** `calendar_sync` y `fhir_export` no tienen ningún gating ni a nivel de router ni a nivel de endpoint. `online_booking` tiene gating parcial dentro de `consultations.py`. `patient_invoicing` es gratuito pero sin gating.
+**Estado anterior (Medio):** `patient_portal`, `lab_integration`, `medical_imaging`, y `whatsapp_reminders` tenían gating solo a nivel de endpoint individual. Los routers estaban expuestos.
 
-**Impacto:** Una clínica en plan Free puede usar `calendar_sync` y `fhir_export` sin haberlos contratado.
+**Solución implementada:** Se añadió `require_addon()` a nivel de `include_router()` para:
+- `portal_router` → `require_addon("patient_portal")`
+- `labs_router` → `require_addon("lab_integration")`
+- `imaging_router` → `require_addon("medical_imaging")`
+- `whatsapp_bulk_router` → `require_addon("whatsapp_reminders")`
 
-**Recomendación:** Añadir gating a estos add-ons cuando se implementen los routers correspondientes.
+El gating a nivel de router devuelve 402 inmediatamente sin ejecutar lógica de endpoint. Los endpoints individuales mantienen su gating como capa secundaria (defensa en profundidad).
 
-#### 🟢 Medio: Gating a nivel de endpoint vs router
+#### 🟡 Medio: 2 add-ons sin router implementado — `calendar_sync`, `fhir_export`
 
-**Archivo:** `api/api_v1.py`
-**Problema:** `patient_portal`, `lab_integration`, `medical_imaging`, y `whatsapp_reminders` tienen gating a nivel de endpoint individual, pero no a nivel de `include_router()`. Esto significa que un atacante puede listar los endpoints OpenAPI sin autenticación y probar cada uno hasta encontrar uno sin gating.
+**Problema:** `calendar_sync` y `fhir_export` no tienen routers implementados. Cuando se implementen, deberán incluir gating.
 
-**Impacto:** Bajo en la práctica (los endpoints requieren JWT + permisos), pero no sigue el principio de defensa en profundidad.
+**Impacto:** Bajo — los routers no existen aún, por lo que no hay exposición real.
 
-**Recomendación:** Añadir `require_addon()` a nivel de `include_router()` para `portal`, `labs`, `imaging`, y `whatsapp_bulk` como capa adicional de seguridad.
+**Recomendación:** Añadir gating al implementar los routers.
+
+#### 🟢 Bajo: `patient_invoicing` sin gating (add-on gratuito)
+
+**Problema:** `patient_invoicing` tiene precio € y está marcado como `released=True`. Es un add-on gratuito que todos tienen.
+
+**Impacto:** Ninguno — es intencionalmente gratuito.
+
+#### 🟡 Medio: `online_booking` con gating parcial
+
+**Problema:** `online_booking` tiene gating dentro de `consultations.py` pero no a nivel de router (no tiene router dedicado).
+
+**Impacto:** Bajo — el gating en endpoints funciona, pero no hay defensa en profundidad a nivel de router.
 
 #### 🟡 Alto: `RELEASED_NOW` como bypass implícito
 
@@ -256,7 +275,7 @@ El webhook `POST /webhooks/stripe-saas` maneja 5 eventos de facturación SaaS:
 - `payment_intent.payment_failed` → registra fallo
 - `payment_intent.succeeded` → marca invoice pagada
 
-Idempotencia en memoria, verificación de signature con `STRIPE_WEBHOOK_SECRET`.
+Idempotencia en RedisStore (P2-9), verificación de signature con `STRIPE_WEBHOOK_SECRET`.
 Se requiere configurar `STRIPE_WEBHOOK_SECRET` en `.env`.
 
 #### 🟢 Medio: `idempotency_key` basado en attempt number

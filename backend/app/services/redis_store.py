@@ -1,0 +1,297 @@
+"""
+Centralized Redis store with automatic fallback to in-memory storage.
+
+Provides shared state across multiple backend replicas when Redis is available,
+and graceful degradation to in-memory mode when Redis is not configured.
+
+Usage:
+    from app.services.redis_store import store
+
+    # Rate limiting: increment counter with expiry
+    store.increment_with_expiry("login_fail:192.168.1.1", ttl=3600)
+
+    # Tokens with expiry (e.g. RGPD delete tokens)
+    store.set_token("delete_token_abc123", {"patient_id": 1}, ttl=900)
+    data = store.get_token("delete_token_abc123")  # returns dict or None
+    store.delete_token("delete_token_abc123")  # consume-once
+
+    # Idempotency sets (e.g. webhook event IDs)
+    store.add_to_set("stripe_events", "evt_123")
+    is_duplicate = store.is_in_set("stripe_events", "evt_123")
+
+    # Ordered lists (e.g. dev email log)
+    store.append_to_list("dev_emails", email_entry)
+    emails = store.get_list("dev_emails", max_count=100)
+    store.clear_list("dev_emails")
+"""
+
+import json
+import logging
+import time
+from typing import Any
+
+logger = logging.getLogger(__name__)
+
+
+class RedisStore:
+    """Redis-backed store with automatic fallback to in-memory mode."""
+
+    def __init__(self, redis_url: str | None = None):
+        self._redis = None
+        self._in_memory: dict[str, Any] = {}
+        self._in_memory_expiry: dict[str, float] = {}
+
+        if redis_url:
+            try:
+                import redis as redis_lib
+
+                self._redis = redis_lib.from_url(
+                    redis_url,
+                    decode_responses=True,
+                    socket_connect_timeout=2,
+                    socket_timeout=2,
+                    retry_on_timeout=True,
+                )
+                # Test connection
+                self._redis.ping()
+                logger.info("Redis store connected to %s", redis_url)
+            except Exception as e:
+                logger.warning("Redis connection failed, falling back to in-memory: %s", e)
+                self._redis = None
+
+        if self._redis is None:
+            logger.info("Redis store running in in-memory mode (no Redis configured)")
+
+    @property
+    def is_redis(self) -> bool:
+        """Whether Redis is actually connected."""
+        return self._redis is not None
+
+    # --- Rate limiting helpers ---
+
+    def increment_with_expiry(self, key: str, amount: int = 1, ttl: int = 3600) -> int:
+        """Increment a counter and set TTL. Returns the new value."""
+        if self._redis:
+            try:
+                val = self._redis.incrby(key, amount)
+                if self._redis.ttl(key) < 0:
+                    self._redis.expire(key, ttl)
+                return int(val)
+            except Exception as e:
+                logger.warning("Redis incr failed, using in-memory: %s", e)
+
+        # In-memory fallback
+        now = time.time()
+        exp = self._in_memory_expiry.get(key)
+        if exp and now > exp:
+            self._in_memory[key] = 0
+        val = self._in_memory.get(key, 0) + amount
+        self._in_memory[key] = val
+        self._in_memory_expiry[key] = now + ttl
+        return val
+
+    def get_counter(self, key: str) -> int:
+        """Get current counter value."""
+        if self._redis:
+            try:
+                val = self._redis.get(key)
+                return int(val) if val else 0
+            except Exception:
+                pass
+
+        now = time.time()
+        exp = self._in_memory_expiry.get(key)
+        if exp and now > exp:
+            return 0
+        return self._in_memory.get(key, 0)
+
+    # --- Token storage (set/get/delete with expiry) ---
+
+    def set_token(self, key: str, data: dict, ttl: int = 900) -> None:
+        """Store a token with expiry. Data is JSON-serialized."""
+        if self._redis:
+            try:
+                self._redis.setex(key, ttl, json.dumps(data))
+                return
+            except Exception as e:
+                logger.warning("Redis setex failed, using in-memory: %s", e)
+
+        self._in_memory[key] = data
+        self._in_memory_expiry[key] = time.time() + ttl
+
+    def get_token(self, key: str) -> dict | None:
+        """Retrieve a token. Returns None if not found or expired."""
+        if self._redis:
+            try:
+                val = self._redis.get(key)
+                return json.loads(val) if val else None
+            except Exception:
+                pass
+
+        now = time.time()
+        exp = self._in_memory_expiry.get(key)
+        if exp and now > exp:
+            self._in_memory.pop(key, None)
+            return None
+        return self._in_memory.get(key)
+
+    def delete_token(self, key: str) -> dict | None:
+        """Consume-once: get and delete a token. Returns data or None."""
+        data = self.get_token(key)
+        if data is not None:
+            self.delete(key)
+        return data
+
+    # --- Idempotency sets ---
+
+    def add_to_set(self, key: str, member: str, ttl: int = 86400) -> bool:
+        """Add a member to a set. Returns True if added (not duplicate)."""
+        if self._redis:
+            try:
+                added = self._redis.sadd(key, member)
+                self._redis.expire(key, ttl)
+                return bool(added)
+            except Exception as e:
+                logger.warning("Redis sadd failed, using in-memory: %s", e)
+
+        # In-memory fallback
+        if key not in self._in_memory:
+            self._in_memory[key] = set()
+        s = self._in_memory[key]
+        if member in s:
+            return False
+        s.add(member)
+        self._in_memory_expiry[key] = time.time() + ttl
+        return True
+
+    def is_in_set(self, key: str, member: str) -> bool:
+        """Check if a member exists in a set."""
+        if self._redis:
+            try:
+                return bool(self._redis.sismember(key, member))
+            except Exception:
+                pass
+
+        s = self._in_memory.get(key)
+        if s is None:
+            return False
+        return member in s
+
+    def set_size(self, key: str) -> int:
+        """Get the size of a set."""
+        if self._redis:
+            try:
+                return self._redis.scard(key)
+            except Exception:
+                pass
+
+        return len(self._in_memory.get(key, set()))
+
+    def clear_set(self, key: str) -> None:
+        """Clear all members from a set."""
+        if self._redis:
+            try:
+                self._redis.delete(key)
+                return
+            except Exception:
+                pass
+
+        self._in_memory.pop(key, None)
+
+    # --- Ordered lists ---
+
+    def append_to_list(self, key: str, item: dict, max_len: int = 500) -> int:
+        """Append an item to a list. Returns new length."""
+        if self._redis:
+            try:
+                val = self._redis.rpush(key, json.dumps(item))
+                if val > max_len:
+                    self._redis.ltrim(key, 0, max_len - 1)
+                return val
+            except Exception as e:
+                logger.warning("Redis rpush failed, using in-memory: %s", e)
+
+        if key not in self._in_memory:
+            self._in_memory[key] = []
+        lst = self._in_memory[key]
+        lst.append(item)
+        if len(lst) > max_len:
+            self._in_memory[key] = lst[-max_len:]
+        return len(self._in_memory[key])
+
+    def get_list(self, key: str, max_count: int = 100, reverse: bool = True) -> list[dict]:
+        """Get items from a list. Newest first by default."""
+        if self._redis:
+            try:
+                start = 0
+                end = start + max_count - 1
+                vals = self._redis.lrange(key, start, end)
+                items = [json.loads(v) for v in vals]
+                if reverse:
+                    items.reverse()
+                return items
+            except Exception:
+                pass
+
+        lst = self._in_memory.get(key, [])
+        result = list(lst[-max_count:])
+        if reverse:
+            result.reverse()
+        return result
+
+    def clear_list(self, key: str) -> int:
+        """Clear a list. Returns count of cleared items."""
+        count = 0
+        if self._redis:
+            try:
+                count = self._redis.llen(key)
+                self._redis.delete(key)
+                return count
+            except Exception:
+                pass
+
+        lst = self._in_memory.pop(key, [])
+        return len(lst)
+
+    # --- Generic ---
+
+    def delete(self, key: str) -> None:
+        """Delete a key."""
+        if self._redis:
+            try:
+                self._redis.delete(key)
+            except Exception:
+                pass
+        self._in_memory.pop(key, None)
+        self._in_memory_expiry.pop(key, None)
+
+    def cleanup_expired(self) -> int:
+        """Remove expired in-memory entries. Returns count cleaned."""
+        if self._redis:
+            return 0
+        now = time.time()
+        expired = [k for k, exp in self._in_memory_expiry.items() if now > exp]
+        for k in expired:
+            self._in_memory.pop(k, None)
+            self._in_memory_expiry.pop(k, None)
+        return len(expired)
+
+
+# Module-level singleton — initialized on first import
+_store: RedisStore | None = None
+
+
+def get_store(redis_url: str | None = None) -> RedisStore:
+    """Get or create the RedisStore singleton.
+
+    If redis_url is None, falls back to in-memory mode.
+    Call this once at startup with the actual Redis URL from config.
+    """
+    global _store
+    if _store is None:
+        _store = RedisStore(redis_url)
+    return _store
+
+
+# Convenience: auto-initialize with None (in-memory) — callers can reinitialize
+store = get_store(None)
