@@ -64,7 +64,7 @@ export default function PendingEmailsPage() {
               </div>
             ) : (
               <div className="space-y-2">
-                {emails.map((email: any, i) => (
+                {emails.map((email: any, i: number) => (
                   <div
                     key={i}
                     className="border border-surface-200 rounded-lg overflow-hidden"
