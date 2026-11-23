@@ -324,17 +324,12 @@ export default function DoctorDashboardPage() {
       )}
 
       <div className="space-y-6">
-        {/* Stats */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <StatCard label="Total Pacientes" value={stats.totalPatients} icon={<IconUsers className="w-5 h-5" />} color="brand" />
-          <StatCard label="Total Consultas" value={stats.totalConsultations} icon={<IconCalendar className="w-5 h-5" />} color="success" />
-          {canSeeFinancial && (
-            <>
-              <StatCard label="Ingresos Totales" value={`${stats.totalRevenue.toFixed(2)}€`} icon={<IconDollarSign className="w-5 h-5" />} color="brand" />
-              <StatCard label="Pagos Pendientes" value={stats.pendingPayments} icon={<IconClock className="w-5 h-5" />} color="warning" />
-            </>
-          )}
-        </div>
+        {canSeeFinancial && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <StatCard label="Ingresos Totales" value={`${stats.totalRevenue.toFixed(2)}€`} icon={<IconDollarSign className="w-5 h-5" />} color="brand" />
+            <StatCard label="Pagos Pendientes" value={stats.pendingPayments} icon={<IconClock className="w-5 h-5" />} color="warning" />
+          </div>
+        )}
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {/* Today's Agenda */}
