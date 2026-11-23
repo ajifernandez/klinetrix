@@ -158,7 +158,8 @@ def record_consent(
         user_id=current_user.id if isinstance(current_user, User) else None,
         patient_id=patient_id,
         clinic_id=patient.clinic_id,
-        details=f"Consent type: {consent_type}, version: {version}"
+        details=f"Consent type: {consent_type}, version: {version}",
+        request=request
     )
 
     return {"id": consent.id, "consented_at": consent.consented_at.isoformat(), "version": consent.version}
@@ -167,6 +168,7 @@ def record_consent(
 @router.post("/consent/{patient_id}/revoke")
 def revoke_consent(
     patient_id: int,
+    request: Request,
     consent_type: str = Query("data_processing"),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
@@ -196,7 +198,8 @@ def revoke_consent(
         db, "REVOKE_CONSENT", "PatientConsent", consent.id,
         user_id=current_user.id if isinstance(current_user, User) else None,
         patient_id=patient_id,
-        details=f"Consent type: {consent_type} revoked"
+        details=f"Consent type: {consent_type} revoked",
+        request=request
     )
 
     return {"revoked": True, "revoked_at": consent.revoked_at.isoformat()}
@@ -233,6 +236,7 @@ def get_patient_consents(
 @router.get("/export/{patient_id}")
 def export_patient_data(
     patient_id: int,
+    request: Request,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -302,7 +306,8 @@ def export_patient_data(
         db, "EXPORT_DATA", "Patient", patient_id,
         user_id=current_user.id if isinstance(current_user, User) else None,
         patient_id=patient_id,
-        details="Full data export requested"
+        details="Full data export requested",
+        request=request
     )
 
     return export_data
@@ -313,6 +318,7 @@ def export_patient_data(
 @router.get("/export/{patient_id}/fhir")
 def export_patient_fhir(
     patient_id: int,
+    request: Request,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -355,13 +361,14 @@ def export_patient_fhir(
             "scope": {"coding": [{"code": "patient-privacy"}]}, "category": [{"text": k.consent_type}],
             "patient": {"reference": f"Patient/{pid}"}, "dateTime": iso(k.consented_at),
         }})
-    log_access(db, "EXPORT_FHIR", "Patient", patient_id, user_id=current_user.id, patient_id=patient_id, clinic_id=patient.clinic_id)
+    log_access(db, "EXPORT_FHIR", "Patient", patient_id, user_id=current_user.id, patient_id=patient_id, clinic_id=patient.clinic_id, request=request)
     return {"resourceType": "Bundle", "type": "collection", "timestamp": datetime.utcnow().isoformat() + "Z", "entry": entries}
 
 
 @router.delete("/forget/{patient_id}", status_code=200)
 def right_to_be_forgotten(
     patient_id: int,
+    request: Request,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -410,7 +417,8 @@ def right_to_be_forgotten(
         db, "RIGHT_TO_FORGET", "Patient", patient_id,
         user_id=current_user.id if isinstance(current_user, User) else None,
         patient_id=patient_id,
-        details="Patient data anonymized per RGPD right to be forgotten"
+        details="Patient data anonymized per RGPD right to be forgotten",
+        request=request
     )
 
     return {"anonymized": True, "patient_id": patient_id}

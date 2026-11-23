@@ -2,9 +2,21 @@
 from datetime import datetime
 from typing import Optional
 
+from fastapi import Request
 from sqlalchemy.orm import Session
 
 from app.models.audit import AuditLog
+
+
+def get_client_ip(request: Request) -> Optional[str]:
+    """Extract the real client IP from the request, respecting X-Forwarded-For headers behind proxies."""
+    # Check X-Forwarded-For first (set by nginx/reverse proxy)
+    forwarded_for = request.headers.get("x-forwarded-for")
+    if forwarded_for:
+        # The first IP in the list is the original client
+        return forwarded_for.split(",")[0].strip()
+    # Fall back to the direct connection address
+    return request.client.host if request.client else None
 
 
 def log_access(
@@ -19,8 +31,11 @@ def log_access(
     ip_address: Optional[str] = None,
     user_agent: Optional[str] = None,
     details: Optional[str] = None,
+    request: Optional[Request] = None,
 ) -> AuditLog:
-    """Record an audit log entry."""
+    """Record an audit log entry. If `request` is provided, the client IP is extracted automatically."""
+    if ip_address is None and request is not None:
+        ip_address = get_client_ip(request)
     entry = AuditLog(
         user_id=user_id,
         user_email=user_email,

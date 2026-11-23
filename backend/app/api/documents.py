@@ -2,7 +2,7 @@
 from datetime import date, datetime
 from html import escape
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field
 from sqlalchemy import func
 from sqlalchemy.orm import Session
@@ -111,7 +111,7 @@ def _fill(body: str, patient: Patient, doctor: User, clinic: Clinic | None, d_fr
 
 @router.post("/", status_code=201, include_in_schema=False)  # nginx adds the trailing slash
 @router.post("", status_code=201)
-def create_document(p: DocIn, user: User = Depends(_write), db: Session = Depends(get_db)):
+def create_document(p: DocIn, request: Request, user: User = Depends(_write), db: Session = Depends(get_db)):
     patient = ensure_same_clinic(db.query(Patient).filter(Patient.id == p.patient_id).first(), user)
     body, title = p.body, p.title
     if p.template_id:
@@ -132,7 +132,7 @@ def create_document(p: DocIn, user: User = Depends(_write), db: Session = Depend
     )
     db.add(doc)
     db.commit()
-    log_access(db, "CREATE_DOCUMENT", "ClinicalDocument", doc.id, user_id=user.id, patient_id=patient.id, clinic_id=user.clinic_id)
+    log_access(db, "CREATE_DOCUMENT", "ClinicalDocument", doc.id, user_id=user.id, patient_id=patient.id, clinic_id=user.clinic_id, request=request)
     return _doc_out(doc, user.full_name)
 
 
