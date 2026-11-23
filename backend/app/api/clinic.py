@@ -24,7 +24,7 @@ from app.core.security import get_password_hash
 from app.db.session import get_db
 from app.models.addon import Addon, ClinicAddon
 from app.models.clinic import Clinic
-from app.models.clinic_ops import ClinicService, InsuranceProvider, PatientInvoice, PatientInvoiceLine, PatientPackage, PrivateConsultationRate
+from app.models.clinic_ops import ClinicService, InsuranceCollection, InsuranceProvider, PatientInvoice, PatientInvoiceLine, PatientPackage, PrivateConsultationRate
 from app.models.consultation import Consultation, Payment
 from app.models.insurance import Insurance
 from app.models.documents import SelfInvoice
@@ -928,33 +928,72 @@ def settlements(
     user: User = Depends(require_perm("settlements.view")),
     db: Session = Depends(get_db),
 ):
-    """Per professional: collected fees in the month x commission % = amount owed."""
+    """Per professional: collected fees in the month x commission % = amount owed.
+
+    Counts both regular payments (card/cash/transfer) and insurance collections
+    (money received from insurers, which may come weeks/months after the consultation).
+    """
     start, end = _month_bounds(month)
     doctors = clinic_scoped(db.query(User), User, user).filter(User.is_medical_professional.is_(True)).all()
+
+    # Regular payments completed in the month
     pays = (
         clinic_scoped(db.query(Payment), Payment, user)
         .options(joinedload(Payment.consultation))
         .filter(Payment.status == "completed", Payment.completed_at >= start, Payment.completed_at < end)
         .all()
     )
+    # Insurance collections registered in the month (insurer paid in this month)
+    ins_collections = (
+        clinic_scoped(db.query(InsuranceCollection), InsuranceCollection, user)
+        .options(joinedload(InsuranceCollection.consultation))
+        .filter(InsuranceCollection.collection_date >= start.date(), InsuranceCollection.collection_date < end.date())
+        .all()
+    )
+    # Pending payments
     pending = (
         clinic_scoped(db.query(Payment), Payment, user)
         .options(joinedload(Payment.consultation))
         .filter(Payment.status.in_(["pending", "processing"]))
         .all()
     )
+    # Pending insurer invoices (issued but not yet collected)
+    pending_invoices = (
+        clinic_scoped(db.query(PatientInvoice), PatientInvoice, user)
+        .filter(PatientInvoice.payer_type == "insurer", PatientInvoice.status == "issued")
+        .all()
+    )
+
     out = []
     for d in doctors:
-        mine = [p for p in pays if p.consultation and p.consultation.doctor_id == d.id]
-        collected = sum((D(str(p.amount)) for p in mine), D(0))
+        # Regular payments for this doctor
+        mine_payments = [p for p in pays if p.consultation and p.consultation.doctor_id == d.id]
+        # Insurance collections for this doctor
+        mine_ins = [c for c in ins_collections if c.consultation and c.consultation.doctor_id == d.id]
+        collected = sum((D(str(p.amount)) for p in mine_payments), D(0)) + sum((D(str(c.amount)) for c in mine_ins), D(0))
+        total_consultations = len(mine_payments) + len(mine_ins)
         pct = D(str(d.commission_pct or 0))
         share = _money(collected * pct / 100)
+        # Pending: payments + insurer invoices for this doctor's consultations
+        pending_payments = sum(
+            (D(str(p.amount)) for p in pending if p.consultation and p.consultation.doctor_id == d.id), D(0))
+        pending_insurer = sum(
+            (D(str(inv.total)) for inv in pending_invoices
+             if inv.consultation_id and db.query(Consultation).filter(
+                 Consultation.id == inv.consultation_id, Consultation.doctor_id == d.id).first()), D(0))
         out.append({
             "doctor_id": d.id, "doctor_name": d.full_name, "specialty": d.specialty,
-            "consultations": len(mine), "collected": float(collected), "commission_pct": float(pct),
+            "consultations": total_consultations,
+            "consultations_payments": len(mine_payments),
+            "consultations_insurance": len(mine_ins),
+            "collected": float(collected),
+            "collected_payments": float(sum((D(str(p.amount)) for p in mine_payments), D(0))),
+            "collected_insurance": float(sum((D(str(c.amount)) for c in mine_ins), D(0))),
+            "commission_pct": float(pct),
             "doctor_share": float(share), "clinic_share": float(collected - share),
-            "pending_collection": float(sum(
-                (D(str(p.amount)) for p in pending if p.consultation and p.consultation.doctor_id == d.id), D(0))),
+            "pending_collection": float(pending_payments + pending_insurer),
+            "pending_payments": float(pending_payments),
+            "pending_insurer": float(pending_insurer),
         })
     out.sort(key=lambda r: r["collected"], reverse=True)
     return {
@@ -979,6 +1018,170 @@ def settlements_csv(
     return StreamingResponse(
         iter([buf.getvalue()]), media_type="text/csv",
         headers={"Content-Disposition": f"attachment; filename=liquidaciones_{month}.csv"})
+
+
+# ─── Completed consultations (for insurance collections UI) ────────────────
+
+@router.get("/consultations/completed")
+def list_completed_consultations(
+    user: User = Depends(require_perm("settlements.view")),
+    db: Session = Depends(get_db),
+):
+    """List completed consultations with patient and doctor info, for insurance collection registration."""
+    rows = (
+        clinic_scoped(db.query(Consultation), Consultation, user)
+        .options(joinedload(Consultation.patient), joinedload(Consultation.doctor))
+        .filter(Consultation.status == "completed")
+        .order_by(Consultation.scheduled_at.desc())
+        .limit(500)
+        .all()
+    )
+    return [{
+        "id": c.id,
+        "patient_id": c.patient_id,
+        "patient": {"full_name": c.patient.full_name} if c.patient else None,
+        "doctor_id": c.doctor_id,
+        "doctor": {"full_name": c.doctor.full_name} if c.doctor else None,
+        "scheduled_at": c.scheduled_at.isoformat() if c.scheduled_at else None,
+        "status": c.status,
+    } for c in rows]
+
+
+# ─── Insurance Collections (cobros de aseguradoras por día) ────────────────
+
+class InsuranceCollectionIn(BaseModel):
+    consultation_id: int
+    insurer_id: int | None = None
+    collection_date: str  # YYYY-MM-DD
+    amount: float
+    reference: str | None = None
+    notes: str | None = None
+
+
+class InsuranceCollectionBatchIn(BaseModel):
+    """Register multiple collections at once (one batch from an insurer)."""
+    insurer_id: int | None = None
+    collection_date: str  # YYYY-MM-DD
+    reference: str | None = None
+    items: list[dict]  # [{consultation_id, amount, notes?}]
+
+
+def _collection_out(c: InsuranceCollection) -> dict:
+    consultation = c.consultation
+    insurer = c.insurer
+    return {
+        "id": c.id,
+        "consultation_id": c.consultation_id,
+        "insurer_id": c.insurer_id,
+        "insurer_name": insurer.name if insurer else None,
+        "collection_date": c.collection_date.isoformat() if c.collection_date else None,
+        "amount": float(c.amount),
+        "reference": c.reference,
+        "notes": c.notes,
+        "doctor_id": consultation.doctor_id if consultation else None,
+        "doctor_name": consultation.doctor.full_name if consultation and consultation.doctor else None,
+        "patient_name": consultation.patient.full_name if consultation and consultation.patient else None,
+        "consultation_date": consultation.scheduled_at.strftime("%Y-%m-%d") if consultation and consultation.scheduled_at else None,
+        "created_at": c.created_at.isoformat() if c.created_at else None,
+    }
+
+
+@router.get("/insurance-collections")
+def list_insurance_collections(
+    month: str | None = Query(None, pattern=r"^\d{4}-\d{2}$", description="Filter by collection month"),
+    insurer_id: int | None = Query(None, description="Filter by insurer"),
+    user: User = Depends(require_perm("settlements.view")),
+    db: Session = Depends(get_db),
+):
+    """List insurance collections, optionally filtered by month and insurer."""
+    q = clinic_scoped(db.query(InsuranceCollection), InsuranceCollection, user).options(
+        joinedload(InsuranceCollection.consultation).joinedload(Consultation.doctor),
+        joinedload(InsuranceCollection.consultation).joinedload(Consultation.patient),
+        joinedload(InsuranceCollection.insurer),
+    ).order_by(InsuranceCollection.collection_date.desc(), InsuranceCollection.id.desc())
+    if month:
+        start, end = _month_bounds(month)
+        q = q.filter(InsuranceCollection.collection_date >= start.date(), InsuranceCollection.collection_date < end.date())
+    if insurer_id is not None:
+        q = q.filter(InsuranceCollection.insurer_id == insurer_id)
+    rows = q.all()
+    return [_collection_out(r) for r in rows]
+
+
+@router.post("/insurance-collections")
+def create_insurance_collection(
+    payload: InsuranceCollectionIn,
+    user: User = Depends(require_perm("settlements.view")),
+    db: Session = Depends(get_db),
+):
+    """Register a single insurance collection for one consultation."""
+    clinic = _my_clinic(db, user)
+    consultation = db.query(Consultation).filter(Consultation.id == payload.consultation_id).first()
+    if not consultation:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Consulta no encontrada")
+    if consultation.clinic_id != clinic.id:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Esta consulta no pertenece a tu clínica")
+    from datetime import datetime as dt
+
+    collection_date = dt.strptime(payload.collection_date, "%Y-%m-%d").date()
+    db.add(InsuranceCollection(
+        clinic_id=clinic.id,
+        consultation_id=payload.consultation_id,
+        insurer_id=payload.insurer_id,
+        collection_date=collection_date,
+        amount=D(str(payload.amount)),
+        reference=payload.reference,
+        notes=payload.notes,
+        created_by_id=user.id,
+    ))
+    db.commit()
+    return {"ok": True, "message": f"Cobro registrado: {payload.amount}€ para la consulta {payload.consultation_id}"}
+
+
+@router.post("/insurance-collections/batch")
+def create_insurance_collection_batch(
+    payload: InsuranceCollectionBatchIn,
+    user: User = Depends(require_perm("settlements.view")),
+    db: Session = Depends(get_db),
+):
+    """Register multiple insurance collections at once (e.g., a batch payment from an insurer)."""
+    clinic = _my_clinic(db, user)
+    from datetime import datetime as dt
+
+    collection_date = dt.strptime(payload.collection_date, "%Y-%m-%d").date()
+    created = 0
+    for item in payload.items:
+        consultation = db.query(Consultation).filter(Consultation.id == item["consultation_id"]).first()
+        if not consultation or consultation.clinic_id != clinic.id:
+            continue
+        db.add(InsuranceCollection(
+            clinic_id=clinic.id,
+            consultation_id=item["consultation_id"],
+            insurer_id=payload.insurer_id,
+            collection_date=collection_date,
+            amount=D(str(item["amount"])),
+            reference=payload.reference,
+            notes=item.get("notes"),
+            created_by_id=user.id,
+        ))
+        created += 1
+    db.commit()
+    return {"ok": True, "created": created, "message": f"{created} cobros registrados"}
+
+
+@router.delete("/insurance-collections/{collection_id}")
+def delete_insurance_collection(
+    collection_id: int,
+    user: User = Depends(require_perm("settlements.view")),
+    db: Session = Depends(get_db),
+):
+    """Delete an insurance collection record."""
+    c = clinic_scoped(db.query(InsuranceCollection).filter(InsuranceCollection.id == collection_id).first(), user)
+    if not c:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Cobro no encontrado")
+    db.delete(c)
+    db.commit()
+    return {"ok": True}
 
 
 # ─── Staff ─────────────────────────────────────────────────────────────────

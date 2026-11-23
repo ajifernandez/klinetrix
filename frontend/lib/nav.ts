@@ -45,6 +45,7 @@ const CLINIC: NavSection[] = [
       { label: 'Aseguradoras', href: '/admin/insurers', icon: IconShield, perm: ['insurance.manage', 'billing.view'] },
       { label: 'Facturas aseguradoras', href: '/admin/invoices', icon: IconFileText, perm: 'billing.view' },
       { label: 'Tarifas y servicios', href: '/admin/services', icon: IconClipboard, perm: 'services.manage' },
+      { label: 'Cobros de aseguradoras', href: '/admin/insurance-collections', icon: IconShield, perm: 'settlements.view' },
       { label: 'Liquidaciones', href: '/admin/settlements', icon: IconBarChart, perm: 'settlements.view' },
       { label: 'Autofacturas', href: '/admin/self-invoices', icon: IconFileText, perm: ['settlements.view', 'earnings.own'] },
     ],
