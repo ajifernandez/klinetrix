@@ -217,7 +217,7 @@
 - El endpoint público será: `POST /api/v1/webhooks/stripe-saas`
 
 **Limitaciones conocidas:**
-- La idempotencia usa memoria del proceso — se pierde al reiniciar el backend. Para producción, se necesitaría una tabla DB o Redis (P2).
+- ✅ RESUELTO (P2-9): La idempotencia ahora usa RedisStore — compartido entre réplicas con fallback a memoria.
 - `STRIPE_WEBHOOK_SECRET` no configurado → el webhook devuelve 400 con mensaje claro.
 
 ### P1-3: Implementar scheduler para run_billing() ✅ IMPLEMENTADO
@@ -402,7 +402,7 @@
 - A los 8 intentos fallidos, se loggea un warning para monitoreo.
 
 **Limitaciones conocidas:**
-- In-memory: se pierde al reiniciar el backend. Para producción con múltiples réplicas, migrar a Redis.
+- ✅ RESUELTO (P2-9): Rate limiting ahora usa RedisStore — compartido entre réplicas con fallback a memoria.
 - Atacantes con rotación de IP pueden eludir el límite. Se recomienda un WAF o Cloudflare en producción.
 
 ### P2-2: Deshabilitar OpenAPI docs en producción ✅ IMPLEMENTADO
@@ -501,7 +501,7 @@
 - La autorización se verifica en ambos pasos: crear el token y consumirlo.
 
 **Limitaciones conocidas:**
-- In-memory: los tokens se pierden al reiniciar el backend. Para producción con múltiples réplicas, migrar a Redis.
+- ✅ RESUELTO (P2-9): Tokens ahora usan RedisStore — compartido entre réplicas con fallback a memoria.
 - El paciente no puede solicitar su propio borrado a través del flujo de dos pasos (solo staff autorizado). El endpoint `/forget/{patient_id}` tampoco lo permite.
 
 ### P2-5: Añadir tracking de uso por add-on ✅ IMPLEMENTADO
@@ -632,8 +632,8 @@
 |-----------|--------|-----------------|---------|--------|
 | P0 | 5 tareas | ~10-14 horas | Demo comercial viable | ✅ 5/5 completadas |
 | P1 | 6 tareas | ~13-18 horas | Capacidad de cobrar | ✅ 6/6 completadas |
-| P2 | 9 tareas | ~16-22 horas | Crecimiento y retención | ✅ 9/9 completadas |
-| **Total** | **20 tareas** | **~40-56 horas** | **Producto comercialmente viable** | ✅ **20/20 completadas** |
+| P2 | 10 tareas | ~18-24 horas | Crecimiento, retención, escalabilidad y catálogo completo | ✅ 10/10 completadas |
+| **Total** | **21 tareas** | **~42-60 horas** | **Producto comercialmente viable, listo para producción y con catálogo de add-ons completo** | ✅ **21/21 completadas** |
 
 ---
 
@@ -641,7 +641,7 @@
 
 1. ✅ **Semana 1:** P0-1 a P0-5 (landing, Stripe, seed, email, video) → Demo viable
 2. ✅ **Semana 2:** P1-1 a P1-6 (gating, webhook, scheduler, upgrade, trial, emails) → Cobro viable
-3. ✅ **Semana 3:** P2-1 a P2-7 (seguridad, RGPD, tracking, pagos paciente, analytics) → Producto maduro
+3. ✅ **Semana 3:** P2-1 a P2-10 (seguridad, RGPD, tracking, pagos paciente, analytics, precios, Redis, catálogo add-ons) → Producto maduro, escalable y completo
 
 ---
 
@@ -704,13 +704,42 @@
 
 ---
 
+## P2-10: Routers dedicados para `calendar_sync` y `fhir_export` con gating ✅ IMPLEMENTADO
+
+**Impacto:** Sin routers dedicados, `calendar_sync` y `fhir_export` no tenían gating a nivel de router — cualquier petición alcanzaba la lógica de endpoint antes de verificar el add-on.
+**Archivos:** `backend/app/api/calendar_sync.py` (nuevo), `backend/app/api/fhir_export.py` (nuevo), `backend/app/api/api_v1.py`, `backend/app/api/agenda.py`, `backend/app/api/rgpd.py`
+**Tiempo estimado:** 2-3 horas → **Completado**
+
+**Lo implementado:**
+
+1. **`calendar_sync.py`** (90 líneas) — Router dedicado para sincronización de calendarios:
+   - `GET /ical-link` — Genera/retorna el token secreto iCal del usuario.
+   - `POST /ical-link/reset` — Rota el token (revoca suscripciones activas).
+   - `GET /ical/{token}.ics` — Feed público por token secreto (apps de calendario no envían headers de auth).
+   - Gating a nivel de router con `require_addon("calendar_sync")`.
+
+2. **`fhir_export.py`** (171 líneas) — Router dedicado para exportación FHIR R4:
+   - `GET /export/{patient_id}/fhir` — Genera un FHIR Bundle con Patient, Encounter, MedicationRequest y Consent resources.
+   - Gating a nivel de router con `require_addon("fhir_export")`.
+   - Audit log con `EXPORT_FHIR`.
+
+3. **`api_v1.py`** — Ambos routers registrados con `include_router(..., dependencies=[Depends(require_addon(...))])`.
+
+4. **`agenda.py`** y **`rgpd.py`** — Endpoints originales reemplazados por comentarios apuntando a los nuevos routers.
+
+**Comportamiento:**
+- Si la clínica no tiene el add-on activado, el router devuelve 402 inmediatamente sin ejecutar lógica de endpoint.
+- El endpoint `ical/{token}.ics` es público por token pero verifica `clinic_has_addon()` internamente como defensa en profundidad.
+- Los endpoints individuales mantienen su gating como capa secundaria.
+
+---
+
 ## PRÓXIMOS PASOS (fuera del plan original)
 
 Los siguientes items se han identificado como mejoras post-plan que no bloquean demos ni ventas:
 
 | Prioridad | Tarea | Impacto |
 |-----------|-------|---------|
-| P2 | Implementar routers para `calendar_sync` y `fhir_export` con gating | Completar catálogo add-ons |
 | P2 | Añadir CAPTCHA real al signup (actualmente solo honeypot) | Seguridad |
 | P2 | Configurar `STRIPE_WEBHOOK_SECRET` en `.env` y registrar URL en Stripe | Webhook funcional |
 | P2 | Emails de recordatorio de trial (día 10, 12, 14) | Conversión de trial a pago |

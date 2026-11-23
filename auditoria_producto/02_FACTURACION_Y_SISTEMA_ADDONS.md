@@ -182,8 +182,8 @@
 | `medical_imaging` | ✓ `require_addon()` en include_router (P1-1) | ✓ `require_addon()` en endpoints | ✓ Blindado (defensa en profundidad) |
 | `whatsapp_reminders` | ✓ `require_addon()` en include_router (P1-1) | ✓ `require_addon()` en endpoints | ✓ Blindado (defensa en profundidad) |
 | `online_booking` | ⚠️ Gating parcial en `consultations.py` | ✓ Dentro de endpoints | Parcial |
-| `calendar_sync` | ❌ Router no implementado | ❌ Sin gating | **BRECHA** (router pendiente) |
-| `fhir_export` | ❌ Router no implementado | ❌ Sin gating | **BRECHA** (router pendiente) |
+| `calendar_sync` | ✓ `require_addon()` en include_router (P2-10) | ✓ Dentro de endpoints | ✓ Blindado (defensa en profundidad) |
+| `fhir_export` | ✓ `require_addon()` en include_router (P2-10) | ✓ Dentro de endpoints | ✓ Blindado (defensa en profundidad) |
 | `patient_invoicing` | ❌ Sin gating | ❌ Sin gating | Bajo riesgo (0€) |
 
 ### Hallazgos actualizados
@@ -200,13 +200,17 @@
 
 El gating a nivel de router devuelve 402 inmediatamente sin ejecutar lógica de endpoint. Los endpoints individuales mantienen su gating como capa secundaria (defensa en profundidad).
 
-#### 🟡 Medio: 2 add-ons sin router implementado — `calendar_sync`, `fhir_export`
+#### ✅ RESUELTO (P2-10): Routers dedicados para `calendar_sync` y `fhir_export`
 
-**Problema:** `calendar_sync` y `fhir_export` no tienen routers implementados. Cuando se implementen, deberán incluir gating.
+**Estado anterior (Medio):** `calendar_sync` y `fhir_export` no tenían routers dedicados. Sus endpoints vivían en `agenda.py` y `rgpd.py` respectivamente, con gating solo a nivel de endpoint.
 
-**Impacto:** Bajo — los routers no existen aún, por lo que no hay exposición real.
+**Solución implementada:**
+- `calendar_sync.py` (90 líneas): Router dedicado con 3 endpoints — `GET /ical-link`, `POST /ical-link/reset`, `GET /ical/{token}.ics`. Gating a nivel de router con `require_addon("calendar_sync")`.
+- `fhir_export.py` (171 líneas): Router dedicado con 1 endpoint — `GET /export/{patient_id}/fhir`. Gating a nivel de router con `require_addon("fhir_export")`.
+- Ambos registrados en `api_v1.py` con `include_router(..., dependencies=[Depends(require_addon(...))])`.
+- Endpoints originales en `agenda.py` y `rgpd.py` reemplazados por comentarios apuntando a los nuevos routers.
 
-**Recomendación:** Añadir gating al implementar los routers.
+El gating a nivel de router devuelve 402 inmediatamente sin ejecutar lógica de endpoint, completando la defensa en profundidad para todos los add-ons con router.
 
 #### 🟢 Bajo: `patient_invoicing` sin gating (add-on gratuito)
 
@@ -292,8 +296,8 @@ Se requiere configurar `STRIPE_WEBHOOK_SECRET` en `.env`.
 | Severidad | Cantidad | Items |
 |-----------|----------|-------|
 | Crítico | 0 | — |
-| Alto | 2 | sin pasarela paciente, RELEASED_NOW bypass, 4 add-ons sin gating (calendar_sync, fhir_export, online_booking, patient_invoicing) |
-| Medio | 3 | IVA fijo, idempotency key, gating endpoint vs router (defensa en profundidad) |
-| Bajo | 0 | — |
+| Alto | 1 | RELEASED_NOW como bypass implícito |
+| Medio | 2 | IVA fijo, idempotency key, gating parcial (online_booking) |
+| Bajo | 1 | `patient_invoicing` sin gating (0€, intencional) |
 
-**Nota:** El hallazgo "9 add-ons sin gating" se ha reevaluado. De los 9, 4 ya tienen gating a nivel de endpoint (`patient_portal`, `lab_integration`, `medical_imaging`, `whatsapp_reminders`). Se ha añadido gating a nivel de `include_router()` para estos 4 como capa de defensa en profundidad (P1-1 implementado).
+**Nota:** El hallazgo "9 add-ons sin gating" se ha reevaluado. De los 9, 6 tienen gating a nivel de router con defensa en profundidad: `patient_portal`, `lab_integration`, `medical_imaging`, `whatsapp_reminders` (P1-1) y `calendar_sync`, `fhir_export` (P2-10). La pasarela de pago para pacientes se ha implementado con P2-6 (Stripe Payment Links). La idempotencia del webhook Stripe ahora usa RedisStore (P2-9).
