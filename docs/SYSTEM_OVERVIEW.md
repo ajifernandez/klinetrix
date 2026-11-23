@@ -1,455 +1,356 @@
-# Sistema Completo de Videoconsulta Médica
+# Telemed — Descripción General del Sistema
 
-## Overview
-
-Plataforma integral de telemedicina con autenticación segura, procesamiento de pagos, y videoconsultas en tiempo real.
-
-## 🏗️ Arquitectura del Sistema
-
-### Frontend (Next.js 14 - App Router)
-- **Landing Page**: Página principal en `/`
-- **Login Unificado**: `/login` - Redirige según rol del usuario
-- **Reserva de Citas**: `/reserva` y `/booking` - Sistema público de reservas
-- **Panel IT**: `/it/medical-professionals` - Gestión de profesionales médicos
-- **Panel Admin**: `/admin` - Gestión de pacientes y consultas
-  - `/admin/patients` - Listado de pacientes
-  - `/admin/consultations` - Gestión de consultas
-- **Panel Doctor**: `/doctor` - Dashboard médico completo
-  - `/doctor/patients` - Gestión de pacientes del doctor
-  - `/doctor/patients/[id]` - Detalle de paciente con historial
-  - `/doctor/consultations` - Consultas del doctor
-  - `/doctor/consultations/[id]` - Detalle de consulta
-  - `/doctor/agenda` - Agenda médica
-  - `/doctor/templates` - Plantillas clínicas
-  - `/doctor/payments` - Pagos recibidos
-  - `/doctor/new-consultation` - Crear nueva consulta
-- **Video Room**: `/video-room` - Sala de videoconsulta Jitsi
-
-### Backend (FastAPI)
-- **API REST**: Endpoints organizados por módulos
-- **Base de Datos**: PostgreSQL con encriptación AES-256
-- **Webhooks**: Stripe para procesamiento de pagos
-- **Generación de PDFs**: Exportación de historiales y consultas
-
-### Infraestructura
-- **Docker Compose**: Contenerización completa
-- **Nginx**: Reverse proxy con SSL
-- **Jitsi Meet**: Videoconferencia auto-hospedada (opcional)
-
-## 🔐 Sistema de Autenticación
-
-### Flujo Completo
-1. **Registro Privado**: Admin registra médico con token
-2. **Email Temporal**: Contraseña de un solo uso (24h)
-3. **Primer Login**: Obliga cambio de contraseña
-4. **Acceso Normal**: Login con email/contraseña
-5. **Reset Contraseña**: Flujo seguro por email
-
-### Endpoints de Autenticación
-```
-POST /api/v1/auth/register-medical-professional  # Registro privado (requiere token)
-POST /api/v1/auth/login-temporary              # Primer login con contraseña temporal
-POST /api/v1/auth/login                         # Login normal (redirige según rol)
-POST /api/v1/auth/change-password               # Cambiar contraseña
-POST /api/v1/auth/reset-password                # Solicitar reset
-POST /api/v1/auth/reset-password-confirm        # Confirmar reset
-GET  /api/v1/auth/me                           # Info usuario actual
-```
-
-### Roles y Redirección
-El sistema soporta múltiples roles con dashboards específicos:
-- **IT Admin** (`it_admin`): Redirige a `/it/medical-professionals`
-- **Admin Médico** (`medical_admin`, `admin`): Redirige a `/admin`
-- **Doctor** (`specialist`, `doctor`): Redirige a `/doctor`
-
-## 💳 Sistema de Pagos (Stripe)
-
-### Flujo de Pago
-1. **Crear Consulta**: Paciente agenda y paga
-2. **Checkout Session**: Stripe genera sesión de pago
-3. **Webhook**: Confirma pago y envía emails
-4. **Confirmación**: Consulta queda confirmada
-
-### Endpoints de Pagos
-```
-POST /api/v1/payments/checkout-session          # Crear sesión Stripe
-POST /api/v1/payments/webhook                  # Webhook Stripe
-GET  /api/v1/payments/doctor/payments          # Pagos del doctor
-GET  /api/v1/payments/consultations            # Listar consultas con pagos
-POST /api/v1/payments/consultations            # Crear consulta
-PUT  /api/v1/payments/consultations/{id}       # Actualizar consulta
-```
-
-### Eventos del Webhook
-- `checkout.session.completed`: Pago exitoso
-- `payment_intent.succeeded`: Pago confirmado
-- `payment_intent.payment_failed`: Pago fallido
-
-## 📹 Sistema de Videoconsultas (Jitsi)
-
-### Flujo de Video
-1. **Iniciar Consulta**: Médico genera sala Jitsi
-2. **Room Único**: Nombre seguro por consulta
-3. **Acceso Seguro**: Solo doctor y paciente autorizados
-4. **Finalizar**: Registro de timestamps
-
-### Endpoints de Video
-```
-POST /api/v1/video/consultations/{id}/start-video  # Iniciar video (genera sala Jitsi)
-POST /api/v1/video/consultations/{id}/end-video    # Finalizar video (registra timestamps)
-GET  /api/v1/video/consultations/{id}/video-info   # Info sala Jitsi
-```
-
-### Endpoints de Consultas
-```
-GET  /api/v1/consultations/public/doctors       # Listar doctores públicos
-POST /api/v1/consultations/public/book         # Reserva pública de cita
-POST /api/v1/consultations                     # Crear consulta (staff)
-GET  /api/v1/consultations/me                  # Mis consultas (paciente)
-```
-
-### Endpoints de Doctor
-```
-GET  /api/v1/doctor/patients                   # Listar pacientes del doctor
-GET  /api/v1/doctor/patients/{id}/history     # Historial clínico del paciente
-POST /api/v1/doctor/patients/{id}/history     # Crear registro clínico
-PUT  /api/v1/doctor/patients/{id}/history/{id} # Actualizar registro clínico
-DELETE /api/v1/doctor/patients/{id}/history/{id} # Eliminar registro clínico
-GET  /api/v1/doctor/consultations              # Consultas del doctor
-```
-
-### Endpoints de Admin
-```
-GET  /api/v1/admin/medical-professionals       # Listar profesionales médicos
-PATCH /api/v1/admin/medical-professionals/{id} # Actualizar profesional
-GET  /api/v1/admin/patients                    # Listar todos los pacientes
-GET  /api/v1/admin/consultations               # Listar todas las consultas
-PATCH /api/v1/admin/consultations/{id}         # Actualizar consulta
-```
-
-### Endpoints de Plantillas Clínicas
-```
-GET    /api/v1/templates                      # Listar plantillas
-POST   /api/v1/templates                      # Crear plantilla
-GET    /api/v1/templates/{id}                 # Obtener plantilla
-PUT    /api/v1/templates/{id}                 # Actualizar plantilla
-DELETE /api/v1/templates/{id}                 # Eliminar plantilla
-```
-
-### Endpoints de PDFs
-```
-GET /api/v1/pdf/patients/{id}/history/pdf                    # PDF historial completo
-GET /api/v1/pdf/consultations/{id}/pdf                       # PDF consulta
-GET /api/v1/pdf_clinica/patients/{id}/complaint/{id}/pdf     # PDF motivo específico
-GET /api/v1/pdf_clinica/patients/{id}/history/pdf            # PDF historial alternativo
-GET /api/v1/pdf_clinica/consultations/{id}/pdf                # PDF consulta alternativo
-```
-
-### Configuración Jitsi
-- **Dominio**: `JITSI_DOMAIN` (ej: meet.yourdomain.com)
-- **Rooms**: `Telemed_{id}_{random}`
-- **Integración**: Frontend con Jitsi External API
-
-## 📧 Sistema de Emails (SendGrid)
-
-### Tipos de Emails
-- **Contraseña Temporal**: Registro de médico
-- **Confirmación Consulta**: Pago exitoso
-- **Notificación Médico**: Nueva consulta agendada
-- **Reset Contraseña**: Recuperación de cuenta
-
-### Configuración
-```bash
-SENDGRID_API_KEY=SG.xxxxx
-SENDGRID_FROM_EMAIL=noreply@yourdomain.com
-```
-
-## 🗄️ Base de Datos
-
-### Tablas Principales
-```sql
-users              # Usuarios del sistema (médicos, admins, IT)
-  - id, email, hashed_password
-  - is_active, is_superuser, is_medical_professional
-  - role (it_admin, medical_admin, admin, specialist)
-  - full_name, license_number, specialty
-  - temporary_password, password_reset_token
-
-patients           # Pacientes (datos encriptados)
-  - id, full_name (encrypted), email (encrypted), phone (encrypted)
-  - created_at
-
-consultations      # Citas médicas
-  - id, patient_id, doctor_id
-  - consultation_type, specialty, reason_for_visit, notes
-  - scheduled_at, duration_minutes, status
-  - jitsi_room_name, jitsi_room_url
-  - started_at, ended_at
-
-payments           # Pagos Stripe
-  - id, consultation_id
-  - amount, currency, status
-  - stripe_payment_intent_id, stripe_session_id, stripe_customer_id
-  - refund_amount, stripe_refund_id
-
-clinical_records    # Historial clínico
-  - id, patient_id
-  - chief_complaint, background, assessment, plan
-  - allergies, medications
-  - created_at
-
-clinical_templates  # Plantillas clínicas
-  - id, name, description
-  - chief_complaint, background, assessment, plan
-  - allergies, medications
-  - created_by_id, created_at
-```
-
-### Encriptación
-- **Datos Pacientes**: AES-256 (Fernet)
-- **Contraseñas**: bcrypt
-- **Tokens**: JWT con expiración
-
-## 🚀 Despliegue
-
-### Comandos Make
-```bash
-make setup    # Generar .env y claves
-make deploy   # Iniciar todos los servicios
-make down     # Detener servicios
-make logs     # Ver logs
-make backup   # Backup encriptado
-```
-
-### Variables de Entorno
-```bash
-# Base de Datos
-POSTGRES_USER=telemed_user
-POSTGRES_PASSWORD=generated
-POSTGRES_DB=telemed_db
-
-# Seguridad
-SECRET_KEY=generated
-ENCRYPTION_KEY=generated
-
-# Stripe
-STRIPE_SECRET_KEY=sk_test_xxx
-STRIPE_WEBHOOK_SECRET=whsec_xxx
-
-# Email
-SENDGRID_API_KEY=SG.xxx
-SENDGRID_FROM_EMAIL=noreply@domain.com
-
-# Jitsi
-JITSI_DOMAIN=meet.yourdomain.com
-```
-
-## 🔄 Flujo Completo del Usuario
-
-### 1. Registro de Médico
-```bash
-curl -X POST http://localhost:8080/api/v1/auth/register-medical-professional \
-  -H "Content-Type: application/json" \
-  -d '{
-    "email": "doctor@hospital.com",
-    "full_name": "Dr. Juan Pérez",
-    "license_number": "MED-12345",
-    "specialty": "Cardiología",
-    "registration_token": "token-seguro"
-  }'
-```
-
-### 2. Paciente Agenda Consulta
-```bash
-curl -X POST http://localhost:8080/api/v1/payments/consultations \
-  -H "Content-Type: application/json" \
-  -H "Authorization: Bearer TOKEN" \
-  -d '{
-    "patient_id": 1,
-    "doctor_id": 1,
-    "specialty": "Cardiología",
-    "scheduled_at": "2026-02-10T10:00:00Z"
-  }'
-```
-
-### 3. Crear Sesión de Pago
-```bash
-curl -X POST http://localhost:8080/api/v1/payments/checkout-session \
-  -H "Content-Type: application/json" \
-  -d '{
-    "consultation_id": 1,
-    "success_url": "https://yourdomain.com/success",
-    "cancel_url": "https://yourdomain.com/cancel"
-  }'
-```
-
-### 4. Iniciar Videoconsulta
-```bash
-curl -X POST http://localhost:8080/api/v1/video/consultations/1/start-video \
-  -H "Authorization: Bearer TOKEN_DOCTOR"
-```
-
-## 📊 Monitorización y Mantenimiento
-
-### Logs
-```bash
-make logs  # Todos los servicios
-docker logs telemed_backend  # Solo backend
-docker logs telemed_frontend  # Solo frontend
-```
-
-### Backups
-```bash
-make backup  # Backup encriptado
-# Restaurar:
-openssl enc -d -aes-256-cbc -in backups/db_backup_*.sql.gz.enc \
-  -pass pass:SECRET_KEY | gunzip > restore.sql
-```
-
-### Health Checks
-```bash
-curl http://localhost:8080/api/health  # Backend health
-curl http://localhost:8080/app          # Frontend health
-```
-
-## 🔧 Configuración Avanzada
-
-### Jitsi Self-Hosted
-```bash
-# Instalar Jitsi Meet Docker
-git clone https://github.com/jitsi/docker-jitsi-meet
-cd docker-jitsi-meet
-cp env.example .env
-# Configurar .env con tu dominio
-./gen-passwords.sh
-docker-compose up -d
-```
-
-**Repository**: https://github.com/jitsi/docker-jitsi-meet
-**Guide**: See [Jitsi Integration Guide](docs/JITSI_INTEGRATION.md)
-
-### SSL con Let's Encrypt
-```bash
-# En producción
-certbot --nginx -d yourdomain.com -d app.yourdomain.com
-```
-
-### Rate Limiting
-```nginx
-# En nginx/conf.d/default.conf
-limit_req_zone $binary_remote_addr zone=api:10m rate=10r/s;
-
-location /api/ {
-    limit_req zone=api burst=20 nodelay;
-    proxy_pass http://backend:8000;
-}
-```
-
-## 🛡️ Consideraciones de Seguridad
-
-### RGPD Cumplimiento
-- **Datos Encriptados**: Nombre, email, teléfono pacientes
-- **Audit Trail**: Todos los accesos registrados
-- **Retención**: Política de borrado automática
-
-### Seguridad de Red
-- **HTTPS/TLS**: Todo el tráfico encriptado
-- **Webhooks**: Verificación de firma Stripe
-- **JWT**: Tokens con expiración corta
-
-### Best Practices
-- **Environment Variables**: Secrets fuera del código
-- **Docker**: Contenedores no root
-- **PostgreSQL**: Usuario dedicado con permisos mínimos
-
-## 📋 Funcionalidades Adicionales
-
-### Historial Clínico
-- Registros médicos completos por paciente
-- Campos: motivo de consulta, antecedentes, evaluación, plan de tratamiento
-- Gestión de alergias y medicamentos
-- Múltiples registros por paciente con timestamps
-- Exportación a PDF profesional
-
-### Plantillas Clínicas
-- Creación de plantillas reutilizables
-- Plantillas personalizadas por médico
-- Uso rápido en nuevas consultas
-- Gestión completa (CRUD) de plantillas
-
-### Generación de PDFs
-- Exportación de historiales clínicos completos
-- Exportación de consultas con toda la información
-- Formato profesional para archivo médico
-- Múltiples formatos disponibles
-
-### Sistema de Reservas Públicas
-- Reserva de citas sin necesidad de cuenta
-- Selección de médico y especialidad
-- Integración directa con sistema de pagos
-- Confirmación por email automática
-
-## 📈 Escalabilidad
-
-### Horizontal Scaling
-```yaml
-# docker-compose.prod.yml
-services:
-  backend:
-    replicas: 3
-  frontend:
-    replicas: 2
-  nginx:
-    # Load balancing configuration
-```
-
-### Database Scaling
-- **Read Replicas**: Para consultas de lectura
-- **Connection Pooling**: PgBouncer
-- **Backups**: Incrementales diarios
-
-## 🚨 Troubleshooting
-
-### Issues Comunes
-1. **Backend no inicia**: Verificar variables de entorno
-2. **Pago fallido**: Revisar webhook secret
-3. **Video no funciona**: Configurar dominio Jitsi
-4. **Email no llega**: Verificar API key SendGrid
-
-### Debug Commands
-```bash
-# Verificar conexión DB
-docker exec -it telemed_db psql -U telemed_user telemed_db
-
-# Verificar variables de entorno
-docker exec telemed_backend env | grep -E "(STRIPE|SENDGRID|JITSI)"
-
-# Test webhook Stripe
-stripe listen --forward-to localhost:8080/api/v1/payments/webhook
-```
-
-## 📝 Próximos Features
-
-- **Scheduling Avanzado**: Calendario con disponibilidad y bloqueos
-- **File Sharing**: Documentos médicos seguros
-- **Prescriptions**: Recetas electrónicas
-- **Multi-language**: Soporte multiidioma
-- **Notificaciones Push**: Alertas en tiempo real
-- **Analytics**: Dashboard de métricas y estadísticas
+**Última actualización:** Noviembre 2026 (40 tareas implementadas)
 
 ---
 
-**Estado Actual**: ✅ Sistema funcional y listo para producción
+## Qué es Telemed
 
-**Componentes Activos**:
-- ✅ Sistema multi-rol (IT, Admin, Doctor)
-- ✅ Autenticación completa con contraseñas temporales
-- ✅ Procesamiento de pagos Stripe
-- ✅ Videoconsultas Jitsi
-- ✅ Historial clínico completo
-- ✅ Plantillas clínicas personalizables
-- ✅ Generación de PDFs
-- ✅ Reservas públicas de citas
-- ✅ Emails transaccionales
-- ✅ Base de datos segura con cifrado AES-256
-- ✅ Despliegue Docker completo
+Telemed es una **plataforma SaaS multi-tenant** para gestión de clínicas y telemedicina. Permite a clínicas pequeñas y medianas gestionar pacientes, consultas, historia clínica, recetas, facturación y videoconsultas desde un único sistema en la nube.
+
+El modelo de negocio es **suscripción mensual** con 3 planes (Starter, Professional, Business) y add-ons opcionales (WhatsApp, portal del paciente, laboratorios, imágenes médicas, etc.).
+
+---
+
+## 🏗️ Arquitectura
+
+### Stack tecnológico
+
+| Capa | Tecnología |
+|------|-----------|
+| **Frontend** | Next.js 14 (App Router) + TypeScript + Tailwind CSS |
+| **Backend** | FastAPI + Python 3.11+ |
+| **Base de datos** | PostgreSQL 15 con cifrado AES-256 (Fernet) en datos de pacientes |
+| **Video** | Jitsi Meet auto-hospedado (Prosody + Jicofo + JVB) |
+| **Pagos** | Stripe (SaaS + paciente→clínica) |
+| **Email** | Postmark/SMTP con templates profesionales |
+| **Cache** | Redis (opcional, para multi-replica) |
+| **Infraestructura** | Docker Compose + Nginx (reverse proxy con TLS) |
+
+### Modelo multi-tenant
+
+Cada clínica es un **tenant aislado** con:
+- Propio plan de suscripción (Starter/Professional/Business)
+- Propio conjunto de usuarios (médicos, administrativos, pacientes)
+- Propios datos clínicos, facturación y configuración
+- Aislamiento garantizado por middleware de tenant en cada request
+
+---
+
+## 👥 Roles y Permisos
+
+| Rol | Descripción | Acceso |
+|-----|-------------|--------|
+| **Superadmin** (it_admin) | IT admin de la plataforma | Todo: gestión de clínicas, planes, add-ons, analytics SaaS, soporte, DPO |
+| **Owner** | Propietario de la clínica | Todo dentro de su clínica |
+| **Medical Admin** | Admin médico de la clínica | Pacientes, consultas, facturación, analytics |
+| **Doctor** (specialist) | Médico/especialista | Historia clínica, agenda, recetas, videoconsultas |
+| **Recepcionista** | Administrativo de la clínica | Agenda, pacientes, facturación (sin historia clínica) |
+| **Paciente** | Paciente registrado | Portal del paciente (con add-on) |
+
+---
+
+## 📁 Estructura del Backend
+
+```
+backend/app/
+├── main.py                 # FastAPI app, lifespan, seed de datos
+├── api/                    # Rutas API v1
+│   ├── auth.py             # Login, registro, reset password, rate limiting
+│   ├── signup.py           # Registro SaaS de clínicas (con Turnstile)
+│   ├── admin.py            # Panel admin de clínica
+│   ├── billing.py          # Facturación SaaS, my-plan, prorate
+│   ├── clinic.py           # Configuración de clínica, tarjeta demo
+│   ├── consultations.py    # CRUD de consultas
+│   ├── doctor.py           # Historia clínica, recetas, video
+│   ├── payments.py         # Pagos paciente→clínica, Payment Links
+│   ├── video.py            # Salas Jitsi
+│   ├── templates.py        # Plantillas clínicas
+│   ├── pdf_clinica.py      # Generación de PDFs
+│   ├── financial.py        # Analytics financiero, dashboard stats
+│   ├── platform.py         # Superadmin: gestión de clínicas, analytics SaaS
+│   ├── billing.py          # Superadmin: facturación
+│   ├── plans.py            # Superadmin: gestión de planes
+│   ├── addons.py           # Superadmin: gestión de add-ons
+│   ├── rgpd.py             # RGPD: export ZIP, borrado, consentimiento, DPO
+│   ├── monitoring.py       # Status page, health checks
+│   ├── webhooks.py         # Webhook Stripe SaaS
+│   ├── support.py          # Tickets de soporte
+│   ├── calendar_sync.py    # iCal sync (con gating)
+│   ├── fhir_export.py      # Export FHIR R4 (con gating)
+│   ├── portal.py           # Portal del paciente (con gating)
+│   ├── labs.py             # Laboratorios (con gating)
+│   ├── imaging.py          # Imágenes médicas (con gating)
+│   ├── whatsapp_bulk.py    # WhatsApp bulk (con gating)
+│   ├── import_csv.py       # Importación CSV
+│   └── api_v1.py           # Router principal con gating de add-ons
+├── core/
+│   ├── config.py           # Settings, variables de entorno
+│   ├── security.py         # JWT, bcrypt, Fernet encryption
+│   ├── database.py         # Sesión de base de datos
+│   ├── permissions.py      # RBAC, gating de add-ons, trial check
+│   └── tenant_middleware.py # Aislamiento multi-tenant
+├── models/                 # SQLAlchemy ORM
+│   ├── user.py             # Usuarios + pacientes (cifrados)
+│   ├── clinic.py           # Clínicas, planes, add-ons
+│   ├── consultation.py     # Consultas
+│   ├── history.py          # Historia clínica
+│   ├── prescription.py     # Recetas
+│   ├── consent.py          # Consentimientos RGPD
+│   ├── insurance.py        # Seguros
+│   ├── saas.py             # Facturación SaaS
+│   ├── addon.py            # Add-ons y uso
+│   ├── plan.py             # Planes de suscripción
+│   ├── audit.py            # Audit log
+│   ├── extras.py           # Status incidents, DPO register, support tickets
+│   └── clinic_ops.py       # Operaciones de clínica
+├── services/
+│   ├── email.py            # Envío de emails (con templates profesionales)
+│   ├── email_templates.py  # 10 templates HTML profesionales
+│   ├── gateway.py          # Stripe gateway + FakeGateway
+│   ├── saas_billing.py     # Facturación SaaS
+│   ├── billing.py          # Prorate, facturación clínica-paciente
+│   ├── reminder_scheduler.py # Scheduler de recordatorios + billing auto
+│   ├── redis_store.py      # Redis con fallback a memoria
+│   ├── audit.py            # Audit log service
+│   ├── pdfs.py             # Generación de PDFs
+│   ├── records.py          # Historial clínico
+│   ├── usage_tracker.py    # Tracking de uso por add-on
+│   ├── commercial_seed.py  # Seed de datos comerciales para demo
+│   └── demo_seed.py        # Seed de datos de prueba
+└── schemas/                # Pydantic models
+    ├── plan.py             # Planes, add-ons, usage
+    ├── consultation.py     # Consultas, payment links
+    ├── financial.py        # Dashboard stats
+    └── ...
+```
+
+---
+
+## 🌐 Estructura del Frontend
+
+```
+frontend/app/
+├── page.tsx                # Landing page comercial (rediseñada)
+├── contact/page.tsx        # Página de contacto
+├── privacidad/page.tsx     # Política de privacidad (RGPD)
+├── terminos/page.tsx       # Términos y condiciones
+├── status/page.tsx         # Status page pública
+├── login/page.tsx          # Login unificado
+├── signup/page.tsx         # Registro SaaS (con Turnstile)
+├── reserva/                # Reserva pública de citas
+├── booking/                # Reserva alternativa
+├── video-room/             # Sala de videoconsulta Jitsi
+│
+├── admin/                  # Panel de la clínica
+│   ├── page.tsx            # Dashboard
+│   ├── dashboard/page.tsx  # Analytics (5 métricas)
+│   ├── patients/           # Gestión de pacientes
+│   ├── consultations/      # Gestión de consultas
+│   ├── settings/           # Configuración de clínica
+│   ├── subscription/       # Plan y facturación (con prorate)
+│   ├── pending-emails/     # Panel de emails pendientes (demo)
+│   ├── audit-logs/         # Audit log con filtros
+│   ├── support/            # Tickets de soporte
+│   └── import/             # Importación CSV
+│
+├── doctor/                 # Panel del médico
+│   ├── patients/           # Pacientes del doctor
+│   ├── consultations/      # Consultas del doctor
+│   ├── agenda/             # Agenda médica
+│   ├── templates/          # Plantillas clínicas
+│   └── payments/           # Pagos recibidos
+│
+├── superadmin/             # Panel IT admin (superadmin)
+│   ├── page.tsx            # Dashboard SaaS
+│   ├── analytics/page.tsx  # Analytics SaaS (MRR, churn, cohort, etc.)
+│   ├── clinics/            # Gestión de clínicas
+│   ├── clinics/[id]/page.tsx # Detalle de clínica (con datos fiscales, add-ons trial)
+│   ├── billing/            # Facturación SaaS
+│   ├── plans/              # Gestión de planes
+│   ├── addons/             # Gestión de add-ons
+│   ├── support/            # Gestión de tickets de soporte
+│   ├── status/             # Gestión de status page
+│   └── dpo-register/       # Registro DPO (Art. 30 RGPD)
+│
+└── components/
+    ├── ui/                 # Componentes reutilizables (modo oscuro)
+    └── superadmin/         # Componentes del superadmin
+```
+
+---
+
+## 💳 Sistema de Facturación
+
+### Facturación SaaS (clínica → plataforma)
+
+- **3 planes:** Starter (29€), Professional (79€), Business (149€)
+- **Trial de 14 días** con plan Professional sin tarjeta
+- **Webhook Stripe** para eventos de pago (5 eventos)
+- **Scheduler automático** para generar facturas mensuales
+- **Self-service upgrade** con prorrateo automático
+- **Datos fiscales obligatorios** antes de upgrade a plan de pago
+
+### Facturación clínica-paciente
+
+- **Stripe Payment Links** para pagos sin cuenta
+- **Facturas PDF** con numeración correlativa
+- **Webhook** para procesar pagos completados
+
+### Add-ons
+
+10+ add-ons disponibles con gating a nivel de router + endpoints:
+- WhatsApp reminders, portal del paciente, laboratorios, imágenes médicas
+- Calendar sync (iCal), FHIR export, online booking, firma biométrica, etc.
+- **Trial individual de 14 días** por add-on (desde superadmin)
+- **Add-ons gratuitos durante trial global** de la clínica
+
+---
+
+## 🔐 Seguridad
+
+- **Cifrado AES-256** (Fernet) en nombre, email, teléfono de pacientes
+- **bcrypt** para contraseñas
+- **JWT** con expiración de 30 minutos
+- **Rate limiting** por IP en login (10 intentos/hora)
+- **Cloudflare Turnstile** en signup (protección anti-bot)
+- **RBAC** con 6 roles y permisos granulares
+- **Aislamiento multi-tenant** por middleware
+- **Audit log** con filtros avanzados
+- **OpenAPI docs** deshabilitadas en producción (`ENV=production`)
+- **Redis** para datos compartidos entre réplicas (rate limiting, tokens, idempotencia)
+
+---
+
+## 🛡️ Cumplimiento RGPD
+
+- **Export ZIP** de datos del paciente (Art. 20 — portabilidad)
+- **Borrado en dos pasos** con token seguro (Art. 17 — derecho al olvido)
+- **Consentimiento explícito** obligatorio antes de crear historia clínica
+- **Registro DPO** (Art. 30 — registro de procesamiento de datos)
+- **Páginas legales públicas:** /privacidad (9 secciones), /terminos (14 secciones)
+- **Banner de cookies** con persistencia en localStorage
+- **Cifrado de datos** en reposo y en tránsito
+
+---
+
+## 📹 Videoconsultas (Jitsi)
+
+- Salas Jitsi auto-generadas por consulta
+- Nombres de sala criptográficamente seguros
+- Integración con frontend vía Jitsi External API
+- Documentación detallada en [JITSI_INTEGRATION.md](./JITSI_INTEGRATION.md)
+
+---
+
+## 📧 Email
+
+- **10 templates profesionales** con branding de la clínica
+- **Postmark/SMTP** como provider
+- **DevEmailService** para desarrollo (panel de emails pendientes)
+- **Recordatorios de trial** automáticos (días 10, 12, 14)
+
+---
+
+## 📊 Status Page
+
+- **Página pública** en `/status` con estado de 6 servicios
+- **Panel de gestión** en `/superadmin/status` para crear/incidentar
+- **Auto-refresh** cada 30 segundos
+- **Indicador general** calculado automáticamente
+
+---
+
+## 🎫 Soporte
+
+- **Sistema de tickets integrado** dentro de la app
+- **Panel de clínicas** para crear/ver tickets
+- **Panel de superadmin** para gestionar todos con filtros y stats
+
+---
+
+## 🗄️ Base de Datos
+
+### Tablas principales
+
+```
+users              # Usuarios (médicos, admins, IT, pacientes)
+patients           # Pacientes (datos cifrados AES-256)
+clinics            # Clínicas (multi-tenant)
+consultations      # Consultas/citas
+clinical_records   # Historia clínica
+prescriptions      # Recetas electrónicas
+consents           # Consentimientos RGPD
+invoices           # Facturas SaaS
+clinic_addons      # Add-ons contratados por clínica
+addon_usage        # Tracking de uso por add-on
+audit_log          # Registro de auditoría
+status_incidents   # Incidencias de status page
+data_processing    # Registro DPO (Art. 30 RGPD)
+support_tickets    # Tickets de soporte
+```
+
+---
+
+## 🚀 Comandos de Desarrollo
+
+```bash
+make setup              # Generar .env y claves de cifrado
+make multidebug         # Stack completo (db + backend debugger + frontend)
+make debug              # Solo backend con debugpy
+make debug-frontend     # Solo Next.js dev server
+make unit-tests         # Ejecutar pytest
+make lint               # flake8, black, isort
+make deploy             # Iniciar todos los servicios Docker
+make down               # Detener servicios
+make logs               # Ver logs
+```
+
+---
+
+## 📋 Variables de Entorno Clave
+
+```bash
+# Base de datos
+DATABASE_URL=postgresql+asyncpg://user:pass@host/dbname
+
+# Seguridad
+SECRET_KEY=jwt_secret
+ENCRYPTION_KEY=fernet_key
+ENV=development          # "production" deshabilita OpenAPI docs
+
+# Stripe
+STRIPE_SECRET_KEY=sk_test_...
+STRIPE_WEBHOOK_SECRET=whsec_...
+NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=pk_test_...
+
+# Email
+EMAIL_PROVIDER=smtp      # "smtp" o "postmark"
+SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD
+# o
+POSTMARK_TOKEN=...
+
+# Jitsi
+JITSI_DOMAIN=meet.yourdomain.com
+
+# Redis (opcional, para multi-replica)
+REDIS_URL=redis://localhost:6379/0
+
+# Cloudflare Turnstile
+TURNSTILE_SITE_KEY=...
+TURNSTILE_SECRET_KEY=...
+NEXT_PUBLIC_TURNSTILE_SITE_KEY=...
+```
+
+---
+
+## 📈 Estado Actual
+
+**Veredicto:** ✅ Listo para demos comerciales (9/10)
+
+**40 tareas implementadas:**
+- P0-1 a P0-5: Demo comercial viable (landing, Stripe, seed, email, video)
+- P1-1 a P1-6: Capacidad de cobrar (gating, webhook, scheduler, upgrade, trial, emails)
+- P2-1 a P2-28: Producto maduro (seguridad, RGPD, analytics, modo oscuro, soporte, etc.)
+
+**Documentación de auditoría:** Ver [`auditoria_producto/`](../auditoria_producto/) para el análisis detallado.

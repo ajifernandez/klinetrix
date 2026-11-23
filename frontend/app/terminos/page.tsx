@@ -1,27 +1,274 @@
 import Link from 'next/link'
 
-export const metadata = { title: 'Términos de uso — Telemed' }
-
-export default function Page() {
+export default function TermsPage() {
   return (
-    <div className="min-h-screen bg-surface-50">
-      <div className="max-w-3xl mx-auto px-6 py-10">
-        <Link href="/" className="text-sm text-brand-600 hover:underline">← Inicio</Link>
-        <h1 className="mt-4 text-2xl font-bold text-surface-900">Términos de uso</h1>
-        <div className="mt-6 space-y-4 text-sm leading-relaxed text-surface-700 [&_h2]:text-base [&_h2]:font-semibold [&_h2]:text-surface-900 [&_h2]:mt-6">
-          <h2>Objeto</h2>
-          <p>Telemed es una plataforma de gestión clínica en la nube (agenda, historia clínica, recetas, documentos, facturación y servicios opcionales). El acceso está reservado a clínicas contratantes, a su personal y a sus pacientes.</p>
-          <h2>Responsabilidades</h2>
-          <p>Cada clínica es responsable del contenido clínico y de los datos que introduce, de mantener la confidencialidad de las credenciales de su personal y de cumplir la normativa sanitaria y de protección de datos que le aplica. La plataforma no sustituye el criterio profesional del facultativo.</p>
-          <h2>Suscripción y pagos</h2>
-          <p>El servicio se factura mensualmente según el plan, las licencias de facultativo y los servicios adicionales contratados. El pago se realiza únicamente con tarjeta. El impago reiterado puede suponer la suspensión del acceso hasta regularizar la deuda; los datos se conservan.</p>
-          <h2>Disponibilidad</h2>
-          <p>Se realizan copias de seguridad diarias. No se garantiza disponibilidad ininterrumpida; las ventanas de mantenimiento se anunciarán con antelación siempre que sea posible.</p>
-          <h2>Datos al finalizar</h2>
-          <p>Al terminar el contrato, la clínica puede exportar sus datos. Transcurrido un plazo razonable, se eliminarán de los sistemas de Telemed salvo obligación legal de conservación.</p>
+    <div className="min-h-screen bg-white dark:bg-surface-900">
+      {/* Navigation */}
+      <nav className="border-b border-surface-200 dark:border-surface-700">
+        <div className="max-w-5xl mx-auto px-6 h-16 flex items-center justify-between">
+          <Link href="/" className="flex items-center gap-3">
+            <div className="w-8 h-8 bg-brand-600 rounded-lg flex items-center justify-center">
+              <svg className="w-5 h-5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M4 4v6a8 8 0 0 0 16 0V4" />
+                <circle cx="20" cy="16" r="2" />
+                <path d="M20 18v2a4 4 0 0 1-4 4h-2a4 4 0 0 1-4-4v-1" />
+              </svg>
+            </div>
+            <span className="text-lg font-semibold text-surface-900 dark:text-white">Telemed</span>
+          </Link>
+          <Link href="/" className="text-sm text-surface-600 dark:text-surface-300 hover:text-surface-900 dark:hover:text-white transition-colors">
+            Volver al inicio
+          </Link>
         </div>
-        <p className="mt-10 text-xs text-surface-400">Última actualización: noviembre de 2026. Texto base orientativo: debe revisarlo el responsable legal de cada clínica.</p>
-      </div>
+      </nav>
+
+      {/* Content */}
+      <main className="max-w-4xl mx-auto px-6 py-16">
+        <h1 className="text-3xl font-bold text-surface-900 dark:text-white mb-2">Términos y Condiciones</h1>
+        <p className="text-sm text-surface-500 dark:text-surface-400 mb-12">
+          Última actualización: 23 de noviembre de 2026
+        </p>
+
+        <section className="mb-10">
+          <h2 className="text-xl font-semibold text-surface-900 dark:text-white mb-4">1. Partes y objeto</h2>
+          <div className="prose prose-sm dark:prose-invert text-surface-700 dark:text-surface-300 space-y-2">
+            <p>
+              Estos Términos y Condiciones regulan el uso de la plataforma de telemedicina y gestión clínica 
+              &quot;Telemed&quot; (&quot;la Plataforma&quot;) proporcionada por <strong>Telemed S.L.</strong> (&quot;Telemed&quot; o &quot;el Proveedor&quot;).
+            </p>
+            <p>
+              Al registrarse y utilizar la Plataforma, usted (&quot;el Cliente&quot; o &quot;la Clínica&quot;) acepta 
+              estos términos en su totalidad. Si no está de acuerdo, no debe utilizar el servicio.
+            </p>
+          </div>
+        </section>
+
+        <section className="mb-10">
+          <h2 className="text-xl font-semibold text-surface-900 dark:text-white mb-4">2. Descripción del servicio</h2>
+          <div className="prose prose-sm dark:prose-invert text-surface-700 dark:text-surface-300 space-y-2">
+            <p>Telemed es una plataforma SaaS que proporciona:</p>
+            <ul className="list-disc pl-6 space-y-1">
+              <li>Gestión de pacientes y historia clínica electrónica.</li>
+              <li>Agenda de citas y recordatorios automáticos.</li>
+              <li>Videoconsultas seguras mediante Jitsi Meet auto-alojado.</li>
+              <li>Recetas electrónicas e informes clínicos.</li>
+              <li>Facturación y gestión de pagos.</li>
+              <li>Gestión de consentimientos RGPD.</li>
+              <li>Módulos opcionales (add-ons): laboratorios, imágenes médicas, WhatsApp, firma biométrica, etc.</li>
+            </ul>
+            <p className="mt-2">
+              El servicio está dirigido a clínicas y profesionales sanitarios registrados. No está destinado al uso 
+              por pacientes individuales directamente (los pacientes acceden mediante invitación de su clínica).
+            </p>
+          </div>
+        </section>
+
+        <section className="mb-10">
+          <h2 className="text-xl font-semibold text-surface-900 dark:text-white mb-4">3. Registro y cuenta</h2>
+          <div className="prose prose-sm dark:prose-invert text-surface-700 dark:text-surface-300 space-y-2">
+            <p>Para acceder al servicio:</p>
+            <ul className="list-disc pl-6 space-y-1">
+              <li>Debe proporcionar datos veraces y completos de su clínica.</li>
+              <li>Debe ser un profesional sanitario o representante legal de una clínica.</li>
+              <li>Debe mantener la confidencialidad de sus credenciales de acceso.</li>
+              <li>Es responsable de todas las actividades realizadas bajo su cuenta.</li>
+            </ul>
+            <p className="mt-2">
+              Telemed se reserva el derecho a denegar o suspender el acceso si detecta uso fraudulento, 
+              actividades ilegales o incumplimiento de estos términos.
+            </p>
+          </div>
+        </section>
+
+        <section className="mb-10">
+          <h2 className="text-xl font-semibold text-surface-900 dark:text-white mb-4">4. Período de prueba (Trial)</h2>
+          <div className="prose prose-sm dark:prose-invert text-surface-700 dark:text-surface-300 space-y-2">
+            <p>
+              Al registrarse, su clínica accede a un período de prueba de <strong>14 días</strong> con el plan 
+              Professional y todos los add-ons disponibles. Durante el trial:
+            </p>
+            <ul className="list-disc pl-6 space-y-1">
+              <li>No se requiere tarjeta de pago.</li>
+              <li>Tiene acceso completo a todas las funcionalidades.</li>
+              <li>Al expirar el trial, si no ha añadido una tarjeta de pago, la clínica será suspendida tras 7 días de gracia.</li>
+              <li>Si ha añadido una tarjeta, se activará automáticamente el plan contratado.</li>
+            </ul>
+          </div>
+        </section>
+
+        <section className="mb-10">
+          <h2 className="text-xl font-semibold text-surface-900 dark:text-white mb-4">5. Suscripción y pagos</h2>
+          <div className="prose prose-sm dark:prose-invert text-surface-700 dark:text-surface-300 space-y-2">
+            <p>
+              El servicio se presta bajo modelo de suscripción mensual. Los planes disponibles y sus precios 
+              se muestran en la landing page y pueden modificarse con previo aviso.
+            </p>
+            <ul className="list-disc pl-6 space-y-1">
+              <li>El cobro se realiza de forma automática mediante Stripe.</li>
+              <li>Los add-ons se facturan según su modelo de pricing (fijo o por uso).</li>
+              <li>Si el pago falla, se realizarán reintentos automáticos. Si persiste el fallo, el servicio se suspenderá.</li>
+              <li>Los cambios de plan se prorratean automáticamente para los días restantes del mes.</li>
+              <li>No se realizan reembolsos por los días ya consumidos del período de facturación.</li>
+            </ul>
+          </div>
+        </section>
+
+        <section className="mb-10">
+          <h2 className="text-xl font-semibold text-surface-900 dark:text-white mb-4">6. Obligaciones del cliente</h2>
+          <div className="prose prose-sm dark:prose-invert text-surface-700 dark:text-surface-300 space-y-2">
+            <p>El Cliente se compromete a:</p>
+            <ul className="list-disc pl-6 space-y-1">
+              <li>Utilizar la Plataforma exclusivamente para fines legítimos de gestión clínica.</li>
+              <li>Cumplir la legislación sanitaria aplicable (Ley 41/2002, Ley 14/1986, etc.).</li>
+              <li>Obtener los consentimientos necesarios de los pacientes antes de tratar sus datos.</li>
+              <li>No utilizar la Plataforma para actividades que violen derechos de terceros.</li>
+              <li>Mantener actualizados los datos fiscales para la facturación legal.</li>
+              <li>No intentar reverse-engineer, copiar o redistribuir la Plataforma.</li>
+            </ul>
+          </div>
+        </section>
+
+        <section className="mb-10">
+          <h2 className="text-xl font-semibold text-surface-900 dark:text-white mb-4">7. Propiedad intelectual</h2>
+          <div className="prose prose-sm dark:prose-invert text-surface-700 dark:text-surface-300 space-y-2">
+            <p>
+              La Plataforma, incluyendo su código fuente, diseño, marca y contenido, es propiedad exclusiva de Telemed. 
+              El Cliente obtiene una licencia no exclusiva, no transferible y revocable para usar el servicio según estos términos.
+            </p>
+            <p>
+              Los datos clínicos, pacientes y contenido generado por el Cliente pertenecen al Cliente. Telemed no 
+              reclama propiedad sobre los datos del Cliente.
+            </p>
+          </div>
+        </section>
+
+        <section className="mb-10">
+          <h2 className="text-xl font-semibold text-surface-900 dark:text-white mb-4">8. Protección de datos</h2>
+          <div className="prose prose-sm dark:prose-invert text-surface-700 dark:text-surface-300 space-y-2">
+            <p>
+              Telemed actúa como <strong>responsable del tratamiento</strong> de los datos de los usuarios de la plataforma 
+              (doctores, administrativos) y como <strong>subresponsable</strong> de los datos de los pacientes gestionados 
+              por las clínicas.
+            </p>
+            <p>
+              Para más detalles sobre cómo tratamos sus datos, consulte nuestra{' '}
+              <Link href="/privacidad" className="text-brand-600 hover:underline">Política de Privacidad</Link>.
+            </p>
+            <p>
+              El Cliente, como responsable de la clínica, es el responsable principal del tratamiento de los datos 
+              de sus pacientes y debe cumplir con sus obligaciones bajo el RGPD y la LOPDGDD.
+            </p>
+          </div>
+        </section>
+
+        <section className="mb-10">
+          <h2 className="text-xl font-semibold text-surface-900 dark:text-white mb-4">9. Disponibilidad y SLA</h2>
+          <div className="prose prose-sm dark:prose-invert text-surface-700 dark:text-surface-300 space-y-2">
+            <p>
+              Telemed se compromete a mantener una disponibilidad del servicio del <strong>99.5%</strong> mensual, 
+              excluyendo períodos de mantenimiento programado.
+            </p>
+            <ul className="list-disc pl-6 space-y-1">
+              <li>El mantenimiento programado se anunciará con al menos 48 horas de antelación.</li>
+              <li>En caso de incumplimiento del SLA, el Cliente podrá solicitar un crédito proporcional en su próxima factura.</li>
+              <li>El estado actual del servicio se puede consultar en{' '}
+                <Link href="/status" className="text-brand-600 hover:underline">nuestra página de estado</Link>.</li>
+            </ul>
+          </div>
+        </section>
+
+        <section className="mb-10">
+          <h2 className="text-xl font-semibold text-surface-900 dark:text-white mb-4">10. Limitación de responsabilidad</h2>
+          <div className="prose prose-sm dark:prose-invert text-surface-700 dark:text-surface-300 space-y-2">
+            <p>
+              Telemed no será responsable de:
+            </p>
+            <ul className="list-disc pl-6 space-y-1">
+              <li>Decisiones médicas tomadas por los profesionales sanitarios usando la Plataforma.</li>
+              <li>Daños indirectos, lucro cesante o pérdida de oportunidades.</li>
+              <li>Interrupciones del servicio causadas por fuerza mayor o fallos de terceros (proveedores de infraestructura, Stripe, etc.).</li>
+            </ul>
+            <p className="mt-2">
+              La responsabilidad máxima de Telemed se limitará al importe pagado por el Cliente en los últimos 3 meses.
+            </p>
+          </div>
+        </section>
+
+        <section className="mb-10">
+          <h2 className="text-xl font-semibold text-surface-900 dark:text-white mb-4">11. Modificaciones del servicio</h2>
+          <div className="prose prose-sm dark:prose-invert text-surface-700 dark:text-surface-300 space-y-2">
+            <p>
+              Telemed puede modificar, suspender o descontinuar total o parcialmente el servicio con un aviso previo 
+              de al menos 30 días. Si las modificaciones afectan sustancialmente al servicio, se ofrecerá la opción 
+              de cancelar la suscripción sin penalización.
+            </p>
+          </div>
+        </section>
+
+        <section className="mb-10">
+          <h2 className="text-xl font-semibold text-surface-900 dark:text-white mb-4">12. Resolución del contrato</h2>
+          <div className="prose prose-sm dark:prose-invert text-surface-700 dark:text-surface-300 space-y-2">
+            <p>
+              El Cliente puede cancelar su suscripción en cualquier momento desde el panel de administración. 
+              La cancelación surtirá efecto al final del período de facturación actual.
+            </p>
+            <p>
+              Tras la cancelación:
+            </p>
+            <ul className="list-disc pl-6 space-y-1">
+              <li>El acceso al servicio se mantendrá hasta el final del período pagado.</li>
+              <li>El Cliente podrá exportar sus datos durante 30 días tras la cancelación.</li>
+              <li>Tras 30 días, los datos se anonimizan conforme al RGPD.</li>
+            </ul>
+          </div>
+        </section>
+
+        <section className="mb-10">
+          <h2 className="text-xl font-semibold text-surface-900 dark:text-white mb-4">13. Legislación aplicable y jurisdicción</h2>
+          <div className="prose prose-sm dark:prose-invert text-surface-700 dark:text-surface-300 space-y-2">
+            <p>
+              Estos términos se rigen por la legislación española. Cualquier disputa se someterá a los juzgados y 
+              tribunales del domicilio del Proveedor, salvo que la legislación aplicable establezca otra cosa.
+            </p>
+            <p>
+              Para consumidores, el Cliente puede también acudir al sistema de consumo de su comunidad autónoma 
+              o a la plataforma de resolución en línea de consumo de la UE.
+            </p>
+          </div>
+        </section>
+
+        <section className="mb-10">
+          <h2 className="text-xl font-semibold text-surface-900 dark:text-white mb-4">14. Contacto</h2>
+          <div className="prose prose-sm dark:prose-invert text-surface-700 dark:text-surface-300 space-y-2">
+            <p>Para cualquier consulta sobre estos términos:</p>
+            <ul className="list-disc pl-6 space-y-1">
+              <li><strong>Email:</strong> legal@telemed.es</li>
+              <li><strong>Teléfono:</strong> +34 900 000 000</li>
+              <li><strong>DPO:</strong> dpo@telemed.es</li>
+            </ul>
+          </div>
+        </section>
+
+        {/* Footer */}
+        <footer className="mt-16 pt-8 border-t border-surface-200 dark:border-surface-700">
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
+            <p className="text-sm text-surface-500 dark:text-surface-400">
+              © 2026 Telemed. Todos los derechos reservados.
+            </p>
+            <div className="flex gap-4 text-sm text-surface-500 dark:text-surface-400">
+              <Link href="/privacidad" className="hover:underline hover:text-surface-900 dark:hover:text-white">
+                Política de Privacidad
+              </Link>
+              <Link href="/status" className="hover:underline hover:text-surface-900 dark:hover:text-white">
+                Estado del sistema
+              </Link>
+              <Link href="/" className="hover:underline hover:text-surface-900 dark:hover:text-white">
+                Volver al inicio
+              </Link>
+            </div>
+          </div>
+        </footer>
+      </main>
     </div>
   )
 }

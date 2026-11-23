@@ -1,6 +1,6 @@
 # AUDITORÍA DE ROLES, PERMISOS Y QA FUNCIONAL
 
-**Fecha:** 23 de noviembre de 2026
+**Fecha:** 23 de noviembre de 2026 (actualizado post-P2-28, 40 tareas completadas)
 
 ---
 
@@ -240,4 +240,4 @@ El webhook busca `PatientInvoice` por ID sin verificar que pertenece a una clín
 | Medio | 3 | `is_medical_professional` bypass, password token sin hash, impersonation audit |
 | Bajo | 3 | Login duplicados en frontend, `and False` en signup, webhook sin tenant check |
 
-**Nota:** Los hallazgos "Login sin rate limiting" (Alto), "OpenAPI expuesto" (Alto), "email templates rotos" (Alto) y "run_billing sin cron" (Medio) se han resuelto con P2-1, P2-2, P1-6 y P1-3. La cantidad de hallazgos altos activos baja de 4 a 1 (IDOR potencial). P2-9 (RedisStore) ha resuelto la limitación de datos en memoria para rate limiting, tokens RGPD e idempotencia de webhooks. P2-10 ha completado el catálogo de add-ons con routers dedicados para `calendar_sync` y `fhir_export` con gating a nivel de router. P2-11 añade Cloudflare Turnstile invisible al signup con fallback automático a honeypot + rate limiting si Turnstile no está configurado. P2-23 ha mejorado el audit log con filtros por acción, recurso y fecha, y una UI modernizada con stats. P2-24 añade validación obligatoria de consentimiento activo antes de crear historia clínica.
+**Nota:** Los hallazgos "Login sin rate limiting" (Alto), "OpenAPI expuesto" (Alto), "email templates rotos" (Alto) y "run_billing sin cron" (Medio) se han resuelto con P2-1, P2-2, P1-6 y P1-3. La cantidad de hallazgos altos activos baja de 4 a 1 (IDOR potencial). P2-9 (RedisStore) ha resuelto la limitación de datos en memoria para rate limiting, tokens RGPD e idempotencia de webhooks. P2-10 ha completado el catálogo de add-ons con routers dedicados para `calendar_sync` y `fhir_export` con gating a nivel de router. P2-11 añade Cloudflare Turnstile invisible al signup. P2-23 ha mejorado el audit log con filtros avanzados. P2-24 añade validación obligatoria de consentimiento activo antes de crear historia clínica. P2-25 permite trial individual de add-ons durante 14 días. P2-26 valida datos fiscales antes de upgrade a plan de pago. P2-27 añade status page pública con transparencia operativa. P2-28 añade páginas legales públicas y registro DPO (Art. 30 RGPD).

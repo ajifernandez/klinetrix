@@ -1,158 +1,290 @@
-# RGPD/GDPR Compliance - Technical Summary
+# RGPD/GDPR Compliance — Resumen Técnico
 
-## Overview
-This document provides a technical summary of how the Telemedicine Platform complies with RGPD (Reglamento General de Protección de Datos) / GDPR (General Data Protection Regulation) requirements.
-
-## Data Protection Measures
-
-### 1. Encryption at Rest (Article 32)
-
-**Personal Identifiable Information (PII) Encryption:**
-- **Algorithm**: AES-256 (Fernet symmetric encryption)
-- **Encrypted Fields**:
-  - Patient full name
-  - Email address
-  - Phone number
-- **Key Management**: Encryption key stored in environment variables, never committed to version control
-- **Implementation**: Custom SQLAlchemy `TypeDecorator` ensures automatic encryption/decryption
-
-**Database Verification:**
-```sql
--- Raw database query shows encrypted data (unreadable)
-SELECT full_name, email, phone FROM patients LIMIT 1;
--- Returns: gAAAAABf... (encrypted gibberish)
-```
-
-### 2. Encryption in Transit (Article 32)
-
-- **HTTPS/TLS**: All communications encrypted via SSL certificates (Let's Encrypt)
-- **Nginx**: Configured as reverse proxy with TLS 1.2+ only
-- **Jitsi Meet**: Video streams encrypted end-to-end (DTLS-SRTP)
-
-### 3. Access Control (Article 32)
-
-- **Authentication**: JWT-based authentication with bcrypt password hashing
-- **Authorization**: Role-based access control (RBAC)
-- **Session Management**: Tokens expire after 30 minutes
-
-### 4. Data Minimization (Article 5)
-
-- Only essential patient data is collected
-- No unnecessary tracking or analytics
-- Data retention policies can be configured
-
-### 5. Right to Erasure (Article 17)
-
-**Implementation:**
-```python
-# API endpoint for patient data deletion
-@app.delete("/api/patients/{patient_id}")
-async def delete_patient(patient_id: int):
-    # Permanently deletes all patient records
-    # Cascading delete removes associated appointments
-```
-
-### 6. Data Portability (Article 20)
-
-**Export Functionality:**
-```python
-# API endpoint to export patient data
-@app.get("/api/patients/{patient_id}/export")
-async def export_patient_data(patient_id: int):
-    # Returns JSON with decrypted patient data
-    # Patient can download their complete medical history
-```
-
-### 7. Breach Notification (Article 33)
-
-**Logging & Monitoring:**
-- All access to patient data is logged
-- Failed authentication attempts tracked
-- Automated alerts for suspicious activity
-
-**Incident Response:**
-1. Detect breach via monitoring
-2. Isolate affected systems
-3. Assess scope of breach
-4. Notify authorities within 72 hours (as required)
-5. Notify affected patients
-
-### 8. Data Processing Agreement (Article 28)
-
-**Third-Party Processors:**
-- **Stripe**: Payment processing (PCI-DSS compliant)
-- **SendGrid**: Email delivery (GDPR compliant)
-- **Jitsi Meet**: Video conferencing (self-hosted option available)
-
-All processors have signed Data Processing Agreements (DPAs).
-
-### 9. Privacy by Design (Article 25)
-
-**Technical Measures:**
-- Encryption enabled by default
-- No PII in logs or error messages
-- Secure defaults in configuration
-- Regular security audits
-
-### 10. Data Retention
-
-**Policy:**
-- Active patient records: Retained indefinitely (medical necessity)
-- Inactive patients (>2 years): Flagged for review
-- Deleted patients: Immediate permanent deletion
-
-**Implementation:**
-```python
-# Scheduled task to flag inactive patients
-@scheduler.scheduled_job('cron', day='1')
-def flag_inactive_patients():
-    # Mark patients with no activity in 2+ years
-```
-
-## Audit Trail
-
-All patient data access is logged:
-
-```python
-# Example audit log entry
-{
-  "timestamp": "2024-01-15T10:30:00Z",
-  "user_id": 1,
-  "action": "VIEW_PATIENT",
-  "patient_id": 42,
-  "ip_address": "192.168.1.100"
-}
-```
-
-## Compliance Checklist
-
-- [x] PII encrypted at rest (AES-256)
-- [x] Data encrypted in transit (TLS 1.2+)
-- [x] Access control implemented (JWT + RBAC)
-- [x] Right to erasure implemented
-- [x] Data portability implemented
-- [x] Audit logging enabled
-- [x] Data Processing Agreements signed
-- [x] Privacy policy published
-- [x] Consent management system
-- [x] Breach notification procedure documented
-
-## Recommendations for DPO (Data Protection Officer)
-
-1. **Regular Audits**: Conduct quarterly security audits
-2. **Penetration Testing**: Annual third-party security assessment
-3. **Staff Training**: Ensure all users understand GDPR obligations
-4. **Policy Updates**: Review privacy policy annually
-5. **Encryption Key Rotation**: Rotate encryption keys annually (see MAINTENANCE.md)
-
-## Contact
-
-For GDPR-related inquiries:
-- **Data Controller**: [Your Medical Practice Name]
-- **DPO Email**: dpo@yourdomain.com
-- **Technical Contact**: admin@yourdomain.com
+**Última actualización:** Noviembre 2026 (40 tareas implementadas)
 
 ---
 
-**Last Updated**: 2024-01-15  
-**Version**: 1.0
+## Overview
+
+Este documento describe cómo la plataforma Telemed cumple con el Reglamento General de Protección de Datos (RGPD/GDPR). Cubre medidas técnicas, derechos del interesado, cumplimiento legal y herramientas de gestión.
+
+---
+
+## 1. Cifrado de Datos (Artículo 32)
+
+### Cifrado en reposo
+
+- **Algoritmo:** AES-256 (Fernet symmetric encryption)
+- **Campos cifrados:**
+  - Nombre completo del paciente
+  - Email del paciente
+  - Teléfono del paciente
+- **Gestión de claves:** Clave de cifrado en variables de entorno, nunca en el repositorio.
+- **Implementación:** Custom SQLAlchemy `TypeDecorator` para cifrado/descifrado automático.
+
+```sql
+-- Consulta directa a la BD muestra datos cifrados (ilegibles)
+SELECT full_name, email, phone FROM patients LIMIT 1;
+-- Retorna: gAAAAABf... (datos cifrados)
+```
+
+### Cifrado en tránsito
+
+- **HTTPS/TLS:** Todas las comunicaciones cifradas vía SSL (Let's Encrypt).
+- **Nginx:** Reverse proxy con TLS 1.2+ únicamente.
+- **Jitsi Meet:** Video cifrado extremo a extremo (DTLS-SRTP).
+
+---
+
+## 2. Control de Acceso (Artículo 32)
+
+- **Autenticación:** JWT con hashing bcrypt para contraseñas.
+- **Autorización:** RBAC con 6 roles (superadmin, owner, medical_admin, doctor, recepcionista, paciente).
+- **Sesiones:** Tokens JWT con expiración de 30 minutos.
+- **Rate limiting:** Máximo 10 intentos fallidos por hora por IP en login.
+- **Aislamiento multi-tenant:** Middleware garantiza que cada clínica solo accede a sus propios datos.
+- **Audit log:** Registro de todos los accesos a datos sensibles con filtros avanzados.
+
+---
+
+## 3. Minimización de Datos (Artículo 5)
+
+- Solo se recogen datos esenciales del paciente.
+- Sin tracking ni analytics innecesarios.
+- Política de retención configurable.
+
+---
+
+## 4. Derecho de Portabilidad (Artículo 20) — Export ZIP
+
+**Endpoint:** `GET /api/v1/rgpd/patient/{patient_id}/export-zip`
+
+Se genera un archivo ZIP descargable con **todos los datos del paciente** estructurados en 8 secciones:
+
+1. **Paciente** — datos personales en JSON
+2. **Consultas** — lista de consultas con PDFs individuales
+3. **Historia clínica** — registros clínicos con PDF
+4. **Recetas** — recetas electrónicas con PDFs individuales
+5. **Facturas** — datos en JSON
+6. **Consentimientos** — lista de consentimientos
+7. **Seguros** — pólizas asociadas
+8. **Pagos** — historial de pagos
+
+**Autorización:** El propio paciente o staff con permiso `clinical.read`.
+
+**Audit log:** Cada exportación se registra con acción `EXPORT_DATA_ZIP`.
+
+**Resiliencia:** Si la generación de algún PDF falla (ej. weasyprint no disponible), el ZIP se genera con el resto de archivos — no falla completamente.
+
+---
+
+## 5. Derecho al Olvido (Artículo 17) — Borrado en Dos Pasos
+
+Para evitar borrados accidentales, el borrado de un paciente requiere **confirmación en dos pasos**:
+
+### Paso 1: Solicitar borrado
+
+**Endpoint:** `POST /api/v1/rgpd/patient/{id}/delete/request`
+
+- Genera un token seguro (`secrets.token_urlsafe(32)`) con expiry de 15 minutos.
+- Solo accesible por owner, medical_admin o superuser.
+- El token se almacena en RedisStore (o memoria con fallback).
+
+### Paso 2: Confirmar borrado
+
+**Endpoint:** `DELETE /api/v1/rgpd/patient/{id}/delete/confirm`
+
+- Consume el token (uso único, `.pop()`).
+- Valida expiry, patient_id match y autorización.
+- Ejecuta `_anonymize_patient()`:
+  - Anonimiza paciente, consultas, historias clínicas.
+  - Revoca consentimientos activos.
+  - Rehash de cadena de integridad.
+
+**Atajo directo:** `DELETE /api/v1/rgpd/forget/{patient_id}` preservado con WARNING en docstring.
+
+---
+
+## 6. Consentimiento Explícito (Artículo 9)
+
+**Validación obligatoria:** Antes de crear una historia clínica, la API verifica que el paciente tenga un consentimiento activo. Si no lo tiene, devuelve `403 Forbidden`.
+
+**Endpoint de verificación:** `GET /api/v1/rgpd/patient/{id}/consent-status`
+
+Permite verificar el estado del consentimiento antes de intentar crear un registro clínico.
+
+---
+
+## 7. Registro de Procesamiento de Datos (Artículo 30)
+
+**Modelo:** `DataProcessingRegister` con todos los campos del Art. 30 RGPD.
+
+**Endpoints CRUD:** Solo accesibles por superadmin/it_admin.
+
+**Panel:** `/superadmin/dpo-register` con:
+- Estadísticas de registros
+- Lista expandible de actividades de procesamiento
+- Formulario modal para crear/editar
+- Botón de revisión anual
+
+Permite cumplir con el Art. 30 RGPD de forma demostrable ante la AEPD.
+
+---
+
+## 8. Páginas Legales Públicas
+
+### Política de Privacidad (`/privacidad`)
+
+9 secciones RGPD completas:
+1. Responsable del tratamiento
+2. Datos recogidos
+3. Base legal
+4. Subresponsables
+5. Medidas de seguridad
+6. Conservación de datos
+7. Derechos del interesado
+8. Cookies
+9. Modificaciones
+
+### Términos y Condiciones (`/terminos`)
+
+14 secciones:
+1. Partes
+2. Servicio
+3. Registro
+4. Trial
+5. Pagos
+6. Obligaciones
+7. Propiedad intelectual
+8. Protección de datos
+9. SLA
+10. Limitación de responsabilidad
+11. Modificaciones
+12. Resolución
+13. Legislación aplicable
+14. Contacto
+
+### Banner de Cookies
+
+Con persistencia en `localStorage` — el usuario puede aceptar o rechazar cookies no esenciales.
+
+---
+
+## 9. Notificación de Breaches (Artículo 33)
+
+### Logging y Monitorización
+
+- Todos los accesos a datos de pacientes se registran en el audit log.
+- Intentos de autenticación fallidos se trackean con rate limiting.
+- Alertas automáticas para actividad sospechosa (a partir del intento 8/10).
+
+### Proceso de Respuesta a Incidentes
+
+1. Detectar breach vía monitoring o audit log.
+2. Aislar sistemas afectados.
+3. Evaluar alcance del breach.
+4. Notificar a autoridades en 72 horas (según RGPD).
+5. Notificar a pacientes afectados.
+
+---
+
+## 10. Acuerdos de Procesamiento de Datos (Artículo 28)
+
+### Terceros Procesadores
+
+| Proveedor | Uso | Cumplimiento |
+|-----------|-----|-------------|
+| **Stripe** | Procesamiento de pagos | PCI-DSS compliant |
+| **Postmark/SMTP** | Envío de emails | GDPR compliant |
+| **Jitsi Meet** | Videoconferencia | Auto-hospedado (opción) |
+| **Cloudflare** | Turnstile CAPTCHA | GDPR compliant |
+
+Todos los processors tienen Data Processing Agreements (DPAs) firmados.
+
+---
+
+## 11. Privacy by Design (Artículo 25)
+
+### Medidas Técnicas
+
+- Cifrado activado por defecto.
+- Sin PII en logs ni mensajes de error.
+- Configuración segura por defecto.
+- Auditorías de seguridad regulares.
+
+---
+
+## 12. Retención de Datos
+
+### Política
+
+- Registros de pacientes activos: retenidos indefinidamente (necesidad médica).
+- Pacientes inactivos (>2 años): marcados para revisión.
+- Pacientes borrados: anonimización inmediata.
+
+---
+
+## 13. Audit Trail
+
+El audit log registra todos los accesos a datos sensibles:
+
+```json
+{
+  "timestamp": "2026-11-23T10:30:00Z",
+  "user_id": 1,
+  "action": "VIEW_PATIENT",
+  "patient_id": 42,
+  "ip_address": "192.168.1.100",
+  "resource_type": "patient",
+  "details": "..."
+}
+```
+
+**Filtros disponibles:** Por acción, recurso, fecha.
+
+**Panel:** `/admin/audit-logs` con stats y filtros dinámicos.
+
+---
+
+## Checklist de Cumplimiento
+
+- [x] PII cifrado en reposo (AES-256)
+- [x] Datos cifrados en tránsito (TLS 1.2+)
+- [x] Control de acceso (JWT + RBAC + multi-tenant)
+- [x] Derecho al olvido implementado (borrado en dos pasos)
+- [x] Portabilidad de datos implementada (export ZIP completo)
+- [x] Audit logging con filtros avanzados
+- [x] Consentimiento explícito antes de tratamiento
+- [x] Registro DPO (Art. 30 RGPD)
+- [x] Política de privacidad publicada (9 secciones)
+- [x] Términos y condiciones publicados (14 secciones)
+- [x] Banner de cookies con persistencia
+- [x] Rate limiting en login
+- [x] Protección anti-bot en signup (Turnstile)
+- [x] OpenAPI docs deshabilitadas en producción
+
+---
+
+## Recomendaciones para DPO
+
+1. **Auditorías regulares:** Revisión trimestral de seguridad.
+2. **Pentesting:** Evaluación externa anual.
+3. **Formación:** Asegurar que todos los usuarios entiendan las obligaciones RGPD.
+4. **Actualización de políticas:** Revisar política de privacidad anualmente.
+5. **Rotación de claves:** Rotar claves de cifrado anualmente (ver MAINTENANCE.md).
+6. **Registro DPO:** Mantener actualizado el registro de procesamiento de datos.
+
+---
+
+## Contacto
+
+Para consultas relacionadas con RGPD:
+
+- **Responsable del tratamiento:** [Nombre de la empresa]
+- **DPO Email:** dpo@telemed.es
+- **Contacto técnico:** admin@telemed.es
+
+---
+
+**Última actualización:** Noviembre 2026  
+**Versión:** 2.0

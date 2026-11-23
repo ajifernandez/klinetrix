@@ -1,6 +1,6 @@
 # PLAN DE ACCIÓN EJECUTABLE
 
-**Fecha:** 23 de noviembre de 2026 (actualizado post-P2-27, 38 tareas completadas)
+**Fecha:** 23 de noviembre de 2026 (actualizado post-P2-28, 40 tareas completadas)
 
 ---
 
@@ -632,8 +632,8 @@
 |-----------|--------|-----------------|---------|--------|
 | P0 | 5 tareas | ~10-14 horas | Demo comercial viable | ✅ 5/5 completadas |
 | P1 | 6 tareas | ~13-18 horas | Capacidad de cobrar | ✅ 6/6 completadas |
-| P2 | 27 tareas | ~44-54 horas | Crecimiento, retención, escalabilidad, catálogo completo, protección anti-bot, conversión de trial, transparencia de consumo, soporte visible, migración de datos, onboarding, webhook Stripe, dashboard SaaS, modo oscuro, emails profesionales, panel de soporte, audit log mejorado, consentimiento explícito, trial de add-on individual, datos fiscales obligatorios, status page pública | ✅ 27/27 completadas |
-| **Total** | **38 tareas** | **~68-102 horas** | **Producto comercialmente viable, listo para producción con onboarding autónomo, visibilidad total de negocio, experiencia de usuario completa, soporte integrado, cumplimiento RGPD reforzado, emails profesionales, trial de add-on individual, validación fiscal antes de cobrar y status page pública** | ✅ **38/38 completadas** |
+| P2 | 29 tareas | ~48-58 horas | Crecimiento, retención, escalabilidad, catálogo completo, protección anti-bot, conversión de trial, transparencia de consumo, soporte visible, migración de datos, onboarding, webhook Stripe, dashboard SaaS, modo oscuro, emails profesionales, panel de soporte, audit log mejorado, consentimiento explícito, trial de add-on individual, datos fiscales obligatorios, status page pública, páginas legales, registro DPO | ✅ 29/29 completadas |
+| **Total** | **40 tareas** | **~73-108 horas** | **Producto comercialmente viable, listo para producción con onboarding autónomo, visibilidad total de negocio, experiencia de usuario completa, soporte integrado, cumplimiento RGPD reforzado, emails profesionales, trial de add-on individual, validación fiscal antes de cobrar, status page pública, páginas legales completas y registro DPO** | ✅ **40/40 completadas** |
 
 ---
 
@@ -641,7 +641,7 @@
 
 1. ✅ **Semana 1:** P0-1 a P0-5 (landing, Stripe, seed, email, video) → Demo viable
 2. ✅ **Semana 2:** P1-1 a P1-6 (gating, webhook, scheduler, upgrade, trial, emails) → Cobro viable
-3. ✅ **Semana 3:** P2-1 a P2-27 (seguridad, RGPD, tracking, pagos paciente, analytics, precios, Redis, catálogo add-ons, CAPTCHA, trial reminders, addon_usage UI, soporte visible, import CSV, onboarding docs, dashboard SaaS, modo oscuro, emails profesionales, panel de soporte, audit log mejorado, consentimiento explícito, trial de add-on individual, datos fiscales obligatorios, status page) → Producto maduro, escalable, protegido, con onboarding autónomo, visibilidad total de negocio, soporte integrado, cumplimiento RGPD reforzado, capacidad de probar add-ons individuales, validación fiscal antes de cobrar y transparencia operativa
+3. ✅ **Semana 3:** P2-1 a P2-28 (seguridad, RGPD, tracking, pagos paciente, analytics, precios, Redis, catálogo add-ons, CAPTCHA, trial reminders, addon_usage UI, soporte visible, import CSV, onboarding docs, dashboard SaaS, modo oscuro, emails profesionales, panel de soporte, audit log mejorado, consentimiento explícito, trial de add-on individual, datos fiscales obligatorios, status page, páginas legales, registro DPO) → Producto maduro, escalable, protegido, con onboarding autónomo, visibilidad total de negocio, soporte integrado, cumplimiento RGPD completo (páginas legales + registro DPO Art. 30), capacidad de probar add-ons individuales, validación fiscal antes de cobrar y transparencia operativa
 4. ✅ **Post-plan:** P2-17 (configurar STRIPE_WEBHOOK_SECRET real en Stripe dashboard) → Webhook funcional en producción
 
 ---
@@ -1154,6 +1154,30 @@ Cada tarjeta tiene icono SVG inline, hover con borde azul y sombra, y diseño re
 
 ---
 
+## P2-25: Trial individual por add-on (14 días) ✅ IMPLEMENTADO
+
+**Impacto:** Sin trial individual, las clínicas ya activas no podían probar add-ons específicos (ej. firma biométrica) sin activar un trial completo de la clínica. Esto limitaba la capacidad de demostrar el valor de add-ons a clientes existentes y reducía la conversión a add-ons de pago.
+**Archivos:** `frontend/components/superadmin/ClinicCommercial.tsx`
+**Tiempo estimado:** 0.5 horas → **Completado**
+
+**Lo implementado:**
+
+1. **`ClinicCommercial.tsx`** (169 líneas añadidas) — Funciones `startTrial()` y `revokeTrial()`:
+   - `startTrial()` activa cualquier add-on con `expires_at` a 14 días desde hoy.
+   - `revokeTrial()` desactiva el add-on y limpia el campo `expires_at`.
+   - Badge visual con días restantes del trial (warning), expirado (danger) o permanente (success).
+   - Botón "Trial 14d" / "Revocar" por cada add-on.
+
+2. **Backend sin cambios:** `platform.py` ya soporta `expires_at` en `PUT /clinics/{id}/addons/{code}` y `permissions.py` ya respeta el campo en `clinic_has_addon()`.
+
+**Comportamiento:**
+- El superadmin puede activar cualquier add-on durante 14 días para que una clínica lo pruebe.
+- Funciona con cualquier clínica, no solo las en trial global (diferencia con P2-20).
+- Ideal para demos de add-ons específicos: el superadmin activa "firma biométrica" durante 14 días, la clínica lo prueba, y al expirar el add-on se desactiva automáticamente.
+- El badge muestra los días restantes en tiempo real.
+
+---
+
 ## P2-26: Datos fiscales obligatorios para upgrade a plan de pago ✅ IMPLEMENTADO
 
 **Impacto:** No había forma de ver ni editar los datos fiscales de una clínica desde el panel del superadmin. Además, no existía validación de que una clínica tuviera datos fiscales completos antes de pasarla a un plan de pago, lo que haría imposible emitir facturas legales (violación de la ley de hacienda).
@@ -1228,6 +1252,71 @@ Cada tarjeta tiene icono SVG inline, hover con borde azul y sombra, y diseño re
 
 ---
 
+## P2-28: Páginas legales públicas y Registro DPO (Art. 30 RGPD) ✅ IMPLEMENTADO
+
+**Impacto:** El footer de la landing enlazaba a `/privacidad` y `/terminos` pero esas páginas no existían (404). Además, no había registro de procesamiento de datos (Art. 30 RGPD) — obligatorio para cualquier empresa que trate datos personales. Sin estas páginas, el producto no cumple con la obligación legal de informar a los usuarios sobre el tratamiento de sus datos, y no puede presentar el registro a la AEPD si se le solicita.
+**Archivos:** `frontend/app/privacidad/page.tsx` (nueva), `frontend/app/terminos/page.tsx` (nueva), `backend/app/models/extras.py`, `backend/app/api/rgpd.py`, `frontend/app/superadmin/dpo-register/page.tsx` (nueva), `frontend/lib/nav.ts`
+**Tiempo estimado:** 2 horas → **Completado**
+
+**Lo implementado:**
+
+1. **Página `/privacidad`** (208 líneas) — Política de Privacidad completa con 9 secciones:
+   - Responsable del tratamiento con contacto DPO
+   - Datos que se recogen y finalidad (4 categorías: identificación, salud, facturación, navegación)
+   - Base legal del tratamiento (Art. 6 y 9 RGPD)
+   - Destinatarios y subresponsables (Stripe, Postmark, Jitsi, infraestructura)
+   - Medidas de seguridad (cifrado, RBAC, audit log, anonimización)
+   - Plazo de conservación (25 años historia clínica, 4 años facturación, etc.)
+   - Derechos del usuario (Arts. 15-22 RGPD) con enlace a la AEPD
+   - Cookies (solo esenciales)
+   - Modificaciones con aviso de 30 días
+
+2. **Página `/terminos`** (275 líneas) — Términos y Condiciones con 14 secciones:
+   - Partes y objeto del contrato
+   - Descripción del servicio SaaS
+   - Registro y cuenta
+   - Período de prueba (14 días, sin tarjeta)
+   - Suscripción y pagos (Stripe, prorate, sin reembolsos)
+   - Obligaciones del cliente (legislación sanitaria, consentimientos)
+   - Propiedad intelectual
+   - Protección de datos (responsable vs subresponsable)
+   - Disponibilidad y SLA (99.5%)
+   - Limitación de responsabilidad
+   - Modificaciones del servicio
+   - Resolución del contrato (export 30 días, anonimización)
+   - Legislación aplicable y jurisdicción
+   - Contacto legal
+
+3. **Modelo `DataProcessingRegister`** (`extras.py`) — tabla con todos los campos del Art. 30 RGPD:
+   - `processing_name`, `purpose`, `data_categories`, `recipients`
+   - `transfers_outside_eu` (boolean), `transfer_mechanism` (SCC/adequacy/BCR)
+   - `retention_period`, `security_measures`
+   - `dpo_name`, `dpo_email`, `dpo_address`
+   - `last_reviewed_at`, `next_review_at`, `is_active`
+
+4. **Backend — 4 endpoints CRUD** (`rgpd.py`):
+   - `GET /rgpd/dpo/register` — lista todas las entradas
+   - `POST /rgpd/dpo/register` — crea nueva entrada
+   - `PUT /rgpd/dpo/register/{id}` — actualiza entrada (incluyendo fechas de revisión)
+   - `DELETE /rgpd/dpo/register/{id}` — elimina entrada
+   - Solo accesible por it_admin/superuser
+
+5. **Panel `/superadmin/dpo-register`** (509 líneas) — CRUD completo con:
+   - Estadísticas resumen: total entradas, activas, transferencias fuera UE
+   - Lista expandible con badges de estado y transferencias
+   - Formulario modal con todos los campos del Art. 30
+   - Botón "Marcar como revisada" que setea `last_reviewed_at` y `next_review_at` (+1 año)
+   - Caja informativa sobre el Art. 30 RGPD
+
+6. **Navegación** — "Registro DPO (RGPD)" en el sidebar del superadmin.
+
+**Comportamiento:**
+- Las páginas legales son públicas, accesibles sin login, con diseño consistente con la app y modo oscuro.
+- El registro DPO es solo para el superadmin — permite cumplir con el Art. 30 RGPD de forma demostrable.
+- Cada entrada puede marcarse como revisada anualmente para mantener el registro actualizado.
+
+---
+
 ## PRÓXIMOS PASOS (fuera del plan original)
 
 Los siguientes items se han identificado como mejoras post-plan que no bloquean demos ni ventas:
@@ -1250,6 +1339,8 @@ Los siguientes items se han identificado como mejoras post-plan que no bloquean 
 | P2 | ✅ Trial de add-on individual — P2-25: activar cualquier add-on durante 14 días desde /superadmin/clinics/{id} con badge de días restantes y botón de revocar | Demo de add-ons |
 | P2 | ✅ Datos fiscales obligatorios para upgrade — P2-26: panel de datos fiscales en /superadmin/clinics/{id} con validación antes de asignar plan de pago (superadmin y self-service) | Cumplimiento legal |
 | P2 | ✅ Status page pública — P2-27: página /status con estado en tiempo real de 6 servicios, historial de incidencias, uptime 30 días y panel de gestión en /superadmin/status | Transparencia operativa |
+| P2 | ✅ Páginas legales públicas — P2-28: /privacidad (9 secciones RGPD) y /terminos (14 secciones) accesibles desde el footer | Cumplimiento legal |
+| P2 | ✅ Registro DPO (Art. 30 RGPD) — P2-28: modelo + API CRUD + panel /superadmin/dpo-register con estadísticas y revisión anual | Cumplimiento RGPD |
 
 ### Mejoras futuras (no bloquean demos ni ventas)
 

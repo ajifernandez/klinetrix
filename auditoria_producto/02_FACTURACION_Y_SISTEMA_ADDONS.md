@@ -1,6 +1,6 @@
 # FACTURACIÓN Y SISTEMA DE ADD-ONS
 
-**Fecha:** 23 de noviembre de 2026 (actualizado post-P2-26, 37 tareas completadas)
+**Fecha:** 23 de noviembre de 2026 (actualizado post-P2-28, 40 tareas completadas)
 
 ---
 
@@ -308,4 +308,4 @@ Idempotencia en RedisStore (P2-9), verificación de signature con `STRIPE_WEBHOO
 | Medio | 2 | IVA fijo, idempotency key, gating parcial (online_booking) |
 | Bajo | 1 | `patient_invoicing` sin gating (0€, intencional) |
 
-**Nota:** El hallazgo "9 add-ons sin gating" se ha reevaluado. De los 9, 6 tienen gating a nivel de router con defensa en profundidad: `patient_portal`, `lab_integration`, `medical_imaging`, `whatsapp_reminders` (P1-1) y `calendar_sync`, `fhir_export` (P2-10). La pasarela de pago para pacientes se ha implementado con P2-6 (Stripe Payment Links). La idempotencia del webhook Stripe ahora usa RedisStore (P2-9). P2-20 permite que las clínicas en trial accedan a TODOS los add-ons sin gating para maximizar la experiencia de prueba. P2-21 reemplaza los emails inline básicos por 10 templates profesionales con branding consistente. P2-25 permite al superadmin activar cualquier add-on individual durante 14 días desde `/superadmin/clinics/{id}` con badge de días restantes y botón de revocar — útil para demos de add-ons específicos sin activar el trial completo de la clínica. P2-26 añade validación de datos fiscales (razón social, NIF/CIF, dirección) antes de permitir upgrade a plan de pago — tanto desde el superadmin como desde el self-service de la clínica — y un panel visual en `/superadmin/clinics/{id}` para ver y editar los datos fiscales.
+**Nota:** El hallazgo "9 add-ons sin gating" se ha reevaluado. De los 9, 6 tienen gating a nivel de router con defensa en profundidad: `patient_portal`, `lab_integration`, `medical_imaging`, `whatsapp_reminders` (P1-1) y `calendar_sync`, `fhir_export` (P2-10). La pasarela de pago para pacientes se ha implementado con P2-6 (Stripe Payment Links). La idempotencia del webhook Stripe ahora usa RedisStore (P2-9). P2-20 permite que las clínicas en trial accedan a TODOS los add-ons sin gating. P2-21 reemplaza los emails inline por 10 templates profesionales. P2-25 permite trial individual de add-ons durante 14 días. P2-26 valida datos fiscales antes de upgrade a plan de pago. P2-27 añade status page pública con transparencia operativa. P2-28 añade páginas legales públicas y registro DPO (Art. 30 RGPD).

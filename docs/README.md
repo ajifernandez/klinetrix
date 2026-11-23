@@ -1,0 +1,24 @@
+# Documentación de Telemed
+
+Documentación técnica y operativa del proyecto.
+
+## Archivos
+
+| Archivo | Descripción |
+|---------|-------------|
+| [SYSTEM_OVERVIEW.md](./SYSTEM_OVERVIEW.md) | Descripción general del sistema: arquitectura, rutas, endpoints |
+| [AUTHENTICATION.md](./AUTHENTICATION.md) | Flujo de autenticación: registro, login, roles, JWT |
+| [JITSI_INTEGRATION.md](./JITSI_INTEGRATION.md) | Guía de integración de Jitsi Meet para videoconsultas |
+| [LEGAL_RGPD.md](./LEGAL_RGPD.md) | Resumen técnico de cumplimiento RGPD/GDPR |
+| [MAINTENANCE.md](./MAINTENANCE.md) | Guía de mantenimiento: backups, rotación de claves, troubleshooting |
+| [ONBOARDING.md](./ONBOARDING.md) | Guía de onboarding para clientes (pública, enlazada desde la app) |
+| [WHATSAPP_REMINDER.md](./WHATSAPP_REMINDER.md) | Documentación de recordatorios por WhatsApp |
+
+## Limpieza
+
+En noviembre de 2026 se eliminaron archivos obsoletos duplicados por `auditoria_producto/`:
+- `ARCHITECTURE_SEPARATION.md`, `INTEGRATION.md`, `PROXMOX_SETUP.md`
+- `SAAS_MARKET_ANALYSIS.md`, `AXON_GAP_ANALYSIS.md`, `PRD_GAP_ANALYSIS.md`, `LAUNCH_PRIORITIES.md`
+- `billing-system.*` (residuos de visual check)
+
+La documentación de auditoría comercial vive en [`auditoria_producto/`](../auditoria_producto/).

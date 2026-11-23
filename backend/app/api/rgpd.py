@@ -855,3 +855,151 @@ def right_to_be_forgotten(
 
 # ─── FHIR export (add-on fhir_export) ────────────────────────────────────────
 # Moved to: app/api/fhir_export.py (router-level gating at /fhir-export)
+
+
+# ─── DPO Processing Register (Art. 30 RGPD) ─────────────────────────────────
+
+from app.models.extras import DataProcessingRegister
+
+
+class DPOEntryCreate(BaseModel):
+    processing_name: str = Field(..., max_length=200)
+    purpose: str
+    data_categories: str
+    recipients: Optional[str] = None
+    transfers_outside_eu: bool = False
+    transfer_mechanism: Optional[str] = None
+    retention_period: Optional[str] = None
+    security_measures: Optional[str] = None
+    dpo_name: Optional[str] = None
+    dpo_email: Optional[str] = None
+    dpo_address: Optional[str] = None
+
+
+class DPOEntryUpdate(BaseModel):
+    processing_name: Optional[str] = None
+    purpose: Optional[str] = None
+    data_categories: Optional[str] = None
+    recipients: Optional[str] = None
+    transfers_outside_eu: Optional[bool] = None
+    transfer_mechanism: Optional[str] = None
+    retention_period: Optional[str] = None
+    security_measures: Optional[str] = None
+    dpo_name: Optional[str] = None
+    dpo_email: Optional[str] = None
+    dpo_address: Optional[str] = None
+    last_reviewed_at: Optional[str] = None
+    next_review_at: Optional[str] = None
+    is_active: Optional[bool] = None
+
+
+def _dpo_to_dict(entry: DataProcessingRegister) -> dict:
+    return {
+        "id": entry.id,
+        "processing_name": entry.processing_name,
+        "purpose": entry.purpose,
+        "data_categories": entry.data_categories,
+        "recipients": entry.recipients,
+        "transfers_outside_eu": entry.transfers_outside_eu,
+        "transfer_mechanism": entry.transfer_mechanism,
+        "retention_period": entry.retention_period,
+        "security_measures": entry.security_measures,
+        "dpo_name": entry.dpo_name,
+        "dpo_email": entry.dpo_email,
+        "dpo_address": entry.dpo_address,
+        "last_reviewed_at": entry.last_reviewed_at.isoformat() if entry.last_reviewed_at else None,
+        "next_review_at": entry.next_review_at.isoformat() if entry.next_review_at else None,
+        "is_active": entry.is_active,
+        "created_at": entry.created_at.isoformat() if entry.created_at else None,
+        "updated_at": entry.updated_at.isoformat() if entry.updated_at else None,
+    }
+
+
+@router.get("/dpo/register")
+def get_dpo_register(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Get all DPO processing register entries. Only superadmin/it_admin."""
+    if current_user.role not in ("it_admin", "superuser"):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized")
+
+    entries = db.query(DataProcessingRegister).order_by(
+        DataProcessingRegister.processing_name
+    ).all()
+    return [_dpo_to_dict(e) for e in entries]
+
+
+@router.post("/dpo/register", status_code=201)
+def create_dpo_entry(
+    data: DPOEntryCreate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Create a new DPO processing register entry. Only superadmin/it_admin."""
+    if current_user.role not in ("it_admin", "superuser"):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized")
+
+    entry = DataProcessingRegister(
+        processing_name=data.processing_name,
+        purpose=data.purpose,
+        data_categories=data.data_categories,
+        recipients=data.recipients,
+        transfers_outside_eu=data.transfers_outside_eu,
+        transfer_mechanism=data.transfer_mechanism,
+        retention_period=data.retention_period,
+        security_measures=data.security_measures,
+        dpo_name=data.dpo_name,
+        dpo_email=data.dpo_email,
+        dpo_address=data.dpo_address,
+        created_by_id=current_user.id,
+    )
+    db.add(entry)
+    db.commit()
+    db.refresh(entry)
+    return _dpo_to_dict(entry)
+
+
+@router.put("/dpo/register/{entry_id}")
+def update_dpo_entry(
+    entry_id: int,
+    data: DPOEntryUpdate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Update a DPO processing register entry. Only superadmin/it_admin."""
+    if current_user.role not in ("it_admin", "superuser"):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized")
+
+    entry = db.query(DataProcessingRegister).filter(DataProcessingRegister.id == entry_id).first()
+    if not entry:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Entrada no encontrada")
+
+    update_data = data.model_dump(exclude_unset=True)
+    for key, value in update_data.items():
+        if key in ("last_reviewed_at", "next_review_at") and value is not None:
+            setattr(entry, key, datetime.fromisoformat(value))
+        else:
+            setattr(entry, key, value)
+
+    db.commit()
+    db.refresh(entry)
+    return _dpo_to_dict(entry)
+
+
+@router.delete("/dpo/register/{entry_id}", status_code=204)
+def delete_dpo_entry(
+    entry_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Delete a DPO processing register entry. Only superadmin/it_admin."""
+    if current_user.role not in ("it_admin", "superuser"):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized")
+
+    entry = db.query(DataProcessingRegister).filter(DataProcessingRegister.id == entry_id).first()
+    if not entry:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Entrada no encontrada")
+
+    db.delete(entry)
+    db.commit()

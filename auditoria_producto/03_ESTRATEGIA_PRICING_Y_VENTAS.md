@@ -1,6 +1,6 @@
 # ESTRATEGIA DE PRICING Y VENTAS B2B
 
-**Fecha:** 23 de noviembre de 2026 (actualizado post-P2-26, 37 tareas completadas)
+**Fecha:** 23 de noviembre de 2026 (actualizado post-P2-28, 40 tareas completadas)
 
 ---
 
@@ -197,6 +197,9 @@ Add-ons (WhatsApp, etc.)
 25. ✅ **Consentimiento explícito** — P2-24: validación obligatoria antes de crear historia clínica + endpoint de verificación
 26. ✅ **Trial individual por add-on** — P2-25: activar cualquier add-on durante 14 días desde el superadmin con badge de días restantes y botón de revocar
 27. ✅ **Datos fiscales obligatorios** — P2-26: panel de datos fiscales en /superadmin/clinics/{id} con validación antes de upgrade a plan de pago (superadmin y self-service)
+28. ✅ **Status page pública** — P2-27: página /status con estado en tiempo real de 6 servicios, historial de incidencias, uptime 30 días y panel de gestión en /superadmin/status
+29. ✅ **Páginas legales públicas** — P2-28: /privacidad (9 secciones RGPD) y /terminos (14 secciones) accesibles desde el footer
+30. ✅ **Registro DPO (Art. 30 RGPD)** — P2-28: modelo + API CRUD + panel /superadmin/dpo-register con estadísticas y revisión anual
 
 ### P2/P3 — Siguientes pasos
 
