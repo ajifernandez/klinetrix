@@ -41,9 +41,9 @@ const CLINIC: NavSection[] = [
   {
     title: 'Facturación',
     items: [
-      { label: 'Facturas', href: '/admin/invoices', icon: IconFileText, perm: 'billing.view' },
       { label: 'Cobros', href: '/admin/payments', icon: IconDollarSign, perm: 'billing.view' },
       { label: 'Aseguradoras', href: '/admin/insurers', icon: IconShield, perm: ['insurance.manage', 'billing.view'] },
+      { label: 'Facturas aseguradoras', href: '/admin/invoices', icon: IconFileText, perm: 'billing.view' },
       { label: 'Tarifas y servicios', href: '/admin/services', icon: IconClipboard, perm: 'services.manage' },
       { label: 'Liquidaciones', href: '/admin/settlements', icon: IconBarChart, perm: 'settlements.view' },
       { label: 'Autofacturas', href: '/admin/self-invoices', icon: IconFileText, perm: ['settlements.view', 'earnings.own'] },

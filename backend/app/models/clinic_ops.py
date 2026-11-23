@@ -95,6 +95,19 @@ class PatientInvoice(Base):
     insurer = relationship("InsuranceProvider")
 
 
+class PrivateConsultationRate(Base):
+    """Monthly private consultation rate per specialty (used when no insurance covers the visit)."""
+    __tablename__ = "private_consultation_rates"
+
+    id = Column(Integer, primary_key=True, index=True)
+    clinic_id = Column(Integer, ForeignKey("clinics.id"), nullable=False, index=True)
+    month = Column(String(7), nullable=False)  # YYYY-MM
+    specialty = Column(String(100), nullable=True)  # NULL = applies to all specialties
+    price = Column(Numeric(10, 2), nullable=False, default=0)
+    is_active = Column(Boolean, default=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
 class PatientInvoiceLine(Base):
     __tablename__ = "patient_invoice_lines"
 

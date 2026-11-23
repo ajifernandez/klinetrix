@@ -8,8 +8,8 @@ import { api, fmtDate, money } from '@/lib/api'
 import { useAction, useLoad } from '@/lib/hooks'
 import { can, useSession } from '@/lib/session'
 
-type Ins = { id?: number; name: string; tax_id: string | null; email: string | null; phone: string | null; address: string | null; payment_days: number; default_coverage_pct: number; is_active: boolean }
-const EMPTY: Ins = { name: '', tax_id: '', email: '', phone: '', address: '', payment_days: 30, default_coverage_pct: 100, is_active: true }
+type Ins = { id?: number; name: string; tax_id: string | null; email: string | null; phone: string | null; address: string | null; payment_days: number; is_active: boolean }
+const EMPTY: Ins = { name: '', tax_id: '', email: '', phone: '', address: '', payment_days: 30, is_active: true }
 
 export default function InsurersPage() {
   const { session } = useSession()
@@ -32,14 +32,13 @@ export default function InsurersPage() {
       {act.error && !edit && <Alert variant="error" className="mb-4">{act.error}</Alert>}
       <Card padding={false}>
         {loading ? <Spinner /> : (
-          <Table head={['Aseguradora', 'CIF', 'Contacto', { label: 'Cobertura típica', right: true }, { label: 'Plazo pago', right: true }, { label: 'Estado', center: true }, '']}
-            empty={<EmptyState title="Sin aseguradoras" description="Da de alta Adeslas, Sanitas, DKV… para asociar pólizas a pacientes y facturarles." />}>
+          <Table head={['Aseguradora', 'CIF', 'Contacto', { label: 'Plazo pago', right: true }, { label: 'Estado', center: true }, '']}
+            empty={<EmptyState title="Sin aseguradoras" description="Da de alta Adeslas, Sanitas, DKV… para asociar pólizas a pacientes." />}>
             {(data || []).map((i) => (
               <Tr key={i.id}>
                 <Td className="font-medium text-surface-900">{i.name}</Td>
                 <Td>{i.tax_id || '—'}</Td>
                 <Td>{i.email || i.phone || '—'}</Td>
-                <Td right>{i.default_coverage_pct}%</Td>
                 <Td right>{i.payment_days} días</Td>
                 <Td center>{i.is_active ? <Badge variant="success">Activa</Badge> : <Badge>Inactiva</Badge>}</Td>
                 <Td right><div className="flex gap-2 justify-end"><Button size="sm" variant="secondary" onClick={() => openStatement(i)}>Liquidación</Button>{manage && <Button size="sm" variant="ghost" onClick={() => setEdit(i)}>Editar</Button>}</div></Td>
@@ -61,7 +60,6 @@ export default function InsurersPage() {
             <Input label="Email de facturación" value={edit.email || ''} onChange={(e) => setEdit({ ...edit, email: e.target.value })} />
             <Input label="Dirección" value={edit.address || ''} onChange={(e) => setEdit({ ...edit, address: e.target.value })} />
             <div className="grid grid-cols-2 gap-3">
-              <Input label="Cobertura habitual %" type="number" value={edit.default_coverage_pct} onChange={(e) => setEdit({ ...edit, default_coverage_pct: Number(e.target.value) })} />
               <Input label="Plazo de pago (días)" type="number" value={edit.payment_days} onChange={(e) => setEdit({ ...edit, payment_days: Number(e.target.value) })} />
             </div>
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={edit.is_active} onChange={(e) => setEdit({ ...edit, is_active: e.target.checked })} />Convenio activo</label>

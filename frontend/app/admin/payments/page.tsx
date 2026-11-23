@@ -22,7 +22,7 @@ export default function AdminPaymentsPage() {
   const sum = (st: string[]) => rows.filter((p) => st.includes(p.status)).reduce((t, p) => t + p.amount, 0)
 
   return (
-    <SidebarLayout title="Cobros" subtitle="Pagos de pacientes: tarjeta, efectivo y transferencia">
+    <SidebarLayout title="Cobros" subtitle="Pagos directos de pacientes privados (sin aseguradora)">
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
         <StatCard label="Cobrado" value={money(sum(['completed']))} color="success" icon={<IconCheck className="w-5 h-5" />} />
         <StatCard label="Pendiente" value={money(sum(['pending', 'processing']))} color="warning" icon={<IconClock className="w-5 h-5" />} />

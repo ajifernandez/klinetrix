@@ -29,7 +29,7 @@ export default function InvoicesPage() {
   const cancel = (i: Inv) => confirm(`¿Anular la factura ${i.number}?`) && act.run(async () => { await api(`/clinic/invoices/${i.id}/cancel`, { method: 'POST' }); reloadAll() })
 
   return (
-    <SidebarLayout title="Facturas" subtitle="Facturación de la clínica a pacientes y aseguradoras"
+    <SidebarLayout title="Facturas" subtitle="Facturación a aseguradoras por consultas cubiertas"
       rightActions={<div className="flex gap-2"><Button size="sm" variant="secondary" onClick={() => act.run(async () => setChain(await api<any>('/clinic/invoices/verify-chain')))}>Verificar integridad</Button>
         {manage && <Button size="sm" onClick={() => setModal(true)}><IconPlus className="w-4 h-4" />Nueva factura</Button>}</div>}>
       {chain && <Alert variant={chain.valid ? 'success' : 'error'} className="mb-4">{chain.valid ? `Cadena de facturas íntegra: ${chain.checked} registros verificados, ninguno alterado.` : `¡Atención! Registros alterados o eliminados: ${chain.broken.join(', ')}`}</Alert>}
