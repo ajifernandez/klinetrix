@@ -43,12 +43,11 @@ export default function SelfInvoicesPage() {
         {staff && specialists.data && (
           <div className="w-64">
             <Select label="Especialista (opcional)" value={selectedDoctor}
-              onChange={(e) => { setSelectedDoctor(e.target.value); setMsg('') }}>
-              <option value="">Todos los especialistas</option>
-              {medicalStaff.map((s) => (
-                <option key={s.id} value={s.id}>{s.full_name}{s.specialty ? ` (${s.specialty})` : ''}</option>
-              ))}
-            </Select>
+              onChange={(e) => { setSelectedDoctor(e.target.value); setMsg('') }}
+              options={[
+                { value: '', label: 'Todos los especialistas' },
+                ...medicalStaff.map((s) => ({ value: String(s.id), label: `${s.full_name}${s.specialty ? ` (${s.specialty})` : ''}` })),
+              ]} />
           </div>
         )}
       </div>
