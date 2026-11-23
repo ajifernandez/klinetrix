@@ -1,306 +1,234 @@
 import os
-
-from sendgrid import SendGridAPIClient
-from sendgrid.helpers.mail import Mail
+import smtplib
+import base64
+from email.mime.text import MIMEText
+from email.mime.multipart import MIMEMultipart
+from email.mime.base import MIMEBase
+from email import encoders
 
 
 class EmailService:
+    """Unified email service supporting SMTP (Gmail, Brevo, etc.) and SendGrid."""
+
     def __init__(self):
-        self.api_key = os.getenv("SENDGRID_API_KEY")
+        self.provider = os.getenv("EMAIL_PROVIDER", "dev").lower()
         self.from_email = os.getenv("SENDGRID_FROM_EMAIL", "noreply@tuclinica.com")
         self.from_name = os.getenv("FROM_NAME", "Tu Clínica Médica")
 
+        # SMTP settings (Gmail, Brevo, Mailtrap, etc.)
+        self.smtp_host = os.getenv("SMTP_HOST", "smtp.gmail.com")
+        self.smtp_port = int(os.getenv("SMTP_PORT", "587"))
+        self.smtp_user = os.getenv("SMTP_USER", "")
+        self.smtp_password = os.getenv("SMTP_PASSWORD", "")
+
+        # SendGrid settings
+        self.sendgrid_api_key = os.getenv("SENDGRID_API_KEY", "")
+
+    def _send_smtp(self, to_email: str, subject: str, html: str, pdf: bytes = None):
+        """Send email via SMTP (Gmail, Brevo, etc.)."""
+        msg = MIMEMultipart()
+        msg["From"] = f"{self.from_name} <{self.from_email}>"
+        msg["To"] = to_email
+        msg["Subject"] = subject
+        msg.attach(MIMEText(html, "html"))
+
+        if pdf:
+            part = MIMEBase("application", "pdf")
+            part.set_payload(pdf)
+            encoders.encode_base64(part)
+            part.add_header("Content-Disposition", "attachment", filename=f"{subject.split()[-1] if subject.split() else 'factura'}.pdf")
+            msg.attach(part)
+
+        with smtplib.SMTP(self.smtp_host, self.smtp_port) as server:
+            server.starttls()
+            server.login(self.smtp_user, self.smtp_password)
+            server.sendmail(self.from_email, to_email, msg.as_string())
+
+    def _send_sendgrid(self, to_email: str, subject: str, html: str, pdf: bytes = None):
+        """Send email via SendGrid API."""
+        from sendgrid import SendGridAPIClient
+        from sendgrid.helpers.mail import Mail, Attachment, Disposition, FileContent, FileName, FileType
+
+        msg = Mail(from_email=(self.from_email, self.from_name), to_emails=to_email, subject=subject, html_content=html)
+        if pdf:
+            msg.attachment = Attachment(
+                FileContent(base64.b64encode(pdf).decode()),
+                FileName(f"{subject.split()[-1] if subject.split() else 'factura'}.pdf"),
+                FileType("application/pdf"),
+                Disposition("attachment"),
+            )
+        SendGridAPIClient(self.sendgrid_api_key).send(msg)
+
+    def _send(self, to_email: str, subject: str, html: str, pdf: bytes = None):
+        """Route to the configured provider."""
+        if self.provider == "smtp" and self.smtp_user and self.smtp_password:
+            self._send_smtp(to_email, subject, html, pdf)
+        elif self.provider == "sendgrid" and self.sendgrid_api_key:
+            self._send_sendgrid(to_email, subject, html, pdf)
+        else:
+            # Fallback: try SendGrid if key exists, otherwise dev mode
+            if self.sendgrid_api_key:
+                self._send_sendgrid(to_email, subject, html, pdf)
+            else:
+                DevEmailService._print_dev(to_email, subject, html, pdf)
+
     def send_consultation_confirmation(self, to_email: str, full_name: str, consultation):
-        message = Mail(from_email=(self.from_email, self.from_name), to_emails=to_email)
-        message.template_id = "d-consultation-confirmation-template"
-        message.dynamic_template_data = {
-            "full_name": full_name,
-            "scheduled_at": getattr(consultation, "scheduled_at", None),
-            "specialty": getattr(consultation, "specialty", ""),
-            "jitsi_room_url": getattr(consultation, "jitsi_room_url", ""),
-            "support_email": "soporte@tuclinica.com",
-        }
+        scheduled_at = getattr(consultation, "scheduled_at", "")
+        specialty = getattr(consultation, "specialty", "")
+        room_url = getattr(consultation, "jitsi_room_url", "")
+        html = f"<p>Hola {full_name},</p><p>Tu consulta ha sido confirmada.</p>"
+        html += f"<p>Especialidad: {specialty}<br/>Fecha/Hora: {scheduled_at}</p>"
+        if room_url:
+            html += f"<p>Enlace de la sala: <a href='{room_url}'>{room_url}</a></p>"
+        html += f"<p>{self.from_name}</p>"
+        self._send(to_email, f"Consulta confirmada - {specialty}", html)
+        return {"success": True}
 
-        try:
-            sg = SendGridAPIClient(self.api_key)
-            response = sg.send(message)
-            return {"success": True, "status_code": response.status_code}
-        except Exception as e:
-            return {"success": False, "error": str(e)}
+    def send_temporary_password_email(self, to_email: str, full_name: str, temporary_password: str):
+        html = f"<p>Hola {full_name},</p><p>Tu contraseña temporal es: <b>{temporary_password}</b></p>"
+        html += "<p>Inicia sesión y cámbiala inmediatamente.</p><p>{self.from_name}</p>"
+        self._send(to_email, "Tu contraseña temporal", html)
+        return {"success": True}
 
-    def send_temporary_password_email(
-        self, to_email: str, full_name: str, temporary_password: str
-    ):
-        """Send temporary password email to new medical professional"""
-        message = Mail(from_email=(self.from_email, self.from_name), to_emails=to_email)
-
-        message.template_id = (
-            "d-temp-password-template"  # TODO: Create template in SendGrid
-        )
-
-        message.dynamic_template_data = {
-            "full_name": full_name,
-            "temporary_password": temporary_password,
-            "login_url": "https://tuclinica.com/login",
-            "support_email": "soporte@tuclinica.com",
-        }
-
-        try:
-            sg = SendGridAPIClient(self.api_key)
-            response = sg.send(message)
-            return {"success": True, "status_code": response.status_code}
-        except Exception as e:
-            return {"success": False, "error": str(e)}
-
-    def send_password_reset_email(
-        self, to_email: str, full_name: str, reset_token: str
-    ):
-        """Send password reset email"""
-        message = Mail(from_email=(self.from_email, self.from_name), to_emails=to_email)
-
-        message.template_id = (
-            "d-password-reset-template"  # TODO: Create template in SendGrid
-        )
-
+    def send_password_reset_email(self, to_email: str, full_name: str, reset_token: str):
         reset_url = f"https://tuclinica.com/reset-password?token={reset_token}"
-
-        message.dynamic_template_data = {
-            "full_name": full_name,
-            "reset_url": reset_url,
-            "support_email": "soporte@tuclinica.com",
-        }
-
-        try:
-            sg = SendGridAPIClient(self.api_key)
-            response = sg.send(message)
-            return {"success": True, "status_code": response.status_code}
-        except Exception as e:
-            return {"success": False, "error": str(e)}
+        html = f"<p>Hola {full_name},</p><p>Haz clic <a href='{reset_url}'>aquí</a> para restablecer tu contraseña.</p>"
+        html += "<p>El enlace expira en 1 hora.</p><p>{self.from_name}</p>"
+        self._send(to_email, "Restablecer contraseña", html)
+        return {"success": True}
 
     def send_patient_invoice(self, to_email: str, full_name: str, clinic_name: str, number: str, total: float, pdf: bytes):
-        import base64
-
-        from sendgrid.helpers.mail import Attachment, Disposition, FileContent, FileName, FileType
-
-        msg = Mail(from_email=(self.from_email, clinic_name or self.from_name), to_emails=to_email,
-                   subject=f"Factura {number} de {clinic_name}",
-                   html_content=f"<p>Hola {full_name},</p><p>Adjuntamos tu factura {number} por {total:.2f} €.</p><p>{clinic_name}</p>")
-        msg.attachment = Attachment(FileContent(base64.b64encode(pdf).decode()), FileName(f"{number}.pdf"), FileType("application/pdf"), Disposition("attachment"))
-        SendGridAPIClient(self.api_key).send(msg)
+        html = f"<p>Hola {full_name},</p><p>Adjuntamos tu factura {number} por {total:.2f} €.</p><p>{clinic_name}</p>"
+        self._send(to_email, f"Factura {number} de {clinic_name}", html, pdf)
 
     def send_dunning_email(self, to_email: str, full_name: str, d: dict):
         locked = d["stage"] == "locked"
         subject = ("Cuenta bloqueada por impago" if locked else "No hemos podido cobrar tu factura") + f" {d['invoice_number']}"
-        body = (f"<p>Hola {full_name},</p><p>No hemos podido cobrar la factura {d['invoice_number']} ({d['amount']:.2f} €): {d['reason']}.</p>"
-                + ("<p><b>Tu cuenta ha sido bloqueada.</b> Entra con un administrador, actualiza la tarjeta en Suscripción y paga la factura para reactivarla.</p>"
-                   if locked else f"<p>Es el intento {d['attempts']}. Volveremos a intentarlo mañana; puedes actualizar tu tarjeta en Suscripción para evitar el bloqueo.</p>"))
-        SendGridAPIClient(self.api_key).send(Mail(from_email=(self.from_email, self.from_name), to_emails=to_email, subject=subject, html_content=body))
+        html = f"<p>Hola {full_name},</p><p>No hemos podido cobrar la factura {d['invoice_number']} ({d['amount']:.2f} €): {d['reason']}.</p>"
+        if locked:
+            html += "<p><b>Tu cuenta ha sido bloqueada.</b> Actualiza tu tarjeta en Suscripción para reactivarla.</p>"
+        else:
+            html += f"<p>Intento {d['attempts']}. Volveremos a intentarlo mañana.</p>"
+        self._send(to_email, subject, html)
 
     def send_portal_link(self, to_email: str, full_name: str, url: str, clinic_name: str):
-        message = Mail(from_email=(self.from_email, self.from_name), to_emails=to_email,
-                       subject=f"Tu acceso al portal de {clinic_name}",
-                       html_content=f"<p>Hola {full_name or ''},</p><p>Entra a tu portal de paciente pulsando <a href='{url}'>aquí</a>. "
-                                    f"El enlace caduca en 15 minutos y solo funciona una vez.</p><p>{clinic_name}</p>")
-        SendGridAPIClient(self.api_key).send(message)
+        html = f"<p>Hola {full_name or ''},</p><p>Entra a tu portal: <a href='{url}'>Acceder</a>.</p>"
+        html += "<p>El enlace caduca en 15 minutos y solo funciona una vez.</p><p>{clinic_name}</p>"
+        self._send(to_email, f"Tu acceso al portal de {clinic_name}", html)
 
     def send_welcome_email(self, to_email: str, full_name: str):
-        """Send welcome email after successful registration"""
-        message = Mail(from_email=(self.from_email, self.from_name), to_emails=to_email)
-
-        message.template_id = "d-welcome-template"  # TODO: Create template in SendGrid
-
-        message.dynamic_template_data = {
-            "full_name": full_name,
-            "dashboard_url": "https://tuclinica.com/dashboard",
-            "support_email": "soporte@tuclinica.com",
-        }
-
-        try:
-            sg = SendGridAPIClient(self.api_key)
-            response = sg.send(message)
-            return {"success": True, "status_code": response.status_code}
-        except Exception as e:
-            return {"success": False, "error": str(e)}
+        html = f"<p>Hola {full_name},</p><p>Bienvenido a {self.from_name}.</p>"
+        html += f"<p>Accede a tu dashboard: <a href='https://tuclinica.com/dashboard'>Entrar</a></p>"
+        self._send(to_email, "Bienvenido", html)
+        return {"success": True}
 
     def send_reminder_24h(self, to_email: str, full_name: str, consultation):
-        """Send 24h reminder email before consultation"""
-        message = Mail(from_email=(self.from_email, self.from_name), to_emails=to_email)
-        message.template_id = "d-consultation-reminder-template"
-
-        message.dynamic_template_data = {
-            "full_name": full_name,
-            "scheduled_at": getattr(consultation, "scheduled_at", None),
-            "specialty": getattr(consultation, "specialty", ""),
-            "jitsi_room_url": getattr(consultation, "jitsi_room_url", ""),
-            "support_email": "soporte@tuclinica.com",
-            "reminder_type": "24h",
-        }
-
-        try:
-            sg = SendGridAPIClient(self.api_key)
-            response = sg.send(message)
-            return {"success": True, "status_code": response.status_code}
-        except Exception as e:
-            return {"success": False, "error": str(e)}
+        scheduled_at = getattr(consultation, "scheduled_at", "")
+        specialty = getattr(consultation, "specialty", "")
+        room_url = getattr(consultation, "jitsi_room_url", "")
+        html = f"<p>Hola {full_name},</p><p>Recordatorio: tu consulta de {specialty} es mañana.</p>"
+        html += f"<p>Fecha/Hora: {scheduled_at}</p>"
+        if room_url:
+            html += f"<p>Enlace de la sala: <a href='{room_url}'>{room_url}</a></p>"
+        html += f"<p>{self.from_name}</p>"
+        self._send(to_email, f"Recordatorio: consulta de {specialty}", html)
+        return {"success": True}
 
     def send_invoice_email(self, to_email: str, full_name: str, invoice_data: dict):
-        """Send invoice email after payment"""
-        message = Mail(from_email=(self.from_email, self.from_name), to_emails=to_email)
-        message.template_id = "d-invoice-template"
-
-        message.dynamic_template_data = {
-            "full_name": full_name,
-            "invoice_number": invoice_data.get("invoice_number", ""),
-            "amount": invoice_data.get("amount", ""),
-            "date": invoice_data.get("date", ""),
-            "support_email": "soporte@tuclinica.com",
-        }
-
-        try:
-            sg = SendGridAPIClient(self.api_key)
-            response = sg.send(message)
-            return {"success": True, "status_code": response.status_code}
-        except Exception as e:
-            return {"success": False, "error": str(e)}
+        html = f"<p>Hola {full_name},</p><p>Tu factura ha sido generada.</p>"
+        html += f"<p>Número: {invoice_data.get('invoice_number', '')}<br/>Importe: {invoice_data.get('amount', '')}€</p>"
+        html += f"<p>{self.from_name}</p>"
+        self._send(to_email, f"Factura {invoice_data.get('invoice_number', '')}", html)
+        return {"success": True}
 
 
-# Email templates for development (when SendGrid is not configured)
+# Dev mode — prints emails to stdout instead of sending
 class DevEmailService:
     @staticmethod
-    def send_consultation_confirmation(to_email: str, full_name: str, consultation):
-        body = DevEmailService.get_consultation_confirmation_template(full_name, consultation)
-        print("\n--- DEV EMAIL (consultation confirmation) ---")
+    def _print_dev(to_email: str, subject: str, html: str, pdf: bytes = None):
+        """Print email to stdout for development."""
+        print(f"\n--- DEV EMAIL ---")
         print(f"To: {to_email}")
-        print(body)
+        print(f"Subject: {subject}")
+        if pdf:
+            print(f"Attachment: PDF ({len(pdf)} bytes)")
+        print(html[:200])
         print("--- END DEV EMAIL ---\n")
 
     @staticmethod
-    def get_temporary_password_template(full_name: str, temporary_password: str) -> str:
-        return f"""
-        Hola {full_name},
-
-        Bienvenido a Tu Clínica Médica. Tu cuenta ha sido creada exitosamente.
-
-        Tu contraseña temporal es: {temporary_password}
-
-        Por favor, inicia sesión y cambia tu contraseña inmediatamente por seguridad.
-
-        URL de acceso: https://tuclinica.com/login
-
-        Esta contraseña temporal expirará en 24 horas.
-
-        Si tienes alguna pregunta, contacta a soporte@tuclinica.com
-
-        Saludos,
-        El equipo de Tu Clínica Médica
-        """
+    def send_consultation_confirmation(to_email: str, full_name: str, consultation):
+        DevEmailService._print_dev(to_email, "Consulta confirmada", "")
+        return {"success": True}
 
     @staticmethod
-    def get_consultation_confirmation_template(full_name: str, consultation) -> str:
-        scheduled_at = getattr(consultation, "scheduled_at", None)
-        specialty = getattr(consultation, "specialty", "")
-        room_url = getattr(consultation, "jitsi_room_url", "")
-
-        return f"""
-        Hola {full_name},
-
-        Tu videoconsulta ha sido confirmada.
-
-        Especialidad: {specialty}
-        Fecha/Hora: {scheduled_at}
-
-        Enlace de la sala (Jitsi):
-        {room_url}
-
-        Saludos,
-        El equipo de Tu Clínica Médica
-        """
+    def send_temporary_password_email(to_email: str, full_name: str, temporary_password: str):
+        DevEmailService._print_dev(to_email, "Contraseña temporal", f"Password: {temporary_password}")
+        return {"success": True}
 
     @staticmethod
-    def get_password_reset_template(full_name: str, reset_url: str) -> str:
-        return f"""
-        Hola {full_name},
-
-        Has solicitado restablecer tu contraseña.
-
-        Haz clic en el siguiente enlace para crear una nueva contraseña:
-        {reset_url}
-
-        Este enlace expirará en 1 hora por seguridad.
-
-        Si no solicitaste restablecer tu contraseña, ignora este correo.
-
-        Si tienes alguna pregunta, contacta a soporte@tuclinica.com
-
-        Saludos,
-        El equipo de Tu Clínica Médica
-        """
+    def send_password_reset_email(to_email: str, full_name: str, reset_token: str):
+        DevEmailService._print_dev(to_email, "Restablecer contraseña", f"Token: {reset_token}")
+        return {"success": True}
 
     @staticmethod
     def send_reminder_24h(to_email: str, full_name: str, consultation):
-        """Dev mode: print reminder email"""
-        scheduled_at = getattr(consultation, "scheduled_at", None)
-        specialty = getattr(consultation, "specialty", "")
-        room_url = getattr(consultation, "jitsi_room_url", "")
-
-        body = f"""
-        Hola {full_name},
-
-        Recordatorio: Tu videoconsulta de {specialty} es mañana.
-
-        Fecha/Hora: {scheduled_at}
-        Enlace de la sala (Jitsi): {room_url}
-
-        Saludos,
-        El equipo de Tu Clínica Médica
-        """
-        print("\n--- DEV EMAIL (24h reminder) ---")
-        print(f"To: {to_email}")
-        print(body)
-        print("--- END DEV EMAIL ---\n")
+        DevEmailService._print_dev(to_email, "Recordatorio 24h", "")
+        return {"success": True}
 
     @staticmethod
     def send_patient_invoice(to_email: str, full_name: str, clinic_name: str, number: str, total: float, pdf: bytes):
-        print("\n--- DEV EMAIL (patient invoice) ---")
-        print(f"To: {to_email} · {clinic_name} · factura {number} · {total:.2f} € · PDF {len(pdf)} bytes")
-        print("--- END DEV EMAIL ---\n")
+        DevEmailService._print_dev(to_email, f"Factura {number}", f"{clinic_name} · {total:.2f} €", pdf)
 
     @staticmethod
     def send_dunning_email(to_email: str, full_name: str, d: dict):
-        print("\n--- DEV EMAIL (dunning) ---")
-        print(f"To: {to_email} · {d['stage']} · factura {d['invoice_number']} · intento {d['attempts']} · {d['reason']}")
-        print("--- END DEV EMAIL ---\n")
+        DevEmailService._print_dev(to_email, "Recordatorio de pago", f"Factura {d['invoice_number']}")
 
     @staticmethod
     def send_portal_link(to_email: str, full_name: str, url: str, clinic_name: str):
-        print("\n--- DEV EMAIL (portal link) ---")
-        print(f"To: {to_email}\n{clinic_name}: {url}")
-        print("--- END DEV EMAIL ---\n")
+        DevEmailService._print_dev(to_email, "Portal de paciente", f"{clinic_name}: {url}")
+
+    @staticmethod
+    def send_welcome_email(to_email: str, full_name: str):
+        DevEmailService._print_dev(to_email, "Bienvenido", "")
+        return {"success": True}
 
     @staticmethod
     def send_invoice_email(to_email: str, full_name: str, invoice_data: dict):
-        """Dev mode: print invoice email"""
-        body = f"""
-        Hola {full_name},
-
-        Tu factura ha sido generada.
-
-        Número: {invoice_data.get('invoice_number', '')}
-        Importe: {invoice_data.get('amount', '')}€
-        Fecha: {invoice_data.get('date', '')}
-
-        Saludos,
-        El equipo de Tu Clínica Médica
-        """
-        print("\n--- DEV EMAIL (invoice) ---")
-        print(f"To: {to_email}")
-        print(body)
-        print("--- END DEV EMAIL ---\n")
+        DevEmailService._print_dev(to_email, "Factura", str(invoice_data))
+        return {"success": True}
 
 
 def get_email_service():
-    """Get appropriate email service based on configuration"""
-    if os.getenv("SENDGRID_API_KEY"):
-        return EmailService()
-    else:
+    """Get appropriate email service based on EMAIL_PROVIDER env var.
+
+    Providers:
+    - 'smtp': SMTP genérico (Gmail, Brevo, Mailtrap, etc.)
+    - 'sendgrid': SendGrid API
+    - 'dev' (default): Imprime en consola (modo desarrollo)
+    """
+    provider = os.getenv("EMAIL_PROVIDER", "dev").lower()
+
+    if provider == "smtp":
+        svc = EmailService()
+        if svc.smtp_user and svc.smtp_password:
+            return svc
+        print(f"WARNING: EMAIL_PROVIDER=smtp but SMTP_USER/SMTP_PASSWORD not set. Falling back to dev mode.")
         return DevEmailService()
+
+    if provider == "sendgrid":
+        svc = EmailService()
+        if svc.sendgrid_api_key:
+            return svc
+        print("WARNING: EMAIL_PROVIDER=sendgrid but SENDGRID_API_KEY not set. Falling back to dev mode.")
+        return DevEmailService()
+
+    # Default: dev mode (or auto-detect if credentials exist)
+    smtp_user = os.getenv("SMTP_USER", "")
+    sendgrid_key = os.getenv("SENDGRID_API_KEY", "")
+    if smtp_user:
+        print("INFO: SMTP_USER detected, using SMTP provider.")
+        return EmailService()
+    if sendgrid_key:
+        print("INFO: SENDGRID_API_KEY detected, using SendGrid provider.")
+        return EmailService()
+    return DevEmailService()
