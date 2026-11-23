@@ -161,31 +161,41 @@
 | `fhir_export` | Interoperabilidad FHIR | 49€ | flat | ✓ | — |
 | `patient_invoicing` | Facturación paciente | 0€ | flat | ✓ | — |
 
-### Gating implementado
+### Gating implementado (actualizado 23/11/2026)
 
-| Add-on | Gating en API | Gating en UI | Estado |
-|--------|--------------|--------------|--------|
-| `waiting_room` | ✓ `require_addon()` en router | Verificar | Backend OK |
-| `video_consultation` | ✓ `require_addon()` en router | Verificar | Backend OK |
-| `online_booking` | ⚠️ "gated inside consultations.py" | Verificar | Parcial |
-| `patient_portal` | ❌ Sin gating en router | Verificar | **BRECHA** |
-| `lab_integration` | ❌ Sin gating en router | Verificar | **BRECHA** |
-| `medical_imaging` | ❌ Sin gating en router | Verificar | **BRECHA** |
-| `calendar_sync` | ❌ Sin gating en router | Verificar | **BRECHA** |
-| `fhir_export` | ❌ Sin gating en router | Verificar | **BRECHA** |
-| `whatsapp_reminders` | ❌ Sin gating en router | Verificar | **BRECHA** |
-| `patient_invoicing` | ❌ Sin gating en router | Verificar | **BRECHA** (aunque es gratis) |
+| Add-on | Gating a nivel de router | Gating a nivel de endpoint | Gating en UI | Estado |
+|--------|-------------------------|---------------------------|--------------|--------|
+| `waiting_room` | ✓ `require_addon()` en include_router | — | Verificar | ✓ Blindado |
+| `video_consultation` | ✓ `require_addon()` en include_router | — | Verificar | ✓ Blindado |
+| `online_booking` | ⚠️ "gated inside consultations.py" | Verificar | Verificar | Parcial |
+| `patient_portal` | ❌ Sin gating en include_router | ✓ `clinic_has_addon()` en `current_patient()` | Verificar | Parcial (endpoint OK, router expuesto) |
+| `lab_integration` | ❌ Sin gating en include_router | ✓ `_read = Depends(require_addon(ADDON))` en cada endpoint | Verificar | Parcial (endpoint OK, router expuesto) |
+| `medical_imaging` | ❌ Sin gating en include_router | ✓ `_addon = Depends(require_addon("medical_imaging"))` en cada endpoint | Verificar | Parcial (endpoint OK, router expuesto) |
+| `calendar_sync` | ❌ Sin gating en include_router | ❌ Sin gating | Verificar | **BRECHA** |
+| `fhir_export` | ❌ Sin gating en include_router | ❌ Sin gating | Verificar | **BRECHA** |
+| `whatsapp_reminders` | ❌ Sin gating en include_router | ✓ `_addon = Depends(require_addon(WHATSAPP_ADDON))` en cada endpoint | Verificar | Parcial (endpoint OK, router expuesto) |
+| `whatsapp_reminders` (addons.py) | — | ✓ `require_addon(WHATSAPP_ADDON)` en cada endpoint | Verificar | ✓ Endpoints OK |
+| `patient_invoicing` | ❌ Sin gating en include_router | ❌ Sin gating | Verificar | **BRECHA** (aunque es gratis) |
 
-### Hallazgos críticos
+### Hallazgos actualizados
 
-#### 🔴 Crítico: 9 de 13 add-ons sin gating real en API
+#### 🟡 Alto: 4 add-ons sin gating real — `calendar_sync`, `fhir_export`, `online_booking`, `patient_invoicing`
 
-**Archivo:** `api/api_v1.py:46-49`
-**Problema:** Solo `waiting_room` y `video_consultation` tienen `require_addon()` a nivel de router. Los demás add-ons (`patient_portal`, `lab_integration`, `medical_imaging`, `calendar_sync`, `fhir_export`, `whatsapp_reminders`) están expuestos sin verificar si la clínica los ha contratado.
+**Archivo:** `api/api_v1.py:58-62`
+**Problema:** `calendar_sync` y `fhir_export` no tienen ningún gating ni a nivel de router ni a nivel de endpoint. `online_booking` tiene gating parcial dentro de `consultations.py`. `patient_invoicing` es gratuito pero sin gating.
 
-**Impacto:** Una clínica en plan Free puede usar funcionalidades de pago simplemente llamando a la API. El gating es solo visual en el frontend.
+**Impacto:** Una clínica en plan Free puede usar `calendar_sync` y `fhir_export` sin haberlos contratado.
 
-**Recomendación:** Añadir `require_addon()` a todos los routers que corresponden a add-ons de pago.
+**Recomendación:** Añadir gating a estos add-ons cuando se implementen los routers correspondientes.
+
+#### 🟢 Medio: Gating a nivel de endpoint vs router
+
+**Archivo:** `api/api_v1.py`
+**Problema:** `patient_portal`, `lab_integration`, `medical_imaging`, y `whatsapp_reminders` tienen gating a nivel de endpoint individual, pero no a nivel de `include_router()`. Esto significa que un atacante puede listar los endpoints OpenAPI sin autenticación y probar cada uno hasta encontrar uno sin gating.
+
+**Impacto:** Bajo en la práctica (los endpoints requieren JWT + permisos), pero no sigue el principio de defensa en profundidad.
+
+**Recomendación:** Añadir `require_addon()` a nivel de `include_router()` para `portal`, `labs`, `imaging`, y `whatsapp_bulk` como capa adicional de seguridad.
 
 #### 🟡 Alto: `RELEASED_NOW` como bypass implícito
 
@@ -239,11 +249,13 @@ Ver sección 1. Sin webhook, el sistema no reacciona a eventos de Stripe en tiem
 
 ---
 
-## 5. RESUMEN POR SEVERIDAD
+## 5. RESUMEN POR SEVERIDAD (actualizado 23/11/2026)
 
 | Severidad | Cantidad | Items |
 |-----------|----------|-------|
-| Crítico | 2 | Sin webhook Stripe, 9 add-ons sin gating |
-| Alto | 4 | run_billing sin scheduler, sin self-service plan change, sin pasarela paciente, RELEASED_NOW bypass |
-| Medio | 3 | Trial sin expiry, IVA fijo, idempotency key |
+| Crítico | 1 | Sin webhook Stripe |
+| Alto | 5 | run_billing sin scheduler, sin self-service plan change, sin pasarela paciente, RELEASED_NOW bypass, 4 add-ons sin gating (calendar_sync, fhir_export, online_booking, patient_invoicing) |
+| Medio | 4 | Trial sin expiry, IVA fijo, idempotency key, gating endpoint vs router (defensa en profundidad) |
 | Bajo | 0 | — |
+
+**Nota:** El hallazgo "9 add-ons sin gating" se ha reevaluado. De los 9, 4 ya tienen gating a nivel de endpoint (`patient_portal`, `lab_integration`, `medical_imaging`, `whatsapp_reminders`). Se ha añadido gating a nivel de `include_router()` para estos 4 como capa de defensa en profundidad (P1-1 implementado).

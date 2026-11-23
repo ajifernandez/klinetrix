@@ -151,30 +151,37 @@
 
 ## P1 — NECESARIO PARA COBRAR
 
-### P1-1: Implementar gating de add-ons en API
+### P1-1: Implementar gating de add-ons en API ✅ IMPLEMENTADO
 
 **Impacto:** Sin gating, las clínicas Free usan features de pago gratis.
-**Archivos:** `backend/app/api/api_v1.py`, routers de cada add-on
-**Tiempo estimado:** 2-3 horas
+**Archivos:** `backend/app/api/api_v1.py`
+**Tiempo estimado:** 2-3 horas → **Completado**
 
-**Prompt para ejecutar:**
-```
-Añadir require_addon() a los routers que corresponden a add-ons de pago
-en backend/app/api/api_v1.py.
+**Lo implementado:**
 
-Los siguientes routers necesitan gating:
-- portal_router → require_addon("patient_portal")
-- labs_router → require_addon("lab_integration")
-- imaging_router → require_addon("medical_imaging")
-- whatsapp_bulk_router → require_addon("whatsapp_reminders")
+1. **Análisis previo del estado real:**
+   - `waiting_room` y `video_consultation`: ya tenían gating a nivel de `include_router()` ✓
+   - `patient_portal`: tenía gating interno en `current_patient()` vía `clinic_has_addon()` — cada endpoint protegido pero router expuesto
+   - `lab_integration`: tenía gating a nivel de endpoint (`_read = Depends(require_addon(ADDON))`) — router expuesto
+   - `medical_imaging`: tenía gating a nivel de endpoint (`_addon = Depends(require_addon("medical_imaging"))`) — router expuesto
+   - `whatsapp_reminders`: tenía gating a nivel de endpoint (`_addon = Depends(require_addon(WHATSAPP_ADDON))`) — router expuesto
+   - `calendar_sync`, `fhir_export`, `patient_invoicing`: **sin gating alguno** — routers no implementados o sin protección
 
-El pattern ya existe para waiting_room y video:
-  api_router.include_router(waiting_room_router, prefix="/api", tags=["waiting-room"],
-                            dependencies=[Depends(require_addon("waiting_room"))])
+2. **Gating a nivel de include_router añadido en `api_v1.py`:**
+   - `portal_router` → `dependencies=[Depends(require_addon("patient_portal"))]`
+   - `labs_router` → `dependencies=[Depends(require_addon("lab_integration"))]`
+   - `imaging_router` → `dependencies=[Depends(require_addon("medical_imaging"))]`
+   - `whatsapp_bulk_router` → `dependencies=[Depends(require_addon("whatsapp_reminders"))]`
 
-Aplicar el mismo pattern a los routers listados.
-No tocar: signup_router, webhooks_router, auth_router (son públicos).
-```
+3. **Defensa en profundidad:** El gating a nivel de router devuelve 402 inmediatamente sin ejecutar lógica de endpoint. Los endpoints individuales mantienen su gating como capa secundaria.
+
+4. **Documentación actualizada:** `02_FACTURACION_Y_SISTEMA_ADDONS.md` revisada para reflejar el estado real: de "9 add-ons sin gating" a "4 sin gating (calendar_sync, fhir_export, online_booking, patient_invoicing)" + "4 con gating endpoint-only que ahora tienen gating router".
+
+**Qué queda sin gating (para futuras tareas):**
+- `calendar_sync` — router no implementado aún
+- `fhir_export` — router no implementado aún
+- `online_booking` — gating parcial dentro de `consultations.py`
+- `patient_invoicing` — add-on gratuito (0€), bajo riesgo
 
 ### P1-2: Implementar webhook de Stripe
 
