@@ -367,14 +367,12 @@ function Details({ item, doctors, addons, onClose, onChanged, onReload }: { item
 
 function Create({ init, doctors, addons, defaultDoctor, manage, onClose, onDone }: { init: { date: string; time: string }; doctors: any[]; addons: any; defaultDoctor: string; manage: boolean; onClose: () => void; onDone: () => void }) {
   const patients = useLoad<any[]>('/admin/patients')
-  const services = useLoad<any[]>('/clinic/services')
-  const [f, setF] = useState({ patient_id: '', name: '', email: '', phone: '', doctor_id: defaultDoctor || String(doctors[0]?.id || ''), service_id: '', date: init.date, time: init.time, duration: '', overlap: false, type: 'in_person', reason: '', wa: !!addons.whatsapp })
+  const [f, setF] = useState({ patient_id: '', name: '', email: '', phone: '', doctor_id: defaultDoctor || String(doctors[0]?.id || ''), date: init.date, time: init.time, duration: '', overlap: false, type: 'in_person', reason: '', wa: !!addons.whatsapp, payment_method: '' })
   const [newPatient, setNewPatient] = useState(false)
   const [spec, setSpec] = useState('')
   const specs = Array.from(new Set(doctors.map((d) => d.specialty).filter(Boolean))) as string[]
   const visibleDoctors = spec ? doctors.filter((d) => d.specialty === spec) : doctors
   const act = useAction()
-  const svc = services.data?.find((s) => String(s.id) === f.service_id)
 
   const submit = () => act.run(async () => {
     // Convert local date+time to UTC ISO string so the backend (PostgreSQL UTC) stores the correct moment
@@ -383,7 +381,8 @@ function Create({ init, doctors, addons, defaultDoctor, manage, onClose, onDone 
     await api('/agenda/appointments', { method: 'POST', json: {
       doctor_id: manage ? Number(f.doctor_id) : undefined, patient_id: newPatient ? undefined : Number(f.patient_id),
       patient_name: newPatient ? f.name : undefined, patient_email: newPatient ? f.email : undefined, patient_phone: newPatient ? f.phone || undefined : undefined,
-      start: startUtc, service_id: svc ? svc.id : undefined, duration: f.duration ? Number(f.duration) : undefined, overlap: f.overlap, type: f.type, reason: f.reason || undefined, remind_whatsapp: addons.whatsapp && f.wa,
+      start: startUtc, duration: f.duration ? Number(f.duration) : undefined, overlap: f.overlap, type: f.type, reason: f.reason || undefined, remind_whatsapp: addons.whatsapp && f.wa,
+      payment_method: f.payment_method || undefined,
     } })
     onDone()
   })
@@ -412,14 +411,22 @@ function Create({ init, doctors, addons, defaultDoctor, manage, onClose, onDone 
               options={visibleDoctors.map((d) => ({ value: String(d.id), label: d.name, sub: d.specialty || undefined }))} /></div>
           </div>
         )}
-        <Select label="Servicio / tarifa" value={f.service_id} onChange={(e) => setF({ ...f, service_id: e.target.value })} options={[{ value: '', label: 'Sin tarifa' }, ...(services.data || []).filter((s) => s.is_active).map((s) => ({ value: String(s.id), label: `${s.name} — ${money(s.price)} · ${s.duration_minutes} min` }))]} />
         <div className="grid grid-cols-3 gap-3">
           <Input label="Día" type="date" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} />
           <Input label="Hora" type="time" step={300} value={f.time} onChange={(e) => setF({ ...f, time: e.target.value })} />
-          <Input label="Duración (min)" type="number" min={5} max={480} step={5} placeholder={String(svc?.duration_minutes || 30)} value={f.duration} onChange={(e) => setF({ ...f, duration: e.target.value })} />
+          <Input label="Duración (min)" type="number" min={5} max={480} step={5} placeholder="30" value={f.duration} onChange={(e) => setF({ ...f, duration: e.target.value })} />
           <Select label="Tipo" value={f.type} onChange={(e) => setF({ ...f, type: e.target.value })} options={[{ value: 'in_person', label: 'Presencial' }, { value: 'phone', label: 'Teléfono' }]} />
         </div>
         <Input label="Motivo" value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} />
+        <div>
+          <label className="block text-sm font-medium text-surface-700 mb-1">Método de pago (opcional)</label>
+          <div className="flex flex-wrap gap-2">
+            {PAYMENT_METHODS.map(([m, label, emoji]) => (
+              <Button key={m} size="sm" variant={f.payment_method === m ? 'primary' : 'ghost'}
+                onClick={() => setF({ ...f, payment_method: f.payment_method === m ? '' : m })}>{emoji} {label}</Button>
+            ))}
+          </div>
+        </div>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.overlap} onChange={(e) => setF({ ...f, overlap: e.target.checked })} />Encajar aunque se solape con otra cita del médico</label>
         {addons.whatsapp && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.wa} onChange={(e) => setF({ ...f, wa: e.target.checked })} />Recordar por WhatsApp</label>}
         <div className="flex justify-end gap-2"><Button variant="secondary" onClick={onClose}>Cancelar</Button>
