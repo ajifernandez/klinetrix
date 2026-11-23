@@ -325,7 +325,7 @@ export default function DoctorPatientDetailPage() {
     const token = getToken()
     if (!token) { router.push('/login'); return }
     try {
-      const payload = Object.fromEntries(
+      const payload: Record<string, any> = Object.fromEntries(
         Object.entries(createForm).filter(([_, v]) => v.trim() !== '')
       )
       // Add custom fields
