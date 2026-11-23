@@ -65,12 +65,20 @@ def _blocked(db: Session, clinic_id: int | None, doctor_id: int, start: datetime
     )
 
 
+def _utc_iso(dt: datetime) -> str:
+    """Return ISO string with explicit UTC offset so the frontend (JS) treats it as UTC."""
+    from datetime import timezone as tz
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=tz.utc)
+    return dt.isoformat()
+
+
 def _item(c: Consultation, invoiced: set[int]) -> dict:
     return {
         "id": c.id, "doctor_id": c.doctor_id, "doctor_name": c.doctor.full_name if c.doctor else None,
         "patient_id": c.patient_id, "patient_name": c.patient.full_name if c.patient else None,
         "patient_phone": c.patient.phone if c.patient else None,
-        "start": c.scheduled_at.isoformat(), "end": _end(c).isoformat(), "duration": c.duration_minutes or 30,
+        "start": _utc_iso(c.scheduled_at), "end": _utc_iso(_end(c)), "duration": c.duration_minutes or 30,
         "status": c.status, "type": c.consultation_type, "specialty": c.specialty, "reason": c.reason_for_visit,
         "price": float(c.price) if c.price is not None else None, "service_id": c.service_id,
         "remind_whatsapp": bool(c.remind_whatsapp), "invoiced": c.id in invoiced,
@@ -122,7 +130,7 @@ def week(
         "doctors": [{"id": d.id, "name": d.full_name, "specialty": d.specialty} for d in docs_q.order_by(User.full_name).all()],
         "items": [_item(r, invoiced) for r in rows],
         "blocks": [
-            {"id": b.id, "doctor_id": b.doctor_id, "start": b.start.isoformat(), "end": b.end.isoformat(), "reason": b.reason}
+            {"id": b.id, "doctor_id": b.doctor_id, "start": _utc_iso(b.start), "end": _utc_iso(b.end), "reason": b.reason}
             for b in clinic_scoped(db.query(AgendaBlock), AgendaBlock, user)
             .filter(AgendaBlock.start < datetime(end.year, end.month, end.day) + timedelta(days=1),
                     AgendaBlock.end > datetime(start.year, start.month, start.day))
@@ -162,7 +170,7 @@ def search_appointments(
         hay = " ".join(filter(None, [c.patient.full_name if c.patient else "", c.patient.phone if c.patient else "",
                                      c.patient.email if c.patient else "", c.doctor.full_name if c.doctor else "", c.reason_for_visit]))
         if term in hay.lower():
-            out.append({"id": c.id, "start": c.scheduled_at.isoformat(), "patient_id": c.patient_id,
+            out.append({"id": c.id, "start": _utc_iso(c.scheduled_at), "patient_id": c.patient_id,
                         "patient_name": c.patient.full_name if c.patient else None, "doctor_id": c.doctor_id,
                         "doctor_name": c.doctor.full_name if c.doctor else None, "specialty": c.doctor.specialty if c.doctor else c.specialty,
                         "status": c.status, "reason": c.reason_for_visit})
