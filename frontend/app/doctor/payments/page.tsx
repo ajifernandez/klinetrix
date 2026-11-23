@@ -309,18 +309,12 @@ export default function DoctorPaymentsPage() {
                           </td>
                           <td className="py-3">
                             <div className="flex items-center gap-2">
-                              <Link
-                                href={`/doctor/consultations/${payment.consultation_id}`}
-                                className="text-xs px-2 py-1 bg-brand-100 text-brand-700 rounded hover:bg-brand-200 transition-colors"
-                              >
-                                Ver Consulta
-                              </Link>
                               {payment.consultation?.patient && (
                                 <Link
                                   href={`/doctor/patients/${payment.consultation.patient.id}`}
-                                  className="text-xs px-2 py-1 bg-surface-100 text-surface-700 rounded hover:bg-surface-200 transition-colors"
+                                  className="text-xs px-2 py-1 bg-brand-100 text-brand-700 rounded hover:bg-brand-200 transition-colors"
                                 >
-                                  Ver Paciente
+                                  Ver ficha
                                 </Link>
                               )}
                             </div>

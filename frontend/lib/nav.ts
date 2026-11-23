@@ -26,7 +26,7 @@ const CLINIC: NavSection[] = [
   {
     title: 'Atención',
     items: [
-      { label: 'Mi agenda', href: '/doctor/agenda', icon: IconCalendar, perm: 'consultations.own', also: ['/doctor/consultations', '/doctor/new-consultation', '/waiting-room'] },
+      { label: 'Mi agenda', href: '/doctor/agenda', icon: IconCalendar, perm: 'consultations.own', also: ['/doctor/new-consultation', '/waiting-room'] },
       { label: 'Pacientes', href: '/doctor/patients', icon: IconStethoscope, perm: 'clinical.read' },
       { label: 'Plantillas clínicas', href: '/doctor/templates', icon: IconClipboard, perm: 'templates.manage' },
     ],
