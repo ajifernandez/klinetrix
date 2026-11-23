@@ -33,7 +33,7 @@ export default function PendingEmailsPage() {
     if (subject.includes('Recordatorio')) return 'warning'
     if (subject.includes('Bienvenido')) return 'success'
     if (subject.includes('Portal')) return 'info'
-    return 'default'
+    return 'neutral'
   }
 
   return (
