@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useMemo, useCallback } from 'react'
 import SidebarLayout from '@/components/ui/layout'
 import { Alert, Button, Card, EmptyState, Input, Modal, Select, Spinner, StatCard, Table, Td, Tr } from '@/components/ui/components'
 import { api, fmtDate, money } from '@/lib/api'
@@ -24,15 +24,81 @@ export default function InsuranceCollectionsPage() {
   const [formReference, setFormReference] = useState('')
   const [formNotes, setFormNotes] = useState('')
 
-  // Batch form
+  // Batch form — checklist style
   const [batchInsurer, setBatchInsurer] = useState('')
   const [batchDate, setBatchDate] = useState(new Date().toISOString().slice(0, 10))
   const [batchReference, setBatchReference] = useState('')
-  const [batchItems, setBatchItems] = useState<{ consultation_id: string; amount: string; notes: string }[]>([])
+  const [batchFilterDate, setBatchFilterDate] = useState('')
+  const [batchFilterMonth, setBatchFilterMonth] = useState('')
+  const [selectedConsultations, setSelectedConsultations] = useState<Set<number>>(new Set())
+  const [batchAmounts, setBatchAmounts] = useState<Record<number, string>>({})
 
   const collections = useLoad<any[]>(`/clinic/insurance-collections?month=${month}${insurerFilter ? `&insurer_id=${insurerFilter}` : ''}`)
   const insurers = useLoad<any[]>('/clinic/insurers')
-  const consultations = useLoad<any[]>('/clinic/consultations/completed')
+  // Load only uncollected consultations, optionally filtered by date or month
+  const batchQuery = batchFilterDate
+    ? `/clinic/consultations/completed?date=${batchFilterDate}&exclude_collected=true`
+    : batchFilterMonth
+      ? `/clinic/consultations/completed?month=${batchFilterMonth}&exclude_collected=true`
+      : '/clinic/consultations/completed?exclude_collected=true'
+  const consultations = useLoad<any[]>(batchQuery)
+
+  // Group consultations by date for the batch checklist
+  const groupedByDate = useMemo(() => {
+    const groups: Record<string, any[]> = {}
+    ;(consultations.data || []).forEach((c: any) => {
+      const d = c.scheduled_date || ''
+      if (!groups[d]) groups[d] = []
+      groups[d].push(c)
+    })
+    return groups
+  }, [consultations.data])
+
+  const toggleConsultation = useCallback((id: number) => {
+    setSelectedConsultations(prev => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }, [])
+
+  const selectAllDay = useCallback((dateStr: string) => {
+    const dayConsultations = groupedByDate[dateStr] || []
+    const ids = dayConsultations.map(c => c.id)
+    setSelectedConsultations(prev => {
+      const next = new Set(prev)
+      ids.forEach(id => next.add(id))
+      return next
+    })
+  }, [groupedByDate])
+
+  const deselectAllDay = useCallback((dateStr: string) => {
+    const dayConsultations = groupedByDate[dateStr] || []
+    const ids = dayConsultations.map(c => c.id)
+    setSelectedConsultations(prev => {
+      const next = new Set(prev)
+      ids.forEach(id => next.delete(id))
+      return next
+    })
+  }, [groupedByDate])
+
+  const selectAllMonth = useCallback(() => {
+    const allIds = (consultations.data || []).map((c: any) => c.id)
+    setSelectedConsultations(prev => {
+      const next = new Set(prev)
+      allIds.forEach(id => next.add(id))
+      return next
+    })
+  }, [consultations.data])
+
+  const deselectAll = useCallback(() => {
+    setSelectedConsultations(new Set())
+  }, [])
+
+  const setAmount = useCallback((id: number, amount: string) => {
+    setBatchAmounts(prev => ({ ...prev, [id]: amount }))
+  }, [])
 
   // Stats
   const totalCollected = (collections.data || []).reduce((s, c) => s + c.amount, 0)
@@ -61,7 +127,15 @@ export default function InsuranceCollectionsPage() {
   })
 
   const registerBatch = () => act.run(async () => {
-    const items = batchItems.filter(i => i.consultation_id && i.amount)
+    const items = Array.from(selectedConsultations).map(id => ({
+      consultation_id: id,
+      amount: parseFloat(batchAmounts[id] || '0'),
+      notes: null,
+    })).filter(i => i.amount > 0)
+    if (items.length === 0) {
+      setMsg('Selecciona al menos una consulta con importe')
+      return
+    }
     await api('/clinic/insurance-collections/batch', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -69,18 +143,18 @@ export default function InsuranceCollectionsPage() {
         insurer_id: batchInsurer ? parseInt(batchInsurer) : null,
         collection_date: batchDate,
         reference: batchReference || null,
-        items: items.map(i => ({
-          consultation_id: parseInt(i.consultation_id),
-          amount: parseFloat(i.amount),
-          notes: i.notes || null,
-        })),
+        items,
       }),
     })
     setMsg(`${items.length} cobros registrados correctamente`)
     setShowBatch(false)
-    setBatchItems([])
+    setSelectedConsultations(new Set())
+    setBatchAmounts({})
     setBatchReference('')
+    setBatchFilterDate('')
+    setBatchFilterMonth('')
     collections.reload()
+    consultations.reload()
   })
 
   const removeCollection = (id: number) => act.run(async () => {
@@ -199,12 +273,14 @@ export default function InsuranceCollectionsPage() {
         </div>
       </Modal>
 
-      {/* Batch collection modal */}
-      <Modal open={showBatch} onClose={() => setShowBatch(false)} title="Registrar cobro por lote" size="xl">
+      {/* Batch collection modal — checklist style */}
+      <Modal open={showBatch} onClose={() => { setShowBatch(false); setSelectedConsultations(new Set()); setBatchAmounts({}); setBatchFilterDate(''); setBatchFilterMonth(''); }} title="Registrar cobro por lote" size="xl">
         <div className="space-y-4">
           <p className="text-sm text-surface-600">
-            Registra varios cobros a la vez. Útil cuando la aseguradora envía un pago por lote con varias consultas.
+            Selecciona las consultas cobradas por la aseguradora. Las consultas ya registradas no aparecen. Filtra por día o mes para encontrar las que necesitas.
           </p>
+
+          {/* Common fields */}
           <div className="grid grid-cols-3 gap-4">
             <div>
               <label className="block text-sm font-medium text-surface-700 mb-1">Aseguradora</label>
@@ -220,70 +296,96 @@ export default function InsuranceCollectionsPage() {
             <Input label="Referencia del lote" value={batchReference} onChange={(e) => setBatchReference(e.target.value)} />
           </div>
 
-          <div className="border border-surface-200 rounded-lg overflow-hidden">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="bg-surface-100">
-                  <th className="text-left px-3 py-2">Consulta</th>
-                  <th className="text-right px-3 py-2 w-32">Importe</th>
-                  <th className="text-left px-3 py-2 w-48">Notas</th>
-                  <th className="px-3 py-2 w-10"></th>
-                </tr>
-              </thead>
-              <tbody>
-                {batchItems.map((item, idx) => (
-                  <tr key={idx} className="border-t border-surface-200">
-                    <td className="px-3 py-2">
-                      <select className="w-full rounded border border-surface-300 px-2 py-1 text-sm"
-                        value={item.consultation_id} onChange={(e) => {
-                          const updated = [...batchItems]
-                          updated[idx] = { ...updated[idx], consultation_id: e.target.value }
-                          setBatchItems(updated)
-                        }}>
-                        <option value="">Seleccionar...</option>
-                        {completedConsultations.map((c: any) => (
-                          <option key={c.id} value={c.id}>
-                            #{c.id} — {c.patient?.full_name || ''} — {c.scheduled_at ? fmtDate(c.scheduled_at) : ''}
-                          </option>
-                        ))}
-                      </select>
-                    </td>
-                    <td className="px-3 py-2">
-                      <input type="number" step="0.01" className="w-full rounded border border-surface-300 px-2 py-1 text-sm text-right"
-                        value={item.amount} onChange={(e) => {
-                          const updated = [...batchItems]
-                          updated[idx] = { ...updated[idx], amount: e.target.value }
-                          setBatchItems(updated)
-                        }} placeholder="0.00" />
-                    </td>
-                    <td className="px-3 py-2">
-                      <input type="text" className="w-full rounded border border-surface-300 px-2 py-1 text-sm"
-                        value={item.notes} onChange={(e) => {
-                          const updated = [...batchItems]
-                          updated[idx] = { ...updated[idx], notes: e.target.value }
-                          setBatchItems(updated)
-                        }} placeholder="Notas..." />
-                    </td>
-                    <td className="px-3 py-2 text-center">
-                      <button onClick={() => {
-                        const updated = batchItems.filter((_, i) => i !== idx)
-                        setBatchItems(updated)
-                      }} className="text-danger-600 hover:text-danger-700 text-sm">✕</button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          {/* Filters */}
+          <div className="flex flex-col sm:flex-row gap-3 items-end">
+            <div className="w-48">
+              <Input label="Filtrar por día" type="date" value={batchFilterDate}
+                onChange={(e) => { setBatchFilterDate(e.target.value); setBatchFilterMonth(''); consultations.reload(); }} />
+            </div>
+            <div className="w-48">
+              <Input label="Filtrar por mes" type="month" value={batchFilterMonth}
+                onChange={(e) => { setBatchFilterMonth(e.target.value); setBatchFilterDate(''); consultations.reload(); }} />
+            </div>
+            <div className="flex gap-2">
+              <Button size="sm" variant="secondary" onClick={() => { setBatchFilterDate(''); setBatchFilterMonth(''); consultations.reload(); }}>
+                Ver todas
+              </Button>
+            </div>
           </div>
 
-          <Button size="sm" variant="secondary" onClick={() => setBatchItems([...batchItems, { consultation_id: '', amount: '', notes: '' }])}>
-            + Añadir consulta
-          </Button>
+          {/* Selection controls */}
+          <div className="flex items-center gap-3">
+            <span className="text-sm font-medium text-surface-700">
+              {selectedConsultations.size} seleccionada{selectedConsultations.size !== 1 ? 's' : ''} de {(consultations.data || []).length} disponibles
+            </span>
+            <div className="flex gap-2 ml-auto">
+              <Button size="sm" variant="secondary" onClick={selectAllMonth}>Seleccionar todas del filtro</Button>
+              <Button size="sm" variant="secondary" onClick={deselectAll}>Deseleccionar todas</Button>
+            </div>
+          </div>
 
+          {/* Checklist grouped by date */}
+          {consultations.loading ? (
+            <Spinner />
+          ) : Object.keys(groupedByDate).length === 0 ? (
+            <EmptyState title="Sin consultas pendientes" description="No hay consultas finalizadas sin cobro registrado. Si filtras por día o mes, intenta cambiar el filtro." />
+          ) : (
+            <div className="border border-surface-200 rounded-lg overflow-hidden max-h-96 overflow-y-auto">
+              {Object.entries(groupedByDate).sort((a, b) => b[0].localeCompare(a[0])).map(([dateStr, items]) => {
+                const daySelected = items.every(c => selectedConsultations.has(c.id))
+                const daySome = items.some(c => selectedConsultations.has(c.id))
+                return (
+                  <div key={dateStr} className="border-b border-surface-200 last:border-b-0">
+                    {/* Date header */}
+                    <div className="flex items-center gap-2 px-3 py-2 bg-surface-50 border-b border-surface-200">
+                      <input type="checkbox" checked={daySelected}
+                        onChange={() => daySelected ? deselectAllDay(dateStr) : selectAllDay(dateStr)}
+                        className="h-4 w-4 rounded border-surface-300 text-brand-600" />
+                      <span className="text-sm font-semibold text-surface-800">
+                        {dateStr ? fmtDate(dateStr) : 'Sin fecha'}
+                      </span>
+                      <span className="text-xs text-surface-500">({items.length} consulta{items.length !== 1 ? 's' : ''})</span>
+                      <div className="ml-auto flex gap-1">
+                        <Button size="sm" variant="ghost" onClick={() => selectAllDay(dateStr)} className="text-xs">
+                          Seleccionar día
+                        </Button>
+                        <Button size="sm" variant="ghost" onClick={() => deselectAllDay(dateStr)} className="text-xs text-surface-500">
+                          Quitar día
+                        </Button>
+                      </div>
+                    </div>
+                    {/* Consultations */}
+                    {items.map((c: any) => (
+                      <div key={c.id} className={`flex items-center gap-3 px-4 py-2 ${selectedConsultations.has(c.id) ? 'bg-brand-50' : ''}`}>
+                        <input type="checkbox" checked={selectedConsultations.has(c.id)}
+                          onChange={() => toggleConsultation(c.id)}
+                          className="h-4 w-4 rounded border-surface-300 text-brand-600" />
+                        <div className="flex-1 min-w-0">
+                          <span className="text-sm font-medium text-surface-800">
+                            {c.patient?.full_name || 'Paciente'}
+                          </span>
+                          <span className="text-xs text-surface-500 ml-2">
+                            Dr/a. {c.doctor?.full_name || ''}
+                          </span>
+                        </div>
+                        <input type="number" step="0.01" min="0"
+                          className="w-24 rounded border border-surface-300 px-2 py-1 text-sm text-right"
+                          value={batchAmounts[c.id] || ''}
+                          onChange={(e) => setAmount(c.id, e.target.value)}
+                          placeholder="0.00" />
+                      </div>
+                    ))}
+                  </div>
+                )
+              })}
+            </div>
+          )}
+
+          {/* Footer */}
           <div className="flex justify-end gap-2">
             <Button variant="secondary" onClick={() => setShowBatch(false)}>Cancelar</Button>
-            <Button onClick={registerBatch} disabled={act.busy || batchItems.length === 0}>
-              {act.busy ? 'Guardando...' : `Registrar ${batchItems.filter(i => i.consultation_id && i.amount).length} cobros`}
+            <Button onClick={registerBatch} disabled={act.busy || selectedConsultations.size === 0}>
+              {act.busy ? 'Guardando...' : `Registrar ${selectedConsultations.size} cobros`}
             </Button>
           </div>
         </div>

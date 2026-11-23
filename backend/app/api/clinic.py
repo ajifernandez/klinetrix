@@ -1024,18 +1024,33 @@ def settlements_csv(
 
 @router.get("/consultations/completed")
 def list_completed_consultations(
+    date: str | None = Query(None, pattern=r"^\d{4}-\d{2}-\d{2}$", description="Filter by consultation date YYYY-MM-DD"),
+    month: str | None = Query(None, pattern=r"^\d{4}-\d{2}$", description="Filter by consultation month YYYY-MM"),
+    exclude_collected: bool = Query(True, description="Exclude consultations that already have an insurance collection"),
     user: User = Depends(require_perm("settlements.view")),
     db: Session = Depends(get_db),
 ):
-    """List completed consultations with patient and doctor info, for insurance collection registration."""
-    rows = (
-        clinic_scoped(db.query(Consultation), Consultation, user)
-        .options(joinedload(Consultation.patient), joinedload(Consultation.doctor))
+    """List completed consultations with patient and doctor info, for insurance collection registration.
+    Optionally filter by date/month and exclude already-collected consultations."""
+    q = clinic_scoped(db.query(Consultation), Consultation, user)\
+        .options(joinedload(Consultation.patient), joinedload(Consultation.doctor))\
         .filter(Consultation.status == "completed")
-        .order_by(Consultation.scheduled_at.desc())
-        .limit(500)
-        .all()
-    )
+
+    if date:
+        d = datetime.strptime(date, "%Y-%m-%d").date()
+        q = q.filter(Consultation.scheduled_at >= datetime.combine(d, datetime.min.time()),
+                      Consultation.scheduled_at < datetime.combine(d + timedelta(days=1), datetime.min.time()))
+    elif month:
+        start, end = _month_bounds(month)
+        q = q.filter(Consultation.scheduled_at >= start, Consultation.scheduled_at < end)
+
+    if exclude_collected:
+        collected_ids = db.query(InsuranceCollection.consultation_id).filter(
+            InsuranceCollection.clinic_id == user.clinic_id
+        ).subquery()
+        q = q.filter(Consultation.id.notin_(db.query(collected_ids.c.consultation_id)))
+
+    rows = q.order_by(Consultation.scheduled_at.desc()).limit(500).all()
     return [{
         "id": c.id,
         "patient_id": c.patient_id,
@@ -1043,6 +1058,7 @@ def list_completed_consultations(
         "doctor_id": c.doctor_id,
         "doctor": {"full_name": c.doctor.full_name} if c.doctor else None,
         "scheduled_at": c.scheduled_at.isoformat() if c.scheduled_at else None,
+        "scheduled_date": c.scheduled_at.strftime("%Y-%m-%d") if c.scheduled_at else None,
         "status": c.status,
     } for c in rows]
 
