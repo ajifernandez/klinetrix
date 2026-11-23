@@ -80,6 +80,7 @@ const PLATFORM: NavSection[] = [
       { label: 'Add-ons', href: '/superadmin/addons', icon: IconSettings },
       { label: 'Datos fiscales', href: '/superadmin/issuer', icon: IconBuilding },
       { label: 'Emulación', href: '/superadmin/impersonate', icon: IconMask },
+      { label: 'Registro DPO (RGPD)', href: '/superadmin/dpo-register', icon: IconShield },
       { label: 'Tickets soporte', href: '/superadmin/support', icon: IconMail },
       { label: 'Estado del sistema', href: '/superadmin/status', icon: IconActivity },
     ],

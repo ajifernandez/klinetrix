@@ -1,7 +1,7 @@
-"""Add-on data: lab results, medical imaging, and agenda blocks (guardias, comidas...)."""
+"""Add-on data: lab results, medical imaging, agenda blocks, and DPO processing register."""
 from datetime import datetime
 
-from sqlalchemy import Column, DateTime, Float, ForeignKey, Integer, LargeBinary, String, Text
+from sqlalchemy import Boolean, Column, DateTime, Float, ForeignKey, Integer, LargeBinary, String, Text
 
 from app.db.session import Base
 
@@ -87,4 +87,36 @@ class StatusIncident(Base):
     started_at = Column(DateTime, nullable=False, default=datetime.utcnow, index=True)
     updated_at = Column(DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
     resolved_at = Column(DateTime, nullable=True)
+    created_by_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+
+
+class DataProcessingRegister(Base):
+    """GDPR Art. 30 Record of Processing Activities (ROPA) — DPO register."""
+    __tablename__ = "data_processing_register"
+
+    id = Column(Integer, primary_key=True)
+    # Processing description
+    processing_name = Column(String(200), nullable=False, index=True)
+    purpose = Column(Text, nullable=False)
+    # Data categories (Art. 30.1.a)
+    data_categories = Column(Text, nullable=False)  # JSON-like text: "identificación, salud, navegación"
+    # Recipients (Art. 30.1.e)
+    recipients = Column(Text, nullable=True)
+    # Transfers outside EU (Art. 30.1.g)
+    transfers_outside_eu = Column(Boolean, default=False)
+    transfer_mechanism = Column(String(100), nullable=True)  # SCC, adequacy, BCR
+    # Retention period (Art. 30.1.e)
+    retention_period = Column(String(100), nullable=True)
+    # Security measures (Art. 32)
+    security_measures = Column(Text, nullable=True)
+    # DPO contact
+    dpo_name = Column(String(100), nullable=True)
+    dpo_email = Column(String(100), nullable=True)
+    dpo_address = Column(String(200), nullable=True)
+    # Metadata
+    last_reviewed_at = Column(DateTime, nullable=True)
+    next_review_at = Column(DateTime, nullable=True)
+    is_active = Column(Boolean, default=True, index=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
     created_by_id = Column(Integer, ForeignKey("users.id"), nullable=True)

@@ -1,7 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import Column, DateTime, ForeignKey, Integer, String, Text
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy import Column, DateTime, ForeignKey, Integer, JSON, String, Text
 from sqlalchemy.orm import relationship
 
 from app.db.session import Base
@@ -22,7 +21,7 @@ class ClinicalRecord(Base):
     medications = Column(Text, nullable=True)
 
     # Custom fields defined by specialty layout profiles (e.g., {"dermatological_exam": "...", "pain_scale": "7"})
-    custom_fields = Column(JSONB, nullable=True)
+    custom_fields = Column(JSON, nullable=True)
 
     created_at = Column(DateTime, default=datetime.utcnow)
 

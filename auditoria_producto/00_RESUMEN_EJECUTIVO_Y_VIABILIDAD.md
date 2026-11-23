@@ -1,6 +1,6 @@
 # RESUMEN EJECUTIVO Y VIABILIDAD COMERCIAL
 
-**Fecha:** 23 de noviembre de 2026 (actualizado post-P2-27, 38 tareas completadas)
+**Fecha:** 23 de noviembre de 2026 (actualizado post-P2-28, 40 tareas completadas)
 **Producto:** Telemed — Plataforma SaaS de gestión clínica y telemedicina
 **Auditor:** IA (Senior PM + Auditor QA + Director Ventas B2B)
 
@@ -37,6 +37,9 @@ Tras implementar las 38 tareas del plan de acción (P0-1 a P2-27), el producto h
 - **Panel de soporte:** Sistema de tickets integrado — las clínicas crean tickets, el superadmin gestiona todos con filtros, stats y cambio de estado.
 - **Audit log mejorado:** Filtros por acción, tipo de recurso y fecha en la API. UI modernizada con stats, filtros dinámicos y búsqueda.
 - **Consentimiento explícito:** Validación obligatoria de consentimiento antes de crear registros clínicos. Endpoint de verificación del estado.
+- **Status page pública:** Página `/status` con estado en tiempo real de 6 servicios, historial de incidencias, uptime 30 días y panel de gestión en `/superadmin/status`.
+- **Páginas legales públicas:** Política de Privacidad (`/privacidad`, 9 secciones RGPD) y Términos y Condiciones (`/terminos`, 14 secciones) — accesibles desde el footer de la landing.
+- **Registro DPO (Art. 30 RGPD):** Panel `/superadmin/dpo-register` con CRUD completo para el registro de actividades de tratamiento — finalidad, categorías de datos, destinatarios, transferencias fuera UE, períodos de retención, medidas de seguridad y contacto DPO.
 
 ---
 
@@ -104,14 +107,15 @@ Tras implementar las 38 tareas del plan de acción (P0-1 a P2-27), el producto h
 - [x] Borrado de paciente con confirmación en dos pasos — P2-4 ✓ (token de 15 min, anonimización completa)
 - [x] Tracking de uso por add-on con overage charges — P2-5 ✓ (AddonUsage, /my-plan con addon_usage[])
 - [x] Banner de cookies RGPD en la landing — P0-1 ✓ (localStorage persistence)
-- [ ] Configurar registro de procesamiento de datos (DPO)
-- [ ] Revisar política de privacidad y términos (existen pero verificar contenido)
+- [x] Configurar registro de procesamiento de datos (DPO) — ✅ RESUELTO (P2-28, modelo + API + panel superadmin)
+- [x] Política de privacidad y términos públicos — ✅ RESUELTO (P2-28, /privacidad y /terminos)
 - [x] Implementar consentimiento explícito antes de tratamiento — ✅ RESUELTO (P2-24, validación en API + endpoint de check)
 
 ### Operaciones
 - [x] Documentación de onboarding para clientes — ✅ RESUELTO (P2-16, guía de 10 pasos en `docs/ONBOARDING.md`)
 - [x] Script de migración de datos desde otros sistemas — ✅ RESUELTO (P2-15, importación CSV con plantillas descargables)
 - [x] Panel de soporte/tickets integrado — ✅ RESUELTO (P2-22, sistema completo con modelo, API y UI)
+- [x] Status page pública — ✅ RESUELTO (P2-27, estado en tiempo real de 6 servicios, historial de incidencias, uptime 30 días)
 - [ ] SLA y política de uptime documentada
 - [ ] Proceso de escalado de incidencias
 
@@ -143,6 +147,9 @@ Tras implementar las 38 tareas del plan de acción (P0-1 a P2-27), el producto h
 22. **Panel de soporte integrado:** Sistema de tickets con categorías, prioridades, estados y mensajes — las clínicas reportan incidencias sin email y el superadmin gestiona todo desde un panel centralizado.
 23. **Audit log completo:** Registro de accesos a datos clínicos con filtros por acción, recurso y fecha — visibilidad total para el DPO y cumplimiento RGPD.
 24. **Consentimiento explícito:** Validación obligatoria de consentimiento activo antes de crear historia clínica — blindaje legal completo para el tratamiento de datos.
+25. **Status page pública:** Transparencia operativa total — las clínicas ven el estado de 6 servicios en tiempo real, el historial de incidencias y la disponibilidad de 30 días. El superadmin gestiona las incidencias desde un panel centralizado.
+26. **Páginas legales públicas:** Política de Privacidad completa (9 secciones RGPD) y Términos y Condiciones (14 secciones) — accesibles desde el footer, con enlaces cruzados y diseño consistente con la app.
+27. **Registro DPO (Art. 30 RGPD):** Panel de superadmin para gestionar el registro de actividades de tratamiento con CRUD completo, estadísticas resumen, botón de revisión anual y caja informativa legal — cumplimiento demostrable ante la AEPD.
 
 ---
 

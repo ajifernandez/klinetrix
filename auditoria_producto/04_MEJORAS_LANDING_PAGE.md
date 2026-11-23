@@ -1,7 +1,7 @@
 # MEJORAS DE LA LANDING PAGE
 
-**Fecha:** 23 de noviembre de 2026 (actualizado post-P2-24, 35 tareas completadas)
-**Estado:** ✅ IMPLEMENTADO — La landing page se rediseñó completamente siguiendo este documento. Secciones adicionales añadidas: soporte visible (P2-14), modo oscuro (P2-19).
+**Fecha:** 23 de noviembre de 2026 (actualizado post-P2-28, 40 tareas completadas)
+**Estado:** ✅ IMPLEMENTADO — La landing page se rediseñó completamente siguiendo este documento. Secciones adicionales añadidas: soporte visible (P2-14), modo oscuro (P2-19), enlace a status page (P2-27).
 
 ---
 
@@ -261,10 +261,10 @@ Añadir JSON-LD para SEO:
 - [x] Modo oscuro en toda la app — ✅ P2-19 (toggle en header, persistencia en localStorage, detección de preferencia del sistema)
 
 ### Legal
-- [ ] Revisar política de privacidad (`/privacidad`)
-- [ ] Revisar términos y condiciones (`/terminos`)
+- [x] Política de privacidad pública (`/privacidad`) — ✅ P2-28 (9 secciones RGPD completas)
+- [x] Términos y condiciones públicos (`/terminos`) — ✅ P2-28 (14 secciones completas)
 - [ ] Añadir aviso legal si falta
-- [ ] Configurar banner de cookies con consentimiento explícito
+- [x] Configurar banner de cookies con consentimiento explícito — ✅ P0-1 (localStorage persistence)
 
 ---
 

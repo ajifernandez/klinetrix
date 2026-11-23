@@ -126,7 +126,7 @@ El paciente recibirá un email de confirmación con los detalles y, si es videoc
 
 ## Paso 10: Configura los add-ons (opcional)
 
-Telemed ofrece funciones extra que puedes activar contactando a soporte:
+Telemed ofrece funciones extra que puedes activar contactando a soporte o desde el panel de administración:
 
 - **WhatsApp** — recordatorios de citas por WhatsApp
 - **Portal del paciente** — acceso web para que los pacientes vean sus datos
@@ -134,6 +134,9 @@ Telemed ofrece funciones extra que puedes activar contactando a soporte:
 - **Imágenes médicas** — almacenamiento de radiografías y resonancias
 - **Calendario iCal** — sincronización con Google Calendar, Outlook, etc.
 - **Export FHIR** — exportación de datos en formato FHIR R4
+- **Firma biométrica** — firma digital de documentos clínicos
+
+**Nota:** Durante los 14 días de trial, todos los add-ons están disponibles gratis para que los pruebes.
 
 ---
 
@@ -141,9 +144,12 @@ Telemed ofrece funciones extra que puedes activar contactando a soporte:
 
 Si necesitas ayuda en cualquier momento:
 
+- **Tickets integrados:** Ve a **Clínica → Soporte** para crear un ticket directamente desde la app.
 - **Email:** soporte@telemed.es (respondemos en menos de 4 horas)
 - **Teléfono:** 900 000 000 (lunes a viernes, 9:00–18:00)
 - **Chat en vivo:** [Habla con un asesor](/contact)
+
+Puedes consultar el **estado del sistema** en [telemed.es/status](/status) para ver si hay incidencias activas.
 
 ---
 
