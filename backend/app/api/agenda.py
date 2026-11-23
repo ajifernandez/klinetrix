@@ -198,6 +198,7 @@ class NewAppointment(BaseModel):
     reason: str | None = None
     remind_whatsapp: bool = False
     overlap: bool = False   # allow stacking on top of another appointment
+    payment_method: str | None = None  # register payment method at creation time
 
 
 class MoveAppointment(BaseModel):
@@ -257,6 +258,21 @@ def create(p: NewAppointment, user: User = Depends(_agenda), db: Session = Depen
     db.add(c)
     db.commit()
     db.refresh(c)
+
+    # Register payment method at creation time if provided
+    if p.payment_method:
+        from app.models.consultation import Payment, PaymentStatus
+        payment = Payment(
+            consultation_id=c.id,
+            amount=svc.price if svc else None,
+            clinic_id=doctor.clinic_id,
+            method=p.payment_method,
+            currency="EUR",
+            status=PaymentStatus.COMPLETED,
+            completed_at=datetime.utcnow(),
+        )
+        db.add(payment)
+        db.commit()
     if p.type == "video":
         from app.api.consultations import _generate_jitsi_room
 
