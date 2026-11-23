@@ -135,7 +135,7 @@ export default function InsuranceCollectionsPage() {
                 <Td>{c.doctor_name || '—'}</Td>
                 <Td>{c.consultation_date ? fmtDate(c.consultation_date) : '—'}</Td>
                 <Td right className="font-semibold text-success-700">{money(c.amount)}</Td>
-                <Td className="max-w-[120px] truncate" title={c.reference || ''}>{c.reference || '—'}</Td>
+                <Td className="max-w-[120px] truncate">{c.reference || '—'}</Td>
                 <Td right>
                   <Button size="sm" variant="ghost" onClick={() => removeCollection(c.id)} className="text-danger-600 hover:text-danger-700">Eliminar</Button>
                 </Td>
