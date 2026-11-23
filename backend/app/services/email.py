@@ -52,8 +52,8 @@ class EmailService:
                 "contentType": "application/pdf",
             }]
 
-        with postmark.ServerClient(self.postmark_server_token) as client:
-            client.outbound.send(payload)
+        client = postmark.ServerClient(self.postmark_server_token)
+        client.outbound.send(payload)
 
     def _send_smtp(self, to_email: str, subject: str, html: str, pdf: bytes = None):
         """Send email via SMTP (Gmail, Brevo, etc.)."""
