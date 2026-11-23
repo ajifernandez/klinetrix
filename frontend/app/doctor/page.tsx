@@ -454,26 +454,6 @@ export default function DoctorDashboardPage() {
           )}
         </div>
 
-        {/* Quick Actions */}
-        <Card>
-          <h2 className="text-base font-semibold text-surface-900 mb-4">Acciones Rápidas</h2>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <Link href="/doctor/patients" className="flex items-center justify-center gap-2 px-4 py-3 bg-brand-600 text-white text-sm font-medium rounded-lg hover:bg-brand-700 transition-colors">
-              <IconUsers className="w-4 h-4" />
-              Buscar Pacientes
-            </Link>
-            <Link href="/doctor/templates" className="flex items-center justify-center gap-2 px-4 py-3 bg-brand-600 text-white text-sm font-medium rounded-lg hover:bg-brand-700 transition-colors">
-              <IconClipboard className="w-4 h-4" />
-              Gestionar Plantillas
-            </Link>
-            {canSeeFinancial && (
-              <Link href="/doctor/payments" className="flex items-center justify-center gap-2 px-4 py-3 bg-success-600 text-white text-sm font-medium rounded-lg hover:bg-success-700 transition-colors">
-                <IconDollarSign className="w-4 h-4" />
-                Ver Pagos
-              </Link>
-            )}
-          </div>
-        </Card>
       </div>
     </SidebarLayout>
   )
