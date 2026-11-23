@@ -632,8 +632,8 @@
 |-----------|--------|-----------------|---------|--------|
 | P0 | 5 tareas | ~10-14 horas | Demo comercial viable | ✅ 5/5 completadas |
 | P1 | 6 tareas | ~13-18 horas | Capacidad de cobrar | ✅ 6/6 completadas |
-| P2 | 24 tareas | ~38-48 horas | Crecimiento, retención, escalabilidad, catálogo completo, protección anti-bot, conversión de trial, transparencia de consumo, soporte visible, migración de datos, onboarding, webhook Stripe, dashboard SaaS, modo oscuro, emails profesionales, panel de soporte, audit log mejorado y consentimiento explícito | ✅ 24/24 completadas |
-| **Total** | **35 tareas** | **~62-90 horas** | **Producto comercialmente viable, listo para producción con onboarding autónomo, visibilidad total de negocio, experiencia de usuario completa, soporte integrado, cumplimiento RGPD reforzado y emails profesionales** | ✅ **35/35 completadas** |
+| P2 | 26 tareas | ~44-54 horas | Crecimiento, retención, escalabilidad, catálogo completo, protección anti-bot, conversión de trial, transparencia de consumo, soporte visible, migración de datos, onboarding, webhook Stripe, dashboard SaaS, modo oscuro, emails profesionales, panel de soporte, audit log mejorado, consentimiento explícito, trial de add-on individual y datos fiscales obligatorios | ✅ 26/26 completadas |
+| **Total** | **37 tareas** | **~68-102 horas** | **Producto comercialmente viable, listo para producción con onboarding autónomo, visibilidad total de negocio, experiencia de usuario completa, soporte integrado, cumplimiento RGPD reforzado, emails profesionales, trial de add-on individual y validación fiscal antes de cobrar** | ✅ **37/37 completadas** |
 
 ---
 
@@ -641,7 +641,7 @@
 
 1. ✅ **Semana 1:** P0-1 a P0-5 (landing, Stripe, seed, email, video) → Demo viable
 2. ✅ **Semana 2:** P1-1 a P1-6 (gating, webhook, scheduler, upgrade, trial, emails) → Cobro viable
-3. ✅ **Semana 3:** P2-1 a P2-24 (seguridad, RGPD, tracking, pagos paciente, analytics, precios, Redis, catálogo add-ons, CAPTCHA, trial reminders, addon_usage UI, soporte visible, import CSV, onboarding docs, dashboard SaaS, modo oscuro, emails profesionales, panel de soporte, audit log mejorado, consentimiento explícito) → Producto maduro, escalable, protegido, con onboarding autónomo, visibilidad total de negocio, soporte integrado y cumplimiento RGPD reforzado
+3. ✅ **Semana 3:** P2-1 a P2-26 (seguridad, RGPD, tracking, pagos paciente, analytics, precios, Redis, catálogo add-ons, CAPTCHA, trial reminders, addon_usage UI, soporte visible, import CSV, onboarding docs, dashboard SaaS, modo oscuro, emails profesionales, panel de soporte, audit log mejorado, consentimiento explícito, trial de add-on individual, datos fiscales obligatorios) → Producto maduro, escalable, protegido, con onboarding autónomo, visibilidad total de negocio, soporte integrado, cumplimiento RGPD reforzado, capacidad de probar add-ons individuales y validación fiscal antes de cobrar
 4. ✅ **Post-plan:** P2-17 (configurar STRIPE_WEBHOOK_SECRET real en Stripe dashboard) → Webhook funcional en producción
 
 ---
@@ -1154,6 +1154,37 @@ Cada tarjeta tiene icono SVG inline, hover con borde azul y sombra, y diseño re
 
 ---
 
+## P2-26: Datos fiscales obligatorios para upgrade a plan de pago ✅ IMPLEMENTADO
+
+**Impacto:** No había forma de ver ni editar los datos fiscales de una clínica desde el panel del superadmin. Además, no existía validación de que una clínica tuviera datos fiscales completos antes de pasarla a un plan de pago, lo que haría imposible emitir facturas legales (violación de la ley de hacienda).
+**Archivos:** `backend/app/api/billing.py`, `backend/app/schemas/plan.py`, `frontend/components/superadmin/ClinicFiscal.tsx` (nuevo), `frontend/app/superadmin/clinics/[id]/page.tsx`, `backend/app/api/clinic.py`
+**Tiempo estimado:** 1.5 horas → **Completado**
+
+**Lo implementado:**
+
+1. **Backend — Schema** (`schemas/plan.py`) — `BillingClinicDetail` ampliado con `legal_name`, `tax_id`, `address`, `phone`, `email`, `invoice_prefix`. Nuevo schema `ClinicFiscalDataIn` para actualizar datos fiscales.
+
+2. **Backend — API** (`billing.py`) — Nuevo endpoint `POST /billing/clinics/{clinic_id}/fiscal-data` para que el superadmin actualice los datos fiscales de la clínica. Endpoint `assign_plan_to_clinic` mejorado: valida que `legal_name`, `tax_id` y `address` estén completos antes de asignar un plan de pago. Si faltan, devuelve 422 con lista de campos que faltan.
+
+3. **Backend — Self-service** (`clinic.py`) — El endpoint `POST /clinic/billing/plan` (cambio de plan por el propio admin de la clínica) ahora valida los mismos datos fiscales antes de permitir el upgrade. Mensaje de error indica dónde rellenar los datos.
+
+4. **Frontend — Componente** (`ClinicFiscal.tsx`, 224 líneas) — Panel integrado en `/superadmin/clinics/{id}` con:
+   - Vista de solo lectura con 6 campos fiscales y badges de completado/incompletado
+   - Alerta visible cuando faltan datos obligatorios
+   - Modo edición con formulario completo (razón social, NIF/CIF, dirección fiscal, teléfono, email, prefijo de factura)
+   - Indicadores visuales: ✓ verde para campos completos, ✗ rojo para campos faltantes
+   - Reload automático de la página tras guardar
+
+5. **Frontend — Integración** (`clinics/[id]/page.tsx`) — `ClinicFiscal` añadido entre "Información General" y "Uso del mes". Interfaz `ClinicDetail` ampliada con los 6 campos fiscales.
+
+**Comportamiento:**
+- El superadmin ve los datos fiscales de cada clínica con un vistazo rápido.
+- Si faltan datos obligatorios, no puede asignar un plan de pago (ni desde el superadmin ni desde el self-service de la clínica).
+- Los planes gratuitos no requieren datos fiscales.
+- Los datos fiscales se guardan en el modelo `Clinic` que ya tenía los campos (`legal_name`, `tax_id`, `address`, `phone`, `email`, `invoice_prefix`).
+
+---
+
 ## PRÓXIMOS PASOS (fuera del plan original)
 
 Los siguientes items se han identificado como mejoras post-plan que no bloquean demos ni ventas:
@@ -1173,6 +1204,8 @@ Los siguientes items se han identificado como mejoras post-plan que no bloquean 
 | P2 | ✅ Panel de soporte integrado — P2-22: sistema de tickets con API, UI clínica y panel superadmin | Soporte escalable |
 | P2 | ✅ Audit log mejorado — P2-23: filtros avanzados en API, UI modernizada con stats y filtros dinámicos | Cumplimiento RGPD |
 | P2 | ✅ Consentimiento explícito — P2-24: validación antes de crear historia clínica + endpoint de check | Blindaje legal |
+| P2 | ✅ Trial de add-on individual — P2-25: activar cualquier add-on durante 14 días desde /superadmin/clinics/{id} con badge de días restantes y botón de revocar | Demo de add-ons |
+| P2 | ✅ Datos fiscales obligatorios para upgrade — P2-26: panel de datos fiscales en /superadmin/clinics/{id} con validación antes de asignar plan de pago (superadmin y self-service) | Cumplimiento legal |
 
 ### Mejoras futuras (no bloquean demos ni ventas)
 

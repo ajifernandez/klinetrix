@@ -7,6 +7,7 @@ import { getToken } from '@/lib/api'
 import SidebarLayout from '@/components/ui/layout'
 import ClinicCommercial from '@/components/superadmin/ClinicCommercial'
 import ClinicDeal from '@/components/superadmin/ClinicDeal'
+import ClinicFiscal from '@/components/superadmin/ClinicFiscal'
 import { Badge, Card, Alert, Button, ProgressBar, EmptyState } from '@/components/ui/components'
 import {
   IconBuilding,
@@ -19,6 +20,11 @@ import {
   IconActivity,
   IconClipboard,
   IconMask,
+  IconCheck,
+  IconX,
+  IconMail,
+  IconCreditCard,
+  IconSettings,
 } from '@/components/ui/icons'
 
 interface ClinicDetail {
@@ -32,6 +38,20 @@ interface ClinicDetail {
     suspended_at: string | null
     suspension_reason: string | null
     payment_failures: number
+    // Fiscal data
+    legal_name: string | null
+    tax_id: string | null
+    address: string | null
+    phone: string | null
+    email: string | null
+    invoice_prefix: string | null
+    // Configuration status
+    has_card: boolean
+    card_last4: string | null
+    email_configured: boolean
+    email_invoices_enabled: boolean
+    active_addons: string[]
+    // Usage
     consultations_used: number
     consultations_limit: number
     doctors_used: number
@@ -282,6 +302,82 @@ export default function ClinicDetailPage() {
                     </Alert>
                 )}
             </Card>
+
+            {/* Estado de configuración */}
+            <Card className="mb-6">
+                <div className="flex items-center gap-2 mb-4">
+                    <IconSettings className="w-5 h-5 text-surface-400" />
+                    <h2 className="text-base font-semibold text-surface-900">Estado de configuración</h2>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="flex items-center gap-3 p-3 rounded-lg border border-surface-200">
+                        {clinic.has_card ? (
+                            <IconCheck className="w-5 h-5 text-success-600 flex-shrink-0" />
+                        ) : (
+                            <IconX className="w-5 h-5 text-danger-600 flex-shrink-0" />
+                        )}
+                        <div className="min-w-0">
+                            <div className="flex items-center gap-2">
+                                <IconCreditCard className="w-4 h-4 text-surface-400 flex-shrink-0" />
+                                <span className="text-sm font-medium text-surface-700">Tarjeta de pago</span>
+                            </div>
+                            <div className="text-xs text-surface-500 truncate">
+                                {clinic.has_card ? `Visa •••• ${clinic.card_last4}` : 'No configurada — necesaria para plan de pago'}
+                            </div>
+                        </div>
+                    </div>
+                    <div className="flex items-center gap-3 p-3 rounded-lg border border-surface-200">
+                        {clinic.email_configured ? (
+                            <IconCheck className="w-5 h-5 text-success-600 flex-shrink-0" />
+                        ) : (
+                            <IconX className="w-5 h-5 text-danger-600 flex-shrink-0" />
+                        )}
+                        <div className="min-w-0">
+                            <div className="flex items-center gap-2">
+                                <IconMail className="w-4 h-4 text-surface-400 flex-shrink-0" />
+                                <span className="text-sm font-medium text-surface-700">Email de contacto</span>
+                            </div>
+                            <div className="text-xs text-surface-500 truncate">
+                                {clinic.email_configured ? clinic.email : 'No configurado'}
+                            </div>
+                        </div>
+                    </div>
+                    <div className="flex items-center gap-3 p-3 rounded-lg border border-surface-200">
+                        {clinic.email_invoices_enabled ? (
+                            <IconCheck className="w-5 h-5 text-success-600 flex-shrink-0" />
+                        ) : (
+                            <IconX className="w-5 h-5 text-warning-600 flex-shrink-0" />
+                        )}
+                        <div className="min-w-0">
+                            <div className="flex items-center gap-2">
+                                <IconMail className="w-4 h-4 text-surface-400 flex-shrink-0" />
+                                <span className="text-sm font-medium text-surface-700">Envío de facturas por email</span>
+                            </div>
+                            <div className="text-xs text-surface-500">
+                                {clinic.email_invoices_enabled ? 'Activado' : 'Desactivado — las facturas se entregan en papel'}
+                            </div>
+                        </div>
+                    </div>
+                    <div className="flex items-center gap-3 p-3 rounded-lg border border-surface-200">
+                        <IconCheck className="w-5 h-5 text-success-600 flex-shrink-0" />
+                        <div className="min-w-0">
+                            <div className="flex items-center gap-2">
+                                <IconSettings className="w-4 h-4 text-surface-400 flex-shrink-0" />
+                                <span className="text-sm font-medium text-surface-700">Add-ons activos</span>
+                            </div>
+                            <div className="flex gap-1 mt-1 flex-wrap">
+                                {clinic.active_addons.length > 0
+                                    ? clinic.active_addons.map(a => <Badge key={a} variant="info" className="text-xs">{a}</Badge>)
+                                    : <span className="text-xs text-surface-500">Sin add-ons activos</span>
+                                }
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </Card>
+
+            {/* Datos Fiscales */}
+            <ClinicFiscal clinicId={clinic.clinic_id} clinicDetail={clinic} onChange={loadClinic} />
 
             {/* Uso */}
             <Card className="mb-6">

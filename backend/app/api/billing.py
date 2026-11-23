@@ -22,6 +22,7 @@ from app.schemas.plan import (
     AddonUsageItem,
     BillingClinicDetail,
     BillingClinicSummary,
+    ClinicFiscalDataIn,
     ClinicLimitOverrideCreate,
     ClinicLimitOverrideOut,
     InvoiceOut,
@@ -245,6 +246,19 @@ def get_clinic_detail(
         for o in overrides
     ]
 
+    # Configuration status
+    from app.models.addon import ClinicAddon
+    from app.models.saas import Subscription
+    active_addons = [
+        ca.addon_code for ca in
+        db.query(ClinicAddon).filter(ClinicAddon.clinic_id == clinic.id, ClinicAddon.enabled.is_(True)).all()
+    ]
+    subscription = db.query(Subscription).filter(Subscription.clinic_id == clinic.id).first()
+    has_card = bool(subscription and subscription.card_last4)
+    card_last4 = subscription.card_last4 if subscription else None
+    email_configured = bool(clinic.email)
+    email_invoices_enabled = bool(clinic.email_invoices)
+
     return BillingClinicDetail(
         clinic_id=clinic.id,
         name=clinic.name,
@@ -256,6 +270,17 @@ def get_clinic_detail(
         suspended_at=clinic.suspended_at,
         suspension_reason=clinic.suspension_reason,
         payment_failures=clinic.payment_failures,
+        legal_name=clinic.legal_name,
+        tax_id=clinic.tax_id,
+        address=clinic.address,
+        phone=clinic.phone,
+        email=clinic.email,
+        invoice_prefix=clinic.invoice_prefix or "F",
+        has_card=has_card,
+        card_last4=card_last4,
+        email_configured=email_configured,
+        email_invoices_enabled=email_invoices_enabled,
+        active_addons=active_addons,
         consultations_used=consultations_used,
         consultations_limit=consultations_limit,
         doctors_used=doctors_used,
@@ -339,6 +364,43 @@ def add_limit_override(
     return override
 
 
+@router.post("/clinics/{clinic_id}/fiscal-data")
+def update_clinic_fiscal_data(
+    clinic_id: int,
+    fiscal: ClinicFiscalDataIn,
+    db: Session = Depends(get_db),
+    user: User = Depends(_require_superadmin),
+):
+    """Update fiscal/tax data for a clinic (superadmin acting on behalf of clinic).
+
+    Required fields for paid plan upgrade: legal_name, tax_id, address.
+    """
+    clinic = db.query(Clinic).filter(Clinic.id == clinic_id).first()
+    if not clinic:
+        raise HTTPException(status_code=404, detail="Clinic not found")
+
+    update_data = fiscal.model_dump(exclude_unset=True)
+    for key, value in update_data.items():
+        setattr(clinic, key, value)
+
+    db.commit()
+    log_change(db, clinic_id, user, "fiscal_data_updated", f"Fields: {list(update_data.keys())}")
+
+    return {
+        "detail": f"Fiscal data updated for '{clinic.name}'",
+        "fiscal_complete": all([
+            clinic.legal_name,
+            clinic.tax_id,
+            clinic.address,
+        ]),
+    }
+
+
+def _is_free_plan(plan: Plan) -> bool:
+    """Check if a plan is free (no fiscal data required)."""
+    return plan.is_free or plan.monthly_price == 0
+
+
 @router.post("/clinics/{clinic_id}/assign-plan")
 def assign_plan_to_clinic(
     clinic_id: int,
@@ -346,7 +408,10 @@ def assign_plan_to_clinic(
     db: Session = Depends(get_db),
     user: User = Depends(_require_superadmin),
 ):
-    """Assign a plan to a clinic (superadmin only)."""
+    """Assign a plan to a clinic (superadmin only).
+
+    Validates fiscal data is complete before upgrading to a paid plan.
+    """
     clinic = db.query(Clinic).filter(Clinic.id == clinic_id).first()
     if not clinic:
         raise HTTPException(status_code=404, detail="Clinic not found")
@@ -354,6 +419,21 @@ def assign_plan_to_clinic(
     plan = db.query(Plan).filter(Plan.id == plan_id).first()
     if not plan:
         raise HTTPException(status_code=404, detail="Plan not found")
+
+    # Validate fiscal data for paid plans
+    if not _is_free_plan(plan):
+        missing = []
+        if not clinic.legal_name:
+            missing.append("razón social")
+        if not clinic.tax_id:
+            missing.append("NIF/CIF")
+        if not clinic.address:
+            missing.append("dirección fiscal")
+        if missing:
+            raise HTTPException(
+                status_code=422,
+                detail=f"No se puede asignar un plan de pago sin datos fiscales completos. Faltan: {', '.join(missing)}. Rellene los datos fiscales primero.",
+            )
 
     old = clinic.plan.name if clinic.plan else "—"
     clinic.plan_id = plan_id
