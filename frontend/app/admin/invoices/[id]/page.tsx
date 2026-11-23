@@ -36,7 +36,7 @@ function SendEmailModal({ invoiceId, patientEmail, onClose, onSuccess }: { invoi
   })
 
   return (
-    <Modal title="Enviar factura por email" onClose={onClose} size="sm">
+    <Modal open={true} title="Enviar factura por email" onClose={onClose} size="sm">
       <div className="space-y-4">
         <p className="text-sm text-surface-600">Introduce los correos electrónicos a los que enviar la factura en PDF.</p>
         <div className="space-y-2">
