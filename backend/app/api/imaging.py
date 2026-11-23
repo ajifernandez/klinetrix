@@ -1,7 +1,7 @@
 """Medical images (add-on medical_imaging): upload, list, view."""
 from datetime import datetime
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Response, UploadFile, status
 from sqlalchemy.orm import Session
 
 from app.core.permissions import ensure_same_clinic, require_addon, require_perm
@@ -31,7 +31,8 @@ def list_images(patient_id: int, user: User = Depends(require_perm("clinical.rea
 @router.post("/patient/{patient_id}", status_code=201)
 async def upload_image(
     patient_id: int, file: UploadFile = File(...), title: str = Form(...), modality: str | None = Form(None),
-    notes: str | None = Form(None), user: User = Depends(require_perm("clinical.write")), _=_addon, db: Session = Depends(get_db),
+    notes: str | None = Form(None), request: Request,
+    user: User = Depends(require_perm("clinical.write")), _=_addon, db: Session = Depends(get_db),
 ):
     patient = ensure_same_clinic(db.query(Patient).filter(Patient.id == patient_id).first(), user)
     data = await file.read()
@@ -43,14 +44,14 @@ async def upload_image(
                      mime=file.content_type, data=data, uploaded_by_id=user.id)
     db.add(s)
     db.commit()
-    log_access(db, "UPLOAD_IMAGE", "ImagingStudy", s.id, user_id=user.id, patient_id=patient_id, clinic_id=patient.clinic_id)
+    log_access(db, "UPLOAD_IMAGE", "ImagingStudy", s.id, user_id=user.id, patient_id=patient_id, clinic_id=patient.clinic_id, request=request)
     return _out(s)
 
 
 @router.get("/{image_id}/file")
-def image_file(image_id: int, user: User = Depends(require_perm("clinical.read")), _=_addon, db: Session = Depends(get_db)):
+def image_file(image_id: int, request: Request, user: User = Depends(require_perm("clinical.read")), _=_addon, db: Session = Depends(get_db)):
     s = ensure_same_clinic(db.query(ImagingStudy).filter(ImagingStudy.id == image_id).first(), user)
-    log_access(db, "VIEW_IMAGE", "ImagingStudy", s.id, user_id=user.id, patient_id=s.patient_id, clinic_id=s.clinic_id)
+    log_access(db, "VIEW_IMAGE", "ImagingStudy", s.id, user_id=user.id, patient_id=s.patient_id, clinic_id=s.clinic_id, request=request)
     return Response(s.data, media_type=s.mime, headers={"Cache-Control": "private, max-age=300"})
 
 

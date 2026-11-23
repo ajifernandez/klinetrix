@@ -25,7 +25,7 @@ export default function WhatsappAddonPage() {
   return (
     <SidebarLayout title="Recordatorios por WhatsApp" subtitle="Add-on activo en tu clínica">
       {loading ? <Spinner /> : error ? <Alert variant="warning">{error}</Alert> : (
-        <div className="max-w-5xl space-y-6">
+        <div className="space-y-6">
           <BulkReminders />
           {msg && <Alert variant="success">{msg}</Alert>}
           {act.error && <Alert variant="error">{act.error}</Alert>}

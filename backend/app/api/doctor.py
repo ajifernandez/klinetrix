@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
@@ -191,6 +191,7 @@ def verify_history(patient_id: int, current_user: User = Depends(_clinical_read)
 def create_patient_record(
     patient_id: int,
     payload: ClinicalRecordCreate,
+    request: Request,
     current_user: User = Depends(_clinical_write),
     db: Session = Depends(get_db),
 ):
@@ -207,7 +208,8 @@ def create_patient_record(
     db.refresh(record)
     log_access(db, "AMEND_RECORD" if payload.amends_id else "CREATE_RECORD", "ClinicalRecord", record.id,
                user_id=current_user.id, user_email=current_user.email, patient_id=patient_id, clinic_id=patient.clinic_id,
-               details=f"corrige nota #{payload.amends_id}" if payload.amends_id else None)
+               details=f"corrige nota #{payload.amends_id}" if payload.amends_id else None,
+               request=request)
     return _with_amendments([record])[0]
 
 

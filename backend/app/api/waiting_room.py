@@ -1,7 +1,7 @@
 """Virtual waiting room API for patient queue management."""
 from datetime import datetime, timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
 from app.api.auth import get_current_user
@@ -17,6 +17,7 @@ router = APIRouter()
 @router.post("/waiting-room/{consultation_id}/join")
 def join_waiting_room(
     consultation_id: int,
+    request: Request,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -44,7 +45,8 @@ def join_waiting_room(
         user_id=current_user.id,
         patient_id=consultation.patient_id,
         clinic_id=consultation.clinic_id,
-        details="Doctor prepared waiting room for patient"
+        details="Doctor prepared waiting room for patient",
+        request=request
     )
 
     return {
@@ -58,6 +60,7 @@ def join_waiting_room(
 @router.post("/waiting-room/{consultation_id}/accept")
 def accept_from_waiting_room(
     consultation_id: int,
+    request: Request,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -84,7 +87,8 @@ def accept_from_waiting_room(
         user_id=current_user.id,
         patient_id=consultation.patient_id,
         clinic_id=consultation.clinic_id,
-        details="Doctor accepted patient from waiting room"
+        details="Doctor accepted patient from waiting room",
+        request=request
     )
 
     return {
@@ -185,6 +189,7 @@ def get_patient_waiting_status(
 @router.post("/waiting-room/{consultation_id}/leave")
 def leave_waiting_room(
     consultation_id: int,
+    request: Request,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -206,7 +211,8 @@ def leave_waiting_room(
         user_id=current_user.id,
         patient_id=consultation.patient_id,
         clinic_id=consultation.clinic_id,
-        details="Patient left waiting room"
+        details="Patient left waiting room",
+        request=request
     )
 
     return {

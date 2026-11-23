@@ -1,7 +1,7 @@
 """Prescriptions API: create, list, and generate PDF for electronic recipes."""
 from datetime import datetime
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -66,6 +66,7 @@ class PrescriptionResponse(BaseModel):
 @router.post("", response_model=dict)
 def create_prescription(
     payload: PrescriptionCreate,
+    request: Request,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -114,7 +115,8 @@ def create_prescription(
         user_id=current_user.id,
         patient_id=payload.patient_id,
         clinic_id=patient.clinic_id,
-        details=f"Prescription with {len(payload.items)} items"
+        details=f"Prescription with {len(payload.items)} items",
+        request=request
     )
 
     return {
@@ -346,6 +348,7 @@ def get_prescription(
 @router.post("/{prescription_id}/cancel")
 def cancel_prescription(
     prescription_id: int,
+    request: Request,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -365,7 +368,8 @@ def cancel_prescription(
         db, "CANCEL_PRESCRIPTION", "Prescription", prescription_id,
         user_id=current_user.id,
         patient_id=prescription.patient_id,
-        details="Prescription cancelled"
+        details="Prescription cancelled",
+        request=request
     )
 
     return {"id": prescription.id, "status": prescription.status}
