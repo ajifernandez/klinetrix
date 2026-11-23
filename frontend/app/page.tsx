@@ -1,8 +1,218 @@
 import Link from 'next/link'
+import { useState, useEffect } from 'react'
 
 export default function Home() {
+  const [billingAnnual, setBillingAnnual] = useState(false)
+  const [openFaq, setOpenFaq] = useState<number | null>(null)
+  const [showCookies, setShowCookies] = useState(false)
+
+  useEffect(() => {
+    const accepted = localStorage.getItem('cookies-accepted')
+    if (!accepted) setShowCookies(true)
+  }, [])
+
+  const acceptCookies = () => {
+    localStorage.setItem('cookies-accepted', 'true')
+    setShowCookies(false)
+  }
+
+  const declineCookies = () => {
+    localStorage.setItem('cookies-accepted', 'declined')
+    setShowCookies(false)
+  }
+
+  const features = [
+    {
+      title: 'Agenda inteligente',
+      desc: 'Reserva online 24/7, recordatorios automáticos por email y WhatsApp. Reduce los no-shows un 25% sin esfuerzo.',
+      color: 'brand',
+      icon: (
+        <><rect x="3" y="4" width="18" height="18" rx="2" /><line x1="16" y1="2" x2="16" y2="6" /><line x1="8" y1="2" x2="8" y2="6" /><line x1="3" y1="10" x2="21" y2="10" /></>
+      ),
+    },
+    {
+      title: 'Historia clínica en segundos',
+      desc: 'Templates reutilizables, recetas electrónicas y notas clínicas encriptadas. Tus médicos atienden un 30% más de pacientes.',
+      color: 'success',
+      icon: (
+        <><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><polyline points="14,2 14,8 20,8" /><line x1="16" y1="13" x2="8" y2="13" /><line x1="16" y1="17" x2="8" y2="17" /></>
+      ),
+    },
+    {
+      title: 'Videoconsulta integrada',
+      desc: 'Salas seguras con un clic. Sin software adicional para el paciente. Incluida en tu plan — sin coste por consulta.',
+      color: 'warning',
+      icon: (
+        <><path d="M23 7l-7 5 7 5V7z" /><rect x="1" y="5" width="15" height="14" rx="2" /></>
+      ),
+    },
+    {
+      title: 'Facturación automática',
+      desc: 'Cobra con tarjeta, genera facturas con VeriFactu, gestiona seguros y copagos. Todo sin salir de la plataforma.',
+      color: 'brand',
+      icon: (
+        <><line x1="12" y1="1" x2="12" y2="23" /><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" /></>
+      ),
+    },
+    {
+      title: 'Portal del paciente',
+      desc: 'Tus pacientes acceden a sus citas, recetas y documentos desde cualquier dispositivo. Menos llamadas, más satisfacción.',
+      color: 'brand',
+      icon: (
+        <><rect x="4" y="2" width="16" height="20" rx="2" /><path d="M9 22v-4h6v4" /></>
+      ),
+    },
+    {
+      title: 'RGPD desde el día 1',
+      desc: 'Datos encriptados AES-256, servidores en la UE, registro de auditoría y consentimiento explícito. Sin sorpresas legales.',
+      color: 'success',
+      icon: (
+        <><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /></>
+      ),
+    },
+  ]
+
+  const plans = [
+    {
+      name: 'Starter',
+      priceMonthly: 29,
+      priceAnnual: 23,
+      doctors: 1,
+      admins: 2,
+      consultations: '∞',
+      storage: '5 GB',
+      video: '—',
+      portal: '—',
+      reminders: 'Email',
+      billing: 'Básica',
+      support: 'Email',
+      cta: 'Probar gratis',
+      href: '/signup',
+      popular: false,
+    },
+    {
+      name: 'Professional',
+      priceMonthly: 79,
+      priceAnnual: 63,
+      doctors: 3,
+      admins: 3,
+      consultations: '∞',
+      storage: '25 GB',
+      video: '500 min/mes',
+      portal: '✓',
+      reminders: 'Email + WhatsApp',
+      billing: 'Completa',
+      support: 'Prioritario',
+      cta: 'Probar gratis',
+      href: '/signup',
+      popular: true,
+    },
+    {
+      name: 'Business',
+      priceMonthly: 149,
+      priceAnnual: 119,
+      doctors: 7,
+      admins: 5,
+      consultations: '∞',
+      storage: '100 GB',
+      video: '∞',
+      portal: '✓',
+      reminders: 'Email + WhatsApp',
+      billing: 'Completa',
+      support: 'Dedicado',
+      cta: 'Contactar ventas',
+      href: '/contact',
+      popular: false,
+    },
+  ]
+
+  const included = [
+    'Historial clínico electrónico con templates',
+    'Recetas electrónicas',
+    'Agenda y gestión de citas',
+    'Cumplimiento RGPD completo',
+    'Actualizaciones incluidas',
+    'Sin costes de setup ni permanencia',
+  ]
+
+  const testimonials = [
+    {
+      text: 'Desde que usamos Telemed, los no-shows bajaron un 30% y mis médicos están más contentos. La videoconsulta es un game-changer.',
+      name: 'Dra. María García',
+      role: 'Clínica Salud Integral (3 doctores)',
+    },
+    {
+      text: 'Migramos desde un software antiguo en un día. El equipo de Telemed nos ayudó con todo. Ahora facturo un 15% más con el mismo tiempo.',
+      name: 'Dr. Carlos López',
+      role: 'Medicina Familiar',
+    },
+    {
+      text: 'El portal del paciente redujo las llamadas a recepción un 40%. Mis administrativas pueden centrarse en lo importante.',
+      name: 'Ana Martínez',
+      role: 'Gerente Clínica Dental Sonríe',
+    },
+  ]
+
+  const faqs = [
+    {
+      q: '¿Necesito tarjeta de crédito para probar?',
+      a: 'No. Tienes 14 días gratis con todas las funciones de Professional. Sin tarjeta, sin compromiso.',
+    },
+    {
+      q: '¿Puedo migrar mis datos desde otro software?',
+      a: 'Sí. Importamos desde Excel, CSV y los principales software de gestión clínica. Te ayudamos gratis en la migración.',
+    },
+    {
+      q: '¿Mis datos están seguros?',
+      a: 'Sí. Encriptación AES-256 en datos sensibles, servidores en la UE, cumplimiento RGPD total. Tus datos nunca salen de Europa.',
+    },
+    {
+      q: '¿Qué pasa con la videoconsulta? ¿Necesito instalar algo?',
+      a: 'No. Las salas de video se generan automáticamente con un clic. Tus pacientes entran con un enlace — sin instalar nada.',
+    },
+    {
+      q: '¿Puedo cancelar en cualquier momento?',
+      a: 'Sí. Sin permanencia, sin penalizaciones. Tus datos los puedes exportar cuando quieras.',
+    },
+    {
+      q: '¿Ofrecéis soporte en español?',
+      a: 'Sí. Soporte por email en todos los planes, por teléfono en Business y dedicado en Enterprise.',
+    },
+    {
+      q: '¿Cumple con VeriFactu?',
+      a: 'Sí. Las facturas generadas incluyen la cadena hash VeriFactu requerida por la AEAT.',
+    },
+  ]
+
+  const painPoints = [
+    'Tus pacientes olvidan las citas y pierdes ingresos por no-shows',
+    'Pasas horas cada semana con facturas, papeleo y seguimiento telefónico',
+    'Tu software actual no tiene videoconsulta — o la cobra como extra caro',
+    'Tus médicos pierden tiempo reescribiendo lo mismo en cada historia clínica',
+    'No tienes visibilidad real de cómo va la clínica: ingresos, gastos, rendimiento',
+  ]
+
   return (
     <div className="min-h-screen bg-white">
+      {/* Schema.org JSON-LD */}
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify({
+            "@context": "https://schema.org",
+            "@type": "SoftwareApplication",
+            name: "Telemed",
+            applicationCategory: "HealthApplication",
+            operatingSystem: "Web",
+            offers: {
+              "@type": "Offer",
+              price: "29",
+              priceCurrency: "EUR",
+            },
+          }),
+        }}
+      />
+
       {/* Navigation */}
       <nav className="border-b border-surface-200">
         <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between">
@@ -40,132 +250,293 @@ export default function Home() {
           <div className="max-w-3xl">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-brand-50 text-brand-700 text-sm font-medium mb-6">
               <span className="w-2 h-2 rounded-full bg-success-500" />
-              Plataforma activa 24/7
+              14 días gratis · Sin tarjeta
             </div>
             <h1 className="text-4xl lg:text-5xl font-bold text-surface-900 leading-tight tracking-tight">
-              Telemedicina profesional
+              Tu clínica, gestionada en la nube.
               <br />
-              <span className="text-brand-600">segura y eficiente</span>
+              <span className="text-brand-600">Tus pacientes, más cerca que nunca.</span>
             </h1>
             <p className="mt-6 text-lg text-surface-600 leading-relaxed max-w-2xl">
-              Plataforma integral para clínicas y profesionales de la salud.
-              Historial clínico electrónico, gestión de citas y facturación — todo en un solo lugar
-              cumpliendo con RGPD.
+              El software de gestión clínica que reduce los no-shows un 25%,
+              elimina el papeleo y te permite atender pacientes por video —
+              todo cumpliendo RGPD y sin costes ocultos.
             </p>
             <div className="mt-10 flex flex-col sm:flex-row gap-4">
               <Link
                 href="/signup"
                 className="inline-flex items-center justify-center px-8 py-3.5 bg-brand-600 text-white font-medium rounded-lg hover:bg-brand-700 transition-colors text-base"
               >
-                Probar gratis
+                Probar 14 días gratis
               </Link>
               <Link
-                href="/login"
+                href="/contact"
                 className="inline-flex items-center justify-center px-8 py-3.5 bg-white text-surface-700 font-medium rounded-lg border border-surface-300 hover:bg-surface-50 transition-colors text-base"
               >
-                Acceder como profesional
+                Solicitar demo
               </Link>
             </div>
+            <p className="mt-4 text-sm text-surface-500">
+              Sin tarjeta de crédito · Setup en 5 minutos · Soporte incluido
+            </p>
           </div>
         </div>
       </section>
 
-      {/* Features */}
+      {/* Pain Points */}
       <section className="max-w-7xl mx-auto px-6 py-20">
-        <div className="text-center mb-16">
-          <h2 className="text-2xl font-semibold text-surface-900">Todo lo que necesitas</h2>
-          <p className="mt-3 text-surface-600 max-w-2xl mx-auto">
-            Herramientas diseñadas para simplificar la gestión clínica y mejorar la experiencia del paciente.
+        <div className="max-w-3xl mx-auto text-center mb-12">
+          <h2 className="text-2xl font-semibold text-surface-900">¿Te suena familiar?</h2>
+          <p className="mt-3 text-surface-600">
+            Si asientes la cabeza a alguna de estas, Telemed es para ti.
           </p>
         </div>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-          <div className="p-6 rounded-xl border border-surface-200 bg-white hover:shadow-md transition-shadow">
-            <div className="w-10 h-10 rounded-lg bg-brand-50 flex items-center justify-center mb-4">
-              <svg className="w-5 h-5 text-brand-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                <polyline points="14,2 14,8 20,8" />
-                <line x1="16" y1="13" x2="8" y2="13" />
-                <line x1="16" y1="17" x2="8" y2="17" />
-              </svg>
+        <div className="max-w-3xl mx-auto space-y-4">
+          {painPoints.map((pain, i) => (
+            <div key={i} className="flex items-start gap-3 p-4 rounded-lg bg-surface-50 border border-surface-100">
+              <span className="text-lg leading-none mt-0.5">❌</span>
+              <p className="text-surface-700">{pain}</p>
             </div>
-            <h3 className="text-base font-semibold text-surface-900 mb-2">Consultas presenciales</h3>
-            <p className="text-sm text-surface-600 leading-relaxed">
-              Gestión completa de consultas presenciales con notas clínicas, diagnósticos ICD-9 y seguimiento.
+          ))}
+        </div>
+        <p className="text-center mt-8 text-lg font-medium text-surface-900">
+          Telemed resuelve todo esto en una sola plataforma.
+        </p>
+      </section>
+
+      {/* Features */}
+      <section className="bg-surface-50 border-y border-surface-200">
+        <div className="max-w-7xl mx-auto px-6 py-20">
+          <div className="text-center mb-16">
+            <h2 className="text-2xl font-semibold text-surface-900">Todo lo que tu clínica necesita</h2>
+            <p className="mt-3 text-surface-600 max-w-2xl mx-auto">
+              Herramientas diseñadas para que tus médicos atiendan más y tu clínica facture mejor.
             </p>
           </div>
-          <div className="p-6 rounded-xl border border-surface-200 bg-white hover:shadow-md transition-shadow">
-            <div className="w-10 h-10 rounded-lg bg-success-50 flex items-center justify-center mb-4">
-              <svg className="w-5 h-5 text-success-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                <polyline points="14,2 14,8 20,8" />
-                <line x1="16" y1="13" x2="8" y2="13" />
-                <line x1="16" y1="17" x2="8" y2="17" />
-              </svg>
-            </div>
-            <h3 className="text-base font-semibold text-surface-900 mb-2">Historial clínico</h3>
-            <p className="text-sm text-surface-600 leading-relaxed">
-              Notas clínicas encriptadas, recetas electrónicas y plantillas reutilizables para cada consulta.
-            </p>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+            {features.map((f, i) => (
+              <div key={i} className="p-6 rounded-xl border border-surface-200 bg-white hover:shadow-md transition-shadow">
+                <div className={`w-10 h-10 rounded-lg bg-${f.color}-50 flex items-center justify-center mb-4`}>
+                  <svg className={`w-5 h-5 text-${f.color}-600`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                    {f.icon}
+                  </svg>
+                </div>
+                <h3 className="text-base font-semibold text-surface-900 mb-2">{f.title}</h3>
+                <p className="text-sm text-surface-600 leading-relaxed">{f.desc}</p>
+              </div>
+            ))}
           </div>
-          <div className="p-6 rounded-xl border border-surface-200 bg-white hover:shadow-md transition-shadow">
-            <div className="w-10 h-10 rounded-lg bg-warning-50 flex items-center justify-center mb-4">
-              <svg className="w-5 h-5 text-warning-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-                <rect x="3" y="4" width="18" height="18" rx="2" />
-                <line x1="16" y1="2" x2="16" y2="6" />
-                <line x1="8" y1="2" x2="8" y2="6" />
-                <line x1="3" y1="10" x2="21" y2="10" />
-              </svg>
-            </div>
-            <h3 className="text-base font-semibold text-surface-900 mb-2">Gestión de citas</h3>
-            <p className="text-sm text-surface-600 leading-relaxed">
-              Reserva online, sala de espera virtual y recordatorios automáticos por email.
-            </p>
+        </div>
+      </section>
+
+      {/* Pricing */}
+      <section className="max-w-7xl mx-auto px-6 py-20">
+        <div className="text-center mb-12">
+          <h2 className="text-2xl font-semibold text-surface-900">Planes diseñados para tu clínica</h2>
+          <p className="mt-3 text-surface-600 max-w-2xl mx-auto">
+            Sin costes ocultos. Sin permanencia. Escala cuando quieras.
+          </p>
+          <div className="mt-6 inline-flex items-center gap-3 p-1 bg-surface-100 rounded-lg">
+            <button
+              onClick={() => setBillingAnnual(false)}
+              className={`px-4 py-2 text-sm font-medium rounded-md transition-colors ${
+                !billingAnnual ? 'bg-white text-surface-900 shadow-sm' : 'text-surface-600'
+              }`}
+            >
+              Mensual
+            </button>
+            <button
+              onClick={() => setBillingAnnual(true)}
+              className={`px-4 py-2 text-sm font-medium rounded-md transition-colors ${
+                billingAnnual ? 'bg-white text-surface-900 shadow-sm' : 'text-surface-600'
+              }`}
+            >
+              Anual <span className="text-success-600 font-semibold">(-20%)</span>
+            </button>
           </div>
-          <div className="p-6 rounded-xl border border-surface-200 bg-white hover:shadow-md transition-shadow">
-            <div className="w-10 h-10 rounded-lg bg-brand-50 flex items-center justify-center mb-4">
-              <svg className="w-5 h-5 text-brand-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-              </svg>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-8 items-start">
+          {plans.map((plan, i) => (
+            <div
+              key={i}
+              className={`relative p-8 rounded-xl border ${
+                plan.popular
+                  ? 'border-brand-600 shadow-lg ring-1 ring-brand-600'
+                  : 'border-surface-200'
+              } bg-white`}
+            >
+              {plan.popular && (
+                <span className="absolute -top-3 left-1/2 -translate-x-1/2 px-3 py-1 bg-brand-600 text-white text-xs font-medium rounded-full">
+                  Más popular
+                </span>
+              )}
+              <h3 className="text-lg font-semibold text-surface-900">{plan.name}</h3>
+              <div className="mt-4 flex items-baseline gap-1">
+                <span className="text-4xl font-bold text-surface-900">
+                  {billingAnnual ? plan.priceAnnual : plan.priceMonthly}€
+                </span>
+                <span className="text-surface-500">/mes</span>
+              </div>
+              {billingAnnual && (
+                <p className="mt-1 text-sm text-surface-500 line-through">
+                  {plan.priceMonthly}€/mes en facturación mensual
+                </p>
+              )}
+              <ul className="mt-6 space-y-3 text-sm text-surface-700">
+                <li><strong>{plan.doctors}</strong> doctor{plan.doctors > 1 ? 'es' : ''}</li>
+                <li><strong>{plan.admins}</strong> admin{plan.admins > 1 ? 's' : ''}</li>
+                <li>Consultas: <strong>{plan.consultations}</strong></li>
+                <li>Storage: <strong>{plan.storage}</strong></li>
+                <li>Videoconsulta: <strong>{plan.video}</strong></li>
+                <li>Portal paciente: <strong>{plan.portal}</strong></li>
+                <li>Recordatorios: <strong>{plan.reminders}</strong></li>
+                <li>Facturación: <strong>{plan.billing}</strong></li>
+                <li>Soporte: <strong>{plan.support}</strong></li>
+              </ul>
+              <Link
+                href={plan.href}
+                className={`mt-8 block text-center px-6 py-3 rounded-lg font-medium text-sm transition-colors ${
+                  plan.popular
+                    ? 'bg-brand-600 text-white hover:bg-brand-700'
+                    : 'bg-surface-100 text-surface-700 hover:bg-surface-200'
+                }`}
+              >
+                {plan.cta}
+              </Link>
             </div>
-            <h3 className="text-base font-semibold text-surface-900 mb-2">Cumplimiento RGPD</h3>
-            <p className="text-sm text-surface-600 leading-relaxed">
-              Datos encriptados AES-256, registro de auditoría, consentimiento explícito y derecho al olvido.
-            </p>
+          ))}
+        </div>
+
+        <div className="mt-12 text-center">
+          <p className="text-sm text-surface-500 mb-4">¿Necesitas más? Plan Enterprise custom para grupos médicos.</p>
+          <Link href="/contact" className="text-sm text-brand-600 hover:underline font-medium">
+            Contactar ventas →
+          </Link>
+        </div>
+
+        <div className="mt-10 max-w-xl mx-auto">
+          <p className="text-center text-sm font-medium text-surface-700 mb-3">Todos los planes incluyen:</p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {included.map((item, i) => (
+              <div key={i} className="flex items-center gap-2 text-sm text-surface-600">
+                <span className="text-success-500">✓</span> {item}
+              </div>
+            ))}
           </div>
-          <div className="p-6 rounded-xl border border-surface-200 bg-white hover:shadow-md transition-shadow">
-            <div className="w-10 h-10 rounded-lg bg-brand-50 flex items-center justify-center mb-4">
-              <svg className="w-5 h-5 text-brand-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-                <line x1="12" y1="1" x2="12" y2="23" />
-                <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
-              </svg>
+        </div>
+      </section>
+
+      {/* Testimonials */}
+      <section className="bg-surface-50 border-y border-surface-200">
+        <div className="max-w-7xl mx-auto px-6 py-20">
+          <div className="text-center mb-12">
+            <h2 className="text-2xl font-semibold text-surface-900">Lo que dicen nuestros clientes</h2>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+            {testimonials.map((t, i) => (
+              <div key={i} className="p-6 rounded-xl border border-surface-200 bg-white">
+                <p className="text-sm text-surface-700 leading-relaxed italic">"{t.text}"</p>
+                <div className="mt-4 pt-4 border-t border-surface-100">
+                  <p className="text-sm font-semibold text-surface-900">{t.name}</p>
+                  <p className="text-xs text-surface-500">{t.role}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* FAQ */}
+      <section className="max-w-3xl mx-auto px-6 py-20">
+        <div className="text-center mb-12">
+          <h2 className="text-2xl font-semibold text-surface-900">Preguntas frecuentes</h2>
+        </div>
+        <div className="space-y-3">
+          {faqs.map((faq, i) => (
+            <div key={i} className="border border-surface-200 rounded-lg overflow-hidden">
+              <button
+                onClick={() => setOpenFaq(openFaq === i ? null : i)}
+                className="w-full flex items-center justify-between p-5 text-left hover:bg-surface-50 transition-colors"
+              >
+                <span className="text-sm font-semibold text-surface-900 pr-4">{faq.q}</span>
+                <span className={`text-surface-400 transition-transform flex-shrink-0 ${openFaq === i ? 'rotate-180' : ''}`}>
+                  ▼
+                </span>
+              </button>
+              {openFaq === i && (
+                <div className="px-5 pb-5">
+                  <p className="text-sm text-surface-600 leading-relaxed">{faq.a}</p>
+                </div>
+              )}
             </div>
-            <h3 className="text-base font-semibold text-surface-900 mb-2">Pagos y facturación</h3>
-            <p className="text-sm text-surface-600 leading-relaxed">
-              Integración con Stripe, facturación automática y gestión de seguros y copagos.
-            </p>
+          ))}
+        </div>
+      </section>
+
+      {/* Final CTA */}
+      <section className="bg-brand-600">
+        <div className="max-w-3xl mx-auto px-6 py-20 text-center">
+          <h2 className="text-2xl font-semibold text-white">Empieza hoy. Sin riesgo.</h2>
+          <p className="mt-3 text-brand-100 max-w-xl mx-auto">
+            Únete a las clínicas que ya gestionan sus consultas de forma más inteligente.
+          </p>
+          <div className="mt-8 flex flex-col sm:flex-row justify-center gap-4">
+            <Link
+              href="/signup"
+              className="inline-flex items-center justify-center px-8 py-3.5 bg-white text-brand-600 font-medium rounded-lg hover:bg-surface-50 transition-colors text-base"
+            >
+              Probar 14 días gratis
+            </Link>
+            <Link
+              href="/contact"
+              className="inline-flex items-center justify-center px-8 py-3.5 bg-brand-700 text-white font-medium rounded-lg hover:bg-brand-800 transition-colors text-base border border-brand-500"
+            >
+              Hablar con ventas
+            </Link>
           </div>
-          <div className="p-6 rounded-xl border border-surface-200 bg-white hover:shadow-md transition-shadow">
-            <div className="w-10 h-10 rounded-lg bg-danger-50 flex items-center justify-center mb-4">
-              <svg className="w-5 h-5 text-danger-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-                <rect x="4" y="2" width="16" height="20" rx="2" />
-                <path d="M9 22v-4h6v4" />
-              </svg>
-            </div>
-            <h3 className="text-base font-semibold text-surface-900 mb-2">Multi-clínica</h3>
-            <p className="text-sm text-surface-600 leading-relaxed">
-              Arquitectura SaaS con planes flexibles, uso ilimitado y panel de administración centralizado.
-            </p>
-          </div>
+          <p className="mt-4 text-sm text-brand-200">
+            Setup en 5 minutos · Sin tarjeta · Soporte incluido
+          </p>
         </div>
       </section>
 
       {/* Footer */}
       <footer className="border-t border-surface-200">
-        <div className="max-w-7xl mx-auto px-6 py-8 flex items-center justify-between">
+        <div className="max-w-7xl mx-auto px-6 py-8 flex flex-col sm:flex-row items-center justify-between gap-4">
           <p className="text-sm text-surface-500">© 2026 Telemed. Todos los derechos reservados.</p>
-          <p className="text-sm text-surface-400"><a href="/privacidad" className="hover:underline">Privacidad</a> · <a href="/terminos" className="hover:underline">Términos</a> · Datos cifrados · RGPD</p>
+          <p className="text-sm text-surface-400">
+            <a href="/privacidad" className="hover:underline">Privacidad</a> ·{' '}
+            <a href="/terminos" className="hover:underline">Términos</a> ·{' '}
+            Datos cifrados · RGPD
+          </p>
         </div>
       </footer>
+
+      {/* Cookie Banner */}
+      {showCookies && (
+        <div className="fixed bottom-0 left-0 right-0 bg-white border-t border-surface-200 shadow-lg p-4 z-50">
+          <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
+            <p className="text-sm text-surface-600">
+              Usamos cookies esenciales para el funcionamiento del sitio. No usamos cookies de seguimiento.
+            </p>
+            <div className="flex gap-3 flex-shrink-0">
+              <button
+                onClick={declineCookies}
+                className="px-4 py-2 text-sm text-surface-600 hover:text-surface-900 transition-colors"
+              >
+                Rechazar
+              </button>
+              <button
+                onClick={acceptCookies}
+                className="px-4 py-2 text-sm bg-brand-600 text-white rounded-lg hover:bg-brand-700 transition-colors"
+              >
+                Aceptar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

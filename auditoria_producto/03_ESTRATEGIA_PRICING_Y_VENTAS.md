@@ -1,0 +1,206 @@
+# ESTRATEGIA DE PRICING Y VENTAS B2B
+
+**Fecha:** 23 de noviembre de 2026
+
+---
+
+## 1. ANÁLISIS DE MERCADO
+
+### Competidores en España/Latam
+
+| Competidor | Modelo | Precio aproximado | Target |
+|------------|--------|-------------------|--------|
+| Clinicly | SaaS | 49-199€/mes | Clínicas pequeñas-medias |
+| Medesky | SaaS | 39-149€/mes | Médicos individuales y clínicas |
+| Sanitas Gestión | On-premise/SaaS | 150-500€/mes | Clínicas medianas-grandes |
+| Doctoralia Profesionales | Marketplace + SaaS | Gratuito (visibilidad) + premium | Médicos individuales |
+| Clinicasa | SaaS | 29-99€/mes | Clínicas pequeñas |
+
+### Posicionamiento actual de Telemed
+
+**Ventajas:**
+- Videoconsulta incluida (Jitsi self-hosted, sin coste por paciente)
+- Multi-tenant con aislamiento real
+- Encriptación AES-256 en datos sensibles
+- Add-ons modulares (pago por lo que usas)
+- Portal del paciente
+- Facturación automática con Stripe
+
+**Desventajas:**
+- Sin marca reconocida
+- Sin testimonios ni casos de éxito
+- Landing page sin diferenciación
+- Sin soporte visible
+- Plan Free puede atraer free-riders
+
+---
+
+## 2. PROPUESTA DE TIERS (PLANES)
+
+### Problema con los planes actuales
+
+Los planes actuales tienen una estructura confusa:
+- **Free** da más doctores (2) que **Starter** (1) — el upgrade es un downgrade en doctores
+- Los precios no están visibles en la landing
+- No hay trial period definido
+- Las consultas son ilimitadas en todos los planes (bien, pero no se comunica)
+
+### Propuesta revisada
+
+| Plan | Precio/mes | Doctores | Admins | Storage | Features clave | Target |
+|------|-----------|----------|--------|---------|----------------|--------|
+| **Starter** | 29€ | 1 | 2 | 5 GB | Historial clínico, agenda, recetas, facturación básica | Médico autónomo |
+| **Professional** | 79€ | 3 | 3 | 25 GB | + Videoconsulta (500 min), portal paciente, recordatorios email | Clínica pequeña |
+| **Business** | 149€ | 7 | 5 | 100 GB | + Todo ilimitado, sala espera, WhatsApp, integraciones | Clínica media |
+| **Enterprise** | Custom | ∞ | ∞ | ∞ | + SLA, onboarding dedicado, API, FHIR | Grupo médico |
+
+### Cambios clave
+
+1. **Eliminar plan Free permanente** → Reemplazar por **trial de 14 días** con todas las features de Professional, sin tarjeta requerida
+2. **Starter más barato** (29€ vs 49€) para reducir fricción de entrada
+3. **Professional como plan recomendado** — el que más margen y valor aporta
+4. **Business con video ilimitado** — el add-on de video se incluye en planes de pago
+5. **Enterprise custom** — para negociaciones directas con grupos médicos
+
+### Justificación de precios
+
+- **Starter 29€:** Precio de entrada agresivo. Un médico autónomo gasta ~50-100€ en software actual. 29€ es "no pensar".
+- **Professional 79€:** Sweet spot para clínicas de 2-3 doctores. El valor percibido (videoconsulta + portal + recordatorios) justifica el precio.
+- **Business 149€:** Para clínicas que ya facturan >10K€/mes en consultas. El software es <2% del revenue.
+- **Enterprise custom:** Permite upselling de servicios (onboarding, migración de datos, training).
+
+---
+
+## 3. ADD-ONS DE ALTO MARGEN
+
+### Add-ons recomendados (priorizados por ARPU)
+
+| Add-on | Precio | Modelo | Margen | Prioridad |
+|--------|--------|--------|--------|-----------|
+| WhatsApp reminders | 29€/mes + 0.06€/msg | metered | Alto (Baileys es gratis) | ★★★★★ |
+| Videoconsulta extra | 25€/mes por 500 min | metered | Alto (Jitsi self-hosted) | ★★★★ |
+| Portal paciente | 19€/mes | flat | Muy alto (solo desarrollo) | ★★★★ |
+| Reserva online | 19€/mes | flat | Muy alto | ★★★ |
+| Firma electrónica | 15€/mes | flat | Alto | ★★★ |
+| Integración laboratorios | 39€/mes | flat | Medio (depende de API) | ★★ |
+| Imagen médica | 39€/mes | flat | Medio (storage costs) | ★★ |
+| Calendar sync | 9€/mes por doctor | per_user | Muy alto | ★★ |
+
+### Estrategia de add-ons
+
+1. **Incluir videoconsulta en Professional+** — es un diferenciador clave, no un extra
+2. **WhatsApp como upsell principal** — alto valor percibido, coste marginal casi cero
+3. **Portal paciente como add-on o incluido en Business+** — depende de la estrategia
+4. **No cobrar por patient_invoicing** — es compliance (VeriFactu), no un feature premium
+
+---
+
+## 4. ARGUMENTOS DE VENTA PARA PYMES MÉDICAS
+
+### Para el propietario de clínica
+
+| Objeción | Argumento |
+|----------|-----------|
+| "Ya usamos otro software" | "Migramos tus datos gratis. Y con Telemed tienes videoconsulta incluida — tu software actual probablemente la cobra aparte." |
+| "Es caro" | "Professional es 79€/mes para 3 doctores. Son 2.6€/día por doctor. Una consulta privada cubre el coste del software." |
+| "Mis pacientes no usan video" | "El 40% de las consultas de seguimiento se pueden hacer por video. Ahorras espacio físico y reduces no-shows un 25%." |
+| "¿Y mis datos?" | "Encriptación AES-256, servidores en la UE, RGPD compliant. Tus datos no salen de Europa." |
+| "¿Qué pasa si dejáis de existir?" | "Exportación completa de datos en cualquier momento. Tus datos son tuyos." |
+
+### Para el médico especialista
+
+| Objeción | Argumento |
+|----------|-----------|
+| "No quiero aprender otro sistema" | "Interfaz simple. Si sabes usar un email, sabes usar Telemed. Y tenemos templates para que no escribas lo mismo cada vez." |
+| "Las recetas las hago en papel" | "Recetas electrónicas con tu firma. El paciente las recibe por email. Menos papel, menos errores." |
+| "Mi clínica ya tiene software" | "Telemed se integra. Puedes usarlo solo para videoconsultas y portal paciente." |
+
+### Para el administrativo/recepción
+
+| Objeción | Argumento |
+|----------|-----------|
+| "La agenda actual me va bien" | "Con Telemed, los pacientes pueden reservar online 24/7. Tú solo gestionas los casos especiales." |
+| "Los recordatorios los hago por teléfono" | "Los recordatorios automáticos por email y WhatsApp reducen los no-shows un 25%. Ahorras 2-3 horas diarias." |
+
+---
+
+## 5. ESTRATEGIA COMERCIAL
+
+### Canal de adquisición
+
+| Canal | Estrategia | Coste estimado |
+|-------|-----------|----------------|
+| **Inbound (landing + SEO)** | Landing optimizada + blog de contenido médico | Bajo (tiempo de desarrollo) |
+| **Direct sales** | Contactar clínicas directamente (LinkedIn, teléfono) | Medio (tiempo comercial) |
+| **Referencias** | Programa de referral: 1 mes gratis por clínica referida | Bajo |
+| **Colaboraciones** | Partnerships con colegios de médicos | Medio |
+| **Google Ads** | Keywords: "software gestión clínica", "telemedicina clínica" | Alto (CPA ~50-100€) |
+
+### Funnel de conversión propuesto
+
+```
+Landing page → Trial 14 días (sin tarjeta) → Onboarding email → 
+Demo guiada (opcional) → Añadir tarjeta → Plan Professional → 
+Add-ons (WhatsApp, etc.)
+```
+
+### Métricas clave
+
+| Métrica | Target | Actual |
+|---------|--------|--------|
+| Visitas → Trial | >30% | N/A (sin tracking) |
+| Trial → Pago | >20% | N/A |
+| CAC (Customer Acquisition Cost) | <100€ | N/A |
+| LTV (Lifetime Value) | >1,000€ (12+ meses) | N/A |
+| Churn mensual | <5% | N/A |
+| ARPU (Revenue promedio por usuario) | 79€+ | N/A |
+
+---
+
+## 6. RECOMENDACIONES PRIORITARIAS
+
+### P0 — Antes de vender
+
+1. **Arreglar la landing page** — sin ella, no hay inbound ni credibilidad
+2. **Configurar Stripe test mode** — para demos realistas
+3. **Crear seed de datos comercial** — pacientes con historias completas
+4. **Configurar email real** — para completar flujos en demo
+
+### P1 — Primeras ventas
+
+5. **Implementar trial de 14 días** — sin tarjeta, con expiry automático
+6. **Self-service plan upgrade** — de trial a pago sin contactar soporte
+7. **Tabla de precios en landing** — transparencia genera confianza
+8. **Webhook de Stripe** — para detectar fallos de pago en tiempo real
+
+### P2 — Escalar
+
+9. **Programa de referral** — incentivar a clientes satisfechos
+10. **Blog + SEO** — contenido para inbound orgánico
+11. **Dashboard de analytics** — para el cliente ver valor (consultas atendidas, no-shows reducidos)
+12. **API pública** — para integraciones con otros sistemas
+
+---
+
+## 7. PROYECCIÓN DE REVENUE
+
+### Escenario conservador (mes 12)
+
+| Plan | Clínicas | Revenue mensual |
+|------|----------|----------------|
+| Starter | 20 | 580€ |
+| Professional | 15 | 1,185€ |
+| Business | 5 | 745€ |
+| Add-ons promedio | 40 clínicas × 2 add-ons | 960€ |
+| **Total MRR** | | **3,470€** |
+
+### Escenario optimista (mes 12)
+
+| Plan | Clínicas | Revenue mensual |
+|------|----------|----------------|
+| Starter | 50 | 1,450€ |
+| Professional | 40 | 3,160€ |
+| Business | 15 | 2,235€ |
+| Enterprise | 2 | 1,000€ |
+| Add-ons promedio | 107 clínicas × 2.5 add-ons | 3,100€ |
+| **Total MRR** | | **10,945€** |

@@ -354,3 +354,26 @@ def update_patient(
     db.commit()
     db.refresh(p)
     return p
+
+
+# ─── Dev email log (P0-4: demo email panel) ────────────────────────────────
+
+@router.get("/pending-emails")
+def get_pending_emails(current_user: User = Depends(get_current_user)):
+    """List emails that would have been sent in dev/demo mode.
+
+    Returns the in-memory log of dev emails (newest first).
+    Available to any logged-in user — useful during demos to copy verification links.
+    """
+    from app.services.email import get_dev_email_log
+
+    return {"emails": get_dev_email_log()}
+
+
+@router.post("/pending-emails/clear")
+def clear_pending_emails(current_user: User = Depends(get_current_user)):
+    """Clear the in-memory dev email log."""
+    from app.services.email import clear_dev_email_log
+
+    count = clear_dev_email_log()
+    return {"cleared": count}
