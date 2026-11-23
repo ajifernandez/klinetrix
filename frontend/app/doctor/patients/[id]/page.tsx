@@ -512,147 +512,168 @@ export default function DoctorPatientDetailPage() {
       {/* Tab Content */}
       {activeTab === 'summary' && (
         <div className="space-y-6">
-          {/* Render sections in the order defined by layout_config */}
-          {layoutConfig.summary_sections.map((section) => {
-            const type = section.type
+          {/* Grid layout for summary sections */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6" style={{ gridTemplateRows: 'repeat(4, minmax(0, auto))' }}>
+            {layoutConfig.summary_sections.map((section) => {
+              const type = section.type
+              const rowSpan = (section as any).row_span || 1
+              const colSpan = (section as any).col_span || 1
 
-            // Alerts
-            if (type === 'alerts') {
-              return <SummaryAlerts key="alerts" patientId={Number(patientId)} />
-            }
+              const gridStyle: React.CSSProperties = {
+                gridRow: `span ${rowSpan}`,
+                gridColumn: colSpan === 2 ? 'span 2' : `span ${colSpan}`,
+              }
 
-            // Allergies — unique values only
-            if (type === 'allergies') {
-              const allergySet = new Set<string>()
-              history.forEach((r) => {
-                if (r.allergies?.trim()) {
-                  r.allergies.split(',').forEach((a) => {
-                    const trimmed = a.trim()
-                    if (trimmed) allergySet.add(trimmed)
-                  })
-                }
-              })
-              const uniqueAllergies = Array.from(allergySet)
-              return (
-                <Card key="allergies">
-                  <h3 className="text-base font-semibold text-surface-900 mb-4">{section.label}</h3>
-                  {uniqueAllergies.length === 0 ? (
-                    <p className="text-sm text-surface-500">No se han registrado alergias para este paciente.</p>
-                  ) : (
-                    <div className="flex flex-wrap gap-2">
-                      {uniqueAllergies.map((a, i) => (
-                        <Badge key={i} variant="danger">{a}</Badge>
-                      ))}
-                    </div>
-                  )}
-                </Card>
-              )
-            }
+              // Alerts
+              if (type === 'alerts') {
+                return <div key="alerts" style={gridStyle}><SummaryAlerts patientId={Number(patientId)} /></div>
+              }
 
-            // Antecedentes
-            if (type === 'antecedentes') {
-              return (
-                <Card key="antecedentes">
-                  <h3 className="text-base font-semibold text-surface-900 mb-4">{section.label}</h3>
-                  {history.filter((r) => r.background?.trim()).length === 0 ? (
-                    <p className="text-sm text-surface-500">No se han registrado antecedentes clínicos para este paciente.</p>
-                  ) : (
-                    <div className="space-y-3">
-                      {history.filter((r) => r.background?.trim()).map((r) => (
-                        <div key={r.id} className="border border-surface-200 rounded-lg p-4">
-                          <div className="flex items-center justify-between mb-2">
-                            <span className="text-sm font-medium text-surface-700">{formatDateTime(r.created_at)}</span>
-                            <Badge variant="neutral">{r.chief_complaint || 'Sin motivo'}</Badge>
-                          </div>
-                          <p className="text-sm text-surface-600 whitespace-pre-wrap">{r.background}</p>
+              // Allergies — unique values only
+              if (type === 'allergies') {
+                const allergySet = new Set<string>()
+                history.forEach((r) => {
+                  if (r.allergies?.trim()) {
+                    r.allergies.split(',').forEach((a) => {
+                      const trimmed = a.trim()
+                      if (trimmed) allergySet.add(trimmed)
+                    })
+                  }
+                })
+                const uniqueAllergies = Array.from(allergySet)
+                return (
+                  <div key="allergies" style={gridStyle}>
+                    <Card>
+                      <h3 className="text-base font-semibold text-surface-900 mb-4">{section.label}</h3>
+                      {uniqueAllergies.length === 0 ? (
+                        <p className="text-sm text-surface-500">No se han registrado alergias para este paciente.</p>
+                      ) : (
+                        <div className="flex flex-wrap gap-2">
+                          {uniqueAllergies.map((a, i) => (
+                            <Badge key={i} variant="danger">{a}</Badge>
+                          ))}
                         </div>
-                      ))}
-                    </div>
-                  )}
-                </Card>
-              )
-            }
-
-            // Medications
-            if (type === 'medications') {
-              return (
-                <Card key="medications">
-                  <h3 className="text-base font-semibold text-surface-900 mb-4">{section.label}</h3>
-                  {history.filter((r) => r.medications?.trim()).length === 0 ? (
-                    <p className="text-sm text-surface-500">No se ha registrado medicación para este paciente.</p>
-                  ) : (
-                    <div className="space-y-2">
-                      {history.filter((r) => r.medications?.trim()).map((r) => (
-                        <div key={r.id} className="text-sm text-surface-700">
-                          <span className="text-surface-500 text-xs">{formatDateTime(r.created_at)}: </span>
-                          {r.medications}
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </Card>
-              )
-            }
-
-            // Stats
-            if (type === 'stats') {
-              return (
-                <Card key="stats">
-                  <h3 className="text-base font-semibold text-surface-900 mb-4">{section.label}</h3>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                    <div className="rounded-lg bg-brand-50 p-4">
-                      <div className="text-2xl font-bold text-brand-700">{history.length}</div>
-                      <div className="text-sm text-surface-600">Total notas</div>
-                    </div>
-                    <div className="rounded-lg bg-surface-50 p-4">
-                      <div className="text-2xl font-bold text-surface-700">
-                        {history.length > 0 ? formatDateTime(history[0].created_at) : '—'}
-                      </div>
-                      <div className="text-sm text-surface-600">Última visita</div>
-                    </div>
-                    <div className="rounded-lg bg-surface-50 p-4">
-                      <div className="text-2xl font-bold text-surface-700">
-                        {(() => {
-                          const set = new Set<string>()
-                          history.forEach((r) => {
-                            if (r.allergies?.trim()) r.allergies.split(',').forEach((a) => { const t = a.trim(); if (t) set.add(t) })
-                          })
-                          return set.size
-                        })()}
-                      </div>
-                      <div className="text-sm text-surface-600">Alergias registradas</div>
-                    </div>
+                      )}
+                    </Card>
                   </div>
-                </Card>
-              )
-            }
+                )
+              }
 
-            // Vitals
-            if (type === 'vitals') {
-              const lastRecord = history[0]
+              // Antecedentes
+              if (type === 'antecedentes') {
+                return (
+                  <div key="antecedentes" style={gridStyle}>
+                    <Card>
+                      <h3 className="text-base font-semibold text-surface-900 mb-4">{section.label}</h3>
+                      {history.filter((r) => r.background?.trim()).length === 0 ? (
+                        <p className="text-sm text-surface-500">No se han registrado antecedentes clínicos para este paciente.</p>
+                      ) : (
+                        <div className="space-y-3">
+                          {history.filter((r) => r.background?.trim()).map((r) => (
+                            <div key={r.id} className="border border-surface-200 rounded-lg p-4">
+                              <div className="flex items-center justify-between mb-2">
+                                <span className="text-sm font-medium text-surface-700">{formatDateTime(r.created_at)}</span>
+                                <Badge variant="neutral">{r.chief_complaint || 'Sin motivo'}</Badge>
+                              </div>
+                              <p className="text-sm text-surface-600 whitespace-pre-wrap">{r.background}</p>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </Card>
+                  </div>
+                )
+              }
+
+              // Medications
+              if (type === 'medications') {
+                return (
+                  <div key="medications" style={gridStyle}>
+                    <Card>
+                      <h3 className="text-base font-semibold text-surface-900 mb-4">{section.label}</h3>
+                      {history.filter((r) => r.medications?.trim()).length === 0 ? (
+                        <p className="text-sm text-surface-500">No se ha registrado medicación para este paciente.</p>
+                      ) : (
+                        <div className="space-y-2">
+                          {history.filter((r) => r.medications?.trim()).map((r) => (
+                            <div key={r.id} className="text-sm text-surface-700">
+                              <span className="text-surface-500 text-xs">{formatDateTime(r.created_at)}: </span>
+                              {r.medications}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </Card>
+                  </div>
+                )
+              }
+
+              // Stats
+              if (type === 'stats') {
+                return (
+                  <div key="stats" style={gridStyle}>
+                    <Card>
+                      <h3 className="text-base font-semibold text-surface-900 mb-4">{section.label}</h3>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                        <div className="rounded-lg bg-brand-50 p-4">
+                          <div className="text-2xl font-bold text-brand-700">{history.length}</div>
+                          <div className="text-sm text-surface-600">Total notas</div>
+                        </div>
+                        <div className="rounded-lg bg-surface-50 p-4">
+                          <div className="text-2xl font-bold text-surface-700">
+                            {history.length > 0 ? formatDateTime(history[0].created_at) : '—'}
+                          </div>
+                          <div className="text-sm text-surface-600">Última visita</div>
+                        </div>
+                        <div className="rounded-lg bg-surface-50 p-4">
+                          <div className="text-2xl font-bold text-surface-700">
+                            {(() => {
+                              const set = new Set<string>()
+                              history.forEach((r) => {
+                                if (r.allergies?.trim()) r.allergies.split(',').forEach((a) => { const t = a.trim(); if (t) set.add(t) })
+                              })
+                              return set.size
+                            })()}
+                          </div>
+                          <div className="text-sm text-surface-600">Alergias registradas</div>
+                        </div>
+                      </div>
+                    </Card>
+                  </div>
+                )
+              }
+
+              // Vitals
+              if (type === 'vitals') {
+                const lastRecord = history[0]
+                return (
+                  <div key="vitals" style={gridStyle}>
+                    <Card>
+                      <h3 className="text-base font-semibold text-surface-900 mb-4">{section.label}</h3>
+                      {!lastRecord ? (
+                        <p className="text-sm text-surface-500">Sin datos de signos vitales.</p>
+                      ) : (
+                        <p className="text-sm text-surface-700">
+                          <span className="text-surface-500 text-xs">{formatDateTime(lastRecord.created_at)}: </span>
+                          {lastRecord.chief_complaint || 'Sin datos'}
+                        </p>
+                      )}
+                    </Card>
+                  </div>
+                )
+              }
+
+              // Unknown section type — render a placeholder
               return (
-                <Card key="vitals">
-                  <h3 className="text-base font-semibold text-surface-900 mb-4">{section.label}</h3>
-                  {!lastRecord ? (
-                    <p className="text-sm text-surface-500">Sin datos de signos vitales.</p>
-                  ) : (
-                    <p className="text-sm text-surface-700">
-                      <span className="text-surface-500 text-xs">{formatDateTime(lastRecord.created_at)}: </span>
-                      {lastRecord.chief_complaint || 'Sin datos'}
-                    </p>
-                  )}
-                </Card>
+                <div key={type} style={gridStyle}>
+                  <Card>
+                    <h3 className="text-base font-semibold text-surface-900 mb-4">{section.label}</h3>
+                    <p className="text-sm text-surface-500">Sección no implementada aún.</p>
+                  </Card>
+                </div>
               )
-            }
-
-            // Unknown section type — render a placeholder
-            return (
-              <Card key={type}>
-                <h3 className="text-base font-semibold text-surface-900 mb-4">{section.label}</h3>
-                <p className="text-sm text-surface-500">Sección no implementada aún.</p>
-              </Card>
-            )
-          })}
+            })}
+          </div>
 
           {/* Recent Visits — always shown */}
           <RecentVisits patientId={patientId} apiBase={apiBase} />
