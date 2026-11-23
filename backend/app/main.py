@@ -55,7 +55,7 @@ ADDON_CATALOG = [
     ("calendar_sync", "Sincronización de calendarios", "Google Calendar / iCal para médicos y pacientes.", "9.00", "per_user", True, 0, "0", None),
     ("e_signature", "Firma electrónica", "Firma con validez legal de recetas, partes y consentimientos.", "19.00", "flat", False, 0, "0", None),
     ("fhir_export", "Interoperabilidad FHIR", "Exportación e integración con sistemas de historia clínica regionales.", "49.00", "flat", True, 0, "0", None),
-    ("patient_invoicing", "Facturación al paciente", "Emitir facturas a pacientes privados (sin aseguradora) con número fiscal, cadena hash VeriFactu y envío por email.", "19.00", "flat", True, 0, "0", None),
+    ("patient_invoicing", "Facturación al paciente", "Emitir facturas a pacientes privados (sin aseguradora) con número fiscal, cadena hash VeriFactu y envío por email. Funcionalidad base incluida.", "0.00", "flat", True, 0, "0", None),
 ]
 
 
@@ -145,27 +145,15 @@ def _seed_full_demo():
 
 
 def _seed_clinic_defaults():
-    """Demo tariffs, insurers, commissions and demo add-ons so the billing screens aren't empty."""
+    """Demo tariffs, insurers and commissions so the billing screens aren't empty."""
     from decimal import Decimal
-
-    from app.models.addon import Addon, ClinicAddon
 
     db = SessionLocal()
     try:
         clinic = db.query(Clinic).order_by(Clinic.id.asc()).first()
         if not clinic or not settings.SEED_DEMO_DATA:
             return
-        # Enable patient_invoicing add-on for the demo clinic so patient invoicing works out of the box
-        for addon_code in ("patient_invoicing",):
-            addon = db.query(Addon).filter(Addon.code == addon_code).first()
-            if addon:
-                row = db.query(ClinicAddon).filter(
-                    ClinicAddon.clinic_id == clinic.id, ClinicAddon.addon_code == addon_code
-                ).first()
-                if not row:
-                    db.add(ClinicAddon(clinic_id=clinic.id, addon_code=addon_code, enabled=True, notes="Demo default"))
-                else:
-                    row.enabled = True
+        # patient_invoicing is a core feature (price 0) — no longer needs explicit seeding
         if not db.query(ClinicService).filter(ClinicService.clinic_id == clinic.id).count():
             for name, price, mins in (("Primera consulta", "60", 45), ("Consulta de revisión", "40", 30),
                                       ("Videoconsulta", "35", 20)):
