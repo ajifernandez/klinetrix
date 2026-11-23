@@ -1072,6 +1072,70 @@ Cada tarjeta tiene icono SVG inline, hover con borde azul y sombra, y diseño re
 
 ---
 
+## P2-21: Templates de emails profesionales ✅ IMPLEMENTADO
+
+**Impacto:** Los 10 tipos de email del sistema usaban HTML inline mínimo — sin branding, sin tablas para compatibilidad con clientes de email (Gmail/Outlook), sin botones estilizados, sin footer con datos de la clínica. Esto hacía que los emails parecieran genéricos y poco profesionales, reduciendo la confianza del cliente y la tasa de apertura/clic.
+**Archivos:** `backend/app/services/email_templates.py` (nuevo, 318 líneas), `backend/app/services/email.py` (integración)
+**Tiempo estimado:** 1 hora → **Completado**
+
+**Lo implementado:**
+
+1. **`email_templates.py`** — Módulo completo con:
+   - **Constantes de marca** centralizadas — cambiar colores, nombre y URL afecta a todos los templates
+   - **Bloques reutilizables:** `_header()` (banner azul con logo + nombre de clínica), `_button()` (CTA compatible Gmail/Outlook), `_info_table()` (tabla clave-valor), `_alert()` (banners de info/success/warning/danger), `_footer()` (datos de clínica, enlace de baja, copyright), `_wrap()` (layout completo 600px con tablas)
+   - **10 templates profesionales:**
+     - `consultation_confirmation` — confirmación de cita con tabla de detalles y botón de sala Jitsi
+     - `temporary_password` — contraseña destacada en caja con borde punteado + botón de login
+     - `password_reset` — enlace de restablecimiento con advertencia de expiry
+     - `patient_invoice` — factura con tabla de detalles
+     - `dunning` — cobro fallido con alert rojo/amarillo según si está bloqueado
+     - `portal_link` — acceso al portal con advertencia de seguridad
+     - `welcome` — bienvenida con lista de features y botón al dashboard
+     - `reminder_24h` — recordatorio de consulta con detalles y sala Jitsi
+     - `invoice_saaS` — factura de suscripción SaaS
+     - `trial_reminder` — 3 variantes (4 días, 2 días, último día) con urgencia progresiva
+
+2. **`email.py`** — Los 10 métodos de `EmailService` ahora llaman a `email_templates.*` en lugar de generar HTML inline. Parámetro `clinic_name` opcional añadido para personalizar por clínica.
+
+**Características técnicas:**
+- Tablas HTML con `role="presentation"` para compatibilidad máxima con Gmail, Outlook, Apple Mail
+- Estilos inline (no CSS externo) — los clientes de email eliminan `<style>` tags
+- Ancho fijo 600px — estándar de la industria para emails transaccionales
+- Colores de marca consistentes (#2563eb azul primario)
+- Footer con enlace de baja RGPD y copyright
+- Doctype HTML5 con meta viewport para móvil
+
+---
+
+## P2-22: Panel de soporte integrado ✅ IMPLEMENTADO
+
+**Impacto:** Las clínicas no tenían un canal estructurado para reportar incidencias. Dependían del email, lo que hacía imposible rastrear el estado, priorizar o medir tiempos de respuesta.
+**Archivos:** `backend/app/models/support.py`, `backend/app/schemas/support.py`, `backend/app/api/support.py`, `frontend/app/admin/support/page.tsx`, `frontend/app/superadmin/support/page.tsx`, `nav.ts`
+
+**Lo implementado:**
+
+1. **Modelos:** `SupportTicket` (clinic_id, subject, category, status, priority, assigned_to) y `SupportMessage` (body, is_internal para notas internas del superadmin).
+2. **API:** 7 endpoints — crear ticket, listar, ver detalle, añadir mensaje, actualizar estado, listar admin con filtros, estadísticas admin.
+3. **UI clínica:** Formulario de creación, lista con badges, vista de detalle con mensajes y respuesta.
+4. **UI superadmin:** 4 KPI cards, filtros por estado/prioridad, lista expandible con cambio de estado, distribución por categoría y prioridad.
+5. **Navegación:** "Soporte" en admin, "Tickets soporte" en superadmin.
+
+---
+
+## P2-23: Audit log mejorado ✅ IMPLEMENTADO
+
+**Impacto:** El sistema de audit log existía pero la API no tenía filtros avanzados y la UI usaba un patrón antiguo. Sin filtros, era difícil investigar accesos específicos o generar reportes para el DPO.
+**Archivos:** `backend/app/api/rgpd.py`, `frontend/app/admin/audit-logs/page.tsx`
+
+**Lo implementado:**
+
+1. **API mejorada** (`GET /rgpd/audit/logs`) — filtros por `action`, `resource_type`, `from_date`, `to_date` además de `patient_id` y `clinic_id`. Query SQL dinámica con `.filter()` encadenado.
+2. **UI modernizada** — `useSession()` + `api()` en lugar de fetch directo. `SidebarLayout` con title. Filtros dinámicos por acción y tipo de recurso (se llenan automáticamente desde los datos).
+3. **Stats** — 3 KPI cards: total registros, tipos de acción, tipos de recurso.
+4. **Búsqueda** — filtro en cliente por usuario, acción, recurso y detalles.
+
+---
+
 ## PRÓXIMOS PASOS (fuera del plan original)
 
 Los siguientes items se han identificado como mejoras post-plan que no bloquean demos ni ventas:
@@ -1087,3 +1151,6 @@ Los siguientes items se han identificado como mejoras post-plan que no bloquean 
 | P3 | ✅ Documentación de onboarding — P2-16: Guía paso a paso de 10 pasos | Soporte escalable |
 | P2 | ✅ Modo oscuro en el frontend — P2-19: Toggle en header, todos los componentes UI | Experiencia de usuario |
 | P2 | ✅ Add-ons disponibles en trial — P2-20: bypass de gating para clínicas en trial | Conversión de trial a pago |
+| P2 | ✅ Templates de emails profesionales — P2-21: 10 templates con branding, tablas HTML, botones CTA | Percepción de calidad |
+| P2 | ✅ Panel de soporte integrado — P2-22: sistema de tickets con API, UI clínica y panel superadmin | Soporte escalable |
+| P2 | ✅ Audit log mejorado — P2-23: filtros avanzados en API, UI modernizada con stats y filtros dinámicos | Cumplimiento RGPD |

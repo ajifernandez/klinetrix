@@ -108,100 +108,98 @@ class EmailService:
             else:
                 DevEmailService._print_dev(to_email, subject, html, pdf)
 
-    def send_consultation_confirmation(self, to_email: str, full_name: str, consultation):
+    def send_consultation_confirmation(self, to_email: str, full_name: str, consultation, clinic_name: str = ""):
+        from app.services import email_templates as et
+
         scheduled_at = getattr(consultation, "scheduled_at", "")
         specialty = getattr(consultation, "specialty", "")
         room_url = getattr(consultation, "jitsi_room_url", "")
-        html = f"<p>Hola {full_name},</p><p>Tu consulta ha sido confirmada.</p>"
-        html += f"<p>Especialidad: {specialty}<br/>Fecha/Hora: {scheduled_at}</p>"
-        if room_url:
-            html += f"<p>Enlace de la sala: <a href='{room_url}'>{room_url}</a></p>"
-        html += f"<p>{self.from_name}</p>"
+        cn = clinic_name or self.from_name
+        html = et.consultation_confirmation(cn, full_name, specialty, str(scheduled_at), room_url)
         self._send(to_email, f"Consulta confirmada - {specialty}", html)
         return {"success": True}
 
-    def send_temporary_password_email(self, to_email: str, full_name: str, temporary_password: str):
-        html = f"<p>Hola {full_name},</p><p>Tu contraseña temporal es: <b>{temporary_password}</b></p>"
-        html += f"<p>Inicia sesión y cámbiala inmediatamente.</p><p>{self.from_name}</p>"
+    def send_temporary_password_email(self, to_email: str, full_name: str, temporary_password: str, clinic_name: str = ""):
+        from app.services import email_templates as et
+
+        cn = clinic_name or self.from_name
+        html = et.temporary_password(cn, full_name, temporary_password)
         self._send(to_email, "Tu contraseña temporal", html)
         return {"success": True}
 
-    def send_password_reset_email(self, to_email: str, full_name: str, reset_token: str):
+    def send_password_reset_email(self, to_email: str, full_name: str, reset_token: str, clinic_name: str = ""):
+        from app.services import email_templates as et
+
         reset_url = f"https://tuclinica.com/reset-password?token={reset_token}"
-        html = f"<p>Hola {full_name},</p><p>Haz clic <a href='{reset_url}'>aquí</a> para restablecer tu contraseña.</p>"
-        html += f"<p>El enlace expira en 1 hora.</p><p>{self.from_name}</p>"
+        cn = clinic_name or self.from_name
+        html = et.password_reset(cn, full_name, reset_url)
         self._send(to_email, "Restablecer contraseña", html)
         return {"success": True}
 
     def send_patient_invoice(self, to_email: str, full_name: str, clinic_name: str, number: str, total: float, pdf: bytes):
-        html = f"<p>Hola {full_name},</p><p>Adjuntamos tu factura {number} por {total:.2f} €.</p><p>{clinic_name}</p>"
+        from app.services import email_templates as et
+
+        html = et.patient_invoice(clinic_name, full_name, number, total)
         self._send(to_email, f"Factura {number} de {clinic_name}", html, pdf)
 
     def send_dunning_email(self, to_email: str, full_name: str, d: dict):
+        from app.services import email_templates as et
+
         locked = d["stage"] == "locked"
         subject = ("Cuenta bloqueada por impago" if locked else "No hemos podido cobrar tu factura") + f" {d['invoice_number']}"
-        html = f"<p>Hola {full_name},</p><p>No hemos podido cobrar la factura {d['invoice_number']} ({d['amount']:.2f} €): {d['reason']}.</p>"
-        if locked:
-            html += "<p><b>Tu cuenta ha sido bloqueada.</b> Actualiza tu tarjeta en Suscripción para reactivarla.</p>"
-        else:
-            html += f"<p>Intento {d['attempts']}. Volveremos a intentarlo mañana.</p>"
+        cn = d.get("clinic_name", self.from_name)
+        html = et.dunning(cn, full_name, d["invoice_number"], d["amount"], d["reason"], d["attempts"], locked)
         self._send(to_email, subject, html)
 
     def send_portal_link(self, to_email: str, full_name: str, url: str, clinic_name: str):
-        html = f"<p>Hola {full_name or ''},</p><p>Entra a tu portal: <a href='{url}'>Acceder</a>.</p>"
-        html += "<p>El enlace caduca en 15 minutos y solo funciona una vez.</p><p>{clinic_name}</p>"
+        from app.services import email_templates as et
+
+        html = et.portal_link(clinic_name, full_name or "", url)
         self._send(to_email, f"Tu acceso al portal de {clinic_name}", html)
 
-    def send_welcome_email(self, to_email: str, full_name: str):
-        html = f"<p>Hola {full_name},</p><p>Bienvenido a {self.from_name}.</p>"
-        html += f"<p>Accede a tu dashboard: <a href='https://tuclinica.com/dashboard'>Entrar</a></p>"
-        self._send(to_email, "Bienvenido", html)
+    def send_welcome_email(self, to_email: str, full_name: str, clinic_name: str = ""):
+        from app.services import email_templates as et
+
+        cn = clinic_name or self.from_name
+        html = et.welcome(cn, full_name)
+        self._send(to_email, "Bienvenido a Telemed", html)
         return {"success": True}
 
-    def send_reminder_24h(self, to_email: str, full_name: str, consultation):
+    def send_reminder_24h(self, to_email: str, full_name: str, consultation, clinic_name: str = ""):
+        from app.services import email_templates as et
+
         scheduled_at = getattr(consultation, "scheduled_at", "")
         specialty = getattr(consultation, "specialty", "")
         room_url = getattr(consultation, "jitsi_room_url", "")
-        html = f"<p>Hola {full_name},</p><p>Recordatorio: tu consulta de {specialty} es mañana.</p>"
-        html += f"<p>Fecha/Hora: {scheduled_at}</p>"
-        if room_url:
-            html += f"<p>Enlace de la sala: <a href='{room_url}'>{room_url}</a></p>"
-        html += f"<p>{self.from_name}</p>"
+        cn = clinic_name or self.from_name
+        html = et.reminder_24h(cn, full_name, specialty, str(scheduled_at), room_url)
         self._send(to_email, f"Recordatorio: consulta de {specialty}", html)
         return {"success": True}
 
     def send_invoice_email(self, to_email: str, full_name: str, invoice_data: dict):
-        html = f"<p>Hola {full_name},</p><p>Tu factura ha sido generada.</p>"
-        html += f"<p>Número: {invoice_data.get('invoice_number', '')}<br/>Importe: {invoice_data.get('amount', '')}€</p>"
-        html += f"<p>{self.from_name}</p>"
+        from app.services import email_templates as et
+
+        cn = invoice_data.get("clinic_name", self.from_name)
+        amount = float(invoice_data.get("amount", 0))
+        html = et.invoice_saaS(cn, full_name, invoice_data.get("invoice_number", ""), amount)
         self._send(to_email, f"Factura {invoice_data.get('invoice_number', '')}", html)
         return {"success": True}
 
-    def send_trial_reminder_email(self, to_email: str, full_name: str, days_left: int):
+    def send_trial_reminder_email(self, to_email: str, full_name: str, days_left: int, clinic_name: str = ""):
         """Send trial reminder email based on days remaining.
         
         days_left: 4 (day 10), 2 (day 12), or 0 (day 14 — last day).
         """
+        from app.services import email_templates as et
+
+        cn = clinic_name or self.from_name
         if days_left <= 0:
             subject = "⚠️ Tu prueba de Telemed termina hoy"
-            html = f"<p>Hola {full_name},</p>"
-            html += "<p><b>Hoy es el último día de tu prueba gratuita.</b></p>"
-            html += "<p>Para no perder el acceso a tu clínica, añade una tarjeta de pago en menos de 7 días.</p>"
-            html += "<p><a href='https://tuclinica.com/admin/subscription' style='background:#2563eb;color:#fff;padding:10px 20px;text-decoration:none;border-radius:6px;display:inline-block;'>Añadir tarjeta y continuar</a></p>"
-            html += "<p>Tras la prueba, tienes 7 días de gracia antes de que la cuenta se suspenda.</p>"
         elif days_left == 2:
             subject = "Quedan 2 días en tu prueba de Telemed"
-            html = f"<p>Hola {full_name},</p>"
-            html += "<p><b>Quedan solo 2 días</b> en tu prueba gratuita de Telemed.</p>"
-            html += "<p>Si estás satisfecho con la plataforma, añade tu tarjeta para continuar sin interrupciones.</p>"
-            html += "<p><a href='https://tuclinica.com/admin/subscription' style='background:#2563eb;color:#fff;padding:10px 20px;text-decoration:none;border-radius:6px;display:inline-block;'>Configurar pago</a></p>"
-        else:  # days_left == 4
+        else:
             subject = "Tu prueba de Telemed termina pronto"
-            html = f"<p>Hola {full_name},</p>"
-            html += "<p>Te escribimos para recordarte que <b>quedan 4 días</b> en tu prueba gratuita.</p>"
-            html += "<p>Aprovecha para explorar todas las funciones: agenda, historia clínica, recetas electrónicas y videoconsultas.</p>"
-            html += "<p>Cuando estés listo, añade una tarjeta para pasar a un plan de pago.</p>"
-        html += f"<p>Saludos,<br/>El equipo de {self.from_name}</p>"
+        html = et.trial_reminder(cn, full_name, days_left)
         self._send(to_email, subject, html)
         return {"success": True}
 

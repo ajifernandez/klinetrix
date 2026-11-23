@@ -64,6 +64,7 @@ const CLINIC: NavSection[] = [
       { label: 'Perfiles por especialidad', href: '/admin/specialty-profiles', icon: IconStethoscope, perm: 'settings.manage' },
       { label: 'Auditoría RGPD', href: '/admin/audit-logs', icon: IconShield, perm: 'audit.view' },
       { label: 'Monitorización', href: '/admin/monitoring', icon: IconActivity, perm: 'monitoring.view' },
+      { label: 'Soporte', href: '/admin/support', icon: IconMail },
     ],
   },
 ]
@@ -79,6 +80,7 @@ const PLATFORM: NavSection[] = [
       { label: 'Add-ons', href: '/superadmin/addons', icon: IconSettings },
       { label: 'Datos fiscales', href: '/superadmin/issuer', icon: IconBuilding },
       { label: 'Emulación', href: '/superadmin/impersonate', icon: IconMask },
+      { label: 'Tickets soporte', href: '/superadmin/support', icon: IconMail },
     ],
   },
 ]
