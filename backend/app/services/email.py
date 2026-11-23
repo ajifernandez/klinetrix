@@ -8,12 +8,22 @@ from email import encoders
 
 
 class EmailService:
-    """Unified email service supporting SMTP (Gmail, Brevo, etc.) and SendGrid."""
+    """Unified email service supporting Postmark (primary), SMTP (Gmail, Brevo, etc.), SendGrid, and dev mode.
+
+    Provider priority:
+    1. Postmark (central infrastructure, configured by superadmin)
+    2. SMTP (clinic-level, Gmail/Brevo/Mailtrap)
+    3. SendGrid (legacy)
+    4. Dev mode (prints to console)
+    """
 
     def __init__(self):
         self.provider = os.getenv("EMAIL_PROVIDER", "dev").lower()
         self.from_email = os.getenv("SENDGRID_FROM_EMAIL", "noreply@tuclinica.com")
         self.from_name = os.getenv("FROM_NAME", "Tu Clínica Médica")
+
+        # Postmark settings (central infrastructure)
+        self.postmark_server_token = os.getenv("POSTMARK_SERVER_TOKEN", "")
 
         # SMTP settings (Gmail, Brevo, Mailtrap, etc.)
         self.smtp_host = os.getenv("SMTP_HOST", "smtp.gmail.com")
@@ -21,8 +31,28 @@ class EmailService:
         self.smtp_user = os.getenv("SMTP_USER", "")
         self.smtp_password = os.getenv("SMTP_PASSWORD", "")
 
-        # SendGrid settings
+        # SendGrid settings (legacy)
         self.sendgrid_api_key = os.getenv("SENDGRID_API_KEY", "")
+
+    def _send_postmark(self, to_email: str, subject: str, html: str, pdf: bytes = None):
+        """Send email via Postmark API (central infrastructure)."""
+        import postmark
+
+        payload = {
+            "sender": f"{self.from_name} <{self.from_email}>",
+            "to": to_email,
+            "subject": subject,
+            "html_body": html,
+        }
+        if pdf:
+            payload["attachments"] = [{
+                "name": f"{subject.split()[-1] if subject.split() else 'factura'}.pdf",
+                "content": base64.b64encode(pdf).decode(),
+                "contentType": "application/pdf",
+            }]
+
+        with postmark.ServerClient(self.postmark_server_token) as client:
+            client.outbound.send(payload)
 
     def _send_smtp(self, to_email: str, subject: str, html: str, pdf: bytes = None):
         """Send email via SMTP (Gmail, Brevo, etc.)."""
@@ -45,7 +75,7 @@ class EmailService:
             server.sendmail(self.from_email, to_email, msg.as_string())
 
     def _send_sendgrid(self, to_email: str, subject: str, html: str, pdf: bytes = None):
-        """Send email via SendGrid API."""
+        """Send email via SendGrid API (legacy)."""
         from sendgrid import SendGridAPIClient
         from sendgrid.helpers.mail import Mail, Attachment, Disposition, FileContent, FileName, FileType
 
@@ -61,13 +91,17 @@ class EmailService:
 
     def _send(self, to_email: str, subject: str, html: str, pdf: bytes = None):
         """Route to the configured provider."""
-        if self.provider == "smtp" and self.smtp_user and self.smtp_password:
+        if self.provider == "postmark" and self.postmark_server_token:
+            self._send_postmark(to_email, subject, html, pdf)
+        elif self.provider == "smtp" and self.smtp_user and self.smtp_password:
             self._send_smtp(to_email, subject, html, pdf)
         elif self.provider == "sendgrid" and self.sendgrid_api_key:
             self._send_sendgrid(to_email, subject, html, pdf)
         else:
-            # Fallback: try SendGrid if key exists, otherwise dev mode
-            if self.sendgrid_api_key:
+            # Fallback: try Postmark, then SendGrid, then dev mode
+            if self.postmark_server_token:
+                self._send_postmark(to_email, subject, html, pdf)
+            elif self.sendgrid_api_key:
                 self._send_sendgrid(to_email, subject, html, pdf)
             else:
                 DevEmailService._print_dev(to_email, subject, html, pdf)
@@ -202,17 +236,25 @@ def get_email_service():
     """Get appropriate email service based on EMAIL_PROVIDER env var.
 
     Providers:
+    - 'postmark': Postmark API (central infrastructure, recommended)
     - 'smtp': SMTP genérico (Gmail, Brevo, Mailtrap, etc.)
-    - 'sendgrid': SendGrid API
+    - 'sendgrid': SendGrid API (legacy)
     - 'dev' (default): Imprime en consola (modo desarrollo)
     """
     provider = os.getenv("EMAIL_PROVIDER", "dev").lower()
+
+    if provider == "postmark":
+        svc = EmailService()
+        if svc.postmark_server_token:
+            return svc
+        print("WARNING: EMAIL_PROVIDER=postmark but POSTMARK_SERVER_TOKEN not set. Falling back to dev mode.")
+        return DevEmailService()
 
     if provider == "smtp":
         svc = EmailService()
         if svc.smtp_user and svc.smtp_password:
             return svc
-        print(f"WARNING: EMAIL_PROVIDER=smtp but SMTP_USER/SMTP_PASSWORD not set. Falling back to dev mode.")
+        print("WARNING: EMAIL_PROVIDER=smtp but SMTP_USER/SMTP_PASSWORD not set. Falling back to dev mode.")
         return DevEmailService()
 
     if provider == "sendgrid":
@@ -223,8 +265,12 @@ def get_email_service():
         return DevEmailService()
 
     # Default: dev mode (or auto-detect if credentials exist)
+    postmark_token = os.getenv("POSTMARK_SERVER_TOKEN", "")
     smtp_user = os.getenv("SMTP_USER", "")
     sendgrid_key = os.getenv("SENDGRID_API_KEY", "")
+    if postmark_token:
+        print("INFO: POSTMARK_SERVER_TOKEN detected, using Postmark provider.")
+        return EmailService()
     if smtp_user:
         print("INFO: SMTP_USER detected, using SMTP provider.")
         return EmailService()
