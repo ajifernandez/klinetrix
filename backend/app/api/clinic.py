@@ -1440,8 +1440,8 @@ def self_invoice_pdf(
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not found")
     clinic = db.query(Clinic).filter(Clinic.id == s.clinic_id).first()
     doc = db.query(User).filter(User.id == s.doctor_id).first()
-    inner = f"""{clinic_header(clinic)}<hr/>
-    <h1>AUTOFACTURA</h1><div class="muted">Nº {s.number} · {s.issue_date:%d/%m/%Y} · emitida por el destinatario en nombre del profesional (art. 5 RD 1619/2012)</div>
+    inner = f"""{clinic_header(clinic, subtitle="Autofactura")}
+    <div class="muted" style="margin-bottom:12px">Nº {s.number} · {s.issue_date:%d/%m/%Y} · emitida por el destinatario en nombre del profesional (art. 5 RD 1619/2012)</div>
     <table style="margin-top:14px"><tr><td style="width:50%"><b>Emisor (profesional)</b><br/>{escape(doc.full_name or '')}<br/>NIF: {escape(doc.tax_id or '—')}<br/>{escape(doc.address or '')}</td>
     <td><b>Destinatario</b><br/>{escape((clinic.legal_name or clinic.name) if clinic else '')}<br/>CIF: {escape((clinic.tax_id or '—') if clinic else '')}</td></tr></table>
     <table style="margin-top:18px"><tr><th>Concepto</th><th class="r">Importe</th></tr>
@@ -1451,7 +1451,8 @@ def self_invoice_pdf(
     <tr><td>IVA ({float(s.vat_pct):g}%)</td><td class="r">{money(s.vat_total)}</td></tr>
     <tr><td>Retención IRPF ({float(s.irpf_pct):g}%)</td><td class="r">-{money(s.irpf_total)}</td></tr>
     <tr><td>Total a pagar</td><td class="r">{money(s.total)}</td></tr></table>
-    {'<p style="color:#dc2626"><b>ANULADA</b></p>' if s.status == 'cancelled' else ''}"""
+    {'<p style="color:#dc2626"><b>ANULADA</b></p>' if s.status == 'cancelled' else ''}
+    <div class="footer-note">Documento generado por Telemed — {s.issue_date:%d/%m/%Y}</div>"""
     return Response(render_pdf(inner), media_type="application/pdf",
                     headers={"Content-Disposition": f"inline; filename={s.number}.pdf"})
 
@@ -1470,8 +1471,8 @@ def patient_invoice_pdf(db: Session, inv: PatientInvoice) -> bytes:
           f"<b>{escape(p.full_name or '') if p else ''}</b>{' · NIF ' + escape(p.tax_id) if p and p.tax_id else ''}<br/>{escape((p.address or '') if p else '')}")
     rows = "".join(f"<tr><td>{escape(l.description)}</td><td class='r'>{float(l.quantity):g}</td><td class='r'>{money(l.unit_price)}</td>"
                    f"<td class='r'>{float(l.tax_pct):g}%</td><td class='r'>{money(D(str(l.quantity)) * D(str(l.unit_price)))}</td></tr>" for l in inv.lines)
-    inner = f"""{clinic_header(clinic)}<hr/>
-    <h1>FACTURA</h1><div class="muted">Nº {escape(inv.number)} · {inv.issue_date:%d/%m/%Y}{(' · vence ' + inv.due_date.strftime('%d/%m/%Y')) if inv.due_date else ''}</div>
+    inner = f"""{clinic_header(clinic, subtitle="Factura")}
+    <div class="muted" style="margin-bottom:12px">Nº {escape(inv.number)} · {inv.issue_date:%d/%m/%Y}{(' · vence ' + inv.due_date.strftime('%d/%m/%Y')) if inv.due_date else ''}</div>
     <div class="box"><div class="muted">Facturado a</div>{to}</div>
     <table style="margin-top:18px"><tr><th>Concepto</th><th class="r">Cant.</th><th class="r">Precio</th><th class="r">IVA</th><th class="r">Importe</th></tr>{rows}</table>
     <table class="tot" style="margin-top:12px;width:260px;margin-left:auto">
@@ -1480,7 +1481,8 @@ def patient_invoice_pdf(db: Session, inv: PatientInvoice) -> bytes:
     <p class="muted" style="margin-top:18px">{'Pagada el ' + inv.paid_at.strftime('%d/%m/%Y') + ' (' + (inv.payment_method or '') + ').' if inv.status == 'paid' and inv.paid_at else ''}
     {escape(inv.notes or '')}</p>
     {'<p style="color:#dc2626"><b>ANULADA</b></p>' if inv.status == 'cancelled' else ''}
-    <p class="muted" style="margin-top:14px">Servicios sanitarios. Operación exenta de IVA según art. 20.Uno.3º LIVA cuando el IVA indicado es 0%. Huella: {(inv.record_hash or '')[:16]}</p>"""
+    <p class="muted" style="margin-top:14px">Servicios sanitarios. Operación exenta de IVA según art. 20.Uno.3º LIVA cuando el IVA indicado es 0%. Huella: {(inv.record_hash or '')[:16]}</p>
+    <div class="footer-note">Documento generado por Telemed — {inv.issue_date:%d/%m/%Y}</div>"""
     return render_pdf(inner)
 
 

@@ -162,15 +162,20 @@ def render_document_pdf(db: Session, d: ClinicalDocument) -> bytes:
     doctor = db.query(User).filter(User.id == d.doctor_id).first()
     patient = db.query(Patient).filter(Patient.id == d.patient_id).first()
     body = escape(d.body).replace("\n", "<br/>")
-    inner = f"""{clinic_header(clinic)}<hr/>
-    <h1>{escape(d.title)}</h1><div class="muted">Nº {d.number} · {d.created_at:%d/%m/%Y}</div>
+    color = "#1e40af"
+    if clinic and clinic.primary_color:
+        c = clinic.primary_color
+        color = c if c.startswith("#") else f"#{c}"
+    inner = f"""{clinic_header(clinic, subtitle=escape(d.title))}
+    <div class="muted" style="margin-bottom:12px">Nº {d.number} · {d.created_at:%d/%m/%Y}</div>
     <div class="box"><b>Paciente:</b> {escape(patient.full_name or '')}{(' · NIF ' + escape(patient.tax_id)) if patient.tax_id else ''}</div>
     <p style="margin-top:22px;line-height:1.6">{body}</p>
     <table style="margin-top:60px;border:0"><tr>
-    <td style="border:0;width:50%;vertical-align:bottom"><div style="border-top:1px solid #0f172a;width:260px;padding-top:4px">
+    <td style="border:0;width:50%;vertical-align:bottom"><div style="border-top:1px solid {color};width:260px;padding-top:4px">
     Dr/a. {escape(doctor.full_name or '')}<br/><span class="muted">Nº colegiado: {escape(doctor.license_number or '-')}</span></div></td>
-    <td style="border:0;vertical-align:bottom">{('<img src="' + d.patient_signature + '" style="max-height:70px"/><div style="border-top:1px solid #0f172a;width:220px;padding-top:4px">Firma del paciente</div>') if d.patient_signature else ''}</td></tr></table>
-    {'<p style="color:#dc2626"><b>DOCUMENTO ANULADO</b></p>' if d.status == 'cancelled' else ''}"""
+    <td style="border:0;vertical-align:bottom">{('<img src="' + d.patient_signature + '" style="max-height:70px"/><div style="border-top:1px solid {color};width:220px;padding-top:4px">Firma del paciente</div>') if d.patient_signature else ''}</td></tr></table>
+    {'<p style="color:#dc2626"><b>DOCUMENTO ANULADO</b></p>' if d.status == 'cancelled' else ''}
+    <div class="footer-note">Documento generado por Telemed — {d.created_at:%d/%m/%Y}</div>"""
     return render_pdf(inner)
 
 
