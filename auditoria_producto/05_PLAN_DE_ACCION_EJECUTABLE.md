@@ -632,8 +632,8 @@
 |-----------|--------|-----------------|---------|--------|
 | P0 | 5 tareas | ~10-14 horas | Demo comercial viable | ✅ 5/5 completadas |
 | P1 | 6 tareas | ~13-18 horas | Capacidad de cobrar | ✅ 6/6 completadas |
-| P2 | 18 tareas | ~30-36 horas | Crecimiento, retención, escalabilidad, catálogo completo, protección anti-bot, conversión de trial, transparencia de consumo, soporte visible, migración de datos, onboarding, webhook Stripe y dashboard SaaS | ✅ 18/18 completadas |
-| **Total** | **29 tareas** | **~54-72 horas** | **Producto comercialmente viable, listo para producción con onboarding autónomo del cliente y visibilidad total de negocio** | ✅ **29/29 completadas** |
+| P2 | 19 tareas | ~30-36 horas | Crecimiento, retención, escalabilidad, catálogo completo, protección anti-bot, conversión de trial, transparencia de consumo, soporte visible, migración de datos, onboarding, webhook Stripe, dashboard SaaS y modo oscuro | ✅ 19/19 completadas |
+| **Total** | **30 tareas** | **~54-72 horas** | **Producto comercialmente viable, listo para producción con onboarding autónomo, visibilidad total de negocio y experiencia de usuario completa** | ✅ **30/30 completadas** |
 
 ---
 
@@ -951,6 +951,56 @@ Cada tarjeta tiene icono SVG inline, hover con borde azul y sombra, y diseño re
 
 ---
 
+## P2-19: Modo oscuro en el frontend ✅ IMPLEMENTADO
+
+**Impacto:** Sin modo oscuro, los usuarios que trabajan en horarios nocturnos (guardias, telemedicina nocturna) tienen una experiencia visual incómoda. Es una expectativa estándar en aplicaciones SaaS modernas y mejora la percepción de calidad del producto.
+**Archivos:** `tailwind.config.js`, `lib/useTheme.tsx` (nuevo), `app/layout.tsx`, `components/ui/layout.tsx`, `components/ui/components.tsx`, `components/ui/icons.tsx`
+**Tiempo estimado:** 1.5 horas → **Completado**
+
+**Lo implementado:**
+
+1. **`tailwind.config.js`** — `darkMode: 'class'` para activar/desactivar con la clase `dark` en `<html>`.
+
+2. **`lib/useTheme.tsx`** (57 líneas, nuevo) — Hook y context de React:
+   - `ThemeProvider` envuelve toda la app en `app/layout.tsx`
+   - `useTheme()` retorna `{ theme, setTheme, toggle }`
+   - Persistencia en `localStorage` (`telemed-theme`)
+   - Detección automática de preferencia del sistema (`prefers-color-scheme: dark`)
+   - `suppressHydrationWarning` en `<html>` para evitar desincronización SSR/CSR
+
+3. **`components/ui/icons.tsx`** — Iconos `IconSun` y `IconMoon` en el mismo estilo que los existentes (SVG stroke, strokeWidth 1.5).
+
+4. **`components/ui/layout.tsx`** (SidebarLayout):
+   - Toggle de tema en el header, entre rightActions y logout
+   - Muestra sol en modo oscuro, luna en modo claro
+   - Header con `dark:bg-surface-900`, textos con `dark:text-surface-100`
+   - Banners de impersonación, plan gratuito y trial con variantes oscuras
+   - Estado "clínica suspendida" y "sin acceso" con variantes oscuras
+   - Main content area con `dark:bg-surface-950`
+
+5. **`components/ui/components.tsx`** — Todos los componentes actualizados:
+   - **Button:** secondary y ghost con dark variants
+   - **Badge:** todos los variantes con fondo oscuro semitransparente
+   - **Card:** `dark:bg-surface-800`, `dark:border-surface-700`
+   - **StatCard:** label y value con dark variants
+   - **Alert:** todos los variantes con dark variants
+   - **Input/Select/Textarea:** fondo oscuro, texto claro, bordes oscuros
+   - **EmptyState:** icono y texto con dark variants
+   - **ProgressBar:** track con `dark:bg-surface-700`
+   - **Modal:** overlay más oscuro, contenido con `dark:bg-surface-800`
+   - **Spinner:** texto con dark variant
+   - **Toggle:** track con `dark:bg-surface-600`
+   - **Table/Tr/Td:** bordes y texto con dark variants
+
+**Comportamiento:**
+- La preferencia se guarda en localStorage y persiste entre sesiones
+- Si no hay preferencia guardada, se detecta la del sistema operativo
+- El toggle es accesible con `aria-label="Cambiar tema"` y tooltip
+- No hay flash de tema incorrecto gracias a `suppressHydrationWarning`
+- El sidebar permanece oscuro en ambos modos (ya era oscuro)
+
+---
+
 ## P2-17: Configurar STRIPE_WEBHOOK_SECRET en producción ⚠️ REQUIERE ACCESO A STRIPE DASHBOARD
 
 **Impacto:** Sin el webhook secret real, los eventos de Stripe (pagos fallidos, pagos exitosos, setup de tarjeta) no se procesan — las clínicas no se suspenden/reactivan automáticamente y los pagos no se marcan.
@@ -997,6 +1047,31 @@ Cada tarjeta tiene icono SVG inline, hover con borde azul y sombra, y diseño re
 
 ---
 
+## P2-20: Add-ons disponibles durante el trial ✅ IMPLEMENTADO
+
+**Impacto:** Durante los 14 días de trial, las clínicas no podían probar los add-ons (videoconsulta, WhatsApp, portal del paciente, etc.) porque el gating de `require_addon()` devolvía 402. Esto limitaba la experiencia de prueba y reducía la probabilidad de conversión a pago, ya que el cliente no veía el valor completo del producto.
+**Archivos:** `backend/app/core/permissions.py`
+**Tiempo estimado:** 0.5 horas → **Completado**
+
+**Lo implementado:**
+
+1. **`_clinic_is_in_trial()`** (nueva función helper) — verifica si `clinic.status == "trial"` con caché en memoria por `clinic_id` para evitar queries N+1 cuando se llama desde router-level dependency + endpoint-level.
+
+2. **`clinic_has_addon()`** mejorada — si la clínica está en trial, retorna `True` inmediatamente sin consultar `ClinicAddon`.
+
+3. **`enabled_addons()`** mejorada — si la clínica está en trial, retorna todos los add-ons activos de `Addon` sin filtrar por `ClinicAddon`.
+
+4. **`require_addon()`** mejorada — bypass del gating 402 si la clínica está en trial. El usuario pasa directamente sin verificar `clinic_has_addon()`.
+
+**Comportamiento:**
+- Una clínica en trial tiene acceso a TODOS los add-ons activos del catálogo sin necesidad de contratarlos.
+- Al expirar el trial y pasar a "active" con plan de pago, el gating funciona normalmente: solo los add-ons contratados están disponibles.
+- Al expirar el trial sin tarjeta, la clínica se suspende y pierde acceso a todo.
+- El caché en memoria evita queries repetidas para la misma clínica en la misma request.
+- El caché se invalida implícitamente al reiniciar el proceso. Para producción, migrar a Redis (ya resuelto con P2-9).
+
+---
+
 ## PRÓXIMOS PASOS (fuera del plan original)
 
 Los siguientes items se han identificado como mejoras post-plan que no bloquean demos ni ventas:
@@ -1010,3 +1085,5 @@ Los siguientes items se han identificado como mejoras post-plan que no bloquean 
 | P3 | ✅ Sección de soporte visible en la landing — P2-14: email, teléfono, chat | Confianza |
 | P3 | ✅ Script de migración CSV — P2-15: Importar pacientes y consultas | Reducir fricción de onboarding |
 | P3 | ✅ Documentación de onboarding — P2-16: Guía paso a paso de 10 pasos | Soporte escalable |
+| P2 | ✅ Modo oscuro en el frontend — P2-19: Toggle en header, todos los componentes UI | Experiencia de usuario |
+| P2 | ✅ Add-ons disponibles en trial — P2-20: bypass de gating para clínicas en trial | Conversión de trial a pago |

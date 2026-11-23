@@ -1,6 +1,6 @@
 # RESUMEN EJECUTIVO Y VIABILIDAD COMERCIAL
 
-**Fecha:** 23 de noviembre de 2026 (actualizado post-P2-16, 27 tareas completadas)
+**Fecha:** 23 de noviembre de 2026 (actualizado post-P2-19, 30 tareas completadas)
 **Producto:** Telemed — Plataforma SaaS de gestión clínica y telemedicina
 **Auditor:** IA (Senior PM + Auditor QA + Director Ventas B2B)
 
@@ -8,7 +8,7 @@
 
 ## VEREDICTO: SÍ — Listo para demos comerciales
 
-Tras implementar las 27 tareas del plan de acción (P0-1 a P2-16), el producto ha pasado de un **núcleo técnico sólido con bloqueos comerciales** a un **producto demo-ready con flujo end-to-end completo, infraestructura multi-replica, catálogo de add-ons completo, conversión de trial automatizada, transparencia total de consumo, soporte visible, migración de datos y onboarding autónomo**.
+Tras implementar las 31 tareas del plan de acción (P0-1 a P2-20), el producto ha pasado de un **núcleo técnico sólido con bloqueos comerciales** a un **producto demo-ready con flujo end-to-end completo, infraestructura multi-replica, catálogo de add-ons completo, add-ons disponibles durante trial para maximizar la experiencia de prueba, conversión de trial automatizada, transparencia total de consumo, soporte visible, migración de datos, onboarding autónomo y experiencia de usuario completa con modo oscuro**.
 
 **Puntuación global: 9/10** — Viable técnicamente, comercialmente maduro para demos, listo para escalar a producción.
 
@@ -26,10 +26,12 @@ Tras implementar las 27 tareas del plan de acción (P0-1 a P2-16), el producto h
 - **Add-ons:** Gating a nivel de router para 6 add-ons (catálogo completo), tracking de uso con overage.
 - **Redis:** RedisStore centralizado para rate limiting, tokens RGPD, idempotencia de webhooks y log de emails — compartido entre réplicas con fallback a memoria.
 - **Conversión de trial:** Emails automáticos a los días 10, 12 y 14 del trial para maximizar la conversión a pago.
+- **Add-ons en trial:** Durante los 14 días de trial, las clínicas tienen acceso a TODOS los add-ons sin gating — maximizan la experiencia de prueba.
 - **Transparencia de consumo:** Barras de progreso y resumen de overage en la UI de add-ons del admin.
 - **Soporte visible:** Sección de contacto en la landing con email, teléfono y chat en vivo.
 - **Migración de datos:** Importación CSV de pacientes y consultas con plantillas descargables.
 - **Onboarding autónomo:** Guía de 10 pasos para que el cliente configure su clínica sin ayuda.
+- **Modo oscuro:** Toggle en el header con persistencia en localStorage y detección de preferencia del sistema. Todos los componentes UI con variantes oscuras.
 
 ---
 
@@ -131,6 +133,7 @@ Tras implementar las 27 tareas del plan de acción (P0-1 a P2-16), el producto h
 17. **Soporte visible:** Sección de contacto en la landing con email, teléfono y chat — elimina la objeción de "¿a quién llamo si algo falla?".
 18. **Migración de datos:** Importación CSV de pacientes y consultas — reduce la fricción de onboarding a cero.
 19. **Onboarding autónomo:** Guía de 10 pasos accesible desde el admin — reduce las llamadas de soporte.
+20. **Modo oscuro:** Toggle en el header con persistencia — mejora la experiencia en guardias nocturnas y la percepción de calidad del producto.
 
 ---
 

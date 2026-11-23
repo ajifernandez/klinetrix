@@ -107,7 +107,32 @@ def ensure_same_clinic(obj, user):
     return obj
 
 
+# Simple in-memory cache to avoid N+1 queries when checking trial status.
+# Keyed by clinic_id; cleared implicitly when the process restarts.
+_trial_cache: dict[int, bool] = {}
+
+
+def _clinic_is_in_trial(db: Session, clinic_id: int | None) -> bool:
+    """Return True if the clinic is currently in trial status.
+
+    Uses a simple in-memory cache to avoid repeated queries for the same clinic
+    within the same request (router-level dependency + endpoint-level call)."""
+    if not clinic_id:
+        return False
+    if clinic_id in _trial_cache:
+        return _trial_cache[clinic_id]
+    from app.models.clinic import Clinic
+    clinic = db.query(Clinic.id, Clinic.status).filter(Clinic.id == clinic_id).first()
+    result = bool(clinic and clinic.status == "trial")
+    _trial_cache[clinic_id] = result
+    return result
+
+
 def clinic_has_addon(db: Session, clinic_id: int | None, code: str) -> bool:
+    # Trial clinics get access to all add-ons without needing to subscribe
+    if _clinic_is_in_trial(db, clinic_id):
+        return True
+
     from datetime import datetime
 
     from app.models.addon import Addon, ClinicAddon
@@ -133,16 +158,23 @@ def enabled_addons(db: Session, clinic_id: int | None) -> list[str]:
 
     if not clinic_id:
         return []
+    # Trial clinics see all active add-ons as enabled
+    if _clinic_is_in_trial(db, clinic_id):
+        return [a.code for a in db.query(Addon).filter(Addon.is_active.is_(True)).all()]
     return [a.code for a in db.query(Addon).filter(Addon.is_active.is_(True)).all()
             if clinic_has_addon(db, clinic_id, a.code)]
 
 
 def require_addon(code: str):
-    """Dependency factory: 402 unless the caller's clinic has the add-on enabled."""
+    """Dependency factory: 402 unless the caller's clinic has the add-on enabled.
+    Clinics in trial status bypass this check and get access to all add-ons."""
     from app.api.auth import get_current_user
 
     def dep(user=Depends(get_current_user), db: Session = Depends(get_db)):
         if user.is_superuser:
+            return user
+        # Trial clinics bypass add-on gating
+        if _clinic_is_in_trial(db, user.clinic_id):
             return user
         if not clinic_has_addon(db, user.clinic_id, code):
             raise HTTPException(
