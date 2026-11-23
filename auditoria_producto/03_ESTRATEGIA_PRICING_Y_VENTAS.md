@@ -191,6 +191,9 @@ Add-ons (WhatsApp, etc.)
 19. ✅ **Documentación de onboarding** — P2-16: Guía de 10 pasos
 20. ✅ **Modo oscuro** — P2-19: Toggle en header, todos los componentes UI con variantes oscuras
 21. ✅ **Add-ons en trial** — P2-20: bypass de gating para clínicas en trial, acceso completo a todos los add-ons
+22. ✅ **Templates de emails profesionales** — P2-21: 10 templates con branding, tablas HTML, botones CTA, footer RGPD
+23. ✅ **Panel de soporte integrado** — P2-22: sistema de tickets con categorías, prioridades, estados, mensajes y panel de gestión
+24. ✅ **Audit log mejorado** — P2-23: filtros por acción/recurso/fecha en API, UI modernizada con stats y filtros dinámicos
 
 ### P2/P3 — Siguientes pasos
 

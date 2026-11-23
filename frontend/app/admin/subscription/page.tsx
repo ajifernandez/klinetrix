@@ -22,6 +22,8 @@ export default function SubscriptionPage() {
   const [prorateLoading, setProrateLoading] = useState(false)
   const act = useAction()
   const owner = can(session, 'settings.manage')
+  // Detect impersonation: superadmin emulating a clinic should not see clinic card alerts
+  const isImpersonating = typeof window !== 'undefined' && !!localStorage.getItem('impersonation_token')
   useEffect(() => { if (info.data) setForm(info.data) }, [info.data])
 
   // back from Stripe's hosted page: confirm the saved card
@@ -68,9 +70,9 @@ export default function SubscriptionPage() {
         <div className="space-y-6">
           {act.error && <Alert variant="error">{act.error}</Alert>}
           {msg && <Alert variant="info">{msg}</Alert>}
-          {owner && info.data && !info.data.gateway_live && <Alert variant="warning">El cobro con tarjeta está en <strong>modo simulado</strong> (Stripe no está configurado en este servidor): la tarjeta no se valida ni se cobra nada. El administrador de la plataforma debe configurar <code>STRIPE_SECRET_KEY</code>.</Alert>}
-          {owner && !info.data?.card && <Alert variant="warning"><strong>Falta la tarjeta de la clínica.</strong> Es el único método de pago: la usamos para cobrar la suscripción cada mes. Añádela abajo (el formulario seguro lo gestiona Stripe; nosotros no vemos el número).</Alert>}
-          {pending.length > 0 && <Alert variant="warning">Tienes {pending.length} factura(s) pendiente(s) de pago por {money(pending.reduce((t, i) => t + i.total_amount, 0))}.</Alert>}
+          {!isImpersonating && owner && info.data && !info.data.gateway_live && <Alert variant="warning">El cobro con tarjeta está en <strong>modo simulado</strong> (Stripe no está configurado en este servidor): la tarjeta no se valida ni se cobra nada. El administrador de la plataforma debe configurar <code>STRIPE_SECRET_KEY</code>.</Alert>}
+          {!isImpersonating && owner && !info.data?.card && <Alert variant="warning"><strong>Falta la tarjeta de la clínica.</strong> Es el único método de pago: la usamos para cobrar la suscripción cada mes. Añádela abajo (el formulario seguro lo gestiona Stripe; nosotros no vemos el número).</Alert>}
+          {!isImpersonating && pending.length > 0 && <Alert variant="warning">Tienes {pending.length} factura(s) pendiente(s) de pago por {money(pending.reduce((t, i) => t + i.total_amount, 0))}.</Alert>}
 
           <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
             <StatCard label="Plan contratado" value={s.plan?.name || 'Sin plan'} />

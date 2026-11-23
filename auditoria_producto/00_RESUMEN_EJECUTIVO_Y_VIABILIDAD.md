@@ -1,6 +1,6 @@
 # RESUMEN EJECUTIVO Y VIABILIDAD COMERCIAL
 
-**Fecha:** 23 de noviembre de 2026 (actualizado post-P2-19, 30 tareas completadas)
+**Fecha:** 23 de noviembre de 2026 (actualizado post-P2-23, 34 tareas completadas)
 **Producto:** Telemed — Plataforma SaaS de gestión clínica y telemedicina
 **Auditor:** IA (Senior PM + Auditor QA + Director Ventas B2B)
 
@@ -8,7 +8,7 @@
 
 ## VEREDICTO: SÍ — Listo para demos comerciales
 
-Tras implementar las 31 tareas del plan de acción (P0-1 a P2-20), el producto ha pasado de un **núcleo técnico sólido con bloqueos comerciales** a un **producto demo-ready con flujo end-to-end completo, infraestructura multi-replica, catálogo de add-ons completo, add-ons disponibles durante trial para maximizar la experiencia de prueba, conversión de trial automatizada, transparencia total de consumo, soporte visible, migración de datos, onboarding autónomo y experiencia de usuario completa con modo oscuro**.
+Tras implementar las 34 tareas del plan de acción (P0-1 a P2-23), el producto ha pasado de un **núcleo técnico sólido con bloqueos comerciales** a un **producto demo-ready con flujo end-to-end completo, infraestructura multi-replica, catálogo de add-ons completo, add-ons disponibles durante trial para maximizar la experiencia de prueba, conversión de trial automatizada, transparencia total de consumo, soporte visible, panel de soporte integrado para tickets, audit log completo con filtros avanzados, migración de datos, onboarding autónomo, experiencia de usuario completa con modo oscuro y emails profesionales con branding consistente**.
 
 **Puntuación global: 9/10** — Viable técnicamente, comercialmente maduro para demos, listo para escalar a producción.
 
@@ -32,6 +32,9 @@ Tras implementar las 31 tareas del plan de acción (P0-1 a P2-20), el producto h
 - **Migración de datos:** Importación CSV de pacientes y consultas con plantillas descargables.
 - **Onboarding autónomo:** Guía de 10 pasos para que el cliente configure su clínica sin ayuda.
 - **Modo oscuro:** Toggle en el header con persistencia en localStorage y detección de preferencia del sistema. Todos los componentes UI con variantes oscuras.
+- **Emails profesionales:** 10 templates con branding, tablas HTML compatibles con Gmail/Outlook, botones CTA, alertas de color y footer RGPD.
+- **Panel de soporte:** Sistema de tickets integrado — las clínicas crean tickets, el superadmin gestiona todos con filtros, stats y cambio de estado.
+- **Audit log mejorado:** Filtros por acción, tipo de recurso y fecha en la API. UI modernizada con stats, filtros dinámicos y búsqueda.
 
 ---
 
@@ -69,7 +72,7 @@ Tras implementar las 31 tareas del plan de acción (P0-1 a P2-20), el producto h
 - [ ] Migrar de Postmark free a plan pago (o SMTP dedicado) para envío a cualquier dominio
 - [ ] Configurar SPF, DKIM, DMARC para el dominio de envío
 - [ ] Configurar bounce handling real (el webhook de Postmark existe pero necesita Postmark activo)
-- [ ] Template de emails profesional (actualmente son HTML inline muy básico)
+- [x] Template de emails profesional — ✅ RESUELTO (P2-21, 10 templates con branding y compatibilidad Gmail/Outlook)
 
 ### Pagos
 - [x] Stripe test mode configurado — P0-2 ✓ (tarjeta 4242 sin redirigir, FakeGateway fallback)
@@ -92,7 +95,7 @@ Tras implementar las 31 tareas del plan de acción (P0-1 a P2-20), el producto h
 - [x] Deshabilitar OpenAPI docs en producción — P2-2 ✓ (condicionado a `ENV=production`)
 - [x] Login rate limiting — P2-1 ✓ (10 intentos fallidos/hora por IP, ambos endpoints de login)
 - [x] Gating de add-ons a nivel de router — P1-1 ✓ (4 routers: portal, labs, imaging, whatsapp) + P2-10 ✓ (2 routers: calendar_sync, fhir_export)
-- [ ] Configurar audit log de accesos a datos sensibles (parcialmente implementado)
+- [x] Configurar audit log de accesos a datos sensibles — ✅ RESUELTO (P2-23, filtros avanzados + UI modernizada)
 
 ### RGPD / Legal
 - [x] Export de datos del paciente (derecho de portabilidad) — P2-3 ✓ (ZIP con JSON + PDFs, 8 secciones)
@@ -106,7 +109,7 @@ Tras implementar las 31 tareas del plan de acción (P0-1 a P2-20), el producto h
 ### Operaciones
 - [ ] Documentación de onboarding para clientes (guía de primer uso)
 - [ ] Script de migración de datos desde otros sistemas (Excel, CSV)
-- [ ] Panel de soporte/tickets integrado
+- [x] Panel de soporte/tickets integrado — ✅ RESUELTO (P2-22, sistema completo con modelo, API y UI)
 - [ ] SLA y política de uptime documentada
 - [ ] Proceso de escalado de incidencias
 
@@ -134,6 +137,9 @@ Tras implementar las 31 tareas del plan de acción (P0-1 a P2-20), el producto h
 18. **Migración de datos:** Importación CSV de pacientes y consultas — reduce la fricción de onboarding a cero.
 19. **Onboarding autónomo:** Guía de 10 pasos accesible desde el admin — reduce las llamadas de soporte.
 20. **Modo oscuro:** Toggle en el header con persistencia — mejora la experiencia en guardias nocturnas y la percepción de calidad del producto.
+21. **Emails profesionales:** 10 templates con branding consistente, tablas HTML para compatibilidad con clientes de email, botones CTA y footer RGPD — mejora la confianza y las tasas de apertura.
+22. **Panel de soporte integrado:** Sistema de tickets con categorías, prioridades, estados y mensajes — las clínicas reportan incidencias sin email y el superadmin gestiona todo desde un panel centralizado.
+23. **Audit log completo:** Registro de accesos a datos clínicos con filtros por acción, recurso y fecha — visibilidad total para el DPO y cumplimiento RGPD.
 
 ---
 

@@ -46,6 +46,10 @@ class DeleteConfirmBody(BaseModel):
 def get_audit_logs(
     patient_id: Optional[int] = Query(None, description="Filter by patient"),
     clinic_id: Optional[int] = Query(None, description="Filter by clinic"),
+    action: Optional[str] = Query(None, description="Filter by action"),
+    resource_type: Optional[str] = Query(None, description="Filter by resource type"),
+    from_date: Optional[str] = Query(None, description="Filter from date (ISO)"),
+    to_date: Optional[str] = Query(None, description="Filter to date (ISO)"),
     limit: int = Query(100, ge=1, le=1000),
     offset: int = Query(0, ge=0),
     current_user: User = Depends(get_current_user),
@@ -60,21 +64,27 @@ def get_audit_logs(
         if patient_id:
             ensure_same_clinic(db.query(Patient).filter(Patient.id == patient_id).first(), current_user)
 
+    q = db.query(AuditLog)
     if patient_id:
-        logs = get_patient_audit_logs(db, patient_id, limit, offset)
+        q = q.filter(AuditLog.patient_id == patient_id)
     elif clinic_id:
-        logs = get_clinic_audit_logs(db, clinic_id, limit, offset)
+        q = q.filter(AuditLog.clinic_id == clinic_id)
     else:
-        # Superadmin can see all logs
         if not current_user.is_superuser:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Must specify patient_id or clinic_id")
-        logs = (
-            db.query(AuditLog)
-            .order_by(AuditLog.created_at.desc())
-            .limit(limit)
-            .offset(offset)
-            .all()
-        )
+
+    if action:
+        q = q.filter(AuditLog.action == action)
+    if resource_type:
+        q = q.filter(AuditLog.resource_type == resource_type)
+    if from_date:
+        from datetime import datetime as dt
+        q = q.filter(AuditLog.created_at >= dt.fromisoformat(from_date))
+    if to_date:
+        from datetime import datetime as dt
+        q = q.filter(AuditLog.created_at <= dt.fromisoformat(to_date))
+
+    logs = q.order_by(AuditLog.created_at.desc()).limit(limit).offset(offset).all()
 
     return [
         {
