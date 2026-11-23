@@ -89,6 +89,11 @@ class PatientInvoice(Base):
     # Tamper-evident chain (groundwork for VeriFactu): sha256 over this invoice + the previous record's hash
     record_hash = Column(String(64), nullable=True)
     prev_hash = Column(String(64), nullable=True)
+    # Email delivery tracking (Postmark)
+    email_status = Column(String(12), default='pending', index=True)  # pending|sent|delivered|bounced|failed
+    postmark_message_id = Column(String, nullable=True, index=True)
+    email_sent_at = Column(DateTime, nullable=True)
+    email_error_detail = Column(String, nullable=True)
 
     lines = relationship("PatientInvoiceLine", back_populates="invoice", cascade="all, delete-orphan")
     patient = relationship("Patient")

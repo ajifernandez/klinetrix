@@ -32,6 +32,12 @@ class Clinic(Base):
     logo_data = Column(LargeBinary, nullable=True)
     logo_mime = Column(String, nullable=True)
     email_invoices = Column(Boolean, nullable=True, default=False)  # e-mail every issued invoice to the patient
+    # Postmark multi-tenant email config (NULL = use global defaults)
+    postmark_server_token = Column(String, nullable=True)  # NULL = use POSTMARK_DEFAULT_SERVER_TOKEN
+    from_email = Column(String, nullable=True)  # NULL = use facturacion@telemed.familia-jimenez.es
+    from_name = Column(String, nullable=True)  # NULL = use "{clinic_name} - Facturación"
+    reply_to_email = Column(String, nullable=True)  # NULL = use clinic.email
+    custom_domain_verified = Column(Boolean, default=False)
     # Agenda grid
     agenda_start_hour = Column(Integer, nullable=True, default=8)
     agenda_end_hour = Column(Integer, nullable=True, default=21)
