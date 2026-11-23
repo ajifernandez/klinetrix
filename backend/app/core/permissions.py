@@ -25,8 +25,9 @@ ROLE_PERMS: dict[str, set[str]] = {
     "owner": set(ALL_PERMS),
     "medical_admin": {
         "patients.read", "patients.write", "clinical.read", "clinical.write",
-        "consultations.manage", "consultations.own", "billing.view", "insurance.manage",
-        "services.manage", "staff.manage", "settings.manage", "audit.view", "monitoring.view", "templates.manage",
+        "consultations.manage", "consultations.own", "billing.view", "billing.manage",
+        "insurance.manage", "services.manage", "staff.manage", "settings.manage",
+        "subscription.view", "settlements.view", "audit.view", "monitoring.view", "templates.manage",
     },
     "administration": {
         "patients.read", "patients.write", "consultations.manage", "billing.view",

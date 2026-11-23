@@ -32,8 +32,8 @@ Cada celda indica si el rol puede realizar la acción.
 | Ver propia agenda | `consultations.own` | ✓ | ✓ | ✓ | ✗ | ✗ | ✓ |
 | **Facturación** *(add-on)* | | | | | | | |
 | Ver facturación | `billing.view` | ✓ | ✓ | ✓ | ✓ | ✗ | ✗ |
-| Gestionar facturación (cobros) | `billing.manage` | ✓ | ✓ | ✗ | ✓ | ✗ | ✗ |
-| Ver liquidaciones de médicos | `settlements.view` | ✓ | ✓ | ✗ | ✓ | ✗ | ✗ |
+| Gestionar facturación (cobros) | `billing.manage` | ✓ | ✓ | ✓ | ✓ | ✗ | ✗ |
+| Ver liquidaciones de médicos | `settlements.view` | ✓ | ✓ | ✓ | ✓ | ✗ | ✗ |
 | **Seguros y servicios** | | | | | | | |
 | Gestionar seguros | `insurance.manage` | ✓ | ✓ | ✓ | ✓ | ✗ | ✗ |
 | Gestionar catálogo de servicios | `services.manage` | ✓ | ✓ | ✓ | ✓ | ✗ | ✗ |
@@ -41,7 +41,7 @@ Cada celda indica si el rol puede realizar la acción.
 | Gestionar personal | `staff.manage` | ✓ | ✓ | ✓ | ✗ | ✗ | ✗ |
 | **Configuración** | | | | | | | |
 | Gestionar configuración de clínica | `settings.manage` | ✓ | ✓ | ✓ | ✗ | ✗ | ✗ |
-| Ver suscripción/plan | `subscription.view` | ✓ | ✓ | ✗ | ✗ | ✗ | ✗ |
+| Ver suscripción/plan | `subscription.view` | ✓ | ✓ | ✓ | ✗ | ✗ | ✗ |
 | **RGPD y auditoría** | | | | | | | |
 | Ver audit logs | `audit.view` | ✓ | ✓ | ✓ | ✗ | ✗ | ✗ |
 | Ver monitorización del sistema | `monitoring.view` | ✓ | ✓ | ✓ | ✗ | ✗ | ✗ |
