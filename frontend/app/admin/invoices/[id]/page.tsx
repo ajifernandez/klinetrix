@@ -3,22 +3,87 @@
 import { useParams } from 'next/navigation'
 import Link from 'next/link'
 import SidebarLayout from '@/components/ui/layout'
-import { Alert, Button, Card, Spinner, StatusBadge } from '@/components/ui/components'
+import { Alert, Button, Card, Input, Modal, Spinner, StatusBadge } from '@/components/ui/components'
 import { api, fmtDate, money, openFile } from '@/lib/api'
 import { useAction, useLoad } from '@/lib/hooks'
 import { useState } from 'react'
+
+function SendEmailModal({ invoiceId, patientEmail, onClose, onSuccess }: { invoiceId: string; patientEmail?: string; onClose: () => void; onSuccess: (emails: string[]) => void }) {
+  const [emails, setEmails] = useState<string[]>(patientEmail ? [patientEmail] : [''])
+  const [newEmail, setNewEmail] = useState('')
+  const act = useAction()
+
+  const addEmail = () => {
+    if (newEmail && !emails.includes(newEmail)) {
+      setEmails([...emails, newEmail])
+      setNewEmail('')
+    }
+  }
+
+  const removeEmail = (idx: number) => {
+    setEmails(emails.filter((_, i) => i !== idx))
+  }
+
+  const send = () => act.run(async () => {
+    const validEmails = emails.filter(e => e.trim())
+    if (validEmails.length === 0) {
+      act.setError('Añade al menos un email válido')
+      return
+    }
+    const r = await api(`/clinic/invoices/${invoiceId}/send`, { method: 'POST', json: { emails: validEmails } })
+    onSuccess(r.to || validEmails)
+    onClose()
+  })
+
+  return (
+    <Modal title="Enviar factura por email" onClose={onClose} size="sm">
+      <div className="space-y-4">
+        <p className="text-sm text-surface-600">Introduce los correos electrónicos a los que enviar la factura en PDF.</p>
+        <div className="space-y-2">
+          {emails.map((email, idx) => (
+            <div key={idx} className="flex items-center gap-2">
+              <Input value={email} onChange={(e) => {
+                const updated = [...emails]
+                updated[idx] = e.target.value
+                setEmails(updated)
+              }} placeholder="correo@ejemplo.com" />
+              {emails.length > 1 && (
+                <Button size="sm" variant="ghost" onClick={() => removeEmail(idx)}>✕</Button>
+              )}
+            </div>
+          ))}
+        </div>
+        <div className="flex gap-2">
+          <Input value={newEmail} onChange={(e) => setNewEmail(e.target.value)} placeholder="Añadir otro correo..."
+            onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), addEmail())} />
+          <Button size="sm" variant="secondary" onClick={addEmail}>Añadir</Button>
+        </div>
+        <div className="flex justify-end gap-2 pt-2">
+          <Button variant="secondary" onClick={onClose}>Cancelar</Button>
+          <Button disabled={act.busy} onClick={send}>Enviar</Button>
+        </div>
+        {act.error && <Alert variant="error">{act.error}</Alert>}
+      </div>
+    </Modal>
+  )
+}
 
 export default function InvoiceDetailPage() {
   const { id } = useParams() as { id: string }
   const { data: inv, loading, error } = useLoad<any>(`/clinic/invoices/${id}`)
   const act = useAction()
   const [sent, setSent] = useState('')
+  const [showSendModal, setShowSendModal] = useState(false)
 
   return (
     <SidebarLayout title={inv ? `Factura ${inv.number}` : 'Factura'}
-      rightActions={<div className="flex gap-2"><Link href="/admin/invoices"><Button size="sm" variant="secondary">Volver</Button></Link>{inv?.payer_type === 'patient' && <Button size="sm" variant="secondary" disabled={act.busy} onClick={() => act.run(async () => { const r = await api<any>(`/clinic/invoices/${id}/send`, { method: 'POST' }); setSent(`Enviada a ${r.to}`) })}>Enviar por email</Button>}<Button size="sm" variant="secondary" onClick={() => openFile(`/clinic/invoices/${id}/pdf`)}>PDF</Button><Button size="sm" onClick={() => window.print()}>Imprimir</Button></div>}>
+      rightActions={<div className="flex gap-2"><Link href="/admin/invoices"><Button size="sm" variant="secondary">Volver</Button></Link>{inv?.payer_type === 'patient' && <Button size="sm" variant="secondary" onClick={() => setShowSendModal(true)}>Enviar por email</Button>}<Button size="sm" variant="secondary" onClick={() => openFile(`/clinic/invoices/${id}/pdf`)}>PDF</Button><Button size="sm" onClick={() => window.print()}>Imprimir</Button></div>}>
       {sent && <Alert variant="success" className="mb-4">{sent}</Alert>}
       {act.error && <Alert variant="error" className="mb-4">{act.error}</Alert>}
+      {showSendModal && inv && (
+        <SendEmailModal invoiceId={id} patientEmail={inv.patient?.email} onClose={() => setShowSendModal(false)}
+          onSuccess={(emails) => setSent(`Factura enviada a: ${emails.join(', ')}`)} />
+      )}
       {loading && <Spinner />}
       {error && <Alert variant="error">{error}</Alert>}
       {inv && (
