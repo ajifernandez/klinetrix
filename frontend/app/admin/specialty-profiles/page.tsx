@@ -6,7 +6,7 @@ import { Button, Badge, Card, Modal, Input, EmptyState, Alert } from '@/componen
 import {
   IconStethoscope, IconSettings, IconPlus, IconX, IconCheck, IconSearch,
   IconHome, IconUsers, IconCalendar, IconClipboard, IconDollarSign,
-  IconShield, IconActivity
+  IconShield, IconActivity, IconLayout, IconColumns, IconColumn
 } from '@/components/ui/icons'
 import { getToken } from '@/lib/api'
 
@@ -22,6 +22,8 @@ interface NoteField {
   label: string
   required: boolean
   type: 'input' | 'textarea'
+  /** Visual layout: 'full' = ancho completo, 'half' = 2 columnas, 'third' = 3 columnas */
+  layout: 'full' | 'half' | 'third'
 }
 
 interface LayoutConfig {
@@ -47,19 +49,25 @@ const SUMMARY_SECTION_OPTIONS: { type: string; label: string }[] = [
   { type: 'stats', label: 'Estadísticas (notas, visitas)' },
 ]
 
-const NOTE_FIELD_OPTIONS: { field: string; label: string; type: 'input' | 'textarea' }[] = [
-  { field: 'chief_complaint', label: 'Motivo de consulta', type: 'textarea' },
-  { field: 'vitals', label: 'Signos vitales', type: 'input' },
-  { field: 'background', label: 'Antecedentes', type: 'textarea' },
-  { field: 'assessment', label: 'Valoración', type: 'textarea' },
-  { field: 'plan', label: 'Plan de tratamiento', type: 'textarea' },
-  { field: 'allergies', label: 'Alergias', type: 'input' },
-  { field: 'medications', label: 'Medicación', type: 'input' },
+const NOTE_FIELD_OPTIONS: { field: string; label: string; type: 'input' | 'textarea'; defaultLayout: 'full' | 'half' | 'third' }[] = [
+  { field: 'chief_complaint', label: 'Motivo de consulta', type: 'textarea', defaultLayout: 'full' },
+  { field: 'vitals', label: 'Signos vitales', type: 'input', defaultLayout: 'third' },
+  { field: 'allergies', label: 'Alergias', type: 'input', defaultLayout: 'third' },
+  { field: 'medications', label: 'Medicación', type: 'input', defaultLayout: 'third' },
+  { field: 'background', label: 'Antecedentes', type: 'textarea', defaultLayout: 'full' },
+  { field: 'assessment', label: 'Valoración', type: 'textarea', defaultLayout: 'full' },
+  { field: 'plan', label: 'Plan de tratamiento', type: 'textarea', defaultLayout: 'full' },
+]
+
+const LAYOUT_OPTIONS: { value: 'full' | 'half' | 'third'; label: string; icon: any }[] = [
+  { value: 'full', label: 'Ancho completo', icon: IconLayout },
+  { value: 'half', label: '2 columnas', icon: IconColumns },
+  { value: 'third', label: '3 columnas', icon: IconColumn },
 ]
 
 const DEFAULT_LAYOUT: LayoutConfig = {
   summary_sections: SUMMARY_SECTION_OPTIONS.map(s => ({ type: s.type, label: s.label.split(' (')[0] })),
-  note_fields: NOTE_FIELD_OPTIONS.map(f => ({ ...f, required: f.field === 'chief_complaint' })),
+  note_fields: NOTE_FIELD_OPTIONS.map(f => ({ ...f, required: f.field === 'chief_complaint', layout: f.defaultLayout })),
 }
 
 // ─── Page ────────────────────────────────────────────────────────────────────
@@ -80,7 +88,6 @@ export default function SpecialtyProfilesPage() {
   useEffect(() => {
     async function load() {
       try {
-        // Load profiles
         const profilesRes = await fetch('/api/v1/templates/specialty-profiles', {
           headers: { Authorization: `Bearer ${token}` },
         })
@@ -90,7 +97,6 @@ export default function SpecialtyProfilesPage() {
           setProfiles(profilesArr)
         }
 
-        // Load specialties from medical professionals
         const usersRes = await fetch('/api/v1/admin/medical-professionals', {
           headers: { Authorization: `Bearer ${token}` },
         })
@@ -116,7 +122,6 @@ export default function SpecialtyProfilesPage() {
     load()
   }, [token])
 
-  // Open edit modal for existing profile
   const openEdit = async (specialty: string) => {
     try {
       const res = await fetch(`/api/v1/templates/specialty-profiles/${encodeURIComponent(specialty)}`, {
@@ -131,7 +136,6 @@ export default function SpecialtyProfilesPage() {
     }
   }
 
-  // Open new profile modal
   const openNew = () => {
     const spec = newSpecialty.trim() || specialties.find(s => !profiles.find(p => p.specialty === s)) || ''
     setEditing({
@@ -143,7 +147,6 @@ export default function SpecialtyProfilesPage() {
     setShowNewModal(false)
   }
 
-  // Save profile
   const saveProfile = async (profile: SpecialtyProfile) => {
     try {
       setError('')
@@ -162,7 +165,6 @@ export default function SpecialtyProfilesPage() {
       }
       setSuccess(`Perfil de "${profile.specialty}" guardado correctamente`)
       setEditing(null)
-      // Reload profiles
       const profilesRes = await fetch('/api/v1/templates/specialty-profiles', {
         headers: { Authorization: `Bearer ${token}` },
       })
@@ -204,10 +206,10 @@ export default function SpecialtyProfilesPage() {
         {error && <Alert variant="error">{error}</Alert>}
         {success && <Alert variant="success">{success}</Alert>}
 
-        {/* Header actions */}
         <div className="flex items-center justify-between mb-6">
           <p className="text-sm text-surface-600">
             Cada especialidad puede tener un perfil visual distinto para el resumen del paciente y el formulario de notas clínicas.
+            Configura qué campos mostrar, su orden y cómo se disponen en pantalla (ancho completo, 2 o 3 columnas).
           </p>
           <Button onClick={() => setShowNewModal(true)}>
             <IconPlus className="w-4 h-4 mr-1" />
@@ -215,7 +217,6 @@ export default function SpecialtyProfilesPage() {
           </Button>
         </div>
 
-        {/* Specialty grid */}
         {profiles.length === 0 && specialties.length === 0 ? (
           <EmptyState
             title="No hay especialidades configuradas"
@@ -224,7 +225,6 @@ export default function SpecialtyProfilesPage() {
           />
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {/* Specialties with profiles */}
             {profiles.map((profile) => (
               <Card key={profile.specialty} className="hover:shadow-md transition-shadow">
                 <div className="flex items-start justify-between mb-3">
@@ -250,11 +250,16 @@ export default function SpecialtyProfilesPage() {
                     <span className="font-medium text-surface-700">Campos formulario:</span>{' '}
                     {profile.layout_config.note_fields.length} configurados
                   </div>
+                  <div>
+                    <span className="font-medium text-surface-700">Layout:</span>{' '}
+                    {profile.layout_config.note_fields.filter(f => f.layout === 'full').length} completo,{' '}
+                    {profile.layout_config.note_fields.filter(f => f.layout === 'half').length} 2 col,{' '}
+                    {profile.layout_config.note_fields.filter(f => f.layout === 'third').length} 3 col
+                  </div>
                 </div>
               </Card>
             ))}
 
-            {/* Specialties without profiles */}
             {specialties
               .filter(s => !profiles.find(p => p.specialty === s))
               .map((specialty) => (
@@ -283,7 +288,6 @@ export default function SpecialtyProfilesPage() {
         )}
       </div>
 
-      {/* New specialty modal */}
       <Modal open={showNewModal} onClose={() => setShowNewModal(false)} title="Nuevo perfil de especialidad">
         <div className="space-y-4">
           <Input
@@ -301,13 +305,85 @@ export default function SpecialtyProfilesPage() {
         </div>
       </Modal>
 
-      {/* Edit profile modal */}
       {editing && <ProfileEditor profile={editing} onSave={saveProfile} onClose={() => setEditing(null)} />}
     </SidebarLayout>
   )
 }
 
 // ─── Profile Editor Modal ────────────────────────────────────────────────────
+
+function renderPreviewFields(fields: NoteField[]) {
+  const groups: NoteField[][] = []
+  let currentGroup: NoteField[] = []
+  let currentLayout: string = ''
+
+  for (const field of fields) {
+    const layout = field.layout || 'full'
+    if (layout === 'full') {
+      if (currentGroup.length > 0) {
+        groups.push(currentGroup)
+        currentGroup = []
+        currentLayout = ''
+      }
+      groups.push([field])
+    } else {
+      if (layout !== currentLayout && currentGroup.length > 0) {
+        groups.push(currentGroup)
+        currentGroup = []
+        currentLayout = layout
+      }
+      currentLayout = layout
+      currentGroup.push(field)
+    }
+  }
+  if (currentGroup.length > 0) {
+    groups.push(currentGroup)
+  }
+
+  return (
+    <div className="space-y-2">
+      {groups.map((group, gi) => {
+        const first = group[0]
+        const layout = first.layout || 'full'
+        const isRow = layout !== 'full'
+        const colSpan = layout === 'half' ? 2 : 3
+
+        if (isRow) {
+          return (
+            <div key={gi} className={`grid grid-cols-1 md:grid-cols-${colSpan} gap-2`}>
+              {group.map((f) => (
+                <div key={f.field}>
+                  <label className="block text-xs font-medium text-surface-600 mb-1">
+                    {f.label} {f.required && <span className="text-danger-500">*</span>}
+                  </label>
+                  {f.type === 'textarea' ? (
+                    <div className="h-10 bg-white border border-surface-200 rounded-md" />
+                  ) : (
+                    <div className="h-7 bg-white border border-surface-200 rounded-md" />
+                  )}
+                </div>
+              ))}
+            </div>
+          )
+        } else {
+          const f = first
+          return (
+            <div key={gi}>
+              <label className="block text-xs font-medium text-surface-600 mb-1">
+                {f.label} {f.required && <span className="text-danger-500">*</span>}
+              </label>
+              {f.type === 'textarea' ? (
+                <div className="h-12 bg-white border border-surface-200 rounded-md" />
+              ) : (
+                <div className="h-7 bg-white border border-surface-200 rounded-md" />
+              )}
+            </div>
+          )
+        }
+      })}
+    </div>
+  )
+}
 
 function ProfileEditor({ profile, onSave, onClose }: {
   profile: SpecialtyProfile
@@ -316,7 +392,7 @@ function ProfileEditor({ profile, onSave, onClose }: {
 }) {
   const [specialty, setSpecialty] = useState(profile.specialty)
   const [layout, setLayout] = useState<LayoutConfig>(JSON.parse(JSON.stringify(profile.layout_config)))
-  const [tab, setTab] = useState<'summary' | 'form'>('summary')
+  const [tab, setTab] = useState<'summary' | 'form' | 'preview'>('form')
   const [saving, setSaving] = useState(false)
 
   const toggleSummarySection = (type: string) => {
@@ -338,7 +414,7 @@ function ProfileEditor({ profile, onSave, onClose }: {
         return { ...prev, note_fields: prev.note_fields.filter(f => f.field !== field) }
       } else {
         const option = NOTE_FIELD_OPTIONS.find(o => o.field === field)
-        return { ...prev, note_fields: [...prev.note_fields, { field, label: option?.label || field, required: false, type: option?.type || 'textarea' }] }
+        return { ...prev, note_fields: [...prev.note_fields, { field, label: option?.label || field, required: false, type: option?.type || 'textarea', layout: option?.defaultLayout || 'full' }] }
       }
     })
   }
@@ -347,6 +423,13 @@ function ProfileEditor({ profile, onSave, onClose }: {
     setLayout(prev => ({
       ...prev,
       note_fields: prev.note_fields.map(f => f.field === field ? { ...f, required } : f),
+    }))
+  }
+
+  const setFieldLayout = (field: string, layoutType: 'full' | 'half' | 'third') => {
+    setLayout(prev => ({
+      ...prev,
+      note_fields: prev.note_fields.map(f => f.field === field ? { ...f, layout: layoutType } : f),
     }))
   }
 
@@ -369,7 +452,7 @@ function ProfileEditor({ profile, onSave, onClose }: {
 
   return (
     <Modal open={true} onClose={onClose} title={`Perfil: ${profile.specialty}`}>
-      <div className="max-h-[70vh] overflow-y-auto">
+      <div className="max-h-[80vh] overflow-y-auto">
         <div className="space-y-4">
           <Input
             label="Especialidad"
@@ -381,8 +464,9 @@ function ProfileEditor({ profile, onSave, onClose }: {
           {/* Tabs */}
           <div className="flex gap-1 border-b border-surface-200">
             {([
-              ['summary', 'Secciones del resumen'],
               ['form', 'Campos del formulario'],
+              ['summary', 'Secciones del resumen'],
+              ['preview', 'Vista previa'],
             ] as const).map(([k, label]) => (
               <button
                 key={k}
@@ -393,6 +477,80 @@ function ProfileEditor({ profile, onSave, onClose }: {
               </button>
             ))}
           </div>
+
+          {/* Form fields tab */}
+          {tab === 'form' && (
+            <div className="space-y-2">
+              <p className="text-xs text-surface-500 mb-2">
+                Selecciona los campos del formulario "Nueva nota clínica", configura su orden y cómo se disponen en pantalla.
+              </p>
+              {NOTE_FIELD_OPTIONS.map((option) => {
+                const selected = layout.note_fields.some(f => f.field === option.field)
+                const fieldConfig = layout.note_fields.find(f => f.field === option.field)
+                const index = layout.note_fields.findIndex(f => f.field === option.field)
+                return (
+                  <div key={option.field} className={`flex items-center gap-3 p-3 rounded-lg border transition-colors ${selected ? 'border-brand-200 bg-brand-50' : 'border-surface-200 opacity-60'}`}>
+                    <input
+                      type="checkbox"
+                      checked={selected}
+                      onChange={() => toggleNoteField(option.field)}
+                      className="w-4 h-4 text-brand-600 rounded mt-1"
+                    />
+                    <div className="flex-1 min-w-0">
+                      <div className="text-sm font-medium text-surface-900">{option.label}</div>
+                      <div className="text-xs text-surface-500">{option.type === 'textarea' ? 'Texto largo' : 'Texto corto'}</div>
+                    </div>
+                    {selected && fieldConfig && (
+                      <div className="flex items-center gap-2 flex-shrink-0">
+                        {/* Layout selector */}
+                        <div className="flex gap-1">
+                          {LAYOUT_OPTIONS.map((lo) => {
+                            const IconComp = lo.icon
+                            const isActive = fieldConfig.layout === lo.value
+                            return (
+                              <button
+                                key={lo.value}
+                                onClick={() => setFieldLayout(option.field, lo.value)}
+                                title={lo.label}
+                                className={`p-1.5 rounded transition-colors ${isActive ? 'bg-brand-600 text-white' : 'bg-surface-100 text-surface-500 hover:bg-surface-200'}`}
+                              >
+                                <IconComp className="w-3.5 h-3.5" />
+                              </button>
+                            )
+                          })}
+                        </div>
+                        <label className="flex items-center gap-1 text-xs text-surface-600 cursor-pointer whitespace-nowrap">
+                          <input
+                            type="checkbox"
+                            checked={fieldConfig.required}
+                            onChange={(e) => setFieldRequired(option.field, e.target.checked)}
+                            className="w-3 h-3"
+                          />
+                          Obligatorio
+                        </label>
+                        <div className="flex gap-1">
+                          <button
+                            onClick={() => moveField(index, 'up', 'note_fields')}
+                            disabled={index === 0}
+                            className="p-1 text-surface-400 hover:text-surface-700 disabled:opacity-30"
+                          >
+                            ↑
+                          </button>
+                          <button
+                            onClick={() => moveField(index, 'down', 'note_fields')}
+                            disabled={index === layout.note_fields.length - 1}
+                            className="p-1 text-surface-400 hover:text-surface-700 disabled:opacity-30"
+                          >
+                            ↓
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )
+              })}
+            </div>
+          )}
 
           {/* Summary sections tab */}
           {tab === 'summary' && (
@@ -438,83 +596,27 @@ function ProfileEditor({ profile, onSave, onClose }: {
             </div>
           )}
 
-          {/* Note form fields tab */}
-          {tab === 'form' && (
-            <div className="space-y-2">
-              <p className="text-xs text-surface-500 mb-2">
-                Selecciona los campos que aparecerán en el formulario "Nueva nota clínica" y configura su orden.
-              </p>
-              {NOTE_FIELD_OPTIONS.map((option) => {
-                const selected = layout.note_fields.some(f => f.field === option.field)
-                const fieldConfig = layout.note_fields.find(f => f.field === option.field)
-                const index = layout.note_fields.findIndex(f => f.field === option.field)
-                return (
-                  <div key={option.field} className={`flex items-center gap-3 p-2 rounded-lg border transition-colors ${selected ? 'border-brand-200 bg-brand-50' : 'border-surface-200'}`}>
-                    <input
-                      type="checkbox"
-                      checked={selected}
-                      onChange={() => toggleNoteField(option.field)}
-                      className="w-4 h-4 text-brand-600 rounded"
-                    />
-                    <div className="flex-1">
-                      <div className="text-sm font-medium text-surface-900">{option.label}</div>
-                      <div className="text-xs text-surface-500">{option.type === 'textarea' ? 'Campo de texto largo' : 'Campo de texto corto'}</div>
-                    </div>
-                    {selected && fieldConfig && (
-                      <div className="flex items-center gap-2">
-                        <label className="flex items-center gap-1 text-xs text-surface-600 cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={fieldConfig.required}
-                            onChange={(e) => setFieldRequired(option.field, e.target.checked)}
-                            className="w-3 h-3"
-                          />
-                          Obligatorio
-                        </label>
-                        <div className="flex gap-1">
-                          <button
-                            onClick={() => moveField(index, 'up', 'note_fields')}
-                            disabled={index === 0}
-                            className="p-1 text-surface-400 hover:text-surface-700 disabled:opacity-30"
-                          >
-                            ↑
-                          </button>
-                          <button
-                            onClick={() => moveField(index, 'down', 'note_fields')}
-                            disabled={index === layout.note_fields.length - 1}
-                            className="p-1 text-surface-400 hover:text-surface-700 disabled:opacity-30"
-                          >
-                            ↓
-                          </button>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                )
-              })}
+          {/* Preview tab */}
+          {tab === 'preview' && (
+            <div className="space-y-4">
+              <div className="p-4 bg-surface-50 rounded-lg border border-surface-200">
+                <div className="text-xs font-medium text-surface-700 mb-3">Vista previa del formulario</div>
+                <div className="space-y-3">
+                  {renderPreviewFields(layout.note_fields)}
+                </div>
+              </div>
+
+              <div className="p-4 bg-surface-50 rounded-lg border border-surface-200">
+                <div className="text-xs font-medium text-surface-700 mb-2">Secciones del resumen</div>
+                <div className="flex flex-wrap gap-2">
+                  {layout.summary_sections.map((s) => (
+                    <Badge key={s.type} variant="neutral">{s.label}</Badge>
+                  ))}
+                  {layout.summary_sections.length === 0 && <span className="text-xs text-surface-400">Ninguna sección seleccionada</span>}
+                </div>
+              </div>
             </div>
           )}
-
-          {/* Preview */}
-          <div className="mt-4 p-3 bg-surface-50 rounded-lg border border-surface-200">
-            <div className="text-xs font-medium text-surface-700 mb-2">Vista previa del layout</div>
-            <div className="grid grid-cols-2 gap-4 text-xs">
-              <div>
-                <div className="font-medium text-surface-600 mb-1">Resumen ({layout.summary_sections.length})</div>
-                {layout.summary_sections.map((s, i) => (
-                  <div key={s.type} className="text-surface-500 pl-2">{i + 1}. {s.label}</div>
-                ))}
-              </div>
-              <div>
-                <div className="font-medium text-surface-600 mb-1">Formulario ({layout.note_fields.length})</div>
-                {layout.note_fields.map((f, i) => (
-                  <div key={f.field} className="text-surface-500 pl-2">
-                    {i + 1}. {f.label} {f.required && <span className="text-danger-500">*</span>}
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
 
           {/* Actions */}
           <div className="flex justify-end gap-2 pt-2 border-t border-surface-200">

@@ -26,13 +26,13 @@ DEFAULT_LAYOUT_CONFIG: dict[str, Any] = {
         {"type": "stats", "label": "Estadísticas"},
     ],
     "note_fields": [
-        {"field": "chief_complaint", "label": "Motivo de consulta", "required": True, "type": "textarea"},
-        {"field": "vitals", "label": "Signos vitales", "required": False, "type": "input"},
-        {"field": "background", "label": "Antecedentes", "required": False, "type": "textarea"},
-        {"field": "assessment", "label": "Valoración", "required": False, "type": "textarea"},
-        {"field": "plan", "label": "Plan de tratamiento", "required": False, "type": "textarea"},
-        {"field": "allergies", "label": "Alergias", "required": False, "type": "input"},
-        {"field": "medications", "label": "Medicación", "required": False, "type": "input"},
+        {"field": "chief_complaint", "label": "Motivo de consulta", "required": True, "type": "textarea", "layout": "full"},
+        {"field": "vitals", "label": "Signos vitales", "required": False, "type": "input", "layout": "half"},
+        {"field": "allergies", "label": "Alergias", "required": False, "type": "input", "layout": "half"},
+        {"field": "medications", "label": "Medicación", "required": False, "type": "input", "layout": "half"},
+        {"field": "background", "label": "Antecedentes", "required": False, "type": "textarea", "layout": "full"},
+        {"field": "assessment", "label": "Valoración", "required": False, "type": "textarea", "layout": "full"},
+        {"field": "plan", "label": "Plan de tratamiento", "required": False, "type": "textarea", "layout": "full"},
     ],
 }
 
