@@ -8,7 +8,7 @@ import { useAction, useLoad } from '@/lib/hooks'
 import { can, useSession } from '@/lib/session'
 
 export default function InsuranceCollectionsPage() {
-  const session = useSession()
+  const { session } = useSession()
   const [month, setMonth] = useState(new Date().toISOString().slice(0, 7))
   const [insurerFilter, setInsurerFilter] = useState('')
   const [showRegister, setShowRegister] = useState(false)
