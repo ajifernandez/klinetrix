@@ -63,7 +63,7 @@ const NOTE_FIELD_OPTIONS: { field: string; label: string; type: 'input' | 'texta
   { field: 'chief_complaint', label: 'Motivo de consulta', type: 'textarea', defaultLayout: 'full' },
   { field: 'vitals', label: 'Signos vitales', type: 'input', defaultLayout: 'third' },
   { field: 'allergies', label: 'Alergias', type: 'input', defaultLayout: 'third' },
-  { field: 'medications', label: 'Medicación', type: 'input', defaultLayout: 'third' },
+  { field: 'medications', label: 'Medicación', type: 'textarea', defaultLayout: 'third' },
   { field: 'background', label: 'Antecedentes', type: 'textarea', defaultLayout: 'full' },
   { field: 'assessment', label: 'Valoración', type: 'textarea', defaultLayout: 'full' },
   { field: 'plan', label: 'Plan de tratamiento', type: 'textarea', defaultLayout: 'full' },

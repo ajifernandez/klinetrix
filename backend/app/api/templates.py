@@ -29,7 +29,7 @@ DEFAULT_LAYOUT_CONFIG: dict[str, Any] = {
         {"field": "chief_complaint", "label": "Motivo de consulta", "required": True, "type": "textarea", "layout": "full"},
         {"field": "vitals", "label": "Signos vitales", "required": False, "type": "input", "layout": "half"},
         {"field": "allergies", "label": "Alergias", "required": False, "type": "input", "layout": "half"},
-        {"field": "medications", "label": "Medicación", "required": False, "type": "input", "layout": "half"},
+        {"field": "medications", "label": "Medicación", "required": False, "type": "textarea", "layout": "half"},
         {"field": "background", "label": "Antecedentes", "required": False, "type": "textarea", "layout": "full"},
         {"field": "assessment", "label": "Valoración", "required": False, "type": "textarea", "layout": "full"},
         {"field": "plan", "label": "Plan de tratamiento", "required": False, "type": "textarea", "layout": "full"},

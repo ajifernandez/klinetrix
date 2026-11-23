@@ -102,7 +102,7 @@ const DEFAULT_LAYOUT: LayoutConfig = {
     { field: 'chief_complaint', label: 'Motivo de consulta', required: true, type: 'textarea', layout: 'full' },
     { field: 'vitals', label: 'Signos vitales', required: false, type: 'input', layout: 'third' },
     { field: 'allergies', label: 'Alergias', required: false, type: 'input', layout: 'third' },
-    { field: 'medications', label: 'Medicación', required: false, type: 'input', layout: 'third' },
+    { field: 'medications', label: 'Medicación', required: false, type: 'textarea', layout: 'third' },
     { field: 'background', label: 'Antecedentes', required: false, type: 'textarea', layout: 'full' },
     { field: 'assessment', label: 'Valoración', required: false, type: 'textarea', layout: 'full' },
     { field: 'plan', label: 'Plan de tratamiento', required: false, type: 'textarea', layout: 'full' },
