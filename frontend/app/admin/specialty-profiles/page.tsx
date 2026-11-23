@@ -394,6 +394,8 @@ function ProfileEditor({ profile, onSave, onClose }: {
   const [layout, setLayout] = useState<LayoutConfig>(JSON.parse(JSON.stringify(profile.layout_config)))
   const [tab, setTab] = useState<'summary' | 'form' | 'preview'>('form')
   const [saving, setSaving] = useState(false)
+  const [draggingKey, setDraggingKey] = useState<'summary_sections' | 'note_fields' | null>(null)
+  const [dragIndex, setDragIndex] = useState(-1)
 
   const toggleSummarySection = (type: string) => {
     setLayout(prev => {
@@ -433,14 +435,32 @@ function ProfileEditor({ profile, onSave, onClose }: {
     }))
   }
 
-  const moveField = (index: number, direction: 'up' | 'down', key: 'summary_sections' | 'note_fields') => {
+  const reorder = (key: 'summary_sections' | 'note_fields', fromIndex: number, toIndex: number) => {
     setLayout(prev => {
       const arr = [...prev[key]]
-      const newIndex = direction === 'up' ? index - 1 : index + 1
-      if (newIndex < 0 || newIndex >= arr.length) return prev
-      ;[arr[index], arr[newIndex]] = [arr[newIndex], arr[index]]
+      if (fromIndex < 0 || toIndex < 0 || fromIndex >= arr.length || toIndex >= arr.length) return prev
+      const [item] = arr.splice(fromIndex, 1)
+      arr.splice(toIndex, 0, item)
       return { ...prev, [key]: arr }
     })
+  }
+
+  const onDragStart = (key: 'summary_sections' | 'note_fields', index: number) => {
+    setDraggingKey(key)
+    setDragIndex(index)
+  }
+
+  const onDragOver = (e: React.DragEvent, key: 'summary_sections' | 'note_fields', index: number) => {
+    e.preventDefault()
+    if (draggingKey === key && dragIndex !== index) {
+      reorder(key, dragIndex, index)
+      setDragIndex(index)
+    }
+  }
+
+  const onDragEnd = () => {
+    setDraggingKey(null)
+    setDragIndex(-1)
   }
 
   const handleSave = async () => {
@@ -478,29 +498,45 @@ function ProfileEditor({ profile, onSave, onClose }: {
             ))}
           </div>
 
-          {/* Form fields tab */}
+          {/* Form fields tab — selected fields (draggable) + unselected below */}
           {tab === 'form' && (
-            <div className="space-y-2">
-              <p className="text-xs text-surface-500 mb-2">
-                Selecciona los campos del formulario "Nueva nota clínica", configura su orden y cómo se disponen en pantalla.
+            <div className="space-y-4">
+              <p className="text-xs text-surface-500">
+                Arrastra los campos para reordenarlos. Activa los campos que quieras mostrar en el formulario.
               </p>
-              {NOTE_FIELD_OPTIONS.map((option) => {
-                const selected = layout.note_fields.some(f => f.field === option.field)
-                const fieldConfig = layout.note_fields.find(f => f.field === option.field)
-                const index = layout.note_fields.findIndex(f => f.field === option.field)
-                return (
-                  <div key={option.field} className={`flex items-center gap-3 p-3 rounded-lg border transition-colors ${selected ? 'border-brand-200 bg-brand-50' : 'border-surface-200 opacity-60'}`}>
-                    <input
-                      type="checkbox"
-                      checked={selected}
-                      onChange={() => toggleNoteField(option.field)}
-                      className="w-4 h-4 text-brand-600 rounded mt-1"
-                    />
-                    <div className="flex-1 min-w-0">
-                      <div className="text-sm font-medium text-surface-900">{option.label}</div>
-                      <div className="text-xs text-surface-500">{option.type === 'textarea' ? 'Texto largo' : 'Texto corto'}</div>
-                    </div>
-                    {selected && fieldConfig && (
+
+              {/* Selected fields — draggable */}
+              <div className="space-y-1">
+                <div className="text-xs font-medium text-surface-700 mb-1">Campos activos (arrastra para reordenar)</div>
+                {layout.note_fields.length === 0 && (
+                  <div className="text-xs text-surface-400 italic">Ningún campo seleccionado</div>
+                )}
+                {layout.note_fields.map((fieldConfig, index) => {
+                  const option = NOTE_FIELD_OPTIONS.find(o => o.field === fieldConfig.field)
+                  if (!option) return null
+                  const isDragging = draggingKey === 'note_fields' && dragIndex === index
+                  return (
+                    <div
+                      key={fieldConfig.field}
+                      draggable
+                      onDragStart={() => onDragStart('note_fields', index)}
+                      onDragOver={(e) => onDragOver(e, 'note_fields', index)}
+                      onDragEnd={onDragEnd}
+                      className={`flex items-center gap-3 p-3 rounded-lg border cursor-grab active:cursor-grabbing transition-colors ${
+                        isDragging ? 'border-brand-400 bg-brand-100 ring-2 ring-brand-300' : 'border-brand-200 bg-brand-50'
+                      }`}
+                    >
+                      <div className="text-surface-400 cursor-grab select-none">
+                        <svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor">
+                          <circle cx="5" cy="2" r="1.5"/><circle cx="9" cy="2" r="1.5"/>
+                          <circle cx="5" cy="7" r="1.5"/><circle cx="9" cy="7" r="1.5"/>
+                          <circle cx="5" cy="12" r="1.5"/><circle cx="9" cy="12" r="1.5"/>
+                        </svg>
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="text-sm font-medium text-surface-900">{fieldConfig.label}</div>
+                        <div className="text-xs text-surface-500">{option.type === 'textarea' ? 'Texto largo' : 'Texto corto'}</div>
+                      </div>
                       <div className="flex items-center gap-2 flex-shrink-0">
                         {/* Layout selector */}
                         <div className="flex gap-1">
@@ -528,71 +564,111 @@ function ProfileEditor({ profile, onSave, onClose }: {
                           />
                           Obligatorio
                         </label>
-                        <div className="flex gap-1">
-                          <button
-                            onClick={() => moveField(index, 'up', 'note_fields')}
-                            disabled={index === 0}
-                            className="p-1 text-surface-400 hover:text-surface-700 disabled:opacity-30"
-                          >
-                            ↑
-                          </button>
-                          <button
-                            onClick={() => moveField(index, 'down', 'note_fields')}
-                            disabled={index === layout.note_fields.length - 1}
-                            className="p-1 text-surface-400 hover:text-surface-700 disabled:opacity-30"
-                          >
-                            ↓
-                          </button>
-                        </div>
+                        <button
+                          onClick={() => toggleNoteField(option.field)}
+                          className="p-1 text-danger-400 hover:text-danger-600"
+                          title="Quitar campo"
+                        >
+                          <IconX className="w-4 h-4" />
+                        </button>
                       </div>
-                    )}
+                    </div>
+                  )
+                })}
+              </div>
+
+              {/* Unselected fields */}
+              <div className="space-y-1 pt-2 border-t border-surface-200">
+                <div className="text-xs font-medium text-surface-700 mb-1">Campos disponibles</div>
+                {NOTE_FIELD_OPTIONS.filter(o => !layout.note_fields.some(f => f.field === o.field)).map((option) => (
+                  <div
+                    key={option.field}
+                    className="flex items-center gap-3 p-2 rounded-lg border border-surface-200 opacity-60"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={false}
+                      onChange={() => toggleNoteField(option.field)}
+                      className="w-4 h-4 text-brand-600 rounded"
+                    />
+                    <div className="flex-1">
+                      <div className="text-sm font-medium text-surface-900">{option.label}</div>
+                      <div className="text-xs text-surface-500">{option.type === 'textarea' ? 'Texto largo' : 'Texto corto'}</div>
+                    </div>
                   </div>
-                )
-              })}
+                ))}
+              </div>
             </div>
           )}
 
-          {/* Summary sections tab */}
+          {/* Summary sections tab — selected (draggable) + unselected below */}
           {tab === 'summary' && (
-            <div className="space-y-2">
-              <p className="text-xs text-surface-500 mb-2">
-                Selecciona las secciones que se mostrarán en la pestaña "Resumen" del detalle del paciente.
+            <div className="space-y-4">
+              <p className="text-xs text-surface-500">
+                Arrastra las secciones para reordenarlas en la pestaña "Resumen" del detalle del paciente.
               </p>
-              {SUMMARY_SECTION_OPTIONS.map((option) => {
-                const selected = layout.summary_sections.some(s => s.type === option.type)
-                const index = layout.summary_sections.findIndex(s => s.type === option.type)
-                return (
-                  <div key={option.type} className={`flex items-center gap-3 p-2 rounded-lg border transition-colors ${selected ? 'border-brand-200 bg-brand-50' : 'border-surface-200'}`}>
+
+              {/* Selected sections — draggable */}
+              <div className="space-y-1">
+                <div className="text-xs font-medium text-surface-700 mb-1">Secciones activas (arrastra para reordenar)</div>
+                {layout.summary_sections.length === 0 && (
+                  <div className="text-xs text-surface-400 italic">Ninguna sección seleccionada</div>
+                )}
+                {layout.summary_sections.map((section, index) => {
+                  const isDragging = draggingKey === 'summary_sections' && dragIndex === index
+                  return (
+                    <div
+                      key={section.type}
+                      draggable
+                      onDragStart={() => onDragStart('summary_sections', index)}
+                      onDragOver={(e) => onDragOver(e, 'summary_sections', index)}
+                      onDragEnd={onDragEnd}
+                      className={`flex items-center gap-3 p-3 rounded-lg border cursor-grab active:cursor-grabbing transition-colors ${
+                        isDragging ? 'border-brand-400 bg-brand-100 ring-2 ring-brand-300' : 'border-brand-200 bg-brand-50'
+                      }`}
+                    >
+                      <div className="text-surface-400 cursor-grab select-none">
+                        <svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor">
+                          <circle cx="5" cy="2" r="1.5"/><circle cx="9" cy="2" r="1.5"/>
+                          <circle cx="5" cy="7" r="1.5"/><circle cx="9" cy="7" r="1.5"/>
+                          <circle cx="5" cy="12" r="1.5"/><circle cx="9" cy="12" r="1.5"/>
+                        </svg>
+                      </div>
+                      <div className="flex-1">
+                        <div className="text-sm font-medium text-surface-900">{section.label}</div>
+                      </div>
+                      <button
+                        onClick={() => toggleSummarySection(section.type)}
+                        className="p-1 text-danger-400 hover:text-danger-600"
+                        title="Quitar sección"
+                      >
+                        <IconX className="w-4 h-4" />
+                      </button>
+                    </div>
+                  )
+                })}
+              </div>
+
+              {/* Unselected sections */}
+              <div className="space-y-1 pt-2 border-t border-surface-200">
+                <div className="text-xs font-medium text-surface-700 mb-1">Secciones disponibles</div>
+                {SUMMARY_SECTION_OPTIONS.filter(o => !layout.summary_sections.some(s => s.type === o.type)).map((option) => (
+                  <div
+                    key={option.type}
+                    className="flex items-center gap-3 p-2 rounded-lg border border-surface-200 opacity-60"
+                  >
                     <input
                       type="checkbox"
-                      checked={selected}
+                      checked={false}
                       onChange={() => toggleSummarySection(option.type)}
                       className="w-4 h-4 text-brand-600 rounded"
                     />
                     <div className="flex-1">
                       <div className="text-sm font-medium text-surface-900">{option.label}</div>
                     </div>
-                    {selected && (
-                      <div className="flex gap-1">
-                        <button
-                          onClick={() => moveField(index, 'up', 'summary_sections')}
-                          disabled={index === 0}
-                          className="p-1 text-surface-400 hover:text-surface-700 disabled:opacity-30"
-                        >
-                          ↑
-                        </button>
-                        <button
-                          onClick={() => moveField(index, 'down', 'summary_sections')}
-                          disabled={index === layout.summary_sections.length - 1}
-                          className="p-1 text-surface-400 hover:text-surface-700 disabled:opacity-30"
-                        >
-                          ↓
-                        </button>
-                      </div>
-                    )}
                   </div>
-                )
-              })}
+                ))}
+              </div>
             </div>
           )}
 
