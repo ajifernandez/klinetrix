@@ -59,7 +59,7 @@
 - Idempotencia en RedisStore (P2-9) — compartido entre réplicas con fallback a memoria.
 - Separación clara con `payments.py` (que maneja pagos paciente→clínica).
 
-**Limitación:** Requiere configurar `STRIPE_WEBHOOK_SECRET` en `.env`.
+**Estado:** ✅ `STRIPE_WEBHOOK_SECRET` configurado en `.env` (P2-17). Pendiente verificar con el test helper de Stripe Dashboard.
 
 #### ✅ RESUELTO: Scheduler automático — P1-3
 
@@ -280,7 +280,7 @@ El webhook `POST /webhooks/stripe-saas` maneja 5 eventos de facturación SaaS:
 - `payment_intent.succeeded` → marca invoice pagada
 
 Idempotencia en RedisStore (P2-9), verificación de signature con `STRIPE_WEBHOOK_SECRET`.
-Se requiere configurar `STRIPE_WEBHOOK_SECRET` en `.env`.
+✅ `STRIPE_WEBHOOK_SECRET` configurado en `.env` (P2-17). Verificar con el test helper de Stripe Dashboard.
 
 #### 🟢 Medio: `idempotency_key` basado en attempt number
 

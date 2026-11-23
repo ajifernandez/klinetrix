@@ -10,6 +10,9 @@ from app.services import reminder
 INTERVAL_SECONDS = int(os.getenv("REMINDER_INTERVAL_SECONDS", "600"))
 logger = logging.getLogger(__name__)
 
+# Trial reminder days remaining: 4 (day 10), 2 (day 12), 0 (day 14 — last day)
+TRIAL_REMINDER_DAYS = [4, 2, 0]
+
 
 def _run_billing_auto(db) -> dict:
     """Run SaaS billing for the current month and the previous month (idempotent).
@@ -38,6 +41,7 @@ def run_once() -> dict:
     db = SessionLocal()
     try:
         out = {"24h": reminder.send_reminder_24h(db), "1h": reminder.send_reminder_1h(db)}
+        out["trial_reminders"] = send_trial_reminders(db)
         if os.getenv("SAAS_BILLING_AUTO", "1") == "1":  # enabled by default
             out["billing"] = _run_billing_auto(db)
         return out
@@ -68,6 +72,74 @@ def run_billing_manual(month: str | None = None) -> dict:
         return {"month": month, "error": str(exc)}
     finally:
         db.close()
+
+
+def send_trial_reminders(db) -> int:
+    """Send trial reminder emails to clinics approaching trial expiry.
+
+    Checks clinics in 'trial' status and sends emails when days remaining
+    matches TRIAL_REMINDER_DAYS (4, 2, 0). Uses RedisStore to track
+    which reminders have been sent to avoid duplicates.
+
+    Returns the number of emails sent.
+    """
+    from datetime import datetime, timedelta
+
+    from app.models.clinic import Clinic
+    from app.services.email import get_email_service
+    from app.services.redis_store import store
+
+    now = datetime.utcnow()
+    sent = 0
+    email_svc = get_email_service()
+
+    trial_clinics = db.query(Clinic).filter(
+        Clinic.status == "trial",
+        Clinic.trial_ends_at.isnot(None)
+    ).all()
+
+    for clinic in trial_clinics:
+        days_left = (clinic.trial_ends_at - now).days
+        
+        # Check if we should send a reminder for this days_left value
+        if days_left not in TRIAL_REMINDER_DAYS:
+            # Also send if days_left is negative but close to 0 (last day edge case)
+            if days_left == -1 and 0 in TRIAL_REMINDER_DAYS:
+                days_left = 0
+            else:
+                continue
+        
+        # Idempotency key: one reminder per clinic per days_left value
+        reminder_key = f"trial_reminder:{clinic.id}:{days_left}"
+        if store.is_in_set(reminder_key):
+            continue
+        
+        # Get clinic owner's email — try clinic.email first, then first user
+        to_email = clinic.email
+        full_name = clinic.name or ""
+        if not to_email:
+            from app.models.user import User
+            owner = db.query(User).filter(User.clinic_id == clinic.id).first()
+            if owner:
+                to_email = owner.email
+                full_name = owner.full_name or ""
+        
+        if not to_email:
+            continue
+        
+        try:
+            email_svc.send_trial_reminder_email(to_email, full_name, days_left)
+            # Mark as sent with 24h expiry to allow re-sending next cycle
+            store.add_to_set(reminder_key, "sent", ttl=86400)
+            sent += 1
+            logger.info(
+                "Trial reminder sent to %s (clinic %s, %d days left)",
+                to_email, clinic.id, days_left
+            )
+        except Exception as exc:  # noqa: BLE001
+            logger.error("Trial reminder failed for clinic %s: %s", clinic.id, exc)
+
+    return sent
 
 
 async def loop() -> None:

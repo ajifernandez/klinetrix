@@ -156,6 +156,29 @@ export default function SubscriptionPage() {
           <Card>
             <h2 className="text-base font-semibold text-surface-900 mb-1">Add-ons</h2>
             <p className="text-sm text-surface-500 mb-4">Funciones extra que activa nuestro equipo para tu clínica. Para contratar uno nuevo, contacta con nosotros.</p>
+
+            {/* Usage summary for active metered add-ons */}
+            {(() => {
+              const activeMetered = (s.addons || []).filter((a: any) => a.enabled && a.pricing_model === 'metered' && a.used_units != null)
+              if (activeMetered.length === 0) return null
+              const totalOverage = activeMetered.reduce((t: number, a: any) => {
+                const over = Math.max(0, (a.used_units || 0) - (a.included_units || 0))
+                return t + over * (a.unit_price || 0)
+              }, 0)
+              return (
+                <div className={`mb-4 rounded-lg p-3 ${totalOverage > 0 ? 'bg-warning-50 border border-warning-200' : 'bg-surface-50 border border-surface-200'}`}>
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm font-medium text-surface-700">Resumen de consumo de add-ons este mes</span>
+                    {totalOverage > 0 ? (
+                      <span className="text-sm font-bold text-warning-700">+{money(totalOverage)} en exceso</span>
+                    ) : (
+                      <span className="text-sm text-success-700">Sin consumo extra</span>
+                    )}
+                  </div>
+                </div>
+              )
+            })()}
+
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {s.addons.map((a: any) => (
                 <div key={a.code} className={`border rounded-lg p-4 ${a.enabled ? 'border-success-200 bg-success-50' : 'border-surface-200'}`}>
@@ -165,8 +188,41 @@ export default function SubscriptionPage() {
                   </div>
                   <p className="text-sm text-surface-600 mt-1">{a.description}</p>
                   <p className="text-sm font-medium text-surface-800 mt-2">{money(a.price)} / mes{a.pricing_model === 'per_user' ? ' por usuario administrativo' : a.pricing_model === 'per_unit' ? ' por unidad' : ''}</p>
-                  {a.pricing_model === 'metered' && (
-                    <p className="text-xs text-surface-500 mt-1">Incluye {a.included_units} {a.unit_label}; después {money(a.unit_price)} por {a.unit_label?.replace(/s$/, '')}.{a.enabled && <> Este mes: <strong>{a.used_units}</strong> usados.</>}</p>
+
+                  {/* Metered usage with progress bar */}
+                  {a.pricing_model === 'metered' && a.enabled && a.used_units != null && (
+                    <div className="mt-3">
+                      <div className="flex items-center justify-between text-xs mb-1">
+                        <span className="text-surface-600">
+                          <strong>{a.used_units}</strong> de {a.included_units} {a.unit_label} usados
+                        </span>
+                        {(() => {
+                          const over = Math.max(0, a.used_units - (a.included_units || 0))
+                          return over > 0 ? <span className="text-warning-700 font-medium">+{over} extra</span> : null
+                        })()}
+                      </div>
+                      <div className="w-full bg-surface-200 rounded-full h-2">
+                        <div
+                          className={`h-2 rounded-full ${(() => {
+                            const pct = a.included_units > 0 ? (a.used_units / a.included_units) * 100 : 0
+                            return pct > 100 ? 'bg-warning-500' : pct > 80 ? 'bg-warning-400' : 'bg-success-500'
+                          })()}`}
+                          style={{ width: `${Math.min((a.used_units / Math.max(a.included_units, 1)) * 100, 100)}%` }}
+                        />
+                      </div>
+                      {(() => {
+                        const over = Math.max(0, a.used_units - (a.included_units || 0))
+                        if (over > 0) {
+                          return <p className="text-xs text-warning-700 mt-1">{money(over * (a.unit_price || 0))} en exceso ({money(a.unit_price)} por {a.unit_label?.replace(/s$/, '')})</p>
+                        }
+                        return null
+                      })()}
+                    </div>
+                  )}
+
+                  {/* Metered info for non-enabled add-ons */}
+                  {a.pricing_model === 'metered' && !a.enabled && (
+                    <p className="text-xs text-surface-500 mt-1">Incluye {a.included_units} {a.unit_label}; después {money(a.unit_price)} por {a.unit_label?.replace(/s$/, '')}.</p>
                   )}
                   {a.pricing_model === 'per_unit' && a.enabled && <p className="text-xs text-surface-500 mt-1">Unidades contratadas: {a.quantity}</p>}
                 </div>

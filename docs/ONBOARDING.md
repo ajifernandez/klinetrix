@@ -1,0 +1,162 @@
+# Guía de Onboarding — Telemed
+
+Bienvenido a Telemed. Esta guía te llevará paso a paso desde el registro hasta tener tu clínica funcionando.
+
+---
+
+## Paso 1: Registro y activación
+
+1. Ve a [telemed.es/signup](/signup) y rellena el formulario.
+2. Recibirás un email de confirmación. Haz clic en el enlace para activar tu cuenta.
+3. Inicia sesión con tu email y contraseña temporal. Se te pedirá cambiarla.
+
+**Tu clínica viene con:**
+- 14 días de prueba gratuita con el plan Professional
+- Datos de ejemplo para explorar la plataforma
+- 3 licencias de facultativo incluidas
+- 2 usuarios administrativos gratis
+
+---
+
+## Paso 2: Configura tu clínica
+
+Ve a **Clínica → Datos de la clínica** y rellena:
+
+- **Nombre de la clínica** — cómo aparecerá en documentos y la web
+- **Razón social y CIF** — para las facturas
+- **Dirección, teléfono y email** — datos de contacto
+- **Logo** — sube el logo de tu clínica (PNG, JPG o WebP, máx 500 KB)
+- **Horario de agenda** — hora de inicio, fin y duración de las citas
+
+---
+
+## Paso 3: Invita a tu equipo
+
+Ve a **Clínica → Equipo** y haz clic en "Invitar usuario":
+
+1. Introduce el email del nuevo miembro.
+2. Selecciona el rol:
+   - **Médico/Especialista** — acceso a historia clínica, agenda, recetas
+   - **Administrativo** — acceso a agenda, facturación, pacientes
+   - **Owner** — acceso total (solo uno por clínica)
+3. El invitado recibirá un email con un enlace para crear su cuenta.
+
+**Nota:** Los médicos cuentan como licencias. Los administrativos van incluidos (2 gratis).
+
+---
+
+## Paso 4: Importa tus pacientes
+
+Si ya tienes pacientes en otro sistema, puedes importarlos desde CSV:
+
+1. Ve a **Clínica → Importar datos (CSV)**
+2. Descarga la plantilla de pacientes
+3. Rellena la plantilla con tus datos:
+   - `nombre` (obligatorio)
+   - `email`, `telefono`, `dni`, `direccion` (opcionales)
+4. Sube el archivo CSV
+
+**Importante:** Importa los pacientes ANTES de las consultas, ya que las consultas necesitan que el paciente exista.
+
+---
+
+## Paso 5: Importa tus consultas (opcional)
+
+1. Ve a **Clínica → Importar datos (CSV)** y selecciona "Consultas"
+2. Descarga la plantilla de consultas
+3. Rellena la plantilla:
+   - `email_paciente` — debe coincidir con un paciente importado
+   - `doctor` — email o nombre del médico de la clínica
+   - `fecha` — formato YYYY-MM-DD o YYYY-MM-DD HH:MM
+   - `tipo` — presencial o video
+   - `motivo` y `observaciones` — opcionales
+4. Sube el archivo CSV
+
+---
+
+## Paso 6: Configura tus servicios y tarifas
+
+Ve a **Clínica → Servicios** y añade los servicios que ofreces:
+
+- Nombre del servicio (ej. "Consulta general", "Revisión HTA")
+- Precio y si está sujeto a IVA
+- Especialidad asociada (opcional)
+
+---
+
+## Paso 7: Configura la tarjeta de pago
+
+Para continuar después de los 14 días de prueba:
+
+1. Ve a **Clínica → Facturación y tarjeta**
+2. Haz clic en "Añadir tarjeta"
+3. Rellena los datos en el formulario seguro de Stripe
+
+**Recuerda:**
+- Sin tarjeta, la clínica se suspenderá 7 días después de que expire el trial
+- Recibirás emails de recordatorio a los días 10, 12 y 14 del trial
+- Puedes cambiar de plan en cualquier momento con prorrateo automático
+
+---
+
+## Paso 8: Crea tu primera cita
+
+1. Ve a **Agenda**
+2. Haz clic en "Nueva cita"
+3. Selecciona paciente, médico, fecha, hora y tipo (presencial o video)
+4. Guarda la cita
+
+El paciente recibirá un email de confirmación con los detalles y, si es videoconsulta, el enlace a la sala.
+
+---
+
+## Paso 9: Explora las funciones
+
+| Función | Dónde | Descripción |
+|---------|-------|-------------|
+| **Historia clínica** | Pacientes → [nombre] → Historia | Registra notas, diagnósticos, alergias |
+| **Recetas electrónicas** | Pacientes → [nombre] → Recetas | Genera recetas con tu firma |
+| **Videoconsultas** | Agenda → [cita] → Iniciar video | Sala Jitsi integrada |
+| **Portal del paciente** | Pacientes → [nombre] → Portal | Enlace temporal para que el paciente vea sus datos |
+| **Facturación** | Pacientes → [nombre] → Facturar | Genera factura y envíala por email |
+| **Documentos** | Pacientes → [nombre] → Documentos | Informes clínicos, certificados, bajas |
+| **Analytics** | Clínica → Analytics | Métricas de rendimiento de tu clínica |
+
+---
+
+## Paso 10: Configura los add-ons (opcional)
+
+Telemed ofrece funciones extra que puedes activar contactando a soporte:
+
+- **WhatsApp** — recordatorios de citas por WhatsApp
+- **Portal del paciente** — acceso web para que los pacientes vean sus datos
+- **Laboratorios** — integración con resultados de análisis
+- **Imágenes médicas** — almacenamiento de radiografías y resonancias
+- **Calendario iCal** — sincronización con Google Calendar, Outlook, etc.
+- **Export FHIR** — exportación de datos en formato FHIR R4
+
+---
+
+## Soporte
+
+Si necesitas ayuda en cualquier momento:
+
+- **Email:** soporte@telemed.es (respondemos en menos de 4 horas)
+- **Teléfono:** 900 000 000 (lunes a viernes, 9:00–18:00)
+- **Chat en vivo:** [Habla con un asesor](/contact)
+
+---
+
+## Preguntas frecuentes
+
+**¿Puedo cambiar de plan?**
+Sí. Ve a Facturación y elige otro plan. El prorrateo se calcula automáticamente.
+
+**¿Qué pasa si supero el número de facultativos?**
+Se te cobrará un extra por cada facultativo adicional. Puedes ver el desglose en Facturación.
+
+**¿Mis datos están seguros?**
+Sí. Los datos de los pacientes están cifrados con AES-256. Cumplimos con RGPD y puedes exportar o borrar los datos de cualquier paciente en cualquier momento.
+
+**¿Puedo migrar desde otro sistema?**
+Sí. Usa la función de importación CSV (Paso 4 y 5) para migrar pacientes y consultas.

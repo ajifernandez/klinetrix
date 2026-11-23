@@ -2,7 +2,7 @@ import type { ComponentType } from 'react'
 import {
   IconActivity, IconBarChart, IconBuilding, IconCalendar, IconClipboard, IconDollarSign,
   IconFileText, IconHome, IconMail, IconMask, IconSettings, IconShield, IconStethoscope,
-  IconUsers,
+  IconTrendingUp, IconUsers,
 } from '@/components/ui/icons'
 import { can, type Session } from './session'
 
@@ -57,6 +57,8 @@ const CLINIC: NavSection[] = [
       { label: 'Equipo', href: '/admin/personal', icon: IconUsers, perm: 'staff.manage' },
       { label: 'Datos de la clínica', href: '/admin/settings', icon: IconBuilding, perm: 'settings.manage' },
       { label: 'Facturación y tarjeta', href: '/admin/subscription', icon: IconSettings, perm: 'subscription.view' },
+      { label: 'Importar datos (CSV)', href: '/admin/import', icon: IconSettings, perm: 'settings.manage' },
+      { label: 'Guía de onboarding', href: '/docs/ONBOARDING.md', icon: IconClipboard, perm: 'subscription.view' },
       { label: 'Emails pendientes (demo)', href: '/admin/pending-emails', icon: IconMail, perm: 'subscription.view' },
       { label: 'Recordatorios WhatsApp', href: '/admin/whatsapp', icon: IconMail, perm: ['settings.manage', 'consultations.manage'], addon: 'whatsapp_reminders' },
       { label: 'Perfiles por especialidad', href: '/admin/specialty-profiles', icon: IconStethoscope, perm: 'settings.manage' },
@@ -71,6 +73,7 @@ const PLATFORM: NavSection[] = [
     title: 'Plataforma',
     items: [
       { label: 'Resumen', href: '/superadmin', icon: IconHome },
+      { label: 'Analytics', href: '/superadmin/analytics', icon: IconTrendingUp },
       { label: 'Facturación', href: '/superadmin/billing', icon: IconDollarSign },
       { label: 'Planes', href: '/superadmin/plans', icon: IconBarChart },
       { label: 'Add-ons', href: '/superadmin/addons', icon: IconSettings },

@@ -183,14 +183,20 @@ Add-ons (WhatsApp, etc.)
 11. ✅ **Sincronizar precios DB con landing** — P2-8: Precios coherentes
 12. ✅ **Redis para multi-replica** — P2-9: Rate limiting, tokens, idempotencia compartidos
 13. ✅ **Catálogo de add-ons completo** — P2-10: Routers dedicados para calendar_sync y fhir_export con gating a nivel de router
+14. ✅ **Protección anti-bot en signup** — P2-11: Cloudflare Turnstile invisible con fallback
+15. ✅ **Emails de recordatorio de trial** — P2-12: Automáticos a los días 10, 12 y 14
+16. ✅ **Transparencia de consumo en UI** — P2-13: Barras de progreso y overage en /admin/subscription
+17. ✅ **Soporte visible en landing** — P2-14: Email, teléfono y chat en vivo
+18. ✅ **Importación CSV de datos** — P2-15: Pacientes y consultas con plantillas
+19. ✅ **Documentación de onboarding** — P2-16: Guía de 10 pasos
 
 ### P2/P3 — Siguientes pasos
 
 - **Programa de referral** — incentivar a clientes satisfechos
 - **Blog + SEO** — contenido para inbound orgánico
 - **API pública** — para integraciones con otros sistemas
-- **CAPTCHA real en signup** — seguridad adicional
-- **Emails de recordatorio de trial** — día 10, 12, 14
+- ✅ **Configurar STRIPE_WEBHOOK_SECRET** — P2-17: webhook signing secret configurado en `.env`
+- ✅ **Dashboard de Analytics SaaS** — P2-18: visibilidad total de negocio (MRR, churn, trial conversion, plan distribution)
 
 ---
 

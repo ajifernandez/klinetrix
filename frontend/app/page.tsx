@@ -476,6 +476,44 @@ export default function Home() {
         </div>
       </section>
 
+      {/* Support Section */}
+      <section className="bg-surface-50 border-y border-surface-200">
+        <div className="max-w-7xl mx-auto px-6 py-16">
+          <div className="text-center mb-10">
+            <h2 className="text-2xl font-semibold text-surface-900">¿Necesitas ayuda? Estamos aquí</h2>
+            <p className="mt-2 text-surface-600 max-w-xl mx-auto">
+              Nuestro equipo de soporte está disponible para resolver tus dudas, ayudarte con la configuración o guiarte en una demo personalizada.
+            </p>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <a href="mailto:soporte@telemed.es" className="flex flex-col items-center text-center p-6 rounded-xl border border-surface-200 bg-white hover:border-brand-300 hover:shadow-md transition-all">
+              <div className="w-12 h-12 rounded-full bg-brand-100 flex items-center justify-center mb-4">
+                <svg className="w-6 h-6 text-brand-600" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" /></svg>
+              </div>
+              <h3 className="font-semibold text-surface-900">Email</h3>
+              <p className="text-sm text-surface-600 mt-1">soporte@telemed.es</p>
+              <p className="text-xs text-surface-500 mt-1">Respondemos en menos de 4 horas</p>
+            </a>
+            <a href="tel:+34900000000" className="flex flex-col items-center text-center p-6 rounded-xl border border-surface-200 bg-white hover:border-brand-300 hover:shadow-md transition-all">
+              <div className="w-12 h-12 rounded-full bg-brand-100 flex items-center justify-center mb-4">
+                <svg className="w-6 h-6 text-brand-600" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" /></svg>
+              </div>
+              <h3 className="font-semibold text-surface-900">Teléfono</h3>
+              <p className="text-sm text-surface-600 mt-1">900 000 000</p>
+              <p className="text-xs text-surface-500 mt-1">Lunes a viernes, 9:00–18:00</p>
+            </a>
+            <Link href="/contact" className="flex flex-col items-center text-center p-6 rounded-xl border border-surface-200 bg-white hover:border-brand-300 hover:shadow-md transition-all">
+              <div className="w-12 h-12 rounded-full bg-brand-100 flex items-center justify-center mb-4">
+                <svg className="w-6 h-6 text-brand-600" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" /></svg>
+              </div>
+              <h3 className="font-semibold text-surface-900">Chat en vivo</h3>
+              <p className="text-sm text-surface-600 mt-1">Habla con un asesor</p>
+              <p className="text-xs text-surface-500 mt-1">Disponible en horario laboral</p>
+            </Link>
+          </div>
+        </div>
+      </section>
+
       {/* Final CTA */}
       <section className="bg-brand-600">
         <div className="max-w-3xl mx-auto px-6 py-20 text-center">

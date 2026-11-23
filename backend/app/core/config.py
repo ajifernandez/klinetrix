@@ -31,6 +31,10 @@ class Settings:
     # Redis (optional — for rate limiting, webhook idempotency, RGPD tokens)
     REDIS_URL: str = ""
 
+    # Cloudflare Turnstile (optional — CAPTCHA invisible para signup)
+    TURNSTILE_SITE_KEY: str = ""
+    TURNSTILE_SECRET_KEY: str = ""
+
     # CORS origins (comma-separated)
     CORS_ORIGINS: list
 
@@ -38,6 +42,8 @@ class Settings:
         self.SECRET_KEY = os.getenv("SECRET_KEY", "")
         self.ENCRYPTION_KEY = os.getenv("ENCRYPTION_KEY", "")
         self.REDIS_URL = os.getenv("REDIS_URL", "")
+        self.TURNSTILE_SITE_KEY = os.getenv("TURNSTILE_SITE_KEY", "")
+        self.TURNSTILE_SECRET_KEY = os.getenv("TURNSTILE_SECRET_KEY", "")
         cors_raw = os.getenv(
             "CORS_ORIGINS",
             "http://localhost,http://localhost:3000,http://localhost:8080,"

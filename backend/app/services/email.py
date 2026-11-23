@@ -177,6 +177,34 @@ class EmailService:
         self._send(to_email, f"Factura {invoice_data.get('invoice_number', '')}", html)
         return {"success": True}
 
+    def send_trial_reminder_email(self, to_email: str, full_name: str, days_left: int):
+        """Send trial reminder email based on days remaining.
+        
+        days_left: 4 (day 10), 2 (day 12), or 0 (day 14 — last day).
+        """
+        if days_left <= 0:
+            subject = "⚠️ Tu prueba de Telemed termina hoy"
+            html = f"<p>Hola {full_name},</p>"
+            html += "<p><b>Hoy es el último día de tu prueba gratuita.</b></p>"
+            html += "<p>Para no perder el acceso a tu clínica, añade una tarjeta de pago en menos de 7 días.</p>"
+            html += "<p><a href='https://tuclinica.com/admin/subscription' style='background:#2563eb;color:#fff;padding:10px 20px;text-decoration:none;border-radius:6px;display:inline-block;'>Añadir tarjeta y continuar</a></p>"
+            html += "<p>Tras la prueba, tienes 7 días de gracia antes de que la cuenta se suspenda.</p>"
+        elif days_left == 2:
+            subject = "Quedan 2 días en tu prueba de Telemed"
+            html = f"<p>Hola {full_name},</p>"
+            html += "<p><b>Quedan solo 2 días</b> en tu prueba gratuita de Telemed.</p>"
+            html += "<p>Si estás satisfecho con la plataforma, añade tu tarjeta para continuar sin interrupciones.</p>"
+            html += "<p><a href='https://tuclinica.com/admin/subscription' style='background:#2563eb;color:#fff;padding:10px 20px;text-decoration:none;border-radius:6px;display:inline-block;'>Configurar pago</a></p>"
+        else:  # days_left == 4
+            subject = "Tu prueba de Telemed termina pronto"
+            html = f"<p>Hola {full_name},</p>"
+            html += "<p>Te escribimos para recordarte que <b>quedan 4 días</b> en tu prueba gratuita.</p>"
+            html += "<p>Aprovecha para explorar todas las funciones: agenda, historia clínica, recetas electrónicas y videoconsultas.</p>"
+            html += "<p>Cuando estés listo, añade una tarjeta para pasar a un plan de pago.</p>"
+        html += f"<p>Saludos,<br/>El equipo de {self.from_name}</p>"
+        self._send(to_email, subject, html)
+        return {"success": True}
+
 
 # Dev email log stored in RedisStore (shared across replicas) with fallback to memory.
 _DEV_EMAIL_LIST_KEY = "dev_emails"
@@ -246,6 +274,16 @@ class DevEmailService:
     @staticmethod
     def send_invoice_email(to_email: str, full_name: str, invoice_data: dict):
         DevEmailService._print_dev(to_email, "Factura", str(invoice_data))
+        return {"success": True}
+
+    @staticmethod
+    def send_trial_reminder_email(to_email: str, full_name: str, days_left: int):
+        if days_left <= 0:
+            DevEmailService._print_dev(to_email, "[TRIAL] Último día", f"{full_name}: prueba termina hoy")
+        elif days_left == 2:
+            DevEmailService._print_dev(to_email, "[TRIAL] 2 días restantes", f"{full_name}: quedan 2 días")
+        else:
+            DevEmailService._print_dev(to_email, "[TRIAL] 4 días restantes", f"{full_name}: quedan 4 días")
         return {"success": True}
 
 

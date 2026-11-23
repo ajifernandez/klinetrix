@@ -70,7 +70,7 @@ Varios endpoints API no usan `require_perm()` ni `require_addon()`:
 |----------|---------|----------|
 | `GET /api/v1/auth/me` | `api/auth.py:423` | Cualquier usuario autenticado accede. OK, pero devuelve `billing` solo si tiene `settings.manage`. |
 | `GET /api/v1/billing/my-plan` | `api/billing.py:453` | Cualquier usuario autenticado accede. Debería requerir al menos `subscription.view`. |
-| `POST /api/v1/public/signup` | `api/signup.py:75` | Público intencionalmente, pero sin CAPTCHA real (solo honeypot). |
+| `POST /api/v1/public/signup` | `api/signup.py:108` | Público intencionalmente. ✅ RESUELTO (P2-11) — Cloudflare Turnstile invisible con fallback a honeypot + rate limiting. |
 | `GET /api/v1/public/c/{slug}` | `api/signup.py:104` | Público — expone servicios, precios y equipo de cualquier clínica activa. |
 | Webhook Postmark | `api/webhooks.py:25` | Protegido por secret, OK. Pero sin rate limiting. |
 
@@ -240,4 +240,4 @@ El webhook busca `PatientInvoice` por ID sin verificar que pertenece a una clín
 | Medio | 4 | `is_medical_professional` bypass, password token sin hash, impersonation audit, run_billing sin cron ✅ (P1-3) |
 | Bajo | 3 | Login duplicados en frontend, `and False` en signup, webhook sin tenant check |
 
-**Nota:** Los hallazgos "Login sin rate limiting" (Alto) y "OpenAPI expuesto" (Alto) se han resuelto con P2-1 y P2-2. La cantidad de hallazgos altos activos baja de 4 a 1 (IDOR potencial). P2-9 (RedisStore) ha resuelto la limitación de datos en memoria para rate limiting, tokens RGPD e idempotencia de webhooks. P2-10 ha completado el catálogo de add-ons con routers dedicados para `calendar_sync` y `fhir_export` con gating a nivel de router.
+**Nota:** Los hallazgos "Login sin rate limiting" (Alto), "OpenAPI expuesto" (Alto) y "Signup sin CAPTCHA" se han resuelto con P2-1, P2-2 y P2-11. La cantidad de hallazgos altos activos baja de 4 a 1 (IDOR potencial). P2-9 (RedisStore) ha resuelto la limitación de datos en memoria para rate limiting, tokens RGPD e idempotencia de webhooks. P2-10 ha completado el catálogo de add-ons con routers dedicados para `calendar_sync` y `fhir_export` con gating a nivel de router. P2-11 añade Cloudflare Turnstile invisible al signup con fallback automático a honeypot + rate limiting si Turnstile no está configurado.
