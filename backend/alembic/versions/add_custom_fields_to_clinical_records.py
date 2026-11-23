@@ -9,7 +9,7 @@ import sqlalchemy as sa
 from sqlalchemy.dialects.postgresql import JSONB
 
 revision = 'add_custom_fields_cr'
-down_revision = 'fix_clinic_is_active_nn'
+down_revision = 'add_private_cons_rates'
 branch_labels = None
 depends_on = None
 
