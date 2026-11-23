@@ -154,7 +154,7 @@ function getTimeAgo(iso: string) {
 }
 
 /** Render form fields grouped by layout type for grid display */
-function renderFormFields(fields: NoteField[], createForm: Record<string, string>, setCreateForm: React.Dispatch<React.SetStateAction<Record<string, string>>>) {
+function renderFormFields(fields: NoteField[], createForm: Record<string, string>, setCreateForm: (val: Record<string, string>) => void) {
   // Group consecutive fields with the same layout type
   const groups: NoteField[][] = []
   let currentGroup: NoteField[] = []
