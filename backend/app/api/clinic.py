@@ -574,8 +574,6 @@ def create_invoice(
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="insurer_id required")
     if payload.payer_type == "patient" and not payload.patient_id:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="patient_id required")
-    if payload.payer_type == "patient" and not clinic_has_addon(db, user.clinic_id, "patient_invoicing"):
-        raise HTTPException(status.HTTP_402_PAYMENT_REQUIRED, detail="La facturación al paciente requiere el add-on 'Facturación al paciente'")
     _validate_invoice_refs(db, user, payload.patient_id, payload.insurer_id, payload.consultation_id)
     inv = _build_invoice(
         db, clinic, user, patient_id=payload.patient_id, payer_type=payload.payer_type,
@@ -664,27 +662,12 @@ def invoice_from_consultation(
                         "unit_price": insurer_share, "tax_pct": 0}],
                 due_date=None, notes=f"Póliza {policy.policy_number or '-'}"))
         if patient_share > 0:
-            if clinic_has_addon(db, user.clinic_id, "patient_invoicing"):
-                created.append(_build_invoice(
-                    db, clinic, user, patient_id=c.patient_id, payer_type="patient", insurer_id=None,
-                    consultation_id=c.id,
-                    lines=[{"description": f"{desc} (copago)", "quantity": 1, "unit_price": patient_share,
-                            "tax_pct": float(tax)}], due_date=None, notes=None))
-            else:
-                # Without patient_invoicing add-on, add patient copay to insurer invoice
-                if insurer_share > 0 and created:
-                    created[-1].lines.append(PatientInvoiceLine(
-                        description=f"{desc} (copago paciente)", quantity=1,
-                        unit_price=patient_share, tax_pct=tax))
-                    created[-1].subtotal += patient_share
-                    created[-1].total += patient_share
-                else:
-                    raise HTTPException(status.HTTP_402_PAYMENT_REQUIRED,
-                        detail="El copago al paciente requiere el add-on 'Facturación al paciente'")
+            created.append(_build_invoice(
+                db, clinic, user, patient_id=c.patient_id, payer_type="patient", insurer_id=None,
+                consultation_id=c.id,
+                lines=[{"description": f"{desc} (copago)", "quantity": 1, "unit_price": patient_share,
+                        "tax_pct": float(tax)}], due_date=None, notes=None))
     else:
-        if not clinic_has_addon(db, user.clinic_id, "patient_invoicing"):
-            raise HTTPException(status.HTTP_402_PAYMENT_REQUIRED,
-                detail="La facturación al paciente requiere el add-on 'Facturación al paciente'")
         lines = [{"description": desc, "quantity": 1, "unit_price": fee, "tax_pct": float(tax)}]
         if first_disc > 0:
             lines.append(desc_first)
@@ -826,16 +809,7 @@ def invoice_and_pay(
     ).first():
         raise HTTPException(status.HTTP_409_CONFLICT, detail="Consulta ya facturada")
 
-    # Determine payer type and gate accordingly
-    policy = _active_policy(db, c.patient_id)
-    if policy and policy.provider_id:
-        # Has insurance — insurer invoice always allowed, patient copay needs add-on
-        pass  # invoice_from_consultation handles the gating
-    else:
-        # Private patient — requires add-on
-        if not clinic_has_addon(db, user.clinic_id, "patient_invoicing"):
-            raise HTTPException(status.HTTP_402_PAYMENT_REQUIRED,
-                detail="La facturación al paciente requiere el add-on 'Facturación al paciente'")
+    # Patient invoicing is a core feature — no add-on gate needed
 
     # Get price
     svc = db.query(ClinicService).filter(ClinicService.id == c.service_id).first() if c.service_id else None

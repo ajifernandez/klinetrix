@@ -112,7 +112,7 @@ clic en un hueco = nueva cita, arrastrar = mover, avisos de solape (409), línea
 | `insurer_gateway` | Pasarela de aseguradoras: validar tarjeta y facturar automáticamente | 59€/mes (próximamente) |
 | `signature_pad` | Firma biométrica: licencia por tableta de firma en recepción | 9€/mes por tableta (próximamente) |
 | `e_signature` | Firma electrónica con validez legal | 19€/mes (próximamente) |
-| `patient_invoicing` | Facturación al paciente con VeriFactu | 19€/mes |
+| `patient_invoicing` | Facturación al paciente con VeriFactu | Incluido (funcionalidad base) |
 
 ## Facturación (dos niveles)
 
@@ -120,9 +120,9 @@ clic en un hueco = nueva cita, arrastrar = mover, avisos de solape (409), línea
 * **La clínica → médicos (autofacturas):** `/admin/self-invoices`: una por profesional y mes con lo cobrado × su %, IRPF configurable (datos fiscales en Equipo), PDF con logo.
 * **Nosotros → clínica (modelo Plytix, solo tarjeta):** plan base + asientos + extras + add-ons, + IVA. Factura registrada con nº correlativo (`TM-2026-000001`), datos de emisor/cliente congelados, email, cobro off-session con la tarjeta guardada en Stripe (Checkout en modo `setup`), 3 reintentos diarios, vencimiento → morosidad → suspensión, abonos (reembolso + nota de crédito), recibo en PDF. Superadmin: `/superadmin/billing` (ejecutar, cobrar, abonar, intentos) y `/superadmin/issuer` (datos fiscales nuestros). Clínica: `/admin/subscription` (tarjeta, datos fiscales, facturas, pagar ahora). Sin `STRIPE_SECRET_KEY` real usa un gateway simulado. El cron diario se activa con `SAAS_BILLING_AUTO=1`; mientras tanto se lanza a mano.
 
-## Facturación al paciente *(add-on disponible)*
+## Facturación al paciente *(funcionalidad base)*
 
-Add-on `patient_invoicing` a **19€/mes**. Permite emitir facturas a pacientes privados con número fiscal, cadena hash VeriFactu y envío por email.
+Incluida sin coste. Permite emitir facturas a pacientes privados con número fiscal, cadena hash VeriFactu y envío por email.
 
 * **Facturar y cobrar** — En el modal de cada cita, el botón "Facturar y cobrar" genera la factura y registra el cobro en un paso. Método: efectivo, tarjeta o transferencia.
 * **Facturación a aseguradoras** — Siempre disponible sin add-on. Se factura desde la cita o manualmente.
