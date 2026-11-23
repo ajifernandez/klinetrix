@@ -506,10 +506,6 @@ export default function DoctorPatientDetailPage() {
           })}
         </div>
         <div className="flex items-center gap-2 shrink-0">
-          <Button variant="primary" size="sm" onClick={() => setShowNewNote(true)}>
-            <IconPlus className="w-4 h-4" />
-            Nueva nota
-          </Button>
           <Button variant="secondary" size="sm" onClick={() => setActiveTab('notes')}>
             <IconClipboard className="w-4 h-4" />
             Historial
