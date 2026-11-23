@@ -74,6 +74,7 @@ def _utc_iso(dt: datetime) -> str:
 
 
 def _item(c: Consultation, invoiced: set[int]) -> dict:
+    p = c.payment
     return {
         "id": c.id, "doctor_id": c.doctor_id, "doctor_name": c.doctor.full_name if c.doctor else None,
         "patient_id": c.patient_id, "patient_name": c.patient.full_name if c.patient else None,
@@ -81,6 +82,7 @@ def _item(c: Consultation, invoiced: set[int]) -> dict:
         "start": _utc_iso(c.scheduled_at), "end": _utc_iso(_end(c)), "duration": c.duration_minutes or 30,
         "status": c.status, "type": c.consultation_type, "specialty": c.specialty, "reason": c.reason_for_visit,
         "price": float(c.price) if c.price is not None else None, "service_id": c.service_id,
+        "payment_method": p.method if p else None,
         "remind_whatsapp": bool(c.remind_whatsapp), "invoiced": c.id in invoiced,
         "room_url": c.jitsi_room_url,
     }
@@ -104,7 +106,7 @@ def week(
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Range too large")
     own_only = own or not has_perm(user, "consultations.manage")
     q = clinic_scoped(db.query(Consultation), Consultation, user).options(
-        joinedload(Consultation.patient), joinedload(Consultation.doctor)
+        joinedload(Consultation.patient), joinedload(Consultation.doctor), joinedload(Consultation.payment)
     ).filter(Consultation.scheduled_at >= datetime(start.year, start.month, start.day),
              Consultation.scheduled_at < datetime(end.year, end.month, end.day) + timedelta(days=1))
     if own_only:

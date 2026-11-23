@@ -36,16 +36,25 @@ from datetime import datetime
 from typing import Optional
 from decimal import Decimal
 
+class PaymentMethod(str, Enum):
+    CARD = "card"
+    CASH = "cash"
+    TRANSFER = "transfer"
+    INSURANCE = "insurance"
+
+
 class PaymentBase(BaseModel):
     amount: Decimal
     currency: str = "EUR"
     status: str
+    method: Optional[PaymentMethod] = None
 
 class PaymentCreate(PaymentBase):
     consultation_id: int
 
 class PaymentUpdate(BaseModel):
     status: Optional[str] = None
+    method: Optional[PaymentMethod] = None
     stripe_payment_intent_id: Optional[str] = None
     stripe_session_id: Optional[str] = None
     stripe_customer_id: Optional[str] = None
@@ -54,6 +63,7 @@ class PaymentUpdate(BaseModel):
 class Payment(PaymentBase):
     id: int
     consultation_id: int
+    method: Optional[PaymentMethod] = None
     stripe_payment_intent_id: Optional[str] = None
     stripe_session_id: Optional[str] = None
     stripe_customer_id: Optional[str] = None
@@ -127,20 +137,22 @@ class PublicDoctor(BaseModel):
     specialty: Optional[str] = None
 
 
-# Payment Schemas
-class PaymentBase(BaseModel):
+# Payment Schemas (duplicate block — kept for backward compatibility)
+class PaymentBase2(BaseModel):
     amount: Decimal
     currency: str = "EUR"
+    method: Optional[PaymentMethod] = None
 
 
-class PaymentCreate(PaymentBase):
+class PaymentCreate2(PaymentBase2):
     consultation_id: int
 
 
-class Payment(PaymentBase):
+class Payment2(PaymentBase2):
     id: int
     consultation_id: int
     status: PaymentStatus
+    method: Optional[PaymentMethod] = None
     stripe_payment_intent_id: Optional[str] = None
     stripe_session_id: Optional[str] = None
     stripe_customer_id: Optional[str] = None
@@ -152,6 +164,12 @@ class Payment(PaymentBase):
 
     class Config:
         from_attributes = True
+
+
+# Aliases for backward compatibility
+PaymentBase = PaymentBase2
+PaymentCreate = PaymentCreate2
+Payment = Payment2
 
 
 # Stripe Checkout Session

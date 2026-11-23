@@ -14,6 +14,7 @@ from app.models.consultation import (
     Payment,
     PaymentStatus,
 )
+from app.schemas.payment import PaymentMethod
 from app.models.user import User
 from app.schemas.consultation import (
     CheckoutSessionCreate,
@@ -288,6 +289,68 @@ def create_consultation(
     db.refresh(consultation)
 
     return consultation
+
+
+class RegisterPaymentRequest(BaseModel):
+    method: PaymentMethod
+    amount: Optional[float] = None
+
+
+@router.post("/consultations/{consultation_id}/register-payment", response_model=PaymentWithPatient)
+def register_payment(
+    consultation_id: int,
+    payload: RegisterPaymentRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Register a payment for a consultation (cash, card, insurance). Creates or updates the payment record."""
+
+    consultation = ensure_same_clinic(
+        db.query(Consultation).filter(Consultation.id == consultation_id).first(), current_user
+    )
+    if not consultation:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Consultation not found")
+
+    # Check permissions: doctor can only register payment for their own consultations
+    if (
+        current_user.is_medical_professional
+        and consultation.doctor_id != current_user.id
+        and not has_perm(current_user, "consultations.manage")
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Not authorized to register payment for this consultation",
+        )
+
+    # Find or create payment record
+    payment = db.query(Payment).filter(Payment.consultation_id == consultation_id).first()
+    if payment:
+        payment.method = payload.method
+        payment.status = PaymentStatus.COMPLETED
+        if payload.amount is not None:
+            payment.amount = payload.amount
+        if not payment.completed_at:
+            payment.completed_at = datetime.utcnow()
+    else:
+        payment = Payment(
+            consultation_id=consultation_id,
+            amount=payload.amount if payload.amount is not None else (float(consultation.price) if consultation.price else 0),
+            clinic_id=consultation.clinic_id,
+            method=payload.method,
+            currency="EUR",
+            status=PaymentStatus.COMPLETED,
+            completed_at=datetime.utcnow(),
+        )
+        db.add(payment)
+
+    # Mark consultation as confirmed if pending
+    if consultation.status == ConsultationStatus.PENDING:
+        consultation.status = ConsultationStatus.CONFIRMED
+
+    db.commit()
+    db.refresh(payment)
+
+    return payment
 
 
 @router.put("/consultations/{consultation_id}", response_model=ConsultationSchema)

@@ -1,0 +1,79 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "Sistema de facturación — Telemed",
+    "output": "docs/billing-system.html",
+    "quality_profile": "showcase",
+    "views": [
+      {
+        "id": "patient-payment",
+        "label": "Cobro al paciente",
+        "focus": ["booking", "stripe-checkout", "webhook", "payment-completed", "invoice-patient"],
+        "note": "El paciente reserva y paga la consulta; la clínica emite factura."
+      },
+      {
+        "id": "doctor-settlement",
+        "label": "Liquidación al médico",
+        "focus": ["payment-completed", "settlements", "self-invoice", "pay-doctor"],
+        "note": "Al final del mes se calcula la comisión de cada médico y se genera la autofactura."
+      }
+    ]
+  },
+  "lanes": [
+    { "id": "external", "label": "Externo" },
+    { "id": "platform", "label": "Plataforma" },
+    { "id": "clinic", "label": "Clínica" }
+  ],
+  "phases": [
+    { "id": "booking", "label": "Reserva y pago", "fromCol": 0, "toCol": 1 },
+    { "id": "invoicing", "label": "Facturación", "fromCol": 2, "toCol": 2 },
+    { "id": "settlement", "label": "Liquidación", "fromCol": 3, "toCol": 4 }
+  ],
+  "mainPath": ["booking", "stripe-checkout", "webhook", "payment-completed", "invoice-patient", "settlements", "self-invoice"],
+  "nodes": [
+    { "id": "booking", "lane": "external", "col": 0, "width": 90, "type": "frontend", "label": "Reserva", "sublabel": "paciente" },
+    { "id": "stripe-checkout", "lane": "external", "col": 1, "width": 90, "type": "external", "label": "Stripe", "sublabel": "pago tarjeta" },
+    { "id": "webhook", "lane": "platform", "col": 1, "width": 80, "type": "backend", "label": "Webhook", "sublabel": "confirmación" },
+    { "id": "payment-completed", "lane": "platform", "col": 2, "width": 100, "type": "database", "label": "Pago OK", "sublabel": "consulta confirmada" },
+    { "id": "invoice-patient", "lane": "clinic", "col": 2, "width": 90, "type": "backend", "label": "Factura", "sublabel": "al paciente" },
+    { "id": "settlements", "lane": "clinic", "col": 3, "width": 110, "type": "backend", "label": "Liquidación", "sublabel": "mensual por médico" },
+    { "id": "self-invoice", "lane": "clinic", "col": 4, "width": 90, "type": "external", "label": "Autofactura", "sublabel": "base menos IRPF" },
+    { "id": "pay-doctor", "lane": "clinic", "col": 5, "width": 90, "type": "frontend", "label": "Pago", "sublabel": "al médico" }
+  ],
+  "edges": [
+    { "from": "booking", "to": "stripe-checkout", "label": "crear sesión", "variant": "emphasis" },
+    { "from": "stripe-checkout", "to": "webhook", "label": "webhook", "variant": "emphasis" },
+    { "from": "webhook", "to": "payment-completed", "label": "marcar pagado", "variant": "emphasis" },
+    { "from": "payment-completed", "to": "invoice-patient", "label": "emitir", "variant": "emphasis" },
+    { "from": "invoice-patient", "to": "settlements", "label": "acumular", "variant": "emphasis" },
+    { "from": "settlements", "to": "self-invoice", "label": "generar", "variant": "emphasis" },
+    { "from": "self-invoice", "to": "pay-doctor", "label": "pagar" }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "Dinero que entra — paciente → clínica",
+      "items": [
+        "El paciente paga con tarjeta vía Stripe; el webhook confirma el pago",
+        "La clínica emite PatientInvoice al paciente (o a la aseguradora con copago)"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Liquidación — clínica → médico",
+      "items": [
+        "Settlements agrupa pagos por mes y aplica el % de comisión del médico",
+        "Se genera SelfInvoice mensual: base menos IRPF = importe a pagar"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "Casos especiales",
+      "items": [
+        "Bono prepagado consume sesiones sin factura adicional",
+        "Pago en efectivo se registra manualmente; seguros dividen factura"
+      ]
+    }
+  ]
+}
