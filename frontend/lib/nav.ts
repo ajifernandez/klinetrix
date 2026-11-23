@@ -81,6 +81,7 @@ const PLATFORM: NavSection[] = [
       { label: 'Datos fiscales', href: '/superadmin/issuer', icon: IconBuilding },
       { label: 'Emulación', href: '/superadmin/impersonate', icon: IconMask },
       { label: 'Tickets soporte', href: '/superadmin/support', icon: IconMail },
+      { label: 'Estado del sistema', href: '/superadmin/status', icon: IconActivity },
     ],
   },
 ]

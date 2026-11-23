@@ -1,6 +1,6 @@
 # PLAN DE ACCIÓN EJECUTABLE
 
-**Fecha:** 23 de noviembre de 2026 (actualizado post-P2-24, 35 tareas completadas)
+**Fecha:** 23 de noviembre de 2026 (actualizado post-P2-27, 38 tareas completadas)
 
 ---
 
@@ -632,8 +632,8 @@
 |-----------|--------|-----------------|---------|--------|
 | P0 | 5 tareas | ~10-14 horas | Demo comercial viable | ✅ 5/5 completadas |
 | P1 | 6 tareas | ~13-18 horas | Capacidad de cobrar | ✅ 6/6 completadas |
-| P2 | 26 tareas | ~44-54 horas | Crecimiento, retención, escalabilidad, catálogo completo, protección anti-bot, conversión de trial, transparencia de consumo, soporte visible, migración de datos, onboarding, webhook Stripe, dashboard SaaS, modo oscuro, emails profesionales, panel de soporte, audit log mejorado, consentimiento explícito, trial de add-on individual y datos fiscales obligatorios | ✅ 26/26 completadas |
-| **Total** | **37 tareas** | **~68-102 horas** | **Producto comercialmente viable, listo para producción con onboarding autónomo, visibilidad total de negocio, experiencia de usuario completa, soporte integrado, cumplimiento RGPD reforzado, emails profesionales, trial de add-on individual y validación fiscal antes de cobrar** | ✅ **37/37 completadas** |
+| P2 | 27 tareas | ~44-54 horas | Crecimiento, retención, escalabilidad, catálogo completo, protección anti-bot, conversión de trial, transparencia de consumo, soporte visible, migración de datos, onboarding, webhook Stripe, dashboard SaaS, modo oscuro, emails profesionales, panel de soporte, audit log mejorado, consentimiento explícito, trial de add-on individual, datos fiscales obligatorios, status page pública | ✅ 27/27 completadas |
+| **Total** | **38 tareas** | **~68-102 horas** | **Producto comercialmente viable, listo para producción con onboarding autónomo, visibilidad total de negocio, experiencia de usuario completa, soporte integrado, cumplimiento RGPD reforzado, emails profesionales, trial de add-on individual, validación fiscal antes de cobrar y status page pública** | ✅ **38/38 completadas** |
 
 ---
 
@@ -641,7 +641,7 @@
 
 1. ✅ **Semana 1:** P0-1 a P0-5 (landing, Stripe, seed, email, video) → Demo viable
 2. ✅ **Semana 2:** P1-1 a P1-6 (gating, webhook, scheduler, upgrade, trial, emails) → Cobro viable
-3. ✅ **Semana 3:** P2-1 a P2-26 (seguridad, RGPD, tracking, pagos paciente, analytics, precios, Redis, catálogo add-ons, CAPTCHA, trial reminders, addon_usage UI, soporte visible, import CSV, onboarding docs, dashboard SaaS, modo oscuro, emails profesionales, panel de soporte, audit log mejorado, consentimiento explícito, trial de add-on individual, datos fiscales obligatorios) → Producto maduro, escalable, protegido, con onboarding autónomo, visibilidad total de negocio, soporte integrado, cumplimiento RGPD reforzado, capacidad de probar add-ons individuales y validación fiscal antes de cobrar
+3. ✅ **Semana 3:** P2-1 a P2-27 (seguridad, RGPD, tracking, pagos paciente, analytics, precios, Redis, catálogo add-ons, CAPTCHA, trial reminders, addon_usage UI, soporte visible, import CSV, onboarding docs, dashboard SaaS, modo oscuro, emails profesionales, panel de soporte, audit log mejorado, consentimiento explícito, trial de add-on individual, datos fiscales obligatorios, status page) → Producto maduro, escalable, protegido, con onboarding autónomo, visibilidad total de negocio, soporte integrado, cumplimiento RGPD reforzado, capacidad de probar add-ons individuales, validación fiscal antes de cobrar y transparencia operativa
 4. ✅ **Post-plan:** P2-17 (configurar STRIPE_WEBHOOK_SECRET real en Stripe dashboard) → Webhook funcional en producción
 
 ---
@@ -1185,6 +1185,49 @@ Cada tarjeta tiene icono SVG inline, hover con borde azul y sombra, y diseño re
 
 ---
 
+## P2-27: Status page pública ✅ IMPLEMENTADO
+
+**Impacto:** Sin status page, las clínicas no tienen visibilidad del estado de los servicios. Cuando algo falla, no saben si es un problema de Telemed o de su conexión — generan llamadas de soporte innecesarias y pierden confianza. Una status page pública es estándar en SaaS y transmite profesionalidad.
+**Archivos:** `backend/app/models/extras.py`, `backend/app/api/monitoring.py`, `frontend/app/status/page.tsx` (nueva), `frontend/app/superadmin/status/page.tsx` (nueva), `frontend/lib/nav.ts`, `frontend/app/page.tsx`
+**Tiempo estimado:** 2 horas → **Completado**
+
+**Lo implementado:**
+
+1. **Modelo `StatusIncident`** (`extras.py`) — tabla con `title`, `description`, `service`, `severity`, `status`, `started_at`, `updated_at`, `resolved_at`. Permite registrar incidencias con historial completo.
+
+2. **Backend — 4 nuevos endpoints** (`monitoring.py`):
+   - `GET /monitoring/status` — estado detallado de 6 servicios (DB, Backend API, Redis, Email, Stripe, Jitsi) con estado general, incidencias activas y uptime 30 días.
+   - `GET /monitoring/status/incidents` — lista pública de incidencias (incluyendo resueltas).
+   - `POST /monitoring/status/incidents` — crear incidente (solo it_admin/superuser).
+   - `PATCH /monitoring/status/incidents/{id}` — actualizar estado de incidente (solo it_admin/superuser).
+
+3. **Página pública `/status`** (276 líneas) — estado en tiempo real con:
+   - Indicador general con color (operativo, degradado, interrupción parcial, interrupción mayor)
+   - Disponibilidad 30 días calculada a partir de incidencias resueltas
+   - Lista de 6 servicios con estado individual
+   - Incidencias activas destacadas con badges de estado y severidad
+   - Historial completo de incidencias
+   - Auto-refresh cada 30 segundos
+   - Modo oscuro soportado
+
+4. **Panel de gestión `/superadmin/status`** (392 líneas) — para el IT admin:
+   - Vista del estado general y servicios
+   - Formulario para crear incidencias (título, descripción, servicio, severidad, estado)
+   - Cambio de estado inline con select (investigating → identified → monitoring → resolved)
+   - Incidencias activas y resueltas separadas
+   - Enlace a la página pública
+
+5. **Navegación** — "Estado del sistema" en el sidebar del superadmin y en el footer de la landing page.
+
+**Comportamiento:**
+- La página pública es accesible sin login — cualquier persona puede ver el estado.
+- Solo el IT admin puede crear y actualizar incidencias.
+- El estado general se calcula automáticamente: error en cualquier servicio → major_outage, incidencias activas → degraded, servicios degradados → partial_outage, todo OK → operational.
+- El uptime se calcula restando el tiempo de incidencias resueltas de los últimos 30 días.
+- Al marcar un incidente como "resolved", se registra automáticamente `resolved_at`.
+
+---
+
 ## PRÓXIMOS PASOS (fuera del plan original)
 
 Los siguientes items se han identificado como mejoras post-plan que no bloquean demos ni ventas:
@@ -1206,6 +1249,7 @@ Los siguientes items se han identificado como mejoras post-plan que no bloquean 
 | P2 | ✅ Consentimiento explícito — P2-24: validación antes de crear historia clínica + endpoint de check | Blindaje legal |
 | P2 | ✅ Trial de add-on individual — P2-25: activar cualquier add-on durante 14 días desde /superadmin/clinics/{id} con badge de días restantes y botón de revocar | Demo de add-ons |
 | P2 | ✅ Datos fiscales obligatorios para upgrade — P2-26: panel de datos fiscales en /superadmin/clinics/{id} con validación antes de asignar plan de pago (superadmin y self-service) | Cumplimiento legal |
+| P2 | ✅ Status page pública — P2-27: página /status con estado en tiempo real de 6 servicios, historial de incidencias, uptime 30 días y panel de gestión en /superadmin/status | Transparencia operativa |
 
 ### Mejoras futuras (no bloquean demos ni ventas)
 

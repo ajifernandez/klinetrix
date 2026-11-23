@@ -71,3 +71,20 @@ class WhatsappBroadcast(Base):
     failed = Column(Integer, default=0)
     message = Column(Text, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow, index=True)
+
+
+class StatusIncident(Base):
+    """Public status page incident: records outages, maintenance, and resolved issues."""
+    __tablename__ = "status_incidents"
+
+    id = Column(Integer, primary_key=True)
+    title = Column(String(200), nullable=False)
+    description = Column(Text, nullable=False)
+    service = Column(String(50), nullable=False, index=True)  # backend, database, email, jitsi, stripe, all
+    severity = Column(String(20), nullable=False, default="minor")  # minor, major, critical, maintenance
+    status = Column(String(20), nullable=False, default="investigating", index=True)
+    # investigating, identified, monitoring, resolved
+    started_at = Column(DateTime, nullable=False, default=datetime.utcnow, index=True)
+    updated_at = Column(DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
+    resolved_at = Column(DateTime, nullable=True)
+    created_by_id = Column(Integer, ForeignKey("users.id"), nullable=True)
