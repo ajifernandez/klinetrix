@@ -335,7 +335,7 @@ function Details({ item, doctors, addons, onClose, onChanged, onReload }: { item
               <Button size="sm" variant="secondary" disabled={act.busy}
                 onClick={() => act.run(async () => { const r = await api<any[]>(`/clinic/invoices/from-consultation/${item.id}`, { method: 'POST' }); setMsg(r.length ? 'Factura emitida: ' + r.map((i) => `${i.number} (${money(i.total)})${i.status === 'paid' && !i.total ? ' · bonificada' : ''}`).join(' + ') : 'Sesión descontada del bono del paciente.'); onReload() })}>
                 Facturar {money(item.price)}</Button>
-              <InvoiceAndPayModal consultationId={item.id} price={item.price} onMsg={setMsg} onReload={onReload} />
+              <InvoiceAndPayModal consultationId={item.id} price={item.price} onMsg={setMsg} onReload={onReload} defaultMethod={item.payment_method} />
             </div>
           </div>
         )}
@@ -548,9 +548,9 @@ function SpecialtyView({ days, items, doctors, onSelect }: { days: Date[]; items
   )
 }
 
-function InvoiceAndPayModal({ consultationId, price, onMsg, onReload }: { consultationId: number; price: number; onMsg: (m: string) => void; onReload: () => void }) {
+function InvoiceAndPayModal({ consultationId, price, onMsg, onReload, defaultMethod }: { consultationId: number; price: number; onMsg: (m: string) => void; onReload: () => void; defaultMethod?: string }) {
   const [open, setOpen] = useState(false)
-  const [method, setMethod] = useState('cash')
+  const [method, setMethod] = useState(defaultMethod || 'cash')
   const [priceOverride, setPriceOverride] = useState('')
   const [notes, setNotes] = useState('')
   const act = useAction()
