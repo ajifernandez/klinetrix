@@ -1686,34 +1686,51 @@ def invoice_pdf(invoice_id: int, user: User = Depends(require_perm("billing.view
                     headers={"Content-Disposition": f"inline; filename={inv.number}.pdf"})
 
 
-def _email_invoice(db: Session, inv: PatientInvoice, quiet: bool = False) -> bool:
+def _email_invoice_to(db: Session, inv: PatientInvoice, to_email: str, quiet: bool = False) -> bool:
+    """Send invoice PDF to a specific email address."""
     from app.services.email import get_email_service
 
+    if not to_email:
+        if quiet:
+            return False
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Email de destino vacío")
+    clinic = db.query(Clinic).filter(Clinic.id == inv.clinic_id).first()
+    svc = get_email_service()
+    try:
+        svc.send_patient_invoice(to_email, inv.patient.full_name or "", clinic.name if clinic else "", inv.number, float(inv.total), patient_invoice_pdf(db, inv))
+        return True
+    except Exception as exc:  # noqa: BLE001
+        if quiet:
+            print(f"Invoice email failed for {inv.number} to {to_email}: {exc}")
+            return False
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, detail=f"No se pudo enviar el email: {exc}")
+
+
+def _email_invoice(db: Session, inv: PatientInvoice, quiet: bool = False) -> bool:
+    """Send invoice PDF to the patient's email (legacy, used by auto-email)."""
     to = inv.patient.email if inv.patient else None
     if not to:
         if quiet:
             return False
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="El paciente no tiene email")
-    clinic = db.query(Clinic).filter(Clinic.id == inv.clinic_id).first()
-    svc = get_email_service()
-    try:
-        svc.send_patient_invoice(to, inv.patient.full_name or "", clinic.name if clinic else "", inv.number, float(inv.total), patient_invoice_pdf(db, inv))
-        return True
-    except Exception as exc:  # noqa: BLE001
-        if quiet:
-            print(f"Invoice email failed for {inv.number}: {exc}")
-            return False
-        raise HTTPException(status.HTTP_502_BAD_GATEWAY, detail=f"No se pudo enviar el email: {exc}")
+    return _email_invoice_to(db, inv, to, quiet)
+
+
+class SendInvoiceIn(BaseModel):
+    emails: list[str] = Field(min_length=1, max_length=10)
 
 
 @router.post("/invoices/{invoice_id}/send")
-def send_invoice(invoice_id: int, user: User = Depends(require_perm("billing.manage")), db: Session = Depends(get_db)):
-    """E-mail the invoice (PDF attached) to the patient."""
+def send_invoice(invoice_id: int, payload: SendInvoiceIn, user: User = Depends(require_perm("billing.manage")), db: Session = Depends(get_db)):
+    """E-mail the invoice (PDF attached) to one or more email addresses."""
     inv = ensure_same_clinic(db.query(PatientInvoice).filter(PatientInvoice.id == invoice_id).first(), user)
     if inv.payer_type != "patient":
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Solo se envían por email las facturas a pacientes")
-    _email_invoice(db, inv)
-    return {"sent": True, "to": inv.patient.email}
+    sent_to = []
+    for email in payload.emails:
+        if _email_invoice_to(db, inv, email, quiet=True):
+            sent_to.append(email)
+    return {"sent": True, "to": sent_to}
 
 
 # ─── Prepaid packages (bonos) ──────────────────────────────────────────────
