@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.models.history import ClinicalRecord
 
-FIELDS = ("chief_complaint", "background", "assessment", "plan", "allergies", "medications")
+FIELDS = ("chief_complaint", "background", "assessment", "plan", "allergies", "medications", "custom_fields")
 
 
 def record_hash(r: ClinicalRecord) -> str:

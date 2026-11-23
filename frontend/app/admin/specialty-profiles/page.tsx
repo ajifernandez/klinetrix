@@ -28,6 +28,12 @@ interface NoteField {
   type: 'input' | 'textarea'
   /** Visual layout: 'full' = ancho completo, 'half' = 2 columnas, 'third' = 3 columnas */
   layout: 'full' | 'half' | 'third'
+  /** How many grid rows this field spans (1-4) */
+  row_span?: number
+  /** How many grid columns this field spans (1-2) */
+  col_span?: number
+  /** true if this is a custom field not in NOTE_FIELD_OPTIONS */
+  is_custom?: boolean
 }
 
 interface LayoutConfig {
@@ -317,73 +323,28 @@ export default function SpecialtyProfilesPage() {
 // ─── Profile Editor Modal ────────────────────────────────────────────────────
 
 function renderPreviewFields(fields: NoteField[]) {
-  const groups: NoteField[][] = []
-  let currentGroup: NoteField[] = []
-  let currentLayout: string = ''
-
-  for (const field of fields) {
-    const layout = field.layout || 'full'
-    if (layout === 'full') {
-      if (currentGroup.length > 0) {
-        groups.push(currentGroup)
-        currentGroup = []
-        currentLayout = ''
-      }
-      groups.push([field])
-    } else {
-      if (layout !== currentLayout && currentGroup.length > 0) {
-        groups.push(currentGroup)
-        currentGroup = []
-        currentLayout = layout
-      }
-      currentLayout = layout
-      currentGroup.push(field)
-    }
-  }
-  if (currentGroup.length > 0) {
-    groups.push(currentGroup)
-  }
-
+  // Render fields in a CSS grid respecting row_span and col_span
   return (
-    <div className="space-y-2">
-      {groups.map((group, gi) => {
-        const first = group[0]
-        const layout = first.layout || 'full'
-        const isRow = layout !== 'full'
-        const colSpan = layout === 'half' ? 2 : 3
-
-        if (isRow) {
-          return (
-            <div key={gi} className={`grid grid-cols-1 md:grid-cols-${colSpan} gap-2`}>
-              {group.map((f) => (
-                <div key={f.field}>
-                  <label className="block text-xs font-medium text-surface-600 mb-1">
-                    {f.label} {f.required && <span className="text-danger-500">*</span>}
-                  </label>
-                  {f.type === 'textarea' ? (
-                    <div className="h-10 bg-white border border-surface-200 rounded-md" />
-                  ) : (
-                    <div className="h-7 bg-white border border-surface-200 rounded-md" />
-                  )}
-                </div>
-              ))}
-            </div>
-          )
-        } else {
-          const f = first
-          return (
-            <div key={gi}>
-              <label className="block text-xs font-medium text-surface-600 mb-1">
-                {f.label} {f.required && <span className="text-danger-500">*</span>}
-              </label>
-              {f.type === 'textarea' ? (
-                <div className="h-12 bg-white border border-surface-200 rounded-md" />
-              ) : (
-                <div className="h-7 bg-white border border-surface-200 rounded-md" />
-              )}
-            </div>
-          )
-        }
+    <div className="grid grid-cols-1 md:grid-cols-2 gap-2" style={{ gridTemplateRows: 'repeat(4, minmax(0, auto))' }}>
+      {fields.map((f) => {
+        const rowSpan = f.row_span || 1
+        const colSpan = f.col_span || 1
+        return (
+          <div
+            key={f.field}
+            style={{ gridRow: `span ${rowSpan}`, gridColumn: colSpan === 2 ? 'span 2' : `span ${colSpan}` }}
+          >
+            <label className="block text-xs font-medium text-surface-600 mb-1">
+              {f.label || '(sin nombre)'} {f.required && <span className="text-danger-500">*</span>}
+              {f.is_custom && <span className="text-purple-400 ml-1">(custom)</span>}
+            </label>
+            {f.type === 'textarea' ? (
+              <div className="h-10 bg-white border border-surface-200 rounded-md" />
+            ) : (
+              <div className="h-7 bg-white border border-surface-200 rounded-md" />
+            )}
+          </div>
+        )
       })}
     </div>
   )
@@ -436,6 +397,58 @@ function ProfileEditor({ profile, onSave, onClose }: {
     setLayout(prev => ({
       ...prev,
       note_fields: prev.note_fields.map(f => f.field === field ? { ...f, layout: layoutType } : f),
+    }))
+  }
+
+  const setFieldRowSpan = (field: string, rowSpan: number) => {
+    setLayout(prev => ({
+      ...prev,
+      note_fields: prev.note_fields.map(f => f.field === field ? { ...f, row_span: rowSpan } : f),
+    }))
+  }
+
+  const setFieldColSpan = (field: string, colSpan: number) => {
+    setLayout(prev => ({
+      ...prev,
+      note_fields: prev.note_fields.map(f => f.field === field ? { ...f, col_span: colSpan } : f),
+    }))
+  }
+
+  const setFieldLabel = (field: string, label: string) => {
+    setLayout(prev => ({
+      ...prev,
+      note_fields: prev.note_fields.map(f => f.field === field ? { ...f, label } : f),
+    }))
+  }
+
+  const setFieldType = (field: string, type: 'input' | 'textarea') => {
+    setLayout(prev => ({
+      ...prev,
+      note_fields: prev.note_fields.map(f => f.field === field ? { ...f, type } : f),
+    }))
+  }
+
+  const addCustomField = () => {
+    // Generate a unique field key
+    const base = 'custom_field'
+    let i = layout.note_fields.filter(f => f.is_custom).length + 1
+    let fieldKey = `${base}_${i}`
+    while (layout.note_fields.some(f => f.field === fieldKey)) {
+      i++
+      fieldKey = `${base}_${i}`
+    }
+    setLayout(prev => ({
+      ...prev,
+      note_fields: [...prev.note_fields, {
+        field: fieldKey,
+        label: '',
+        required: false,
+        type: 'textarea',
+        layout: 'full',
+        row_span: 1,
+        col_span: 1,
+        is_custom: true,
+      }],
     }))
   }
 
@@ -516,23 +529,36 @@ function ProfileEditor({ profile, onSave, onClose }: {
             ))}
           </div>
 
-          {/* Form fields tab — selected fields (draggable) + unselected below */}
+          {/* Form fields tab — selected fields (draggable) + unselected below + custom fields */}
           {tab === 'form' && (
             <div className="space-y-4">
               <p className="text-xs text-surface-500">
-                Arrastra los campos para reordenarlos. Activa los campos que quieras mostrar en el formulario.
+                Arrastra los campos para reordenarlos. Configura el tamaño de cada campo en el grid (filas y columnas).
+                Puedes añadir campos personalizados que no están en la lista estándar.
               </p>
 
               {/* Selected fields — draggable */}
               <div className="space-y-1">
-                <div className="text-xs font-medium text-surface-700 mb-1">Campos activos (arrastra para reordenar)</div>
+                <div className="flex items-center justify-between mb-1">
+                  <div className="text-xs font-medium text-surface-700">Campos activos (arrastra para reordenar)</div>
+                  <button
+                    onClick={addCustomField}
+                    className="text-xs text-brand-600 hover:text-brand-800 font-medium flex items-center gap-1"
+                    title="Añadir un campo personalizado"
+                  >
+                    <IconPlus className="w-3 h-3" />
+                    Campo personalizado
+                  </button>
+                </div>
                 {layout.note_fields.length === 0 && (
                   <div className="text-xs text-surface-400 italic">Ningún campo seleccionado</div>
                 )}
                 {layout.note_fields.map((fieldConfig, index) => {
                   const option = NOTE_FIELD_OPTIONS.find(o => o.field === fieldConfig.field)
-                  if (!option) return null
+                  const isCustom = fieldConfig.is_custom || !option
                   const isDragging = draggingKey === 'note_fields' && dragIndex === index
+                  const fieldRowSpan = fieldConfig.row_span || 1
+                  const fieldColSpan = fieldConfig.col_span || 1
                   return (
                     <div
                       key={fieldConfig.field}
@@ -540,64 +566,126 @@ function ProfileEditor({ profile, onSave, onClose }: {
                       onDragStart={() => onDragStart('note_fields', index)}
                       onDragOver={(e) => onDragOver(e, 'note_fields', index)}
                       onDragEnd={onDragEnd}
-                      className={`flex items-center gap-3 p-3 rounded-lg border cursor-grab active:cursor-grabbing transition-colors ${
-                        isDragging ? 'border-brand-400 bg-brand-100 ring-2 ring-brand-300' : 'border-brand-200 bg-brand-50'
+                      className={`flex flex-col gap-2 p-3 rounded-lg border cursor-grab active:cursor-grabbing transition-colors ${
+                        isDragging ? 'border-brand-400 bg-brand-100 ring-2 ring-brand-300' : isCustom
+                          ? 'border-purple-200 bg-purple-50'
+                          : 'border-brand-200 bg-brand-50'
                       }`}
                     >
-                      <div className="text-surface-400 cursor-grab select-none">
-                        <svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor">
-                          <circle cx="5" cy="2" r="1.5"/><circle cx="9" cy="2" r="1.5"/>
-                          <circle cx="5" cy="7" r="1.5"/><circle cx="9" cy="7" r="1.5"/>
-                          <circle cx="5" cy="12" r="1.5"/><circle cx="9" cy="12" r="1.5"/>
-                        </svg>
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <div className="text-sm font-medium text-surface-900">{fieldConfig.label}</div>
-                        <div className="text-xs text-surface-500">{option.type === 'textarea' ? 'Texto largo' : 'Texto corto'}</div>
-                      </div>
-                      <div className="flex items-center gap-2 flex-shrink-0">
-                        {/* Layout selector */}
-                        <div className="flex gap-1">
-                          {LAYOUT_OPTIONS.map((lo) => {
-                            const IconComp = lo.icon
-                            const isActive = fieldConfig.layout === lo.value
-                            return (
-                              <button
-                                key={lo.value}
-                                onClick={() => setFieldLayout(option.field, lo.value)}
-                                title={lo.label}
-                                className={`p-1.5 rounded transition-colors ${isActive ? 'bg-brand-600 text-white' : 'bg-surface-100 text-surface-500 hover:bg-surface-200'}`}
-                              >
-                                <IconComp className="w-3.5 h-3.5" />
-                              </button>
-                            )
-                          })}
+                      <div className="flex items-center gap-3">
+                        <div className="text-surface-400 cursor-grab select-none">
+                          <svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor">
+                            <circle cx="5" cy="2" r="1.5"/><circle cx="9" cy="2" r="1.5"/>
+                            <circle cx="5" cy="7" r="1.5"/><circle cx="9" cy="7" r="1.5"/>
+                            <circle cx="5" cy="12" r="1.5"/><circle cx="9" cy="12" r="1.5"/>
+                          </svg>
                         </div>
-                        <label className="flex items-center gap-1 text-xs text-surface-600 cursor-pointer whitespace-nowrap">
-                          <input
-                            type="checkbox"
-                            checked={fieldConfig.required}
-                            onChange={(e) => setFieldRequired(option.field, e.target.checked)}
-                            className="w-3 h-3"
-                          />
-                          Obligatorio
-                        </label>
-                        <button
-                          onClick={() => toggleNoteField(option.field)}
-                          className="p-1 text-danger-400 hover:text-danger-600"
-                          title="Quitar campo"
-                        >
-                          <IconX className="w-4 h-4" />
-                        </button>
+                        <div className="flex-1 min-w-0">
+                          {isCustom ? (
+                            <input
+                              type="text"
+                              value={fieldConfig.label}
+                              onChange={(e) => setFieldLabel(fieldConfig.field, e.target.value)}
+                              placeholder="Nombre del campo..."
+                              className="text-sm font-medium text-surface-900 bg-transparent border-b border-surface-300 focus:border-brand-600 outline-none w-full"
+                            />
+                          ) : (
+                            <div className="text-sm font-medium text-surface-900">{fieldConfig.label}</div>
+                          )}
+                          <div className="text-xs text-surface-500">
+                            {isCustom ? 'Campo personalizado' : (option?.type === 'textarea' ? 'Texto largo' : 'Texto corto')}
+                            {' · '}
+                            {fieldRowSpan}×{fieldColSpan}
+                            {fieldRowSpan > 1 || fieldColSpan > 1 ? ` (ocupa ${fieldRowSpan} fila${fieldRowSpan>1?'s':''} × ${fieldColSpan} col${fieldColSpan>1?'s':''})` : ''}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2 flex-shrink-0">
+                          {/* Layout selector */}
+                          <div className="flex gap-1">
+                            {LAYOUT_OPTIONS.map((lo) => {
+                              const IconComp = lo.icon
+                              const isActive = fieldConfig.layout === lo.value
+                              return (
+                                <button
+                                  key={lo.value}
+                                  onClick={() => setFieldLayout(fieldConfig.field, lo.value)}
+                                  title={lo.label}
+                                  className={`p-1.5 rounded transition-colors ${isActive ? 'bg-brand-600 text-white' : 'bg-surface-100 text-surface-500 hover:bg-surface-200'}`}
+                                >
+                                  <IconComp className="w-3.5 h-3.5" />
+                                </button>
+                              )
+                            })}
+                          </div>
+                          {/* Row span selector */}
+                          <div className="flex items-center gap-1">
+                            <span className="text-xs text-surface-500">Filas:</span>
+                            <select
+                              value={fieldRowSpan}
+                              onChange={(e) => setFieldRowSpan(fieldConfig.field, Number(e.target.value))}
+                              className="text-xs border border-surface-200 rounded px-1 py-0.5 bg-white"
+                            >
+                              {[1, 2, 3, 4].map(n => (
+                                <option key={n} value={n}>{n}</option>
+                              ))}
+                            </select>
+                          </div>
+                          {/* Col span selector */}
+                          <div className="flex items-center gap-1">
+                            <span className="text-xs text-surface-500">Cols:</span>
+                            <select
+                              value={fieldColSpan}
+                              onChange={(e) => setFieldColSpan(fieldConfig.field, Number(e.target.value))}
+                              className="text-xs border border-surface-200 rounded px-1 py-0.5 bg-white"
+                            >
+                              {[1, 2].map(n => (
+                                <option key={n} value={n}>{n}</option>
+                              ))}
+                            </select>
+                          </div>
+                          {/* Type selector for custom fields */}
+                          {isCustom && (
+                            <select
+                              value={fieldConfig.type}
+                              onChange={(e) => setFieldType(fieldConfig.field, e.target.value as 'input' | 'textarea')}
+                              className="text-xs border border-surface-200 rounded px-1 py-0.5 bg-white"
+                            >
+                              <option value="input">Texto corto</option>
+                              <option value="textarea">Texto largo</option>
+                            </select>
+                          )}
+                          <label className="flex items-center gap-1 text-xs text-surface-600 cursor-pointer whitespace-nowrap">
+                            <input
+                              type="checkbox"
+                              checked={fieldConfig.required}
+                              onChange={(e) => setFieldRequired(fieldConfig.field, e.target.checked)}
+                              className="w-3 h-3"
+                            />
+                            Obligatorio
+                          </label>
+                          <button
+                            onClick={() => {
+                              if (isCustom) {
+                                setLayout(prev => ({ ...prev, note_fields: prev.note_fields.filter(f => f.field !== fieldConfig.field) }))
+                              } else {
+                                toggleNoteField(fieldConfig.field)
+                              }
+                            }}
+                            className="p-1 text-danger-400 hover:text-danger-600"
+                            title="Quitar campo"
+                          >
+                            <IconX className="w-4 h-4" />
+                          </button>
+                        </div>
                       </div>
                     </div>
                   )
                 })}
               </div>
 
-              {/* Unselected fields */}
+              {/* Unselected standard fields */}
               <div className="space-y-1 pt-2 border-t border-surface-200">
-                <div className="text-xs font-medium text-surface-700 mb-1">Campos disponibles</div>
+                <div className="text-xs font-medium text-surface-700 mb-1">Campos estándar disponibles</div>
                 {NOTE_FIELD_OPTIONS.filter(o => !layout.note_fields.some(f => f.field === o.field)).map((option) => (
                   <div
                     key={option.field}
@@ -615,6 +703,9 @@ function ProfileEditor({ profile, onSave, onClose }: {
                     </div>
                   </div>
                 ))}
+                {NOTE_FIELD_OPTIONS.filter(o => !layout.note_fields.some(f => f.field === o.field)).length === 0 && (
+                  <div className="text-xs text-surface-400 italic">Todos los campos estándar están activos</div>
+                )}
               </div>
             </div>
           )}
