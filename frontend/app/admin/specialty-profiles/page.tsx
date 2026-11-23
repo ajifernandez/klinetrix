@@ -288,7 +288,7 @@ export default function SpecialtyProfilesPage() {
         )}
       </div>
 
-      <Modal open={showNewModal} onClose={() => setShowNewModal(false)} title="Nuevo perfil de especialidad">
+      <Modal open={showNewModal} onClose={() => setShowNewModal(false)} title="Nuevo perfil de especialidad" size="xl">
         <div className="space-y-4">
           <Input
             label="Nombre de la especialidad"
@@ -451,7 +451,7 @@ function ProfileEditor({ profile, onSave, onClose }: {
   }
 
   return (
-    <Modal open={true} onClose={onClose} title={`Perfil: ${profile.specialty}`}>
+    <Modal open={true} onClose={onClose} title={`Perfil: ${profile.specialty}`} size="xl">
       <div className="max-h-[80vh] overflow-y-auto">
         <div className="space-y-4">
           <Input
