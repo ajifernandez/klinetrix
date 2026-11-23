@@ -223,14 +223,14 @@ export default function AgendaView({ title, subtitle, own }: { title: string; su
         )}
       </Modal>
       {sel && <Details item={sel} doctors={doctors} addons={data.data?.addons || {}} onClose={() => setSel(null)}
-        onChanged={() => { setSel(null); data.reload() }} />}
+        onChanged={() => { setSel(null); data.reload() }} onReload={() => data.reload()} />}
       {create && <Create init={create} doctors={doctors} addons={data.data?.addons || {}} defaultDoctor={doctor} manage={manage}
         onClose={() => setCreate(null)} onDone={() => { setCreate(null); data.reload() }} />}
     </SidebarLayout>
   )
 }
 
-function Details({ item, doctors, addons, onClose, onChanged }: { item: AgendaItem; doctors: any[]; addons: any; onClose: () => void; onChanged: () => void }) {
+function Details({ item, doctors, addons, onClose, onChanged, onReload }: { item: AgendaItem; doctors: any[]; addons: any; onClose: () => void; onChanged: () => void; onReload: () => void }) {
   const { session } = useSession()
   const act = useAction()
   const [msg, setMsg] = useState('')
@@ -297,7 +297,7 @@ function Details({ item, doctors, addons, onClose, onChanged }: { item: AgendaIt
                 onClick={() => act.run(async () => {
                   await api(`/payments/consultations/${item.id}/register-payment`, { method: 'POST', json: { method: m, amount: item.price || undefined } })
                   setMsg(`Pago registrado: ${label}`)
-                  onChanged()
+                  onReload()
                 })}
               >{emoji} {label}</Button>
             ))}
@@ -313,9 +313,9 @@ function Details({ item, doctors, addons, onClose, onChanged }: { item: AgendaIt
             {can(session, 'billing.manage') && !item.invoiced && item.price != null && (
               <>
                 <Button size="sm" variant="secondary" disabled={act.busy}
-                  onClick={() => act.run(async () => { const r = await api<any[]>(`/clinic/invoices/from-consultation/${item.id}`, { method: 'POST' }); setMsg(r.length ? 'Factura emitida: ' + r.map((i) => `${i.number} (${money(i.total)})${i.status === 'paid' && !i.total ? ' · bonificada' : ''}`).join(' + ') : 'Sesión descontada del bono del paciente.') })}>
+                  onClick={() => act.run(async () => { const r = await api<any[]>(`/clinic/invoices/from-consultation/${item.id}`, { method: 'POST' }); setMsg(r.length ? 'Factura emitida: ' + r.map((i) => `${i.number} (${money(i.total)})${i.status === 'paid' && !i.total ? ' · bonificada' : ''}`).join(' + ') : 'Sesión descontada del bono del paciente.'); onReload() })}>
                   Facturar {money(item.price)}</Button>
-                <InvoiceAndPayModal consultationId={item.id} price={item.price} onMsg={setMsg} onChanged={onChanged} />
+                <InvoiceAndPayModal consultationId={item.id} price={item.price} onMsg={setMsg} onReload={onReload} />
               </>
             )}
             {item.room_url && <a href={item.room_url} target="_blank" rel="noreferrer"><Button size="sm" variant="secondary">Sala de vídeo</Button></a>}
@@ -505,7 +505,7 @@ function SpecialtyView({ days, items, doctors, onSelect }: { days: Date[]; items
   )
 }
 
-function InvoiceAndPayModal({ consultationId, price, onMsg, onChanged }: { consultationId: number; price: number; onMsg: (m: string) => void; onChanged: () => void }) {
+function InvoiceAndPayModal({ consultationId, price, onMsg, onReload }: { consultationId: number; price: number; onMsg: (m: string) => void; onReload: () => void }) {
   const [open, setOpen] = useState(false)
   const [method, setMethod] = useState('cash')
   const [priceOverride, setPriceOverride] = useState('')
@@ -519,7 +519,7 @@ function InvoiceAndPayModal({ consultationId, price, onMsg, onChanged }: { consu
     const r = await api(`/clinic/consultations/${consultationId}/invoice-and-pay`, { method: 'POST', json: body })
     onMsg(`${r.number} cobrada: ${money(r.total)} (${PAYMENT_METHODS.find(([m]) => m === method)?.[1] || method})`)
     setOpen(false)
-    onChanged()
+    onReload()
   })
 
   return (
