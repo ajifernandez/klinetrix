@@ -8,9 +8,9 @@ from alembic import op
 import sqlalchemy as sa
 
 revision = "add_insurance_coll"
-down_revision = "add_custom_fields_cr"
+down_revision = None
 branch_labels = None
-depends_on = None
+depends_on = ("add_custom_fields_cr", "add_payment_method")
 
 
 def upgrade():
