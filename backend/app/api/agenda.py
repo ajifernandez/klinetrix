@@ -389,47 +389,5 @@ def delete_block(bid: int, user: User = Depends(_agenda), db: Session = Depends(
     return {"detail": "deleted"}
 
 
-# ─── Calendar sync (add-on calendar_sync): private iCal feed per user ──────
-
-@router.get("/ical-link")
-def ical_link(user: User = Depends(_agenda), db: Session = Depends(get_db)):
-    import secrets
-
-    if not clinic_has_addon(db, user.clinic_id, "calendar_sync"):
-        raise HTTPException(status.HTTP_402_PAYMENT_REQUIRED, detail="La sincronización de calendarios es un add-on no contratado")
-    if not user.ical_token:
-        user.ical_token = secrets.token_urlsafe(24)
-        db.commit()
-    return {"path": f"/api/v1/agenda/ical/{user.ical_token}.ics"}
-
-
-@router.post("/ical-link/reset")
-def ical_reset(user: User = Depends(_agenda), db: Session = Depends(get_db)):
-    """Rotate the secret URL (revokes every calendar already subscribed)."""
-    user.ical_token = None
-    db.commit()
-    return ical_link(user, db)
-
-
-@router.get("/ical/{token}.ics")
-def ical_feed(token: str, db: Session = Depends(get_db)):
-    """Public by secret token (calendar apps cannot send auth headers). Own appointments, -30d .. +180d."""
-    from fastapi.responses import Response
-
-    user = db.query(User).filter(User.ical_token == token).first() if len(token) >= 20 else None
-    if not user or not user.is_active or not clinic_has_addon(db, user.clinic_id, "calendar_sync"):
-        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not found")
-    now = datetime.utcnow()
-    q = db.query(Consultation).options(joinedload(Consultation.patient)).filter(
-        Consultation.clinic_id == user.clinic_id, Consultation.scheduled_at >= now - timedelta(days=30),
-        Consultation.scheduled_at <= now + timedelta(days=180), Consultation.status.notin_(INACTIVE))
-    q = q.filter(Consultation.doctor_id == user.id)
-    esc = lambda s: (s or "").replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,").replace("\n", "\\n")  # noqa: E731
-    f = lambda d: d.strftime("%Y%m%dT%H%M%SZ")  # noqa: E731
-    lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Telemed//Agenda//ES", "CALSCALE:GREGORIAN", "X-WR-CALNAME:Agenda Telemed"]
-    for c in q.order_by(Consultation.scheduled_at).all():
-        lines += ["BEGIN:VEVENT", f"UID:consulta-{c.id}@telemed", f"DTSTAMP:{f(now)}", f"DTSTART:{f(c.scheduled_at)}", f"DTEND:{f(_end(c))}",
-                  f"SUMMARY:{esc((c.patient.full_name if c.patient else 'Paciente'))} — {esc(c.specialty)}",
-                  f"DESCRIPTION:{esc(c.reason_for_visit)}", "END:VEVENT"]
-    lines.append("END:VCALENDAR")
-    return Response("\r\n".join(lines) + "\r\n", media_type="text/calendar; charset=utf-8")
+# ─── Calendar sync (add-on calendar_sync) ────────────────────────────────────
+# Moved to: app/api/calendar_sync.py (router-level gating at /calendar-sync)

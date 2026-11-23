@@ -162,26 +162,35 @@ Add-ons (WhatsApp, etc.)
 
 ## 6. RECOMENDACIONES PRIORITARIAS
 
-### P0 — Antes de vender
+### P0 — Antes de vender ✅ COMPLETADO
 
-1. **Arreglar la landing page** — sin ella, no hay inbound ni credibilidad
-2. **Configurar Stripe test mode** — para demos realistas
-3. **Crear seed de datos comercial** — pacientes con historias completas
-4. **Configurar email real** — para completar flujos en demo
+1. ✅ **Arreglar la landing page** — P0-1: Rediseñada con copywriting orientado a dolor
+2. ✅ **Configurar Stripe test mode** — P0-2: Tarjeta 4242 sin redirigir
+3. ✅ **Crear seed de datos comercial** — P0-3: 5 pacientes estrella con historias completas
+4. ✅ **Configurar email para demos** — P0-4: Panel de emails pendientes en admin
 
-### P1 — Primeras ventas
+### P1 — Primeras ventas ✅ COMPLETADO
 
-5. **Implementar trial de 14 días** — sin tarjeta, con expiry automático
-6. **Self-service plan upgrade** — de trial a pago sin contactar soporte
-7. **Tabla de precios en landing** — transparencia genera confianza
-8. **Webhook de Stripe** — para detectar fallos de pago en tiempo real
+5. ✅ **Implementar trial de 14 días** — P1-5: Signup con Professional en trial
+6. ✅ **Self-service plan upgrade** — P1-4: Con prorate automático
+7. ✅ **Tabla de precios en landing** — P0-1: 3 planes + toggle anual
+8. ✅ **Webhook de Stripe** — P1-2: 5 handlers con idempotencia en RedisStore (P2-9)
 
-### P2 — Escalar
+### P2 — Escalar ✅ COMPLETADO
 
-9. **Programa de referral** — incentivar a clientes satisfechos
-10. **Blog + SEO** — contenido para inbound orgánico
-11. **Dashboard de analytics** — para el cliente ver valor (consultas atendidas, no-shows reducidos)
-12. **API pública** — para integraciones con otros sistemas
+9. ✅ **Dashboard de analytics** — P2-7: 5 métricas clave con gráfico de tendencia
+10. ✅ **Pasarela de pago para pacientes** — P2-6: Stripe Payment Links
+11. ✅ **Sincronizar precios DB con landing** — P2-8: Precios coherentes
+12. ✅ **Redis para multi-replica** — P2-9: Rate limiting, tokens, idempotencia compartidos
+13. ✅ **Catálogo de add-ons completo** — P2-10: Routers dedicados para calendar_sync y fhir_export con gating a nivel de router
+
+### P2/P3 — Siguientes pasos
+
+- **Programa de referral** — incentivar a clientes satisfechos
+- **Blog + SEO** — contenido para inbound orgánico
+- **API pública** — para integraciones con otros sistemas
+- **CAPTCHA real en signup** — seguridad adicional
+- **Emails de recordatorio de trial** — día 10, 12, 14
 
 ---
 

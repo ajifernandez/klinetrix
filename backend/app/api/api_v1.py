@@ -26,6 +26,8 @@ from app.api.labs import router as labs_router
 from app.api.signup import router as signup_router
 from app.api.whatsapp_bulk import router as whatsapp_bulk_router
 from app.api.imaging import router as imaging_router
+from app.api.calendar_sync import router as calendar_sync_router
+from app.api.fhir_export import router as fhir_export_router
 from app.api.webhooks import router as webhooks_router
 from app.core.permissions import require_addon
 from fastapi import Depends
@@ -66,5 +68,9 @@ api_router.include_router(imaging_router, prefix="/imaging", tags=["imaging"],
 api_router.include_router(signup_router, prefix="/public", tags=["public"])
 api_router.include_router(whatsapp_bulk_router, prefix="/addons", tags=["addons"],
                           dependencies=[Depends(require_addon("whatsapp_reminders"))])
+api_router.include_router(calendar_sync_router, prefix="/calendar-sync", tags=["calendar-sync"],
+                          dependencies=[Depends(require_addon("calendar_sync"))])
+api_router.include_router(fhir_export_router, prefix="/fhir-export", tags=["fhir-export"],
+                          dependencies=[Depends(require_addon("fhir_export"))])
 # Public webhooks — no JWT auth, each protected by its own secret/signature
 api_router.include_router(webhooks_router, tags=["webhooks"])
