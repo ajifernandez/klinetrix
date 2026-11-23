@@ -325,7 +325,7 @@ export default function SpecialtyProfilesPage() {
 function renderPreviewFields(fields: NoteField[]) {
   // Render fields in a CSS grid respecting row_span and col_span
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 gap-2" style={{ gridTemplateRows: 'repeat(4, minmax(0, auto))' }}>
+    <div className="grid grid-cols-1 md:grid-cols-2 gap-2" style={{ gridAutoFlow: 'dense', gridAutoRows: 'minmax(0, auto)' }}>
       {fields.map((f) => {
         const rowSpan = f.row_span || 1
         const colSpan = f.col_span || 1
@@ -827,7 +827,7 @@ function ProfileEditor({ profile, onSave, onClose }: {
                 {layout.summary_sections.length === 0 ? (
                   <span className="text-xs text-surface-400">Ninguna sección seleccionada</span>
                 ) : (
-                  <div className="grid grid-cols-2 gap-2" style={{ gridTemplateRows: 'repeat(4, minmax(60px, auto))' }}>
+                  <div className="grid grid-cols-2 gap-2" style={{ gridAutoFlow: 'dense', gridAutoRows: 'minmax(60px, auto)' }}>
                     {layout.summary_sections.map((s) => {
                       const rowSpan = s.row_span || 1
                       const colSpan = s.col_span || 1

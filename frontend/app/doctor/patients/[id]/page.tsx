@@ -528,7 +528,7 @@ export default function DoctorPatientDetailPage() {
       {activeTab === 'summary' && (
         <div className="space-y-6">
           {/* Grid layout for summary sections */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6" style={{ gridTemplateRows: 'repeat(4, minmax(0, auto))' }}>
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6" style={{ gridAutoFlow: 'dense', gridAutoRows: 'minmax(0, auto)' }}>
             {layoutConfig.summary_sections.map((section) => {
               const type = section.type
               const rowSpan = (section as any).row_span || 1
@@ -765,7 +765,7 @@ export default function DoctorPatientDetailPage() {
 
               <div className="space-y-4">
                 {/* Dynamic form fields in CSS grid with row_span/col_span */}
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4" style={{ gridTemplateRows: 'repeat(4, minmax(0, auto))' }}>
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4" style={{ gridAutoFlow: 'dense', gridAutoRows: 'minmax(0, auto)' }}>
                   {layoutConfig.note_fields.map((field) => {
                     const rowSpan = field.row_span || 1
                     const colSpan = field.col_span || 1
