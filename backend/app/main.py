@@ -144,6 +144,24 @@ def _seed_full_demo():
         db.close()
 
 
+def _seed_commercial_demo():
+    """Realistic star patients with complete histories for sales demos. Runs after _seed_full_demo()."""
+    if not settings.SEED_DEMO_DATA:
+        return
+    from app.services.commercial_seed import seed_commercial_demo
+
+    db = SessionLocal()
+    try:
+        clinic = db.query(Clinic).order_by(Clinic.id.asc()).first()
+        if clinic:
+            print(f"Commercial demo seed: {seed_commercial_demo(db, clinic)}")
+    except Exception as e:
+        print(f"Error seeding commercial demo: {e}")
+        db.rollback()
+    finally:
+        db.close()
+
+
 def _seed_clinic_defaults():
     """Demo tariffs, insurers and commissions so the billing screens aren't empty."""
     from decimal import Decimal
@@ -609,6 +627,7 @@ async def lifespan(app: FastAPI):
     _backfill_tenancy()
     _seed_clinic_defaults()
     _seed_full_demo()
+    _seed_commercial_demo()
     reminder_task = None
     if os.getenv("REMINDERS_ENABLED", "1") == "1":
         import asyncio

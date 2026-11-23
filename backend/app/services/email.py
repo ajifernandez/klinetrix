@@ -1,6 +1,7 @@
 import os
 import smtplib
 import base64
+from datetime import datetime
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 from email.mime.base import MIMEBase
@@ -177,11 +178,24 @@ class EmailService:
         return {"success": True}
 
 
-# Dev mode — prints emails to stdout instead of sending
+# In-memory log of dev emails — accessible via /admin/pending-emails endpoint
+_dev_email_log: list[dict] = []
+
+
+# Dev mode — prints emails to stdout AND stores them in memory for the admin panel
 class DevEmailService:
     @staticmethod
     def _print_dev(to_email: str, subject: str, html: str, pdf: bytes = None):
-        """Print email to stdout for development."""
+        """Print email to stdout for development and store in memory log."""
+        entry = {
+            "to": to_email,
+            "subject": subject,
+            "html": html,
+            "has_attachment": pdf is not None,
+            "attachment_size": len(pdf) if pdf else None,
+            "sent_at": datetime.utcnow().isoformat(),
+        }
+        _dev_email_log.append(entry)
         print(f"\n--- DEV EMAIL ---")
         print(f"To: {to_email}")
         print(f"Subject: {subject}")
@@ -279,3 +293,15 @@ def get_email_service():
         print("INFO: SENDGRID_API_KEY detected, using SendGrid provider.")
         return EmailService()
     return DevEmailService()
+
+
+def get_dev_email_log() -> list[dict]:
+    """Return the in-memory log of dev emails (newest first)."""
+    return list(reversed(_dev_email_log))
+
+
+def clear_dev_email_log() -> int:
+    """Clear the in-memory dev email log. Returns count of cleared entries."""
+    count = len(_dev_email_log)
+    _dev_email_log.clear()
+    return count

@@ -1470,6 +1470,84 @@ def change_plan(p: ChangePlanIn, user: User = Depends(require_perm("settings.man
     return {"plan": new.name}
 
 
+@router.post("/billing/card/demo-setup")
+def card_demo_setup(
+    user: User = Depends(require_perm("settings.manage")), db: Session = Depends(get_db)
+):
+    """Simulate saving a test card without redirecting to Stripe. Use during demos.
+
+    Saves a Visa 4242 card directly to the clinic's billing record.
+    Works with both FakeGateway and real Stripe test mode (sk_test_ keys).
+    Logs the action in the plan history audit trail.
+    """
+    import os
+
+    from app.services.gateway import FakeGateway, get_gateway
+    from app.services.plan_history import log_change
+    from app.services.saas_billing import get_billing
+
+    stripe_key = os.getenv("STRIPE_SECRET_KEY", "")
+    clinic = _my_clinic(db, user)
+    b = get_billing(db, clinic.id)
+    gw = get_gateway()
+
+    # Ensure Stripe customer exists
+    b.stripe_customer_id = gw.ensure_customer(
+        b.stripe_customer_id, name=b.company_name or clinic.name, email=b.email, clinic_id=clinic.id
+    )
+
+    # Simulate a card setup session result (Visa 4242)
+    if isinstance(gw, FakeGateway):
+        card = gw.card_from_session("cs_fake")
+        mode = "simulated"
+    elif not stripe_key:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            detail="Stripe no está configurado. Añade STRIPE_SECRET_KEY=sk_test_... en .env o usa el modo simulado."
+        )
+    else:
+        # Real Stripe test mode — create and confirm a SetupIntent with test card 4242
+        import stripe
+
+        stripe.api_key = stripe_key
+        try:
+            si = stripe.SetupIntent.create(
+                customer=b.stripe_customer_id,
+                payment_method_type="card",
+                usage="off_session",
+            )
+            si = stripe.SetupIntent.confirm(si.id, payment_method={
+                "card": {"number": "4242424242424242", "exp_month": 12, "exp_year": 2030, "cvc": "123"},
+            })
+            pm = stripe.PaymentMethod.retrieve(si.payment_method)
+            c = pm.card
+            card = type("CardInfo", (), {
+                "payment_method_id": pm.id,
+                "brand": c.brand,
+                "last4": c.last4,
+                "exp": f"{c.exp_month:02d}/{str(c.exp_year)[-2:]}",
+            })()
+            mode = "stripe_test"
+        except stripe.error.StripeError as exc:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=f"Error al guardar tarjeta de prueba: {exc}")
+
+    b.payment_method_id = card.payment_method_id
+    b.card_brand = card.brand
+    b.card_last4 = card.last4
+    b.card_exp = card.exp
+    db.commit()
+
+    # Log audit trail for demo card setup
+    log_change(db, clinic.id, user, "demo_card_added", f"Tarjeta demo {card.brand} {card.last4} ({mode})")
+
+    # Reactivate if suspended due to trial expiry
+    if clinic.status == "suspended" and (clinic.suspension_reason or "").startswith("Prueba gratuita terminada"):
+        clinic.status, clinic.suspended_at, clinic.suspension_reason = "active", None, None
+        db.commit()
+
+    return _billing_out(b)
+
+
 @router.post("/billing/card/setup")
 def card_setup(
     return_url: str, user: User = Depends(require_perm("settings.manage")), db: Session = Depends(get_db)

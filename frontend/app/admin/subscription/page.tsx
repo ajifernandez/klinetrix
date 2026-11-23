@@ -35,6 +35,7 @@ export default function SubscriptionPage() {
 
   const saveInfo = () => act.run(async () => { await api('/clinic/billing/info', { method: 'PUT', json: Object.fromEntries(FIELDS.map(([k]) => [k, form[k] || null])) }); setMsg('Datos de facturación guardados.') })
   const addCard = () => act.run(async () => { const r = await api<any>(`/clinic/billing/card/setup?return_url=${encodeURIComponent(window.location.origin + '/admin/subscription')}`, { method: 'POST' }); window.location.href = r.url })
+  const demoAddCard = () => act.run(async () => { await api('/clinic/billing/card/demo-setup', { method: 'POST' }); setMsg('Tarjeta de prueba guardada (Visa 4242).'); info.reload(); sessionStorage.removeItem('session_cache') })
   const choosePlan = (p: any) => confirm(`¿Cambiar al plan ${p.name}?${p.is_free ? '' : ' Se cobrará con la tarjeta de la clínica.'}`) && act.run(async () => {
     await api('/clinic/billing/plan', { method: 'POST', json: { plan_id: p.id } })
     sessionStorage.removeItem('session_cache')
@@ -71,7 +72,10 @@ export default function SubscriptionPage() {
                   {owner && <Button size="sm" variant="secondary" onClick={addCard} disabled={act.busy}>Cambiar tarjeta</Button>}
                 </div>
               ) : (
-                <div className="flex items-center justify-between"><span className="text-sm text-warning-700">Sin tarjeta guardada</span>{owner && <Button onClick={addCard} disabled={act.busy}>Añadir tarjeta</Button>}</div>
+                <div>
+                  <div className="flex items-center justify-between mb-2"><span className="text-sm text-warning-700">Sin tarjeta guardada</span>{owner && <Button onClick={addCard} disabled={act.busy}>Añadir tarjeta</Button>}</div>
+                  {owner && !info.data?.gateway_live && <div className="text-xs text-surface-500">O usa <button type="button" onClick={demoAddCard} disabled={act.busy} className="text-brand-600 underline hover:text-brand-700">tarjeta de prueba</button> para demos rápidas (Visa 4242 simulada).</div>}
+                </div>
               )}
             </Card>
 
