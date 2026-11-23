@@ -312,9 +312,12 @@ interface ModalProps {
   onClose: () => void
   title: string
   children: React.ReactNode
+  size?: 'sm' | 'md' | 'lg' | 'xl'
 }
 
-export function Modal({ open, onClose, title, children }: ModalProps) {
+const MODAL_SIZES = { sm: 'max-w-sm', md: 'max-w-lg', lg: 'max-w-2xl', xl: 'max-w-4xl' }
+
+export function Modal({ open, onClose, title, children, size = 'md' }: ModalProps) {
   useEffect(() => {
     if (!open) return
     const handler = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
@@ -330,7 +333,7 @@ export function Modal({ open, onClose, title, children }: ModalProps) {
         className="fixed inset-0 bg-surface-900/60 backdrop-blur-sm transition-opacity"
         onClick={onClose}
       />
-      <div className="relative bg-white rounded-xl shadow-2xl border border-surface-200 w-full max-w-lg mx-4 max-h-[90vh] flex flex-col">
+      <div className={`relative bg-white rounded-xl shadow-2xl border border-surface-200 w-full ${MODAL_SIZES[size]} mx-4 max-h-[90vh] flex flex-col`}>
         <div className="flex items-center justify-between px-6 py-4 border-b border-surface-200">
           <h2 className="text-base font-semibold text-surface-900">{title}</h2>
           <button
