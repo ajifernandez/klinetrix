@@ -397,13 +397,15 @@ export default function DoctorDashboardPage() {
                         </div>
                       </div>
                       <p className="text-xs text-surface-500 mt-0.5">{consultation.consultation_type || 'Consulta médica'}</p>
-                      <Link
-                        href={`/doctor/consultations/${consultation.id}`}
-                        className="inline-flex items-center gap-1 mt-2 text-xs font-medium text-brand-600 hover:text-brand-700 transition-colors"
-                      >
-                        Ver consulta
-                        <svg className="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="9,18 15,12 9,6" /></svg>
-                      </Link>
+                      {consultation.patient?.id && (
+                        <Link
+                          href={`/doctor/patients/${consultation.patient.id}`}
+                          className="inline-flex items-center gap-1 mt-2 text-xs font-medium text-brand-600 hover:text-brand-700 transition-colors"
+                        >
+                          Ver ficha
+                          <svg className="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="9,18 15,12 9,6" /></svg>
+                        </Link>
+                      )}
                     </div>
                   </div>
                 ))
