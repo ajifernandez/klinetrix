@@ -8,7 +8,7 @@ from alembic import op
 import sqlalchemy as sa
 
 revision = "add_payment_method"
-down_revision = "fix_clinic_is_active_not_null"
+down_revision = "fix_clinic_is_active_nn"
 branch_labels = None
 depends_on = None
 

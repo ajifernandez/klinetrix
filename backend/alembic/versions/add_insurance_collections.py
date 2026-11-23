@@ -8,7 +8,7 @@ from alembic import op
 import sqlalchemy as sa
 
 revision = "add_insurance_coll"
-down_revision = "add_private_cons_rates"
+down_revision = "add_custom_fields_cr"
 branch_labels = None
 depends_on = None
 
