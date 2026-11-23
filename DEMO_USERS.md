@@ -9,17 +9,53 @@ Todos los usuarios usan la contraseña **`Demo123!`**. Se entra por `/login`: el
 |-------|-----|------|--------|
 | `agustinjf87@gmail.com` | **superadmin** | `/superadmin` | Resumen y MRR por clínica, Facturación a clínicas, Catálogo de add-ons, Emulación. Activa add-ons y planes por clínica en `/superadmin/clinics/{id}`. |
 
-## Demo Clínica
+## Demo Clínica — Administración
 
 | Email | Rol | Home | Qué ve |
 |-------|-----|------|--------|
-| `owner.demo@telemed.es` | **owner** | `/admin` | Todo: facturas, cobros, aseguradoras, tarifas, liquidaciones, equipo, datos de clínica, suscripción, auditoría, monitorización |
-| `admin.demo@telemed.es` | **medical_admin** | `/admin` | Equipo, pacientes, historias, recetas, auditoría, monitorización, aseguradoras/tarifas |
-| `recepcion.demo@telemed.es` | **reception** | `/admin` | Citas y pacientes (seguros y consentimientos) |
-| `carlos.demo@telemed.es` | **specialist** | `/doctor` | Su agenda, historias clínicas, recetas, plantillas, ganancias |
-| `beatrizjc87@gmail.com` | **specialist** | `/doctor` | Ídem |
+| `owner.demo@telemed.es` | **owner** | `/admin` | Todo: agenda, pacientes, historial, equipo, datos de clínica, suscripción, auditoría, monitorización, perfiles por especialidad |
+| `admin.demo@telemed.es` | **medical_admin** | `/admin` | Agenda, pacientes, historial, equipo, auditoría, monitorización, aseguradoras/tarifas |
+| `recepcion.demo@telemed.es` | **reception** | `/admin` | Agenda de la clínica y pacientes |
 
 Rol **administration** (no sembrado): facturación, cobros, aseguradoras, tarifas y liquidaciones; sin acceso clínico.
+
+## Demo Clínica — Especialistas
+
+Cada especialista ve un **formulario de nota clínica adaptado a su especialidad** (configurable por el owner en `/admin/specialty-profiles`). Si no hay perfil configurado, se usa el layout por defecto.
+
+| Email | Rol | Especialidad | Home |
+|-------|-----|-------------|------|
+| `beatrizjc87@gmail.com` | **specialist** | Medicina de familia | `/doctor` |
+| `carlos.demo@telemed.es` | **specialist** | Medicina de familia | `/doctor` |
+| `pediatria1.demo@telemed.es` | **specialist** | Pediatría | `/doctor` |
+| `pediatria2.demo@telemed.es` | **specialist** | Pediatría | `/doctor` |
+| `gine1.demo@telemed.es` | **specialist** | Ginecología | `/doctor` |
+| `logo1.demo@telemed.es` | **specialist** | Logopedia | `/doctor` |
+| `logo2.demo@telemed.es` | **specialist** | Logopedia | `/doctor` |
+| `logo3.demo@telemed.es` | **specialist** | Logopedia | `/doctor` |
+| `cardio1.demo@telemed.es` | **specialist** | Cardiología | `/doctor` |
+| `uro1.demo@telemed.es` | **specialist** | Urología | `/doctor` |
+| `derma1.demo@telemed.es` | **specialist** | Dermatología | `/doctor` |
+| `trauma1.demo@telemed.es` | **specialist** | Traumatología | `/doctor` |
+| `psico1.demo@telemed.es` | **specialist** | Psicología | `/doctor` |
+
+### Qué ve un especialista
+
+- **Mi agenda** (`/doctor/agenda`) — Solo sus citas (no las de otros médicos)
+- **Pacientes** (`/doctor/patients`) — Buscar y abrir ficha de pacientes
+- **Plantillas clínicas** (`/doctor/templates`) — Crear, editar y aplicar plantillas
+- **Ficha del paciente** (`/doctor/patients/{id}`) — Resumen adaptado a su especialidad + crear notas clínicas con los campos de su perfil
+
+### Perfiles por especialidad
+
+El owner puede personalizar la ficha del paciente para cada especialidad desde `/admin/specialty-profiles`:
+
+- **Resumen**: qué secciones mostrar (alertas, antecedentes, alergias, medicación, signos vitales)
+- **Formulario de nota clínica**: qué campos incluir, su orden, etiquetas y si son obligatorios
+
+Si no hay perfil configurado para una especialidad, se usa el layout por defecto con:
+- Resumen: alertas, antecedentes clínicos, alergias, medicación actual
+- Nota clínica: motivo de consulta, signos vitales, antecedentes, valoración, plan, alergias, medicación
 
 ## Matriz de permisos
 
@@ -28,10 +64,10 @@ Definida en `backend/app/core/permissions.py` (única fuente de verdad; `/auth/m
 | Permiso | owner | medical_admin | administration | reception | specialist |
 |---|:-:|:-:|:-:|:-:|:-:|
 | patients.read / write | ✓ | ✓ | ✓ | ✓ | read |
-| clinical.read / write (historia, recetas) | ✓ | ✓ | – | – | ✓ |
+| clinical.read / write (historia clínica) | ✓ | ✓ | – | – | ✓ |
 | consultations.manage (agenda de la clínica) | ✓ | ✓ | ✓ | ✓ | – |
 | consultations.own (su agenda) | ✓ | ✓ | – | – | ✓ |
-| billing.view / manage (facturas, cobros) | ✓ | view | ✓ | ✓ | – |
+| billing.view / manage *(add-on, desactivado)* | ✓ | view | ✓ | – | – |
 | settlements.view (liquidación a médicos) | ✓ | – | ✓ | – | – |
 | insurance.manage / services.manage | ✓ | ✓ | ✓ | – | – |
 | staff.manage / settings.manage / subscription.view | ✓ | staff | – | – | – |
@@ -76,11 +112,13 @@ clic en un hueco = nueva cita, arrastrar = mover, avisos de solape (409), línea
 
 ## Facturación (dos niveles)
 
-* **La clínica → pacientes/aseguradoras/médicos:** `/admin/invoices` (numeración `F-2026-0001`, split aseguradora/copago, imprimir/PDF), `/admin/payments`, `/admin/insurers` (liquidación por mutua), `/admin/settlements` (% de cada médico, CSV).
+* **La clínica → aseguradoras/médicos:** `/admin/insurers` (liquidación por mutua), `/admin/settlements` (% de cada médico, CSV).
 * **La clínica → médicos (autofacturas):** `/admin/self-invoices`: una por profesional y mes con lo cobrado × su %, IRPF configurable (datos fiscales en Equipo), PDF con logo.
 * **Nosotros → clínica (modelo Plytix, solo tarjeta):** plan base + asientos + extras + add-ons, + IVA. Factura registrada con nº correlativo (`TM-2026-000001`), datos de emisor/cliente congelados, email, cobro off-session con la tarjeta guardada en Stripe (Checkout en modo `setup`), 3 reintentos diarios, vencimiento → morosidad → suspensión, abonos (reembolso + nota de crédito), recibo en PDF. Superadmin: `/superadmin/billing` (ejecutar, cobrar, abonar, intentos) y `/superadmin/issuer` (datos fiscales nuestros). Clínica: `/admin/subscription` (tarjeta, datos fiscales, facturas, pagar ahora). Sin `STRIPE_SECRET_KEY` real usa un gateway simulado. El cron diario se activa con `SAAS_BILLING_AUTO=1`; mientras tanto se lanza a mano.
 
-## Facturación al paciente: bonos, primera visita, email
+## Facturación al paciente *(add-on desactivado)*
+
+La clínica **NO genera facturas a pacientes** por defecto. Esta funcionalidad se mantiene como add-on (`patient_billing`) desactivado hasta que se decida activarla.
 
 * **Bonos de sesiones**: en la ficha del paciente → *Vender bono* (p. ej. 5 sesiones por 90 €). Se factura una vez; al facturar cada consulta se descuenta una sesión (no sale otra factura) y el médico cobra su comisión por el valor de cada sesión. Caducan a los 12 meses; pueden limitarse a un servicio.
 * **Primera consulta**: en cada tarifa, «% de descuento en la primera consulta» (100 = gratis). Se aplica sola una vez por paciente; una visita gratuita se emite numerada y saldada (0 €).
@@ -117,7 +155,7 @@ El **owner** añade la tarjeta en *Facturación y tarjeta* (`/admin/subscription
 * Facturas de la clínica a pacientes encadenadas con hash SHA-256 (base de VeriFactu): *Facturas → Verificar integridad* detecta cualquier alteración o borrado. **No** envía a la AEAT (requiere certificado y alta como software de facturación).
 * Servicio `backup` en el compose: pg_dump diario (7 diarios, 4 semanales, 6 mensuales) en `./backups`; restauración en `docs/MAINTENANCE.md`.
 * Bloqueos de agenda (comida, guardia, vacaciones) por médico o de toda la clínica; no se pueden reservar ni salen como hueco libre.
-* Recetas: aviso previo por alergia registrada, medicamento ya activo e interacciones conocidas (tabla básica; no sustituye a una base de datos de medicamentos).
+* Las recetas se gestionan en papel por ahora (add-on `prescriptions` no planificado).
 * Páginas `/privacidad` y `/terminos` y aviso de cookies técnicas.
 
 ## Historial y vista previa (superadmin)
