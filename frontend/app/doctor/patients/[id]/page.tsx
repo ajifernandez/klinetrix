@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { useRouter, useParams } from 'next/navigation'
 import { getApiBase, getToken, fmtDateTime } from '@/lib/api'
 import SidebarLayout from '@/components/ui/layout'
@@ -35,6 +35,7 @@ type ClinicalRecord = {
   plan?: string | null
   allergies?: string | null
   medications?: string | null
+  custom_fields?: Record<string, string> | null
   created_at: string
 }
 
@@ -79,6 +80,9 @@ interface NoteField {
   required: boolean
   type: 'input' | 'textarea'
   layout?: 'full' | 'half' | 'third'
+  row_span?: number
+  col_span?: number
+  is_custom?: boolean
 }
 
 interface LayoutConfig {
@@ -181,6 +185,7 @@ export default function DoctorPatientDetailPage() {
     icd9: '',
     vitals: '',
   })
+  const [customFieldValues, setCustomFieldValues] = useState<Record<string, string>>({})
   const [saving, setSaving] = useState(false)
   const [templates, setTemplates] = useState<ClinicalTemplate[]>([])
   const [amending, setAmending] = useState<ClinicalRecord | null>(null)   // note being corrected (notes are append-only)
@@ -323,6 +328,15 @@ export default function DoctorPatientDetailPage() {
       const payload = Object.fromEntries(
         Object.entries(createForm).filter(([_, v]) => v.trim() !== '')
       )
+      // Add custom fields
+      const customFields: Record<string, string> = {}
+      layoutConfig.note_fields.filter(f => f.is_custom).forEach(f => {
+        const val = customFieldValues[f.field] || ''
+        if (val.trim()) customFields[f.field] = val.trim()
+      })
+      if (Object.keys(customFields).length > 0) {
+        payload.custom_fields = customFields
+      }
       const res = await fetch(`${apiBase}/doctor/patients/${patientId}/history`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
@@ -332,6 +346,7 @@ export default function DoctorPatientDetailPage() {
       await loadHistory()
       setAmending(null)
       setShowNewNote(false)
+      setCustomFieldValues({})
       setCreateForm({ chief_complaint: '', background: '', assessment: '', plan: '', allergies: '', medications: '', icd9: '', vitals: '' })
     } catch (e: any) { setError(e?.message || 'Error creando nota') }
     finally { setSaving(false) }
@@ -748,66 +763,51 @@ export default function DoctorPatientDetailPage() {
                 </div>
               )}
 
-              <div className="space-y-4">
-                {/* Dynamic form fields grouped by layout */}
-                {(() => {
-                  const groups: NoteField[][] = []
-                  let cur: NoteField[] = []
-                  let curL = ''
-                  for (const f of layoutConfig.note_fields) {
-                    const l = f.layout || 'full'
-                    if (l === 'full') {
-                      if (cur.length) { groups.push(cur); cur = []; curL = '' }
-                      groups.push([f])
+              {/* Dynamic form fields in CSS grid with row_span/col_span */}
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4" style={{ gridTemplateRows: 'repeat(4, minmax(0, auto))' }}>
+                {layoutConfig.note_fields.map((field) => {
+                  const rowSpan = field.row_span || 1
+                  const colSpan = field.col_span || 1
+                  const gridStyle: React.CSSProperties = {
+                    gridRow: `span ${rowSpan}`,
+                    gridColumn: colSpan === 2 ? 'span 2' : `span ${colSpan}`,
+                  }
+                  // For custom fields, use customFieldValues; for standard fields, use createForm
+                  const isCustom = field.is_custom || !Object.prototype.hasOwnProperty.call(createForm, field.field)
+                  const value = isCustom
+                    ? (customFieldValues[field.field] || '')
+                    : (createForm[field.field as keyof typeof createForm] as string || '')
+                  const onChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+                    if (isCustom) {
+                      setCustomFieldValues({ ...customFieldValues, [field.field]: e.target.value })
                     } else {
-                      if (l !== curL && cur.length) { groups.push(cur); cur = []; curL = l }
-                      curL = l
-                      cur.push(f)
+                      setCreateForm({ ...createForm, [field.field]: e.target.value })
                     }
                   }
-                  if (cur.length) groups.push(cur)
-                  return groups.map((grp, gi) => {
-                    const first = grp[0]
-                    const l = first.layout || 'full'
-                    const cols = l === 'half' ? 2 : 3
-                    if (l !== 'full') {
-                      return (
-                        <div key={gi} className={`grid grid-cols-1 md:grid-cols-${cols} gap-4`}>
-                          {grp.map((field) => {
-                            const value = createForm[field.field as keyof typeof createForm] as string || ''
-                            return (
-                              <div key={field.field}>
-                                <label className="block text-sm font-medium text-surface-700 mb-1">
-                                  {field.label} {field.required && <span className="text-danger-500">*</span>}
-                                </label>
-                                {field.type === 'textarea' ? (
-                                  <Textarea placeholder={`Describe ${field.label.toLowerCase()}...`} value={value} onChange={(e) => setCreateForm({ ...createForm, [field.field]: e.target.value })} rows={2} />
-                                ) : (
-                                  <Input placeholder={field.field === 'vitals' ? 'TA: 120/80, FC: 72, T: 36.5°C...' : `Ej: ${field.label}...`} value={value} onChange={(e) => setCreateForm({ ...createForm, [field.field]: e.target.value })} />
-                                )}
-                              </div>
-                            )
-                          })}
-                        </div>
-                      )
-                    } else {
-                      const field = first
-                      const value = createForm[field.field as keyof typeof createForm] as string || ''
-                      return (
-                        <div key={gi}>
-                          <label className="block text-sm font-medium text-surface-700 mb-1">
-                            {field.label} {field.required && <span className="text-danger-500">*</span>}
-                          </label>
-                          {field.type === 'textarea' ? (
-                            <Textarea placeholder={`Describe ${field.label.toLowerCase()}...`} value={value} onChange={(e) => setCreateForm({ ...createForm, [field.field]: e.target.value })} rows={field.field === 'chief_complaint' ? 2 : 3} />
-                          ) : (
-                            <Input placeholder={field.field === 'vitals' ? 'TA: 120/80, FC: 72, T: 36.5°C...' : `Ej: ${field.label}...`} value={value} onChange={(e) => setCreateForm({ ...createForm, [field.field]: e.target.value })} />
-                          )}
-                        </div>
-                      )
-                    }
-                  })
-                })()}
+                  return (
+                    <div key={field.field} style={gridStyle}>
+                      <label className="block text-sm font-medium text-surface-700 mb-1">
+                        {field.label} {field.required && <span className="text-danger-500">*</span>}
+                        {isCustom && <span className="text-xs text-purple-500 ml-1">(personalizado)</span>}
+                      </label>
+                      {field.type === 'textarea' ? (
+                        <Textarea
+                          placeholder={`Describe ${field.label.toLowerCase()}...`}
+                          value={value}
+                          onChange={onChange}
+                          rows={rowSpan >= 3 ? 4 : rowSpan >= 2 ? 3 : 2}
+                        />
+                      ) : (
+                        <Input
+                          placeholder={field.field === 'vitals' ? 'TA: 120/80, FC: 72, T: 36.5°C...' : `Ej: ${field.label}...`}
+                          value={value}
+                          onChange={onChange}
+                        />
+                      )}
+                    </div>
+                  )
+                })}
+              </div>
                 {/* ICD-9 always available */}
                 <div>
                   <label className="block text-sm font-medium text-surface-700 mb-1">Código ICD-9</label>
@@ -842,6 +842,7 @@ export default function DoctorPatientDetailPage() {
                     onClick={() => {
                       setShowNewNote(false)
                       setAmending(null)
+                      setCustomFieldValues({})
                       setCreateForm({ chief_complaint: '', background: '', assessment: '', plan: '', allergies: '', medications: '', icd9: '', vitals: '' })
                     }}
                   >

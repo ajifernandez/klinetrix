@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Optional
+from typing import Any, Optional
 
 from pydantic import BaseModel
 
@@ -14,6 +14,7 @@ class ClinicalRecord(BaseModel):
     plan: Optional[str] = None
     allergies: Optional[str] = None
     medications: Optional[str] = None
+    custom_fields: Optional[dict[str, Any]] = None
 
     created_at: datetime
     author_id: Optional[int] = None
@@ -34,6 +35,7 @@ class ClinicalRecordCreate(BaseModel):
     plan: Optional[str] = None
     allergies: Optional[str] = None
     medications: Optional[str] = None
+    custom_fields: Optional[dict[str, Any]] = None
 
 
 class ClinicalRecordUpdate(BaseModel):
