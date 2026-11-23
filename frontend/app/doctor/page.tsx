@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { getApiBase, getToken } from '@/lib/api'
 import SidebarLayout from '@/components/ui/layout'
-import { Badge, Card, StatCard, Alert, EmptyState } from '@/components/ui/components'
+import { Badge, Card, consultationTypeLabel, StatCard, Alert, EmptyState, StatusBadge } from '@/components/ui/components'
 import {
   IconHome,
   IconUsers,
@@ -106,25 +106,6 @@ function formatDate(iso: string) {
   return d.toLocaleDateString('es-ES')
 }
 
-function getStatusColor(status: string) {
-  switch (status) {
-    case 'scheduled': return 'bg-brand-100 text-brand-800'
-    case 'confirmed': return 'bg-success-100 text-success-800'
-    case 'in_progress': return 'bg-warning-100 text-warning-800'
-    case 'completed': return 'bg-surface-100 text-surface-800'
-    case 'cancelled': return 'bg-danger-100 text-danger-800'
-    default: return 'bg-surface-100 text-surface-800'
-  }
-}
-
-function getPaymentStatusColor(status: string) {
-  switch (status) {
-    case 'pending': return 'bg-warning-100 text-warning-800'
-    case 'paid': return 'bg-success-100 text-success-800'
-    case 'failed': return 'bg-danger-100 text-danger-800'
-    default: return 'bg-surface-100 text-surface-800'
-  }
-}
 
 export default function DoctorDashboardPage() {
   const router = useRouter()
@@ -313,25 +294,6 @@ export default function DoctorDashboardPage() {
     ] : []),
   ]
 
-  const getStatusBadge = (status: string) => {
-    switch (status) {
-      case 'scheduled': return 'info'
-      case 'confirmed': return 'success'
-      case 'in_progress': return 'warning'
-      case 'completed': return 'neutral'
-      case 'cancelled': return 'danger'
-      default: return 'neutral'
-    }
-  }
-
-  const getPaymentStatusBadge = (status: string) => {
-    switch (status) {
-      case 'pending': return 'warning'
-      case 'paid': case 'completed': return 'success'
-      case 'failed': return 'danger'
-      default: return 'neutral'
-    }
-  }
 
   if (loading) {
     return (
@@ -392,11 +354,11 @@ export default function DoctorDashboardPage() {
                           {consultation.patient?.full_name || 'Paciente'}
                         </span>
                         <div className="flex items-center gap-2 flex-shrink-0">
-                          <Badge variant={getStatusBadge(consultation.status)}>{consultation.status}</Badge>
+                          <StatusBadge status={consultation.status} />
                           <span className="text-xs text-surface-500">{formatTime(consultation.scheduled_at)}</span>
                         </div>
                       </div>
-                      <p className="text-xs text-surface-500 mt-0.5">{consultation.consultation_type || 'Consulta médica'}</p>
+                      <p className="text-xs text-surface-500 mt-0.5">{consultationTypeLabel(consultation.consultation_type)}</p>
                       {consultation.patient?.id && (
                         <Link
                           href={`/doctor/patients/${consultation.patient.id}`}
@@ -484,7 +446,7 @@ export default function DoctorDashboardPage() {
                       <p className="text-sm font-medium text-surface-900">{Number(payment.amount).toFixed(2)}€</p>
                       <p className="text-xs text-surface-500">{payment.consultation?.patient?.full_name || 'Paciente'}</p>
                     </div>
-                    <Badge variant={getPaymentStatusBadge(payment.status)}>{payment.status}</Badge>
+                    <StatusBadge status={payment.status} />
                   </div>
                 ))}
               </div>

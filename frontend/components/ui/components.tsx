@@ -420,6 +420,17 @@ const STATUS: Record<string, [BadgeVariant, string]> = {
   confirmed: ['info', 'Confirmada'], waiting: ['warning', 'En espera'], in_progress: ['info', 'En curso'],
   no_show: ['danger', 'No asistió'], active: ['success', 'Activa'], suspended: ['danger', 'Suspendida'],
   trial: ['warning', 'Prueba'], lost: ['danger', 'Impagada'], draft: ['neutral', 'Borrador'], sent: ['info', 'Enviada'], overdue: ['danger', 'Vencida'],
+  scheduled: ['info', 'Programada'],
+}
+
+const CONSULTATION_TYPE_LABELS: Record<string, string> = {
+  in_person: 'Presencial',
+  phone: 'Teléfono',
+  video: 'Videoconsulta',
+}
+
+export function consultationTypeLabel(type: string | undefined) {
+  return type ? (CONSULTATION_TYPE_LABELS[type] || type) : 'Consulta médica'
 }
 
 export function StatusBadge({ status }: { status: string }) {
