@@ -561,8 +561,9 @@ function InvoiceAndPayModal({ consultationId, price, onMsg, onReload, defaultMet
     if (notes) body.notes = notes
     const r = await api(`/clinic/consultations/${consultationId}/invoice-and-pay`, { method: 'POST', json: body })
     onMsg(`${r.number} cobrada: ${money(r.total)} (${PAYMENT_METHODS.find(([m]) => m === method)?.[1] || method})`)
-    setOpen(false)
     onReload()
+    // Redirect to the newly created invoice detail page
+    window.location.href = `/admin/invoices/${r.id}`
   })
 
   return (
