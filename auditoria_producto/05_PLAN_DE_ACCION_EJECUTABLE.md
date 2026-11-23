@@ -628,17 +628,93 @@
 
 ## RESUMEN DE ESFUERZO
 
-| Prioridad | Tareas | Tiempo estimado | Impacto |
-|-----------|--------|-----------------|---------|
-| P0 | 5 tareas | ~10-14 horas | Demo comercial viable |
-| P1 | 6 tareas | ~13-18 horas | Capacidad de cobrar |
-| P2 | 7 tareas | ~16-22 horas | Crecimiento y retención |
-| **Total** | **18 tareas** | **~39-54 horas** | **Producto comercialmente viable** |
+| Prioridad | Tareas | Tiempo estimado | Impacto | Estado |
+|-----------|--------|-----------------|---------|--------|
+| P0 | 5 tareas | ~10-14 horas | Demo comercial viable | ✅ 5/5 completadas |
+| P1 | 6 tareas | ~13-18 horas | Capacidad de cobrar | ✅ 6/6 completadas |
+| P2 | 9 tareas | ~16-22 horas | Crecimiento y retención | ✅ 9/9 completadas |
+| **Total** | **20 tareas** | **~40-56 horas** | **Producto comercialmente viable** | ✅ **20/20 completadas** |
 
 ---
 
 ## ORDEN DE EJECUCIÓN RECOMENDADO
 
-1. **Semana 1:** P0-1 a P0-5 (landing, Stripe, seed, email, video) → Demo viable
-2. **Semana 2:** P1-1 a P1-6 (gating, webhook, scheduler, upgrade, trial, emails) → Cobro viable
-3. **Semana 3:** P2-1 a P2-7 (seguridad, RGPD, tracking, pagos paciente, analytics) → Producto maduro
+1. ✅ **Semana 1:** P0-1 a P0-5 (landing, Stripe, seed, email, video) → Demo viable
+2. ✅ **Semana 2:** P1-1 a P1-6 (gating, webhook, scheduler, upgrade, trial, emails) → Cobro viable
+3. ✅ **Semana 3:** P2-1 a P2-7 (seguridad, RGPD, tracking, pagos paciente, analytics) → Producto maduro
+
+---
+
+## P2-8: Sincronizar precios de la DB con la landing ✅ IMPLEMENTADO
+
+**Impacto:** Sin coherencia de precios, el prospecto ve 29€ en la web y 49€ en la app — pierde confianza.
+**Archivos:** `backend/app/main.py`
+**Tiempo estimado:** 15 minutos → **Completado**
+
+**Lo implementado:**
+1. **`_seed_default_plan()` en `main.py`** — precios y nombres sincronizados con la landing page:
+   - `Starter`: 49€ → **29€** (1 facultativo, 10 GB)
+   - `Professional`: 99€ → **79€** (3 facultativos, 50 GB)
+   - `Enterprise` → **`Business`**: 249€ → **149€** (10 → **7 facultativos**, 200 GB)
+2. Los nombres de planes coinciden exactamente con la landing: Starter, Professional, Business.
+3. El plan Free (0€) se mantiene sin cambios — ya no se asigna en el signup (P1-5, trial de 14 días con Professional).
+
+**Nota:** Los tests que referencian "Enterprise" son datos de prueba aislados (conftest, test_saaS.py) que no afectan la producción.
+
+---
+
+## P2-9: Redis para datos compartidos entre réplicas ✅ IMPLEMENTADO
+
+**Impacto:** Sin Redis, el rate limiting, tokens de borrado RGPD, idempotencia de webhooks y log de emails se pierden al reiniciar y no funcionan en multi-replica.
+**Archivos:** `backend/app/services/redis_store.py` (nuevo), `backend/app/core/config.py`, `backend/app/main.py`, `backend/app/api/auth.py`, `backend/app/api/rgpd.py`, `backend/app/api/webhooks.py`, `backend/app/services/email.py`, `backend/pyproject.toml`
+**Tiempo estimado:** 3-4 horas → **Completado**
+
+**Lo implementado:**
+
+1. **`redis_store.py`** (298 líneas) — Servicio centralizado con fallback automático a memoria:
+   - **Rate limiting**: `increment_with_expiry()` / `get_counter()` — contadores con TTL
+   - **Tokens con expiry**: `set_token()` / `get_token()` / `delete_token()` — consume-una-vez
+   - **Sets idempotentes**: `add_to_set()` / `is_in_set()` / `set_size()` / `clear_set()`
+   - **Listas ordenadas**: `append_to_list()` / `get_list()` / `clear_list()`
+   - Si Redis no está configurado, cae a memoria sin romper nada
+   - Si Redis cae en runtime, cada operación individualmente cae a memoria
+
+2. **`config.py`** — Añadido `REDIS_URL` (opcional, vacío por defecto).
+
+3. **`main.py`** lifespan — inicializa `get_store(settings.REDIS_URL)` al arrancar.
+
+4. **`auth.py`** — `_login_failures` dict reemplazado por `store.increment_with_expiry("login_fail:{ip}")`.
+
+5. **`rgpd.py`** — `_delete_tokens` dict reemplazado por `store.set_token("rgpd_delete:{token}")` con `delete_token()` consume-una-vez.
+
+6. **`webhooks.py`** — `_processed_stripe_events` set reemplazado por `store.add_to_set("stripe_saas_events", event_id)`.
+
+7. **`email.py`** — `_dev_email_log` list reemplazado por `store.append_to_list("dev_emails", entry)`.
+
+8. **`pyproject.toml`** — añadida dependencia `redis>=5.0.0`.
+
+**Configuración para producción:**
+- Setear `REDIS_URL=redis://localhost:6379/0` en `.env`
+- O añadir un contenedor Redis al `docker-compose.yml`
+
+**Comportamiento:**
+- Sin Redis: funciona exactamente como antes (in-memory) — cero breaking changes.
+- Con Redis: los datos se comparten entre réplicas del backend.
+- Si Redis cae en runtime: cada operación individualmente hace fallback a memoria con warning en logs.
+
+---
+
+## PRÓXIMOS PASOS (fuera del plan original)
+
+Los siguientes items se han identificado como mejoras post-plan que no bloquean demos ni ventas:
+
+| Prioridad | Tarea | Impacto |
+|-----------|-------|---------|
+| P2 | Implementar routers para `calendar_sync` y `fhir_export` con gating | Completar catálogo add-ons |
+| P2 | Añadir CAPTCHA real al signup (actualmente solo honeypot) | Seguridad |
+| P2 | Configurar `STRIPE_WEBHOOK_SECRET` en `.env` y registrar URL en Stripe | Webhook funcional |
+| P2 | Emails de recordatorio de trial (día 10, 12, 14) | Conversión de trial a pago |
+| P2 | Mostrar `addon_usage[]` en la UI de `/admin/subscription` | Transparencia para el cliente |
+| P3 | Añadir sección de soporte visible en la landing (chat, teléfono, email) | Confianza |
+| P3 | Script de migración de datos desde otros sistemas (Excel, CSV) | Reducir fricción de onboarding |
+| P3 | Documentación de onboarding para clientes | Soporte escalable |

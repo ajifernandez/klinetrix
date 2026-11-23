@@ -40,19 +40,20 @@ settings = get_settings()
 TEMPORARY_PASSWORD_LENGTH = 12
 RESET_TOKEN_EXPIRE_HOURS = 1
 
-# Rate limiting para login — in-memory por IP (mismo patrón que signup.py)
-# Para producción con múltiples réplicas, migrar a Redis.
-_login_failures: dict[str, list[float]] = {}
+# Rate limiting para login — usa RedisStore (shared across replicas) con fallback a memoria.
 LOGIN_MAX_PER_HOUR = 10
+_LOGIN_FAIL_KEY_PREFIX = "login_fail:"
 _logger = logging.getLogger(__name__)
 
 
 def _login_rate_limit(ip: str) -> None:
     """Bloquear si la IP ha fallado LOGIN_MAX_PER_HOUR intentos en la última hora."""
-    now = time.time()
-    failures = [t for t in _login_failures.get(ip, []) if now - t < 3600]
-    if len(failures) >= LOGIN_MAX_PER_HOUR:
-        _logger.warning("Login rate limit exceeded for IP %s (%d failures/h)", ip, len(failures))
+    from app.services.redis_store import store
+
+    key = f"{_LOGIN_FAIL_KEY_PREFIX}{ip}"
+    count = store.get_counter(key)
+    if count >= LOGIN_MAX_PER_HOUR:
+        _logger.warning("Login rate limit exceeded for IP %s (%d failures/h)", ip, count)
         raise HTTPException(
             status.HTTP_429_TOO_MANY_REQUESTS,
             detail="Demasiados intentos de inicio de sesión. Inténtalo más tarde.",
@@ -61,11 +62,10 @@ def _login_rate_limit(ip: str) -> None:
 
 def _record_login_failure(ip: str) -> None:
     """Registrar un intento fallido de login para rate limiting."""
-    now = time.time()
-    failures = [t for t in _login_failures.get(ip, []) if now - t < 3600]
-    failures.append(now)
-    _login_failures[ip] = failures
-    count = len(failures)
+    from app.services.redis_store import store
+
+    key = f"{_LOGIN_FAIL_KEY_PREFIX}{ip}"
+    count = store.increment_with_expiry(key, ttl=3600)
     if count >= LOGIN_MAX_PER_HOUR - 2:
         _logger.warning("Suspicious login attempts from IP %s (%d/%d failures)", ip, count, LOGIN_MAX_PER_HOUR)
 

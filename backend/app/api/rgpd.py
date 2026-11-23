@@ -24,10 +24,9 @@ from app.services.audit import log_access, get_patient_audit_logs, get_clinic_au
 
 router = APIRouter()
 
-# In-memory storage for deletion confirmation tokens (expires after 15 minutes)
-_delete_tokens: dict[str, dict] = {}
-
+# Deletion confirmation tokens stored in RedisStore (shared across replicas) with fallback to memory.
 DELETE_TOKEN_EXPIRY_MINUTES = 15
+_DELETE_TOKEN_KEY_PREFIX = "rgpd_delete:"
 
 
 class DeleteRequestResponse(BaseModel):
@@ -707,11 +706,17 @@ def request_patient_deletion(
     token = secrets.token_urlsafe(32)
     expires_at = datetime.utcnow() + timedelta(minutes=DELETE_TOKEN_EXPIRY_MINUTES)
 
-    _delete_tokens[token] = {
-        "patient_id": patient_id,
-        "user_id": current_user.id,
-        "expires_at": expires_at,
-    }
+    from app.services.redis_store import store
+
+    store.set_token(
+        f"{_DELETE_TOKEN_KEY_PREFIX}{token}",
+        {
+            "patient_id": patient_id,
+            "user_id": current_user.id,
+            "expires_at": expires_at.isoformat(),
+        },
+        ttl=DELETE_TOKEN_EXPIRY_MINUTES * 60,
+    )
 
     log_access(
         db, "REQUEST_DELETE", "Patient", patient_id,
@@ -741,8 +746,10 @@ def confirm_patient_deletion(
 
     Consumes the token — it can only be used once.
     """
-    # Validate token
-    token_data = _delete_tokens.pop(body.token, None)
+    # Validate token (consume-once)
+    from app.services.redis_store import store
+
+    token_data = store.delete_token(f"{_DELETE_TOKEN_KEY_PREFIX}{body.token}")
     if not token_data:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -750,10 +757,11 @@ def confirm_patient_deletion(
         )
 
     # Check expiry
-    if datetime.utcnow() > token_data["expires_at"]:
+    expires_at = datetime.fromisoformat(token_data["expires_at"])
+    if datetime.utcnow() > expires_at:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Token expirado (expiró a las {token_data['expires_at'].isoformat()}). Solicite un nuevo token.",
+            detail=f"Token expirado (expiró a las {expires_at.isoformat()}). Solicite un nuevo token.",
         )
 
     # Check patient_id matches

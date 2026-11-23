@@ -105,9 +105,10 @@ Algunos endpoints filtran por `clinic_id` del usuario, pero otros dependen solo 
 
 **Estado anterior:** El login no tenía rate limiting. Solo el signup lo tenía. Un atacante podía hacer brute force contra las credenciales.
 
-**Solución implementada:** Rate limiting in-memory por IP en ambos endpoints de login (`/login` y `/login-temporary`):
+**Solución implementada:** Rate limiting por IP en ambos endpoints de login (`/login` y `/login-temporary`):
 - Máximo 10 intentos fallidos por hora por IP.
 - Bloqueo con 429 Too Many Requests tras superar el límite.
+- Almacenado en RedisStore (P2-9) — compartido entre réplicas con fallback a memoria.
 - Logging de intentos sospechosos a partir del intento 8/10.
 - Solo los intentos fallidos se cuentan; los exitosos no afectan el contador.
 - Ventana de 1 hora con auto-reset.
@@ -151,24 +152,20 @@ La impersonation existe pero verificar que cada sesión de impersonation queda r
 | Endpoint | Archivo | Problema | Severidad |
 |----------|---------|----------|-----------|
 | `POST /auth/register-medical-professional` | `api/auth.py:306` | `TODO: Validate registration_token` en línea ~321. El token de registro no se valida. Cualquier admin puede crear profesionales sin token. | Alto |
-| `POST /billing/invoices/generate/{month}` | `api/billing.py:403` | Solo superadmin. No hay endpoint para que el sistema ejecute `run_billing()` automáticamente. ¿Hay un cron job? | Medio |
+| `POST /billing/invoices/generate/{month}` | `api/billing.py:403` | ✅ RESUELTO (P1-3) — Scheduler automático cada 10 min + endpoint manual `POST /admin/billing/run`. | Medio → Resuelto |
 | `GET /public/c/{slug}` | `api/signup.py:110` | `c.plan.is_free and False` — la condición `and False` hace que nunca se evalúe. Las clínicas Free SÍ aparecen. ¿Es intencional? | Bajo |
-| Email templates | `services/email.py:123-124` | `f"<p>{self.from_name}</p>"` usa `{self.from_name}` sin `f` prefix en algunas líneas. Las líneas 124, 131, 156 usan `{self.from_name}` dentro de strings sin `f`. | Alto |
+| Email templates | `services/email.py:123-124` | ✅ RESUELTO (P1-6) — Las líneas 125 y 132 faltaban el prefix `f` para interpolar `{self.from_name}`. | Alto → Resuelto |
 
-### Bug crítico en email templates
+### ✅ RESUELTO (P1-6): Bug en email templates
 
 **Archivo:** `services/email.py`
-**Severidad:** Alto
+**Severidad:** Alto → Resuelto
 
-Varias líneas usan `{self.from_name}` dentro de strings concatenados con `+=` sin prefix `f`:
+**Estado anterior:** Dos líneas usaban `{self.from_name}` dentro de strings concatenados con `+=` sin prefix `f`:
+- Línea 125: `send_temporary_password_email()` — `{self.from_name}` se enviaba como texto literal.
+- Línea 132: `send_password_reset_email()` — mismo problema.
 
-```python
-# Línea 124 — NO es f-string
-html += "<p>Inicia sesión y cámbiala inmediatamente.</p><p>{self.from_name}</p>"
-# El literal "{self.from_name}" se envía como texto, no se interpola
-```
-
-Lo mismo en líneas ~131, ~156, ~175. El nombre de la clínica no aparece en los emails.
+**Solución:** Se añadió el prefix `f` a ambas líneas. Los 8 templates restantes ya usaban f-strings correctamente.
 
 ---
 
@@ -195,17 +192,18 @@ Lo mismo en líneas ~131, ~156, ~175. El nombre de la clínica no aparece en los
 - **Nota:** Las recetas se vinculan a consultation y patient.
 
 ### Paso 5: Facturar al paciente
-- **Estado:** ⚠️ Parcial
-- **Archivo:** `api/payments.py` y `api/financial.py`
-- **Nota:** El modelo `Payment` existe y se vincula a `Consultation`. Sin embargo:
-  - No hay pasarela de pago para que el paciente pague online (solo Stripe para SaaS billing)
-  - Los payments parecen ser manuales (marcar como pagado/no pagado)
-  - Las facturas al paciente (`PatientInvoice`) existen pero requieren el add-on `patient_invoicing`
+- **Estado:** ✓ Funcional (P2-6)
+- **Archivo:** `api/payments.py`, `services/gateway.py`
+- **Nota:** 
+  - **Stripe Payment Links:** `POST /payments/patient/{id}/create-link` genera un enlace de pago directo. El paciente paga en la página segura de Stripe sin crear cuenta.
+  - Email automático con el enlace de pago y botón estilizado.
+  - Webhook existente marca `Payment.COMPLETED` y `Consultation.CONFIRMED` al pagar.
+  - Las facturas al paciente (`PatientInvoice`) existen con el add-on `patient_invoicing`.
 
 ### Paso 6: Factura SaaS mensual
-- **Estado:** ✓ Funcional
+- **Estado:** ✓ Funcional (P1-2, P1-3)
 - **Archivo:** `services/saas_billing.py` con `run_billing()`
-- **Nota:** Se ejecuta como job diario. Genera invoices, registra números, cobra con Stripe, retriens, y suspende si falla.
+- **Nota:** Scheduler automático cada 10 minutos (P1-3). Webhook Stripe SaaS con 5 handlers (P1-2). Genera invoices, registra números, cobra con Stripe, retries, y suspende si falla.
 
 ---
 

@@ -26,9 +26,8 @@ router = APIRouter(tags=["webhooks"])
 WEBHOOK_SECRET = os.getenv("POSTMARK_WEBHOOK_SECRET", "")
 STRIPE_WEBHOOK_SECRET = os.getenv("STRIPE_WEBHOOK_SECRET", "")
 
-# Idempotency: track processed Stripe SaaS event IDs in memory.
-# In production, this should be a DB table or Redis set.
-_processed_stripe_events: set = set()
+# Idempotency: track processed Stripe SaaS event IDs in RedisStore (shared across replicas).
+_STRIPE_EVENTS_SET_KEY = "stripe_saas_events"
 
 
 @router.post("/webhooks/postmark")
@@ -178,13 +177,15 @@ async def stripe_saas_webhook(
     object_data = data.get("object", {})
 
     # --- Idempotency check ---
-    if event_id in _processed_stripe_events:
+    from app.services.redis_store import store
+
+    if store.is_in_set(_STRIPE_EVENTS_SET_KEY, event_id):
         logger.info("Stripe SaaS webhook: duplicate event %s (%s) — skipping", event_id, event_type)
         return {"status": "ok", "event": event_type, "idempotent": True}
-    _processed_stripe_events.add(event_id)
-    # Prune old IDs periodically (keep last 10 000)
-    if len(_processed_stripe_events) > 10000:
-        _processed_stripe_events.clear()
+    store.add_to_set(_STRIPE_EVENTS_SET_KEY, event_id, ttl=86400 * 30)
+    # Prune if set grows too large
+    if store.set_size(_STRIPE_EVENTS_SET_KEY) > 10000:
+        store.clear_set(_STRIPE_EVENTS_SET_KEY)
 
     logger.info("Stripe SaaS webhook: %s (event_id=%s)", event_type, event_id)
 

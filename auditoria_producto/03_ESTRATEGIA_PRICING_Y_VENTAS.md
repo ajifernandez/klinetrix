@@ -28,22 +28,23 @@
 
 **Desventajas:**
 - Sin marca reconocida
-- Sin testimonios ni casos de éxito
-- Landing page sin diferenciación
-- Sin soporte visible
-- Plan Free puede atraer free-riders
+- Sin testimonios reales ni casos de éxito (hay placeholders)
+- Sin soporte visible (chat, teléfono)
+- Plan Free puede atraer free-riders → ✅ RESUELTO (P1-5, trial de 14 días)
 
 ---
 
 ## 2. PROPUESTA DE TIERS (PLANES)
 
-### Problema con los planes actuales
+### Problema con los planes actuales → RESUELTO
 
-Los planes actuales tienen una estructura confusa:
-- **Free** da más doctores (2) que **Starter** (1) — el upgrade es un downgrade en doctores
-- Los precios no están visibles en la landing
-- No hay trial period definido
-- Las consultas son ilimitadas en todos los planes (bien, pero no se comunica)
+Los planes originales tenían una estructura confusa:
+- **Free** daba más doctores (2) que **Starter** (1) — el upgrade era un downgrade en doctores → ✅ RESUELTO (P1-5, trial de 14 días con Professional)
+- Los precios no estaban visibles en la landing → ✅ RESUELTO (P0-1, tabla de precios implementada)
+- No había trial period definido → ✅ RESUELTO (P1-5, trial de 14 días)
+- Las consultas son ilimitadas en todos los planes (bien, pero no se comunica) → ✅ RESUELTO (P0-1, "Consultas ilimitadas" en tabla de precios)
+
+**✅ RESUELTO (P2-8):** Los precios en la DB se han sincronizado con la landing. La tabla `Plan` ahora tiene Starter 29€, Professional 79€, Business 149€ (antes Enterprise 249€).
 
 ### Propuesta revisada
 
@@ -54,13 +55,15 @@ Los planes actuales tienen una estructura confusa:
 | **Business** | 149€ | 7 | 5 | 100 GB | + Todo ilimitado, sala espera, WhatsApp, integraciones | Clínica media |
 | **Enterprise** | Custom | ∞ | ∞ | ∞ | + SLA, onboarding dedicado, API, FHIR | Grupo médico |
 
-### Cambios clave
+### Cambios clave (estado de implementación)
 
-1. **Eliminar plan Free permanente** → Reemplazar por **trial de 14 días** con todas las features de Professional, sin tarjeta requerida
-2. **Starter más barato** (29€ vs 49€) para reducir fricción de entrada
-3. **Professional como plan recomendado** — el que más margen y valor aporta
-4. **Business con video ilimitado** — el add-on de video se incluye en planes de pago
-5. **Enterprise custom** — para negociaciones directas con grupos médicos
+1. ✅ **Trial de 14 días** — Implementado (P1-5). El signup crea clínicas en `status="trial"` con plan Professional. Sin tarjeta requerida.
+2. ✅ **Starter más barato** — Precios sincronizados DB y landing (P2-8). Starter 29€, Professional 79€, Business 149€.
+3. ✅ **Professional como plan recomendado** — Implementado en la landing con badge "Más popular".
+4. ✅ **Business con video ilimitado** — Plan Business creado en la DB (P2-8) con 7 doctores y 200 GB.
+5. ✅ **Enterprise custom** — Renombrado a Business en la DB (P2-8). Enterprise sigue disponible como plan custom vía ventas.
+6. ✅ **Self-service plan change** — Implementado (P1-4) con prorate automático.
+7. ✅ **Tabla de precios visible** — Implementada (P0-1) con toggle mensual/anual (-20%).
 
 ### Justificación de precios
 
