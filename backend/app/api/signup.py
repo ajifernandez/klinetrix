@@ -5,10 +5,12 @@ import secrets
 import time
 from datetime import datetime, timedelta
 
+import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.core.security import create_access_token, create_refresh_token, get_password_hash
 from app.db.session import get_db
 from app.models.clinic import Clinic
@@ -32,6 +34,7 @@ class SignupIn(BaseModel):
     password: str = Field(min_length=8, max_length=128)
     demo_data: bool = True
     website: str | None = None  # honeypot: real users never fill it
+    turnstile_token: str | None = None  # Cloudflare Turnstile token (optional)
 
 
 def _rate_limit(ip: str) -> None:
@@ -40,6 +43,33 @@ def _rate_limit(ip: str) -> None:
     if len(hits) >= MAX_PER_HOUR:
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, detail="Demasiados registros desde esta red. Inténtalo más tarde.")
     _hits[ip] = hits + [now]
+
+
+def _verify_turnstile(token: str | None, ip: str) -> None:
+    """Verify Cloudflare Turnstile token. Skipped if Turnstile is not configured or token is missing."""
+    settings = get_settings()
+    if not settings.TURNSTILE_SECRET_KEY:
+        return  # Turnstile not configured — fall back to honeypot + rate limiting
+    if not token:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Completa la verificación de seguridad para continuar.")
+    try:
+        with httpx.Client(timeout=5) as client:
+            resp = client.post(
+                "https://challenges.cloudflare.com/turnstile/v0/siteverify",
+                data={
+                    "secret": settings.TURNSTILE_SECRET_KEY,
+                    "response": token,
+                    "remoteip": ip,
+                },
+            )
+        result = resp.json()
+        if not result.get("success"):
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Verificación de seguridad fallida. Recarga la página e inténtalo de nuevo.")
+    except HTTPException:
+        raise
+    except Exception:
+        # If Cloudflare is unreachable, allow the signup — don't block real users
+        pass
 
 
 def _slug(db: Session, name: str) -> str:
@@ -87,7 +117,9 @@ def signup(body: SignupIn, request: Request, db: Session = Depends(get_db)):
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not found")
     if body.website:  # bot
         return {"detail": "ok"}
-    _rate_limit(request.client.host if request.client else "unknown")
+    ip = request.client.host if request.client else "unknown"
+    _rate_limit(ip)
+    _verify_turnstile(body.turnstile_token, ip)
     if db.query(User).filter(User.email == body.email).first():
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Ya existe una cuenta con ese email. Inicia sesión.")
     # Find the Professional plan for the trial (not Free)

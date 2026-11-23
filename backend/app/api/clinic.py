@@ -2050,3 +2050,65 @@ def cancel_package(package_id: int, user: User = Depends(require_perm("billing.m
     pkg.status = "cancelled"
     db.commit()
     return _pkg_out(pkg)
+
+
+# ─── CSV Import (migrate from other systems) ───────────────────────────────
+
+@router.post("/import/patients")
+async def import_patients_csv(
+    file: UploadFile = File(...),
+    user: User = Depends(require_perm("settings.manage")),
+    db: Session = Depends(get_db),
+):
+    """Import patients from a CSV file.
+
+    Expected columns: nombre, email, telefono, dni, direccion
+    """
+    from app.services.import_csv import import_patients as do_import
+
+    if not file.filename.endswith(".csv"):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Solo se aceptan archivos CSV")
+    content = await file.read()
+    if len(content) > 5_000_000:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="El archivo no puede superar 5 MB")
+    clinic = _my_clinic(db, user)
+    return do_import(db, clinic, content)
+
+
+@router.post("/import/consultations")
+async def import_consultations_csv(
+    file: UploadFile = File(...),
+    user: User = Depends(require_perm("settings.manage")),
+    db: Session = Depends(get_db),
+):
+    """Import consultations from a CSV file.
+
+    Expected columns: email_paciente, doctor, fecha, tipo, motivo, observaciones
+    """
+    from app.services.import_csv import import_consultations as do_import
+
+    if not file.filename.endswith(".csv"):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Solo se aceptan archivos CSV")
+    content = await file.read()
+    if len(content) > 5_000_000:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="El archivo no puede superar 5 MB")
+    clinic = _my_clinic(db, user)
+    return do_import(db, clinic, content)
+
+
+@router.get("/import/template/patients")
+def download_patient_template(user: User = Depends(require_perm("settings.manage"))):
+    """Download a CSV template for patient import."""
+    from app.services.import_csv import get_patient_csv_template
+
+    return Response(content=get_patient_csv_template(), media_type="text/csv",
+                    headers={"Content-Disposition": "attachment; filename=plantilla_pacientes.csv"})
+
+
+@router.get("/import/template/consultations")
+def download_consultation_template(user: User = Depends(require_perm("settings.manage"))):
+    """Download a CSV template for consultation import."""
+    from app.services.import_csv import get_consultation_csv_template
+
+    return Response(content=get_consultation_csv_template(), media_type="text/csv",
+                    headers={"Content-Disposition": "attachment; filename=plantilla_consultas.csv"})

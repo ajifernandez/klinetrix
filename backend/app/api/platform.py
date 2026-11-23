@@ -512,3 +512,209 @@ def seed_demo_data(clinic_id: int, db: Session = Depends(get_db), admin: User = 
     if not res.get("skipped"):
         log_change(db, clinic_id, admin, "demo_loaded", f"{res.get('doctors')} médicos, {res.get('consultations')} citas")
     return res
+
+
+# ─── SaaS Analytics Dashboard (P2-18) ──────────────────────────────────────
+
+@router.get("/analytics")
+def saas_analytics(db: Session = Depends(get_db), _: User = Depends(_require_superadmin)):
+    """Aggregated SaaS business metrics for the superadmin dashboard.
+
+    Returns:
+    - plan_distribution: clinics count per plan
+    - status_distribution: clinics count per status (active, trial, suspended)
+    - trial_conversion: how many trials converted to active vs expired/suspended
+    - signup_cohort: clinics created per month (last 12 months)
+    - top_clinics: top 10 clinics by monthly revenue
+    - top_addons: most used add-ons with revenue
+    - churn_metrics: lost invoices count and amount for last 3 months
+    - mrr_trend: month-over-month MRR change
+    """
+    now = datetime.utcnow()
+    current_month = now.strftime("%Y-%m")
+
+    # --- Plan distribution ---
+    plan_dist = []
+    for plan in db.query(Plan).filter(Plan.is_active.is_(True)).order_by(Plan.monthly_price.desc()).all():
+        count = (
+            db.query(Clinic)
+            .filter(Clinic.plan_id == plan.id, Clinic.is_active.is_(True))
+            .count()
+        )
+        if count > 0:
+            plan_dist.append({
+                "plan_id": plan.id,
+                "plan_name": plan.name,
+                "monthly_price": float(plan.monthly_price),
+                "clinics": count,
+            })
+
+    # --- Status distribution ---
+    status_dist = []
+    for status_val in ["active", "trial", "suspended"]:
+        count = db.query(Clinic).filter(Clinic.status == status_val, Clinic.is_active.is_(True)).count()
+        if count > 0:
+            status_dist.append({"status": status_val, "clinics": count})
+
+    # --- Trial conversion ---
+    # Clinics that were in trial and are now active (converted)
+    converted_trials = db.query(Clinic).filter(
+        Clinic.status == "active",
+        Clinic.trial_ends_at.isnot(None),
+        Clinic.trial_ends_at < now,
+    ).count()
+    # Clinics still in trial
+    active_trials = db.query(Clinic).filter(Clinic.status == "trial").count()
+    # Clinics whose trial expired and got suspended
+    expired_trials = db.query(Clinic).filter(
+        Clinic.status == "suspended",
+        Clinic.suspension_reason.like("%trial%"),
+    ).count()
+    total_trials = converted_trials + expired_trials
+    trial_conversion_rate = round(converted_trials / total_trials * 100, 1) if total_trials > 0 else 0.0
+
+    trial_conversion = {
+        "converted": converted_trials,
+        "active_trials": active_trials,
+        "expired": expired_trials,
+        "total_completed": total_trials,
+        "conversion_rate": trial_conversion_rate,
+    }
+
+    # --- Signup cohort (last 12 months) ---
+    signup_cohort = []
+    for i in range(11, -1, -1):
+        target_date = now - timedelta(days=30 * i)
+        month_str = target_date.strftime("%Y-%m")
+        month_start = target_date.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        if i < 11:
+            next_month = (month_start + timedelta(days=32)).replace(day=1)
+        else:
+            next_month = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0) + timedelta(days=32)
+        next_month = next_month.replace(day=1)
+
+        count = (
+            db.query(Clinic)
+            .filter(
+                Clinic.is_active.is_(True),
+                Clinic.created_at >= month_start,
+                Clinic.created_at < next_month,
+            )
+            .count()
+        )
+        signup_cohort.append({"month": month_str, "clinics": count})
+    signup_cohort.reverse()
+
+    # --- Top clinics by revenue ---
+    top_clinics = []
+    for c in db.query(Clinic).filter(Clinic.is_active.is_(True)).order_by(Clinic.name).all():
+        if c.status == "suspended" or c.plan is None:
+            continue
+        bill = calculate_monthly_bill(c.id, current_month, db)
+        total = bill["total_amount"]
+        if total > 0:
+            top_clinics.append({
+                "clinic_id": c.id,
+                "name": c.name,
+                "plan": c.plan.name,
+                "status": c.status,
+                "monthly_revenue": round(total, 2),
+            })
+    top_clinics.sort(key=lambda x: x["monthly_revenue"], reverse=True)
+    top_clinics = top_clinics[:10]
+
+    # --- Top add-ons ---
+    addon_stats = {}
+    for ca in db.query(ClinicAddon).filter(ClinicAddon.enabled.is_(True)).all():
+        addon = db.query(Addon).filter(Addon.code == ca.addon_code).first()
+        if not addon:
+            continue
+        code = ca.addon_code
+        if code not in addon_stats:
+            price = float(ca.custom_price or addon.monthly_price or 0)
+            addon_stats[code] = {
+                "code": code,
+                "name": addon.name,
+                "clinics": 0,
+                "revenue": 0.0,
+            }
+        addon_stats[code]["clinics"] += 1
+        addon_stats[code]["revenue"] += price
+    top_addons = sorted(addon_stats.values(), key=lambda x: x["revenue"], reverse=True)
+    for a in top_addons:
+        a["revenue"] = round(a["revenue"], 2)
+
+    # --- Churn metrics (last 3 months) ---
+    churn_metrics = []
+    for i in range(2, -1, -1):
+        target = now.replace(day=1) - timedelta(days=30 * i)
+        month_str = target.strftime("%Y-%m")
+        lost_invoices = (
+            db.query(Invoice)
+            .filter(Invoice.month == month_str, Invoice.status == "lost")
+            .all()
+        )
+        lost_amount = sum(float(inv.total_amount or 0) for inv in lost_invoices)
+        churn_metrics.append({
+            "month": month_str,
+            "lost_count": len(lost_invoices),
+            "lost_amount": round(lost_amount, 2),
+        })
+    churn_metrics.reverse()
+
+    # --- MRR trend (last 6 months) ---
+    mrr_trend = []
+    for i in range(5, -1, -1):
+        target = now.replace(day=1) - timedelta(days=30 * i)
+        month_str = target.strftime("%Y-%m")
+        # Sum of active (non-suspended) clinics' bills for that month
+        total_mrr = 0.0
+        for c in db.query(Clinic).filter(Clinic.is_active.is_(True)).all():
+            if c.status == "suspended" or c.plan is None:
+                continue
+            # Only count if the clinic existed in that month
+            if c.created_at > target.replace(day=28):
+                continue
+            bill = calculate_monthly_bill(c.id, month_str, db)
+            total_mrr += bill["total_amount"]
+        mrr_trend.append({"month": month_str, "mrr": round(total_mrr, 2)})
+    mrr_trend.reverse()
+
+    # --- Overall summary ---
+    total_clinics = db.query(Clinic).filter(Clinic.is_active.is_(True)).count()
+    total_users = db.query(User).filter(User.clinic_id.in_(
+        db.query(Clinic.id).filter(Clinic.is_active.is_(True))
+    )).count()
+    # Total patients across all active clinics
+    patient_subq = (
+        db.query(Patient.clinic_id, func.count(Patient.id).label("cnt"))
+        .filter(Patient.clinic_id.in_(db.query(Clinic.id).filter(Clinic.is_active.is_(True))))
+        .group_by(Patient.clinic_id)
+        .subquery()
+    )
+    total_patients = db.query(func.coalesce(func.sum(patient_subq.c.cnt), 0)).scalar()
+
+    # Current MRR from overview-style calculation
+    current_mrr = 0.0
+    for c in db.query(Clinic).filter(Clinic.is_active.is_(True)).all():
+        if c.status == "suspended" or c.plan is None:
+            continue
+        bill = calculate_monthly_bill(c.id, current_month, db)
+        current_mrr += bill["total_amount"]
+
+    return {
+        "summary": {
+            "total_clinics": total_clinics,
+            "total_users": total_users,
+            "total_patients": total_patients,
+            "current_mrr": round(current_mrr, 2),
+        },
+        "plan_distribution": plan_dist,
+        "status_distribution": status_dist,
+        "trial_conversion": trial_conversion,
+        "signup_cohort": signup_cohort,
+        "top_clinics": top_clinics,
+        "top_addons": top_addons,
+        "churn_metrics": churn_metrics,
+        "mrr_trend": mrr_trend,
+    }
