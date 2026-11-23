@@ -20,6 +20,10 @@ router = APIRouter()
 # Helpers
 # ---------------------------------------------------------------------------
 
+_EM_DASH = {_EM_DASH}
+_SI = "Sí"
+
+
 _CLINIC_LOGO_SVG = (
     '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 40 40">'
     '<rect width="40" height="40" rx="8" fill="#1e40af"/>'
@@ -180,33 +184,33 @@ def _build_records_html(records: list[ClinicalRecord]) -> str:
         dt = r.created_at.strftime("%d/%m/%Y %H:%M")
         html += f"""
         <div class="record">
-            <div class="record-header">Nota Clínica {i} \\u2014 {dt}</div>
+            <div class="record-header">Nota Clínica {i} {_EM_DASH} {dt}</div>
             <div class="field full-width">
                 <span class="field-label">Motivo de consulta</span>
-                <div class="field-value">{r.chief_complaint or '\\u2014'}</div>
+                <div class="field-value">{r.chief_complaint or {_EM_DASH}}</div>
             </div>
             <div class="fields-row">
                 <div class="field">
                     <span class="field-label">Antecedentes</span>
-                    <div class="field-value">{r.background or '\\u2014'}</div>
+                    <div class="field-value">{r.background or {_EM_DASH}}</div>
                 </div>
                 <div class="field">
                     <span class="field-label">Valoración</span>
-                    <div class="field-value">{r.assessment or '\\u2014'}</div>
+                    <div class="field-value">{r.assessment or {_EM_DASH}}</div>
                 </div>
             </div>
             <div class="field full-width">
                 <span class="field-label">Plan de tratamiento</span>
-                <div class="field-value">{r.plan or '\\u2014'}</div>
+                <div class="field-value">{r.plan or {_EM_DASH}}</div>
             </div>
             <div class="fields-row">
                 <div class="field">
                     <span class="field-label">Alergias</span>
-                    <div class="field-value">{r.allergies or '\\u2014'}</div>
+                    <div class="field-value">{r.allergies or {_EM_DASH}}</div>
                 </div>
                 <div class="field">
                     <span class="field-label">Medicación</span>
-                    <div class="field-value">{r.medications or '\\u2014'}</div>
+                    <div class="field-value">{r.medications or {_EM_DASH}}</div>
                 </div>
             </div>
         </div>
@@ -244,14 +248,14 @@ def _generate_patient_history_pdf(
         </div>
         {contact_html}
         <div class="patient-info">
-            <div class="info-item"><span class="info-label">Nombre:</span><span class="info-value">{patient.full_name or '\\u2014'}</span></div>
+            <div class="info-item"><span class="info-label">Nombre:</span><span class="info-value">{patient.full_name or {_EM_DASH}}</span></div>
             <div class="info-item"><span class="info-label">Email:</span><span class="info-value">{patient.email}</span></div>
-            <div class="info-item"><span class="info-label">Teléfono:</span><span class="info-value">{patient.phone or '\\u2014'}</span></div>
+            <div class="info-item"><span class="info-label">Teléfono:</span><span class="info-value">{patient.phone or {_EM_DASH}}</span></div>
             <div class="info-item"><span class="info-label">Registro:</span><span class="info-value">{patient.created_at.strftime('%d/%m/%Y')}</span></div>
         </div>
         <div class="section-title">Notas Clínicas ({len(records)} notas)</div>
         {records_html}
-        <div class="footer-note">Documento generado por Telemed \\u2014 {gen}</div>
+        <div class="footer-note">Documento generado por Telemed {_EM_DASH} {gen}</div>
     </body></html>"""
     return HTML(string=html).write_pdf()
 
@@ -283,9 +287,9 @@ def _generate_consultation_pdf(
     dt = consultation.start_time.strftime("%d/%m/%Y %H:%M")
     topic = consultation.type or "Consulta médica"
     notes = consultation.clinical_notes or '<p style="color:#6b7280;font-style:italic;">Sin notas clínicas.</p>'
-    doctor_name = consultation.staff.full_name or "\\u2014" if consultation.staff else "\\u2014"
-    specialty = consultation.staff.specialty or "\\u2014" if consultation.staff else "\\u2014"
-    dob = patient.date_of_birth.strftime("%d/%m/%Y") if patient.date_of_birth else "\\u2014"
+    doctor_name = consultation.staff.full_name or {_EM_DASH} if consultation.staff else {_EM_DASH}
+    specialty = consultation.staff.specialty or {_EM_DASH} if consultation.staff else {_EM_DASH}
+    dob = patient.date_of_birth.strftime("%d/%m/%Y") if patient.date_of_birth else {_EM_DASH}
     contact_html = f'<div class="contact">{cl}</div>' if cl else ""
 
     diagnosis_section = ""
@@ -294,11 +298,11 @@ def _generate_consultation_pdf(
         <div class="section-title">Diagnóstico y Tratamiento</div>
         <div class="field full-width" style="margin-bottom:10px;">
             <span class="field-label">Diagnóstico</span>
-            <div class="field-value">{consultation.diagnosis or '\\u2014'}</div>
+            <div class="field-value">{consultation.diagnosis or {_EM_DASH}}</div>
         </div>
         <div class="field full-width">
             <span class="field-label">Tratamiento</span>
-            <div class="field-value">{consultation.treatment or '\\u2014'}</div>
+            <div class="field-value">{consultation.treatment or {_EM_DASH}}</div>
         </div>"""
 
     followup_section = ""
@@ -308,7 +312,7 @@ def _generate_consultation_pdf(
         <div class="section-title">Seguimiento</div>
         <div class="field full-width">
             <span class="field-label">Requiere seguimiento</span>
-            <div class="field-value">S\\u00ed</div>
+            <div class="field-value">{_SI}</div>
         </div>
         <div class="field full-width">
             <span class="field-label">Notas de seguimiento</span>
@@ -323,16 +327,16 @@ def _generate_consultation_pdf(
                 <img src="{logo}" class="header-logo" alt="Logo">
                 <div>
                     <div class="header-title">{cn}</div>
-                    <div class="header-subtitle">Informe de Consulta M\\u00e9dica</div>
+                    <div class="header-subtitle">Informe de Consulta Médica</div>
                 </div>
             </div>
             <div class="header-meta">Generado el {gen}</div>
         </div>
         {contact_html}
         <div class="patient-info">
-            <div class="info-item"><span class="info-label">Nombre:</span><span class="info-value">{patient.full_name or '\\u2014'}</span></div>
+            <div class="info-item"><span class="info-label">Nombre:</span><span class="info-value">{patient.full_name or {_EM_DASH}}</span></div>
             <div class="info-item"><span class="info-label">Email:</span><span class="info-value">{patient.email}</span></div>
-            <div class="info-item"><span class="info-label">Tel\\u00e9fono:</span><span class="info-value">{patient.phone or '\\u2014'}</span></div>
+            <div class="info-item"><span class="info-label">Teléfono:</span><span class="info-value">{patient.phone or {_EM_DASH}}</span></div>
             <div class="info-item"><span class="info-label">Nacimiento:</span><span class="info-value">{dob}</span></div>
         </div>
         <div class="section-title">Detalles de la Consulta</div>
@@ -348,7 +352,7 @@ def _generate_consultation_pdf(
         </div>
         <div class="fields-row">
             <div class="field">
-                <span class="field-label">M\\u00e9dico</span>
+                <span class="field-label">Médico</span>
                 <div class="field-value">{doctor_name}</div>
             </div>
             <div class="field">
@@ -360,11 +364,11 @@ def _generate_consultation_pdf(
             <span class="field-label">Motivo de consulta</span>
             <div class="field-value">{topic}</div>
         </div>
-        <div class="section-title">Notas Cl\\u00ednicas</div>
+        <div class="section-title">Notas Clínicas</div>
         <div class="field-value" style="white-space:pre-wrap;">{notes}</div>
         {diagnosis_section}
         {followup_section}
-        <div class="footer-note">Documento generado por Telemed \\u2014 {gen}</div>
+        <div class="footer-note">Documento generado por Telemed {_EM_DASH} {gen}</div>
     </body></html>"""
     return HTML(string=html).write_pdf()
 
