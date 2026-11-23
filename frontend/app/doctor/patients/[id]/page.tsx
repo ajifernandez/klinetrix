@@ -91,7 +91,6 @@ const DEFAULT_LAYOUT: LayoutConfig = {
     { type: 'antecedentes', label: 'Antecedentes clínicos' },
     { type: 'allergies', label: 'Alergias' },
     { type: 'medications', label: 'Medicación actual' },
-    { type: 'stats', label: 'Estadísticas' },
   ],
   note_fields: [
     { field: 'chief_complaint', label: 'Motivo de consulta', required: true, type: 'textarea' },
@@ -611,48 +610,6 @@ export default function DoctorPatientDetailPage() {
             )
           })()}
 
-          {/* Stats */}
-          {layoutConfig.summary_sections.find((s) => s.type === 'stats') && (
-            <div key="stats" className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <Card>
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-brand-50 flex items-center justify-center">
-                    <IconClipboard className="w-5 h-5 text-brand-600" />
-                  </div>
-                  <div>
-                    <p className="text-sm text-surface-500">Total notas</p>
-                    <p className="text-xl font-bold text-surface-900">{history.length}</p>
-                  </div>
-                </div>
-              </Card>
-              <Card>
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-success-50 flex items-center justify-center">
-                    <IconCalendar className="w-5 h-5 text-success-600" />
-                  </div>
-                  <div>
-                    <p className="text-sm text-surface-500">Última visita</p>
-                    <p className="text-sm font-medium text-surface-900">
-                      {history.length > 0 ? getTimeAgo(history[0].created_at) : 'Sin visitas'}
-                    </p>
-                  </div>
-                </div>
-              </Card>
-              <Card>
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-warning-50 flex items-center justify-center">
-                    <IconFileText className="w-5 h-5 text-warning-600" />
-                  </div>
-                  <div>
-                    <p className="text-sm text-surface-500">Alergias</p>
-                    <p className="text-sm font-medium text-surface-900">
-                      {history.some((r) => r.allergies?.trim()) ? 'Registradas' : 'Sin registrar'}
-                    </p>
-                  </div>
-                </div>
-              </Card>
-            </div>
-          )}
 
         </div>
       )}
