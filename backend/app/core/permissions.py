@@ -23,6 +23,10 @@ ALL_PERMS = {
 
 ROLE_PERMS: dict[str, set[str]] = {
     "owner": set(ALL_PERMS),
+    "it_admin": {
+        "staff.manage", "settings.manage", "subscription.view",
+        "audit.view", "monitoring.view",
+    },
     "medical_admin": {
         "patients.read", "patients.write", "clinical.read", "clinical.write",
         "consultations.manage", "consultations.own", "billing.view", "billing.manage",
@@ -43,7 +47,9 @@ ROLE_PERMS: dict[str, set[str]] = {
 }
 ROLE_PERMS["admin"] = ROLE_PERMS["medical_admin"]  # legacy alias
 
-ROLES = ["owner", "medical_admin", "administration", "reception", "specialist"]
+ROLES = [
+    "owner", "it_admin", "medical_admin", "administration", "reception", "specialist",
+]
 DOCTOR_ROLES = {"specialist"}
 
 
@@ -64,7 +70,10 @@ def home_for(user) -> str:
     if user.is_superuser:
         return "/superadmin"
     role = getattr(user, "role", None)
-    if role in ("owner", "medical_admin", "admin", "administration", "reception"):
+    if role in (
+        "owner", "it_admin", "medical_admin", "admin",
+        "administration", "reception",
+    ):
         return "/admin"
     return "/doctor" if (role == "specialist" or user.is_medical_professional) else "/"
 

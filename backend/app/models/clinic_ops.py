@@ -119,3 +119,33 @@ class PatientInvoiceLine(Base):
     tax_pct = Column(Numeric(5, 2), nullable=False, default=0)
 
     invoice = relationship("PatientInvoice", back_populates="lines")
+
+
+class InsuranceCollection(Base):
+    """Manual record of money received from an insurer for specific consultations.
+
+    Insurers pay in batches by day, sometimes weeks or months after the consultation.
+    This model tracks which consultations were actually paid, on what date, and for
+    how much (which may differ from the invoiced amount).
+    """
+    __tablename__ = "insurance_collections"
+
+    id = Column(Integer, primary_key=True, index=True)
+    clinic_id = Column(Integer, ForeignKey("clinics.id"), nullable=False, index=True)
+    insurer_id = Column(Integer, ForeignKey("insurance_providers.id"), nullable=True, index=True)
+    consultation_id = Column(Integer, ForeignKey("consultations.id"), nullable=False, index=True)
+
+    # The date the insurer actually paid (not the consultation date)
+    collection_date = Column(Date, nullable=False)
+    # Amount actually received from the insurer (may differ from invoiced amount)
+    amount = Column(Numeric(10, 2), nullable=False)
+    # Reference number from the insurer (batch ID, payment reference, etc.)
+    reference = Column(String(100), nullable=True)
+    # Notes about this collection
+    notes = Column(Text, nullable=True)
+
+    created_by_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    consultation = relationship("Consultation")
+    insurer = relationship("InsuranceProvider")

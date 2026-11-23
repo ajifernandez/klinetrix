@@ -26,24 +26,41 @@ export default function SettlementsPage() {
       )}
       <Card padding={false}>
         {loading ? <Spinner /> : (
-          <Table head={['Profesional', 'Especialidad', { label: 'Consultas', right: true }, { label: 'Cobrado', right: true }, { label: '% comisión', right: true }, { label: 'A liquidar', right: true }, { label: 'Clínica', right: true }, { label: 'Pendiente de cobro', right: true }]}
+          <Table
+            head={[
+              'Profesional', 'Especialidad',
+              { label: 'Consultas', right: true },
+              { label: 'Pagos directos', right: true },
+              { label: 'Aseguradoras', right: true },
+              { label: 'Cobrado total', right: true },
+              { label: '% comisión', right: true },
+              { label: 'A liquidar', right: true },
+              { label: 'Clínica', right: true },
+              { label: 'Pendiente', right: true },
+            ]}
             empty={<EmptyState title="Sin profesionales" description="Marca a tus médicos como profesionales en Equipo y fija su porcentaje." />}>
             {(data?.rows || []).map((r: any) => (
               <Tr key={r.doctor_id}>
                 <Td className="font-medium text-surface-900">{r.doctor_name}</Td>
                 <Td>{r.specialty || '—'}</Td>
-                <Td right>{r.consultations}</Td>
-                <Td right>{money(r.collected)}</Td>
+                <Td right title={`${r.consultations_payments || 0} pagos + ${r.consultations_insurance || 0} aseguradoras`}>{r.consultations}</Td>
+                <Td right className="text-surface-600">{money(r.collected_payments || 0)}</Td>
+                <Td right className="text-brand-600">{money(r.collected_insurance || 0)}</Td>
+                <Td right className="font-semibold">{money(r.collected)}</Td>
                 <Td right>{r.commission_pct}%</Td>
                 <Td right className="font-semibold text-brand-700">{money(r.doctor_share)}</Td>
                 <Td right>{money(r.clinic_share)}</Td>
-                <Td right className="text-warning-700">{money(r.pending_collection)}</Td>
+                <Td right className="text-warning-700" title={`Pagos: ${money(r.pending_payments || 0)} · Aseguradoras: ${money(r.pending_insurer || 0)}`}>{money(r.pending_collection)}</Td>
               </Tr>
             ))}
           </Table>
         )}
       </Card>
-      <p className="text-xs text-surface-500 mt-3">El porcentaje de cada profesional se edita en Equipo. Solo cuenta lo efectivamente cobrado (facturas cobradas y pagos con tarjeta).</p>
+      <p className="text-xs text-surface-500 mt-3">
+        Solo cuenta lo efectivamente cobrado: pagos directos (tarjeta/efectivo) y cobros de aseguradoras registrados en{" "}
+        <a href="/admin/insurance-collections" className="text-brand-600 underline">Cobros de aseguradoras</a>.
+        El porcentaje de cada profesional se edita en Equipo.
+      </p>
     </SidebarLayout>
   )
 }
