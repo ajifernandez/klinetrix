@@ -240,21 +240,25 @@ def prescription_pdf(
         f"<td>{escape(i.instructions or '')}</td></tr>"
         for i in p.items
     )
-    html = f"""<html><body style="font-family:Helvetica,Arial,sans-serif;font-size:11pt;color:#0f172a">
-    <h2 style="margin:0">{escape(clinic.name if clinic else 'Telemed')}</h2>
-    <div style="color:#64748b;font-size:9pt">{escape((clinic.address or '') if clinic else '')}</div>
-    <hr/><h3>Receta médica #{p.id}</h3>
-    <p><b>Paciente:</b> {escape(p.patient.full_name or '') if p.patient else ''}<br/>
-    <b>Fecha:</b> {p.prescription_date}<br/>
-    <b>Diagnóstico:</b> {escape(p.diagnosis or '-')}</p>
-    <table style="width:100%;border-collapse:collapse" border="1" cellpadding="6">
-    <tr style="background:#f1f5f9"><th>Medicamento</th><th>Dosis</th><th>Pauta</th><th>Duración</th><th>Indicaciones</th></tr>
+    from app.services.pdfs import SHARED_CSS, clinic_header
+
+    color = "#1e40af"
+    if clinic and clinic.primary_color:
+        c = clinic.primary_color
+        color = c if c.startswith("#") else f"#{c}"
+    html = f"""<html><head>{SHARED_CSS}</head>
+    <body>
+    {clinic_header(clinic, subtitle="Receta médica")}
+    <div class="muted" style="margin-bottom:12px">Nº {p.id} · {p.prescription_date} · Diagnóstico: {escape(p.diagnosis or '-')}</div>
+    <div class="box"><b>Paciente:</b> {escape(p.patient.full_name or '') if p.patient else ''}</div>
+    <table style="margin-top:18px"><tr><th>Medicamento</th><th>Dosis</th><th>Pauta</th><th>Duración</th><th>Indicaciones</th></tr>
     {rows}</table>
-    <p>{escape(p.notes or '')}</p>
-    <div style="margin-top:80px;border-top:1px solid #0f172a;width:260px;padding-top:4px">
+    {'<p style="margin-top:12px">' + escape(p.notes or '') + '</p>' if p.notes else ''}
+    <div style="margin-top:80px;border-top:1px solid {color};width:260px;padding-top:4px">
     Dr/a. {escape(p.doctor.full_name or '') if p.doctor else ''}<br/>
-    <span style="font-size:9pt;color:#64748b">Nº colegiado: {escape((p.doctor.license_number or '-') if p.doctor else '-')}</span></div>
+    <span class="muted">Nº colegiado: {escape((p.doctor.license_number or '-') if p.doctor else '-')}</span></div>
     {'<p style="color:#dc2626"><b>RECETA ANULADA</b></p>' if p.status == 'cancelled' else ''}
+    <div class="footer-note">Documento generado por Telemed — {p.prescription_date}</div>
     </body></html>"""
     return Response(
         content=HTML(string=html).write_pdf(),
