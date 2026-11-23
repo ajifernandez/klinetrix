@@ -78,6 +78,7 @@ interface NoteField {
   label: string
   required: boolean
   type: 'input' | 'textarea'
+  layout?: 'full' | 'half' | 'third'
 }
 
 interface LayoutConfig {
@@ -93,13 +94,13 @@ const DEFAULT_LAYOUT: LayoutConfig = {
     { type: 'medications', label: 'Medicación actual' },
   ],
   note_fields: [
-    { field: 'chief_complaint', label: 'Motivo de consulta', required: true, type: 'textarea' },
-    { field: 'vitals', label: 'Signos vitales', required: false, type: 'input' },
-    { field: 'background', label: 'Antecedentes', required: false, type: 'textarea' },
-    { field: 'assessment', label: 'Valoración', required: false, type: 'textarea' },
-    { field: 'plan', label: 'Plan de tratamiento', required: false, type: 'textarea' },
-    { field: 'allergies', label: 'Alergias', required: false, type: 'input' },
-    { field: 'medications', label: 'Medicación', required: false, type: 'input' },
+    { field: 'chief_complaint', label: 'Motivo de consulta', required: true, type: 'textarea', layout: 'full' },
+    { field: 'vitals', label: 'Signos vitales', required: false, type: 'input', layout: 'third' },
+    { field: 'allergies', label: 'Alergias', required: false, type: 'input', layout: 'third' },
+    { field: 'medications', label: 'Medicación', required: false, type: 'input', layout: 'third' },
+    { field: 'background', label: 'Antecedentes', required: false, type: 'textarea', layout: 'full' },
+    { field: 'assessment', label: 'Valoración', required: false, type: 'textarea', layout: 'full' },
+    { field: 'plan', label: 'Plan de tratamiento', required: false, type: 'textarea', layout: 'full' },
   ],
 }
 
@@ -150,6 +151,107 @@ function getTimeAgo(iso: string) {
   if (seconds < 3600) return `hace ${Math.floor(seconds / 60)} min`
   if (seconds < 86400) return `hace ${Math.floor(seconds / 3600)}h`
   return `hace ${Math.floor(seconds / 86400)} días`
+}
+
+/** Render form fields grouped by layout type for grid display */
+function renderFormFields(fields: NoteField[], createForm: Record<string, string>, setCreateForm: React.Dispatch<React.SetStateAction<Record<string, string>>>) {
+  // Group consecutive fields with the same layout type
+  const groups: NoteField[][] = []
+  let currentGroup: NoteField[] = []
+  let currentLayout: string = ''
+
+  for (const field of fields) {
+    const layout = field.layout || 'full'
+    if (layout === 'full') {
+      // Flush any pending group
+      if (currentGroup.length > 0) {
+        groups.push(currentGroup)
+        currentGroup = []
+        currentLayout = ''
+      }
+      groups.push([field])
+    } else {
+      if (layout !== currentLayout && currentGroup.length > 0) {
+        groups.push(currentGroup)
+        currentGroup = []
+        currentLayout = layout
+      }
+      currentLayout = layout
+      currentGroup.push(field)
+    }
+  }
+  if (currentGroup.length > 0) {
+    groups.push(currentGroup)
+  }
+
+  return (
+    <div className="space-y-4">
+      {groups.map((group, gi) => {
+        const first = group[0]
+        const layout = first.layout || 'full'
+        const isRow = layout !== 'full'
+        const colSpan = layout === 'half' ? 2 : 3
+
+        if (isRow) {
+          return (
+            <div key={gi} className={`grid grid-cols-1 md:grid-cols-${colSpan} gap-4`}>
+              {group.map((field) => {
+                const value = createForm[field.field] || ''
+                const isTextarea = field.type === 'textarea'
+                return (
+                  <div key={field.field}>
+                    <label className="block text-sm font-medium text-surface-700 mb-1">
+                      {field.label} {field.required && <span className="text-danger-500">*</span>}
+                    </label>
+                    {isTextarea ? (
+                      <Textarea
+                        placeholder={`Describe ${field.label.toLowerCase()}...`}
+                        value={value}
+                        onChange={(e) => setCreateForm({ ...createForm, [field.field]: e.target.value })}
+                        rows={2}
+                      />
+                    ) : (
+                      <Input
+                        placeholder={field.field === 'vitals' ? 'TA: 120/80, FC: 72, T: 36.5°C...' : `Ej: ${field.label}...`}
+                        value={value}
+                        onChange={(e) => setCreateForm({ ...createForm, [field.field]: e.target.value })}
+                      />
+                    )}
+                  </div>
+                )
+              })}
+            </div>
+          )
+        } else {
+          // Full width field
+          const field = first
+          const value = createForm[field.field] || ''
+          const isTextarea = field.type === 'textarea'
+          return (
+            <div key={gi}>
+              <label className="block text-sm font-medium text-surface-700 mb-1">
+                {field.label} {field.required && <span className="text-danger-500">*</span>}
+              </label>
+              {isTextarea ? (
+                <Textarea
+                  placeholder={`Describe ${field.label.toLowerCase()}...`}
+                  value={value}
+                  onChange={(e) => setCreateForm({ ...createForm, [field.field]: e.target.value })}
+                  rows={field.field === 'chief_complaint' ? 2 : 3}
+                />
+              ) : (
+                <Input
+                  placeholder={field.field === 'vitals' ? 'TA: 120/80, FC: 72, T: 36.5°C...' : `Ej: ${field.label}...`}
+                  value={value}
+                  onChange={(e) => setCreateForm({ ...createForm, [field.field]: e.target.value })}
+                />
+              )}
+            </div>
+          )
+        }
+      })}
+    </div>
+  )
 }
 
 export default function DoctorPatientDetailPage() {
@@ -681,33 +783,8 @@ export default function DoctorPatientDetailPage() {
                 </div>
               )}
 
-              <div className="space-y-4">
-                {/* Dynamic form fields based on layout_config */}
-                {layoutConfig.note_fields.map((field) => {
-                  const value = createForm[field.field as keyof typeof createForm] as string || ''
-                  const isTextarea = field.type === 'textarea'
-                  return (
-                    <div key={field.field}>
-                      <label className="block text-sm font-medium text-surface-700 mb-1">
-                        {field.label} {field.required && <span className="text-danger-500">*</span>}
-                      </label>
-                      {isTextarea ? (
-                        <Textarea
-                          placeholder={`Describe ${field.label.toLowerCase()}...`}
-                          value={value}
-                          onChange={(e) => setCreateForm({ ...createForm, [field.field]: e.target.value })}
-                          rows={field.field === 'chief_complaint' ? 2 : 3}
-                        />
-                      ) : (
-                        <Input
-                          placeholder={field.field === 'vitals' ? 'TA: 120/80, FC: 72, T: 36.5°C...' : `Ej: ${field.label}...`}
-                          value={value}
-                          onChange={(e) => setCreateForm({ ...createForm, [field.field]: e.target.value })}
-                        />
-                      )}
-                    </div>
-                  )
-                })}
+              {/* Dynamic form fields with grid layout based on layout_config */}
+              {renderFormFields(layoutConfig.note_fields, createForm, setCreateForm)}
                 {/* ICD-9 always available */}
                 <div>
                   <label className="block text-sm font-medium text-surface-700 mb-1">Código ICD-9</label>
