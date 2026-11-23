@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import SidebarLayout from '@/components/ui/layout'
-import { Alert, Button, Card, EmptyState, Input, Spinner, StatusBadge, Table, Td, Tr } from '@/components/ui/components'
+import { Alert, Button, Card, EmptyState, Input, Select, Spinner, StatusBadge, Table, Td, Tr } from '@/components/ui/components'
 import { api, fmtDate, money, openFile } from '@/lib/api'
 import { useAction, useLoad } from '@/lib/hooks'
 import { can, useSession } from '@/lib/session'
@@ -13,21 +13,45 @@ export default function SelfInvoicesPage() {
   const list = useLoad<any[]>(`/clinic/self-invoices?month=${month}`)
   const act = useAction()
   const [msg, setMsg] = useState('')
+  const [selectedDoctor, setSelectedDoctor] = useState('')
   const staff = can(session, 'settlements.view')
+  const specialists = useLoad<any[]>(`/clinic/staff`)
+
+  const medicalStaff = (specialists.data || []).filter(
+    (u) => u.is_medical_professional && u.is_active && u.role === 'specialist'
+  )
 
   const generate = () => act.run(async () => {
-    const r = await api<any>(`/clinic/self-invoices/generate?month=${month}`, { method: 'POST' })
-    setMsg(r.created ? `${r.created} autofactura(s) generadas.` : 'No hay autofacturas nuevas que generar (ya existen o no hay importes).')
+    const params = new URLSearchParams({ month })
+    if (selectedDoctor) params.set('doctor_id', selectedDoctor)
+    const r = await api<any>(`/clinic/self-invoices/generate?${params}`, { method: 'POST' })
+    const who = selectedDoctor
+      ? ` para ${medicalStaff.find(s => s.id === parseInt(selectedDoctor))?.full_name || 'ese especialista'}`
+      : ''
+    setMsg(r.created ? `${r.created} autofactura(s) generada${r.created > 1 ? 's' : ''}${who}.` : `No hay autofacturas nuevas que generar${who} (ya existen o no hay importes).`)
     list.reload()
   })
   const action = (id: number, a: string) => act.run(async () => { await api(`/clinic/self-invoices/${id}/${a}`, { method: 'POST' }); list.reload() })
 
   return (
     <SidebarLayout title="Autofacturas" subtitle="Facturas que la clínica emite en nombre de cada profesional por lo cobrado en el mes"
-      rightActions={staff && <Button size="sm" onClick={generate} disabled={act.busy}>Generar autofacturas del mes</Button>}>
+      rightActions={staff && <Button size="sm" onClick={generate} disabled={act.busy}>Generar autofactura</Button>}>
       {act.error && <Alert variant="error" className="mb-4">{act.error}</Alert>}
       {msg && <Alert variant="success" className="mb-4">{msg}</Alert>}
-      <div className="w-48 mb-4"><Input label="Mes" type="month" value={month} onChange={(e) => { setMonth(e.target.value); setMsg('') }} /></div>
+      <div className="flex flex-col sm:flex-row gap-4 mb-4">
+        <div className="w-48"><Input label="Mes" type="month" value={month} onChange={(e) => { setMonth(e.target.value); setMsg('') }} /></div>
+        {staff && specialists.data && (
+          <div className="w-64">
+            <Select label="Especialista (opcional)" value={selectedDoctor}
+              onChange={(e) => { setSelectedDoctor(e.target.value); setMsg('') }}>
+              <option value="">Todos los especialistas</option>
+              {medicalStaff.map((s) => (
+                <option key={s.id} value={s.id}>{s.full_name}{s.specialty ? ` (${s.specialty})` : ''}</option>
+              ))}
+            </Select>
+          </div>
+        )}
+      </div>
       <Card padding={false}>
         {list.loading ? <Spinner /> : (
           <Table head={['Nº', 'Profesional', 'Concepto', { label: 'Base', right: true }, { label: 'IRPF', right: true }, { label: 'A pagar', right: true }, { label: 'Estado', center: true }, '']}

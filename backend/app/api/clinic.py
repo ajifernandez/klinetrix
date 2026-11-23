@@ -1363,13 +1363,17 @@ def _self_out(s: SelfInvoice, doctor: User | None = None) -> dict:
 @router.post("/self-invoices/generate")
 def generate_self_invoices(
     month: str = Query(..., pattern=r"^\d{4}-\d{2}$"),
+    doctor_id: int | None = Query(None, description="Generate for a specific specialist only"),
     user: User = Depends(require_perm("settlements.view")), db: Session = Depends(get_db),
 ):
     """One autofactura per professional for the month, from what the clinic collected for them."""
     data = settlements(month, user, db)
     clinic = _my_clinic(db, user)
     created = 0
-    for r in data["rows"]:
+    rows = data["rows"]
+    if doctor_id is not None:
+        rows = [r for r in rows if r["doctor_id"] == doctor_id]
+    for r in rows:
         if r["doctor_share"] <= 0:
             continue
         if db.query(SelfInvoice).filter(SelfInvoice.clinic_id == clinic.id, SelfInvoice.doctor_id == r["doctor_id"],
