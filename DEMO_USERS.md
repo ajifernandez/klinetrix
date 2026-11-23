@@ -70,9 +70,10 @@ Definida en `backend/app/core/permissions.py` (única fuente de verdad; `/auth/m
 | billing.view / manage *(add-on, desactivado)* | ✓ | view | ✓ | – | – |
 | settlements.view (liquidación a médicos) | ✓ | – | ✓ | – | – |
 | insurance.manage / services.manage | ✓ | ✓ | ✓ | – | – |
-| staff.manage / settings.manage / subscription.view | ✓ | staff | – | – | – |
+| staff.manage | ✓ | ✓ | – | – | – |
+| settings.manage (configuración, perfiles especialidad) | ✓ | ✓ | – | – | – |
+| subscription.view (ver plan/suscripción) | ✓ | – | – | – | – |
 | audit.view / monitoring.view | ✓ | ✓ | – | – | – |
-| earnings.own (sus ganancias) | ✓ | – | – | – | ✓ |
 
 Aislamiento: toda consulta se filtra por `clinic_id` del usuario; acceder por id al dato de otra clínica devuelve 404.
 
@@ -108,7 +109,9 @@ clic en un hueco = nueva cita, arrastrar = mover, avisos de solape (409), línea
 | `medical_imaging` | Pestaña *Imágenes*: subir y ver radiografías, ecografías, fotos (PNG/JPG ≤ 4 MB, accesos auditados) | disponible |
 | `calendar_sync` | Enlace iCal privado de la agenda (Google/Apple/Outlook), revocable | disponible |
 | `fhir_export` | Exportar paciente como Bundle FHIR R4 (Patient, Encounter, MedicationRequest, Consent) | disponible |
-| `e_signature`, `signature_pad`, `insurer_gateway` | Requieren proveedor externo (firma cualificada, tabletas, convenios con aseguradoras) | próximamente |
+| `insurer_gateway` | Pasarela de aseguradoras: validar tarjeta y facturar automáticamente | 59€/mes (próximamente) |
+| `signature_pad` | Firma biométrica: licencia por tableta de firma en recepción | 9€/mes por tableta (próximamente) |
+| `e_signature` | Firma electrónica con validez legal | 19€/mes (próximamente) |
 
 ## Facturación (dos niveles)
 

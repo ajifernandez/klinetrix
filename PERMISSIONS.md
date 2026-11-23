@@ -40,15 +40,14 @@ Cada celda indica si el rol puede realizar la acción.
 | **Personal** | | | | | | | |
 | Gestionar personal | `staff.manage` | ✓ | ✓ | ✓ | ✗ | ✗ | ✗ |
 | **Configuración** | | | | | | | |
-| Gestionar configuración de clínica | `settings.manage` | ✓ | ✓ | ✗ | ✗ | ✗ | ✗ |
+| Gestionar configuración de clínica | `settings.manage` | ✓ | ✓ | ✓ | ✗ | ✗ | ✗ |
 | Ver suscripción/plan | `subscription.view` | ✓ | ✓ | ✗ | ✗ | ✗ | ✗ |
 | **RGPD y auditoría** | | | | | | | |
 | Ver audit logs | `audit.view` | ✓ | ✓ | ✓ | ✗ | ✗ | ✗ |
 | Ver monitorización del sistema | `monitoring.view` | ✓ | ✓ | ✓ | ✗ | ✗ | ✗ |
 | **Plantillas clínicas** | | | | | | | |
 | Gestionar plantillas clínicas | `templates.manage` | ✓ | ✓ | ✓ | ✗ | ✗ | ✓ |
-| **Perfiles por especialidad** | | | | | | | |
-| Configurar perfiles de especialidad | `settings.manage` | ✓ | ✓ | ✗ | ✗ | ✗ | ✗ |
+| Configurar perfiles por especialidad | `settings.manage` | ✓ | ✓ | ✓ | ✗ | ✗ | ✗ |
 
 ---
 
@@ -56,20 +55,36 @@ Cada celda indica si el rol puede realizar la acción.
 
 Algunas funcionalidades están ocultas hasta que el superadmin las activa para una clínica concreta. Sin el add-on, la API devuelve 402 y el menú no muestra la opción.
 
-| Add-on | Código | Qué desbloquea | Estado |
-|--------|--------|----------------|--------|
-| **Recordatorios WhatsApp** | `whatsapp_reminders` | Checkbox 💬 en cada cita + página `/admin/whatsapp` para configurar el servicio | ✓ Disponible |
-| **Reserva online** | `online_booking` | Página pública `/booking?clinic=slug` con huecos libres | ✓ Disponible |
-| **Sala de espera virtual** | `waiting_room` | Cola con posición y tiempo estimado (`/waiting-room`) | ✓ Disponible |
-| **Portal del paciente** | `patient_portal` | Acceso por enlace: citas, recetas, documentos y facturas | ✓ Disponible |
-| **Videoconsulta** | `video_consultation` | Citas de tipo vídeo con sala Jitsi | ✓ Disponible |
-| **Integración laboratorio** | `lab_integration` | Pestaña *Analíticas* en la historia del paciente | ✓ Disponible |
-| **Imágenes médicas** | `medical_imaging` | Pestaña *Imágenes* en la historia del paciente | ✓ Disponible |
-| **Sincronización calendario** | `calendar_sync` | Enlace iCal privado de la agenda | ✓ Disponible |
-| **Exportación FHIR** | `fhir_export` | Exportar paciente como Bundle FHIR R4 | ✓ Disponible |
-| **Recetas electrónicas** | `prescriptions` | Pestaña *Recetas* en la historia + crear recetas | ✗ No planificado |
-| **Facturación al paciente** | `patient_billing` | Facturar consultas a pacientes, bonos, email de factura | ✗ No planificado |
-| **Firma electrónica** | `e_signature` | Requiere proveedor externo | ✗ Próximamente |
+El superadmin gestiona el catálogo desde `/superadmin/addons`. Cada clínica puede activar los add-ons que necesite.
+
+### Disponibles
+
+| Add-on | Código | Precio | Modelo | Qué desbloquea |
+|--------|--------|--------|--------|----------------|
+| **Recordatorios WhatsApp** | `whatsapp_reminders` | 29€/mes + 0,06€/mensaje extra (300 incluidos) | Metered | Checkbox en cada cita + página `/admin/whatsapp` para configurar el servicio |
+| **Reserva online** | `online_booking` | 19€/mes | Flat | Página pública `/booking?clinic=slug` con huecos libres |
+| **Sala de espera virtual** | `waiting_room` | 19€/mes | Flat | Cola con posición y tiempo estimado (`/waiting-room`) |
+| **Videoconsulta** | `video_consultation` | 35€/mes + 0,03€/min extra (600 incluidos) | Metered | Citas de tipo vídeo con sala Jitsi integrada |
+| **Portal del paciente** | `patient_portal` | 39€/mes | Flat | Acceso por enlace: citas, recetas, documentos y facturas |
+| **Integración laboratorio** | `lab_integration` | 49€/mes | Flat | Pestaña *Analíticas* en la historia del paciente |
+| **Imágenes médicas** | `medical_imaging` | 59€/mes | Flat | Pestaña *Imágenes* en la historia del paciente |
+| **Sincronización calendario** | `calendar_sync` | 9€/mes por usuario | Per user | Enlace iCal privado de la agenda |
+| **Exportación FHIR** | `fhir_export` | 49€/mes | Flat | Exportar paciente como Bundle FHIR R4 |
+
+### Próximamente (roadmap)
+
+| Add-on | Código | Precio estimado | Modelo | Descripción |
+|--------|--------|-----------------|--------|-------------|
+| **Pasarela de aseguradoras** | `insurer_gateway` | 59€/mes | Flat | Conexión directa con sociedades médicas para validar tarjeta y facturar automáticamente |
+| **Firma biométrica** | `signature_pad` | 9€/mes por tableta | Per unit | Licencia por cada tableta de firma en recepción |
+| **Firma electrónica** | `e_signature` | 19€/mes | Flat | Firma con validez legal de recetas, partes y consentimientos |
+
+### Add-ons desactivados (no en catálogo)
+
+| Funcionalidad | Estado | Notas |
+|---------------|--------|-------|
+| **Recetas electrónicas** | Desactivado | El backend existe pero está oculto tras add-on guard. Las clínicas hacen recetas en papel. Se activará como add-on cuando se decida. |
+| **Facturación al paciente** | Desactivado | La clínica NO genera facturas a pacientes por defecto. Se mantendrá como add-on futuro. |
 
 ---
 
