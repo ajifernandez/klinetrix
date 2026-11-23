@@ -207,9 +207,9 @@ export default function AdminAuditLogsPage() {
                     <td className="py-3 px-4">
                       <div className="flex items-center gap-2">
                         <div className="w-7 h-7 rounded-full bg-brand-100 flex items-center justify-center text-brand-700 text-xs font-medium">
-                          {log.user_email[0]?.toUpperCase()}
+                          {(log.user_email || '?')[0].toUpperCase()}
                         </div>
-                        <span className="text-surface-900">{log.user_email}</span>
+                        <span className="text-surface-900">{log.user_email || 'Usuario eliminado'}</span>
                       </div>
                     </td>
                     <td className="py-3 px-4">
