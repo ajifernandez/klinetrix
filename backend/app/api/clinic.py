@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session, joinedload
 from app.api.auth import generate_temporary_password, get_current_user
 from app.core.permissions import (
     ROLES,
+    clinic_has_addon,
     clinic_scoped,
     ensure_same_clinic,
     has_perm,
@@ -437,6 +438,13 @@ class PayIn(BaseModel):
     method: str = Field("cash", pattern="^(cash|card|transfer|insurance)$")
 
 
+class InvoiceAndPayIn(BaseModel):
+    """Generate invoice and register payment in one step from a consultation."""
+    method: str = Field("cash", pattern="^(cash|card|transfer|insurance)$")
+    price_override: float | None = Field(None, ge=0)
+    notes: str | None = None
+
+
 def _month_bounds(month: str) -> tuple[datetime, datetime]:
     y, m = map(int, month.split("-"))
     start = datetime(y, m, 1)
@@ -566,6 +574,8 @@ def create_invoice(
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="insurer_id required")
     if payload.payer_type == "patient" and not payload.patient_id:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="patient_id required")
+    if payload.payer_type == "patient" and not clinic_has_addon(db, user.clinic_id, "patient_invoicing"):
+        raise HTTPException(status.HTTP_402_PAYMENT_REQUIRED, detail="La facturación al paciente requiere el add-on 'Facturación al paciente'")
     _validate_invoice_refs(db, user, payload.patient_id, payload.insurer_id, payload.consultation_id)
     inv = _build_invoice(
         db, clinic, user, patient_id=payload.patient_id, payer_type=payload.payer_type,
@@ -654,12 +664,27 @@ def invoice_from_consultation(
                         "unit_price": insurer_share, "tax_pct": 0}],
                 due_date=None, notes=f"Póliza {policy.policy_number or '-'}"))
         if patient_share > 0:
-            created.append(_build_invoice(
-                db, clinic, user, patient_id=c.patient_id, payer_type="patient", insurer_id=None,
-                consultation_id=c.id,
-                lines=[{"description": f"{desc} (copago)", "quantity": 1, "unit_price": patient_share,
-                        "tax_pct": float(tax)}], due_date=None, notes=None))
+            if clinic_has_addon(db, user.clinic_id, "patient_invoicing"):
+                created.append(_build_invoice(
+                    db, clinic, user, patient_id=c.patient_id, payer_type="patient", insurer_id=None,
+                    consultation_id=c.id,
+                    lines=[{"description": f"{desc} (copago)", "quantity": 1, "unit_price": patient_share,
+                            "tax_pct": float(tax)}], due_date=None, notes=None))
+            else:
+                # Without patient_invoicing add-on, add patient copay to insurer invoice
+                if insurer_share > 0 and created:
+                    created[-1].lines.append(PatientInvoiceLine(
+                        description=f"{desc} (copago paciente)", quantity=1,
+                        unit_price=patient_share, tax_pct=tax))
+                    created[-1].subtotal += patient_share
+                    created[-1].total += patient_share
+                else:
+                    raise HTTPException(status.HTTP_402_PAYMENT_REQUIRED,
+                        detail="El copago al paciente requiere el add-on 'Facturación al paciente'")
     else:
+        if not clinic_has_addon(db, user.clinic_id, "patient_invoicing"):
+            raise HTTPException(status.HTTP_402_PAYMENT_REQUIRED,
+                detail="La facturación al paciente requiere el add-on 'Facturación al paciente'")
         lines = [{"description": desc, "quantity": 1, "unit_price": fee, "tax_pct": float(tax)}]
         if first_disc > 0:
             lines.append(desc_first)
@@ -781,6 +806,70 @@ def cancel_invoice(
     db.commit()
     db.refresh(inv)
     return _invoice_out(inv)
+
+
+@router.post("/consultations/{consultation_id}/invoice-and-pay", status_code=201)
+def invoice_and_pay(
+    consultation_id: int,
+    payload: InvoiceAndPayIn,
+    user: User = Depends(require_perm("billing.manage")),
+    db: Session = Depends(get_db),
+):
+    """Generate invoice and register payment in one step from a consultation (manual flow)."""
+    clinic = _my_clinic(db, user)
+    c = ensure_same_clinic(
+        db.query(Consultation).filter(Consultation.id == consultation_id).first(), user)
+
+    # Check if already invoiced
+    if db.query(PatientInvoice).filter(
+        PatientInvoice.consultation_id == c.id, PatientInvoice.status != "cancelled"
+    ).first():
+        raise HTTPException(status.HTTP_409_CONFLICT, detail="Consulta ya facturada")
+
+    # Determine payer type and gate accordingly
+    policy = _active_policy(db, c.patient_id)
+    if policy and policy.provider_id:
+        # Has insurance — insurer invoice always allowed, patient copay needs add-on
+        pass  # invoice_from_consultation handles the gating
+    else:
+        # Private patient — requires add-on
+        if not clinic_has_addon(db, user.clinic_id, "patient_invoicing"):
+            raise HTTPException(status.HTTP_402_PAYMENT_REQUIRED,
+                detail="La facturación al paciente requiere el add-on 'Facturación al paciente'")
+
+    # Get price
+    svc = db.query(ClinicService).filter(ClinicService.id == c.service_id).first() if c.service_id else None
+    fee = _money(payload.price_override if payload.price_override is not None
+                 else (c.price if c.price is not None else (svc.price if svc else 0)))
+    if fee <= 0:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST,
+            detail="La consulta no tiene precio; establece una tarifa o indica el precio")
+    tax = D(str(svc.tax_pct if svc else clinic.default_tax_pct or 0))
+    desc = f"{svc.name if svc else 'Consulta ' + (c.specialty or '')} — {c.scheduled_at:%d/%m/%Y}"
+
+    # Build invoice
+    lines = [{"description": desc, "quantity": 1, "unit_price": fee, "tax_pct": float(tax)}]
+    inv = _build_invoice(
+        db, clinic, user, patient_id=c.patient_id, payer_type="patient", insurer_id=None,
+        consultation_id=c.id, lines=lines, due_date=None, notes=payload.notes)
+
+    # Mark as paid immediately
+    inv.status = "paid"
+    inv.paid_at = datetime.utcnow()
+    inv.payment_method = payload.method
+    db.flush()
+    _sync_consultation_payment(db, inv, payload.method)
+    db.commit()
+    db.refresh(inv)
+    _maybe_email_invoices(db, clinic, [inv])
+
+    result = _invoice_out(inv, detail=True)
+    result["payment"] = {
+        "method": payload.method,
+        "amount": float(inv.total),
+        "status": "completed"
+    }
+    return result
 
 
 @router.get("/payments")

@@ -70,6 +70,7 @@ El superadmin gestiona el catálogo desde `/superadmin/addons`. Cada clínica pu
 | **Imágenes médicas** | `medical_imaging` | 59€/mes | Flat | Pestaña *Imágenes* en la historia del paciente |
 | **Sincronización calendario** | `calendar_sync` | 9€/mes por usuario | Per user | Enlace iCal privado de la agenda |
 | **Exportación FHIR** | `fhir_export` | 49€/mes | Flat | Exportar paciente como Bundle FHIR R4 |
+| **Facturación al paciente** | `patient_invoicing` | 19€/mes | Flat | Emitir facturas a pacientes privados con número fiscal, cadena hash VeriFactu y envío por email. Botón "Facturar y cobrar" en cada cita |
 
 ### Próximamente (roadmap)
 
@@ -84,7 +85,6 @@ El superadmin gestiona el catálogo desde `/superadmin/addons`. Cada clínica pu
 | Funcionalidad | Estado | Notas |
 |---------------|--------|-------|
 | **Recetas electrónicas** | Desactivado | El backend existe pero está oculto tras add-on guard. Las clínicas hacen recetas en papel. Se activará como add-on cuando se decida. |
-| **Facturación al paciente** | Desactivado | La clínica NO genera facturas a pacientes por defecto. Se mantendrá como add-on futuro. |
 
 ---
 
@@ -120,4 +120,5 @@ El superadmin (`is_superuser=True`) tiene capacidades que van **más allá de la
 - **Add-ons** — algunos endpoints requieren que la clínica tenga el add-on activo. El superadmin los bypass.
 - **Escopado por clínica** — todos los roles excepto superadmin ven solo los datos de su `clinic_id`.
 - **Owner → grant owner** — solo un owner existente o el superadmin puede asignar el rol owner a otro usuario.
-- **Facturación al paciente** — la clínica NO genera facturas a pacientes por defecto. Esta funcionalidad se mantiene como add-on desactivado hasta que se decida activarla.
+- **Facturación al paciente** — add-on `patient_invoicing` (19€/mes). Permite emitir facturas a pacientes privados. La facturación a aseguradoras funciona sin add-on. El superadmin puede activarlo desde `/superadmin/addons`.
+- **Cobros vs Facturas** — Cobros (`/admin/payments`) = dinero que entra (efectivo, tarjeta, transferencia). Facturas (`/admin/invoices`) = documentos fiscales emitidos a aseguradoras o pacientes. Son entidades separadas que a veces van vinculadas.
