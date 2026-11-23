@@ -1,8 +1,10 @@
 import os
 from datetime import datetime
+from typing import Optional
 
 import stripe
 from fastapi import APIRouter, Depends, HTTPException, Request, status
+from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.api.auth import get_current_user

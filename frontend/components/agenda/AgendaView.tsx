@@ -50,6 +50,23 @@ export default function AgendaView({ title, subtitle, own }: { title: string; su
   const doctorIndex = useMemo(() => Object.fromEntries(doctors.map((d, i) => [d.id, i])), [doctors])
   const manage = can(session, 'consultations.manage')
 
+  // Filter items by patient search query (client-side regex match on name, phone, reason)
+  const filteredItems = useMemo(() => {
+    const allItems = data.data?.items || []
+    const q = pq.trim()
+    if (q.length < 2) return allItems
+    try {
+      const re = new RegExp(q, 'i')
+      return allItems.filter((it: AgendaItem) =>
+        re.test(it.patient_name || '') ||
+        re.test(it.patient_phone || '') ||
+        re.test(it.reason || '')
+      )
+    } catch {
+      return allItems
+    }
+  }, [data.data?.items, pq])
+
   // patient / doctor / reason search across ALL dates (debounced); picking a result jumps to that week
   useEffect(() => {
     if (pq.trim().length < 2) { setResults(null); return }
@@ -136,7 +153,12 @@ export default function AgendaView({ title, subtitle, own }: { title: string; su
       {manage && (
         <div className="flex flex-wrap items-end gap-3 mb-4">
           <div className="relative w-full sm:w-72">
-            <span className="block text-xs font-medium text-surface-500 mb-1">Buscar paciente, teléfono o motivo</span>
+            <span className="block text-xs font-medium text-surface-500 mb-1 flex items-center justify-between">
+              <span>Buscar paciente, teléfono o motivo</span>
+              {pq.trim().length >= 2 && (
+                <span className="text-xs text-brand-600 font-medium">{filteredItems.length} cita{filteredItems.length !== 1 ? 's' : ''}</span>
+              )}
+            </span>
             <input value={pq} onChange={(e) => setPq(e.target.value)} placeholder="Ej.: María, 655…, lunar" className="w-full px-3 py-2 border border-surface-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-brand-500" />
             {results && (
               <ul className="absolute z-40 mt-1 w-[26rem] max-w-[90vw] max-h-80 overflow-auto bg-white border border-surface-200 rounded-lg shadow-lg text-sm">
@@ -158,7 +180,7 @@ export default function AgendaView({ title, subtitle, own }: { title: string; su
           <div className="w-full sm:w-56">
             <Combobox label="Médico" options={doctors.map((d) => ({ value: String(d.id), label: d.name, sub: d.specialty || undefined }))} value={doctor} emptyLabel="Todos" onChange={setDoctor} placeholder="Todos" />
           </div>
-          {(doctor || specialty) && <Button size="sm" variant="ghost" onClick={() => { setDoctor(''); setSpecialty('') }}>Quitar filtros</Button>}
+          {(doctor || specialty || pq.trim().length >= 2) && <Button size="sm" variant="ghost" onClick={() => { setDoctor(''); setSpecialty(''); setPq('') }}>Quitar filtros</Button>}
         </div>
       )}
       {act.error && <Alert variant="error" className="mb-3">{act.error}</Alert>}
@@ -170,10 +192,10 @@ export default function AgendaView({ title, subtitle, own }: { title: string; su
       )}
 
       {isSpecialtyView ? (
-        <SpecialtyView days={dayList} items={data.data?.items || []} doctors={doctors} onSelect={setSel} />
+        <SpecialtyView days={dayList} items={filteredItems} doctors={doctors} onSelect={setSel} />
       ) : (
         <>
-          <WeekCalendar blocks={data.data?.blocks || []} onBlock={setBlock} weekStart={weekStart} days={days} items={data.data?.items || []} startHour={cfg.start_hour} endHour={cfg.end_hour}
+          <WeekCalendar blocks={data.data?.blocks || []} onBlock={setBlock} weekStart={weekStart} days={days} items={filteredItems} startHour={cfg.start_hour} endHour={cfg.end_hour}
             slotMinutes={cfg.slot_minutes} colorByDoctor={manage && !doctor && doctors.length > 1} doctorIndex={doctorIndex}
             onSlot={(date, time) => setCreate({ date, time })} onSelect={setSel} onMove={onMove} />
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-3 text-xs text-surface-500">
