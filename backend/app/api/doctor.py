@@ -196,6 +196,24 @@ def create_patient_record(
     db: Session = Depends(get_db),
 ):
     patient = _patient_or_404(db, patient_id, current_user)
+
+    # Require active data_processing consent before creating clinical records
+    consent = (
+        db.query(PatientConsent)
+        .filter(
+            PatientConsent.patient_id == patient_id,
+            PatientConsent.consent_type == "data_processing",
+            PatientConsent.is_active.is_(True),
+        )
+        .order_by(PatientConsent.consented_at.desc())
+        .first()
+    )
+    if not consent:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="El paciente no tiene consentimiento activo de tratamiento de datos. Solicita el consentimiento antes de crear registros clínicos.",
+        )
+
     if payload.amends_id:
         original = db.query(ClinicalRecordModel).filter(
             ClinicalRecordModel.id == payload.amends_id, ClinicalRecordModel.patient_id == patient_id).first()

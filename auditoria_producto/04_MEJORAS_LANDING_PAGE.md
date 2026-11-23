@@ -1,7 +1,7 @@
 # MEJORAS DE LA LANDING PAGE
 
-**Fecha:** 23 de noviembre de 2026 (actualizado post-P0-1)
-**Estado:** ✅ IMPLEMENTADO — La landing page se rediseñó completamente siguiendo este documento.
+**Fecha:** 23 de noviembre de 2026 (actualizado post-P2-24, 35 tareas completadas)
+**Estado:** ✅ IMPLEMENTADO — La landing page se rediseñó completamente siguiendo este documento. Secciones adicionales añadidas: soporte visible (P2-14), modo oscuro (P2-19).
 
 ---
 
@@ -240,23 +240,25 @@ Añadir JSON-LD para SEO:
 ## 4. CHECKLIST DE IMPLEMENTACIÓN
 
 ### Contenido
-- [ ] Reemplazar hero con copy propuesto
-- [ ] Agregar sección de dolor
-- [ ] Reemplazar 6 feature cards con versión orientada a beneficio
-- [ ] Agregar tabla de precios con 3-4 planes
-- [ ] Agregar sección de testimonios (placeholder inicialmente)
-- [ ] Agregar FAQ con 7+ preguntas
-- [ ] Agregar CTA final
-- [ ] Agregar banner de cookies
+- [x] Reemplazar hero con copy propuesto — ✅ P0-1
+- [x] Agregar sección de dolor — ✅ P0-1
+- [x] Reemplazar 6 feature cards con versión orientada a beneficio — ✅ P0-1
+- [x] Agregar tabla de precios con 3-4 planes — ✅ P0-1
+- [x] Agregar sección de testimonios (placeholder inicialmente) — ✅ P0-1
+- [x] Agregar FAQ con 7+ preguntas — ✅ P0-1
+- [x] Agregar CTA final — ✅ P0-1
+- [x] Agregar banner de cookies — ✅ P0-1
+- [x] Agregar sección de soporte visible (email, teléfono, chat) — ✅ P2-14
 
 ### Técnico
-- [ ] Añadir Schema.org JSON-LD
+- [x] Añadir Schema.org JSON-LD — ✅ P0-1
 - [ ] Configurar analytics (Plausible recomendado por RGPD)
 - [ ] Añadir Open Graph meta tags
 - [ ] Optimizar imágenes (WebP, lazy loading)
 - [ ] Verificar mobile responsiveness
 - [ ] Añadir favicon y manifest
 - [ ] Configurar sitemap.xml y robots.txt
+- [x] Modo oscuro en toda la app — ✅ P2-19 (toggle en header, persistencia en localStorage, detección de preferencia del sistema)
 
 ### Legal
 - [ ] Revisar política de privacidad (`/privacidad`)
