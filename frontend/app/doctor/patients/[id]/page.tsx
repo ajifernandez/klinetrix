@@ -763,51 +763,52 @@ export default function DoctorPatientDetailPage() {
                 </div>
               )}
 
-              {/* Dynamic form fields in CSS grid with row_span/col_span */}
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4" style={{ gridTemplateRows: 'repeat(4, minmax(0, auto))' }}>
-                {layoutConfig.note_fields.map((field) => {
-                  const rowSpan = field.row_span || 1
-                  const colSpan = field.col_span || 1
-                  const gridStyle: React.CSSProperties = {
-                    gridRow: `span ${rowSpan}`,
-                    gridColumn: colSpan === 2 ? 'span 2' : `span ${colSpan}`,
-                  }
-                  // For custom fields, use customFieldValues; for standard fields, use createForm
-                  const isCustom = field.is_custom || !Object.prototype.hasOwnProperty.call(createForm, field.field)
-                  const value = isCustom
-                    ? (customFieldValues[field.field] || '')
-                    : (createForm[field.field as keyof typeof createForm] as string || '')
-                  const onChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-                    if (isCustom) {
-                      setCustomFieldValues({ ...customFieldValues, [field.field]: e.target.value })
-                    } else {
-                      setCreateForm({ ...createForm, [field.field]: e.target.value })
+              <div className="space-y-4">
+                {/* Dynamic form fields in CSS grid with row_span/col_span */}
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4" style={{ gridTemplateRows: 'repeat(4, minmax(0, auto))' }}>
+                  {layoutConfig.note_fields.map((field) => {
+                    const rowSpan = field.row_span || 1
+                    const colSpan = field.col_span || 1
+                    const gridStyle: React.CSSProperties = {
+                      gridRow: `span ${rowSpan}`,
+                      gridColumn: colSpan === 2 ? 'span 2' : `span ${colSpan}`,
                     }
-                  }
-                  return (
-                    <div key={field.field} style={gridStyle}>
-                      <label className="block text-sm font-medium text-surface-700 mb-1">
-                        {field.label} {field.required && <span className="text-danger-500">*</span>}
-                        {isCustom && <span className="text-xs text-purple-500 ml-1">(personalizado)</span>}
-                      </label>
-                      {field.type === 'textarea' ? (
-                        <Textarea
-                          placeholder={`Describe ${field.label.toLowerCase()}...`}
-                          value={value}
-                          onChange={onChange}
-                          rows={rowSpan >= 3 ? 4 : rowSpan >= 2 ? 3 : 2}
-                        />
-                      ) : (
-                        <Input
-                          placeholder={field.field === 'vitals' ? 'TA: 120/80, FC: 72, T: 36.5°C...' : `Ej: ${field.label}...`}
-                          value={value}
-                          onChange={onChange}
-                        />
-                      )}
-                    </div>
-                  )
-                })}
-              </div>
+                    // For custom fields, use customFieldValues; for standard fields, use createForm
+                    const isCustom = field.is_custom || !Object.prototype.hasOwnProperty.call(createForm, field.field)
+                    const value = isCustom
+                      ? (customFieldValues[field.field] || '')
+                      : (createForm[field.field as keyof typeof createForm] as string || '')
+                    const onChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+                      if (isCustom) {
+                        setCustomFieldValues({ ...customFieldValues, [field.field]: e.target.value })
+                      } else {
+                        setCreateForm({ ...createForm, [field.field]: e.target.value })
+                      }
+                    }
+                    return (
+                      <div key={field.field} style={gridStyle}>
+                        <label className="block text-sm font-medium text-surface-700 mb-1">
+                          {field.label} {field.required && <span className="text-danger-500">*</span>}
+                          {isCustom && <span className="text-xs text-purple-500 ml-1">(personalizado)</span>}
+                        </label>
+                        {field.type === 'textarea' ? (
+                          <Textarea
+                            placeholder={`Describe ${field.label.toLowerCase()}...`}
+                            value={value}
+                            onChange={onChange}
+                            rows={rowSpan >= 3 ? 4 : rowSpan >= 2 ? 3 : 2}
+                          />
+                        ) : (
+                          <Input
+                            placeholder={field.field === 'vitals' ? 'TA: 120/80, FC: 72, T: 36.5°C...' : `Ej: ${field.label}...`}
+                            value={value}
+                            onChange={onChange}
+                          />
+                        )}
+                      </div>
+                    )
+                  })}
+                </div>
                 {/* ICD-9 always available */}
                 <div>
                   <label className="block text-sm font-medium text-surface-700 mb-1">Código ICD-9</label>
