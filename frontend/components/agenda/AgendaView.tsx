@@ -19,7 +19,6 @@ const STATUS_FLOW: [string, string][] = [
 const PAYMENT_METHODS: [string, string, string][] = [
   ['cash', 'Efectivo', '💵'],
   ['card', 'Tarjeta', '💳'],
-  ['transfer', 'Transferencia', '🏦'],
   ['insurance', 'Aseguradora', '🛡️'],
 ]
 

@@ -7,7 +7,7 @@ import { IconCheck, IconClock, IconDollarSign } from '@/components/ui/icons'
 import { fmtDateTime, money } from '@/lib/api'
 import { useLoad } from '@/lib/hooks'
 
-const METHOD: Record<string, string> = { card: 'Tarjeta', cash: 'Efectivo', transfer: 'Transferencia', insurance: 'Aseguradora' }
+const METHOD: Record<string, string> = { card: 'Tarjeta', cash: 'Efectivo', insurance: 'Aseguradora' }
 
 export default function AdminPaymentsPage() {
   const { data, loading } = useLoad<any[]>('/clinic/payments')
