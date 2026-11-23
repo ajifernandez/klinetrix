@@ -43,14 +43,14 @@ export default function SettlementsPage() {
               <Tr key={r.doctor_id}>
                 <Td className="font-medium text-surface-900">{r.doctor_name}</Td>
                 <Td>{r.specialty || '—'}</Td>
-                <Td right title={`${r.consultations_payments || 0} pagos + ${r.consultations_insurance || 0} aseguradoras`}>{r.consultations}</Td>
+                <Td right>{r.consultations}</Td>
                 <Td right className="text-surface-600">{money(r.collected_payments || 0)}</Td>
                 <Td right className="text-brand-600">{money(r.collected_insurance || 0)}</Td>
                 <Td right className="font-semibold">{money(r.collected)}</Td>
                 <Td right>{r.commission_pct}%</Td>
                 <Td right className="font-semibold text-brand-700">{money(r.doctor_share)}</Td>
                 <Td right>{money(r.clinic_share)}</Td>
-                <Td right className="text-warning-700" title={`Pagos: ${money(r.pending_payments || 0)} · Aseguradoras: ${money(r.pending_insurer || 0)}`}>{money(r.pending_collection)}</Td>
+                <Td right className="text-warning-700">{money(r.pending_collection)}</Td>
               </Tr>
             ))}
           </Table>
