@@ -55,10 +55,11 @@ ADDON_CATALOG = [
     ("calendar_sync", "Sincronización de calendarios", "Google Calendar / iCal para médicos y pacientes.", "9.00", "per_user", True, 0, "0", None),
     ("e_signature", "Firma electrónica", "Firma con validez legal de recetas, partes y consentimientos.", "19.00", "flat", False, 0, "0", None),
     ("fhir_export", "Interoperabilidad FHIR", "Exportación e integración con sistemas de historia clínica regionales.", "49.00", "flat", True, 0, "0", None),
+    ("patient_invoicing", "Facturación al paciente", "Emitir facturas a pacientes privados (sin aseguradora) con número fiscal, cadena hash VeriFactu y envío por email.", "19.00", "flat", True, 0, "0", None),
 ]
 
 
-RELEASED_NOW = {"patient_portal", "lab_integration", "medical_imaging", "calendar_sync", "fhir_export"}
+RELEASED_NOW = {"patient_portal", "lab_integration", "medical_imaging", "calendar_sync", "fhir_export", "patient_invoicing"}
 
 
 def _seed_addons():

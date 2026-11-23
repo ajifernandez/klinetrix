@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import SidebarLayout from '@/components/ui/layout'
-import { Alert, Button, Input, Modal, Select, StatusBadge, Toggle } from '@/components/ui/components'
+import { Alert, Button, Input, Modal, Select, StatusBadge, Textarea, Toggle } from '@/components/ui/components'
 import Combobox from '@/components/ui/Combobox'
 import { IconChevronRight, IconPlus } from '@/components/ui/icons'
 import { api, money } from '@/lib/api'
@@ -312,9 +312,12 @@ function Details({ item, doctors, addons, onClose, onChanged }: { item: AgendaIt
         <div className="flex justify-between items-center border-t border-surface-200 pt-3">
           <div className="flex gap-2">
             {can(session, 'billing.manage') && !item.invoiced && item.price != null && (
-              <Button size="sm" variant="secondary" disabled={act.busy}
-                onClick={() => act.run(async () => { const r = await api<any[]>(`/clinic/invoices/from-consultation/${item.id}`, { method: 'POST' }); setMsg(r.length ? 'Factura emitida: ' + r.map((i) => `${i.number} (${money(i.total)})${i.status === 'paid' && !i.total ? ' · bonificada' : ''}`).join(' + ') : 'Sesión descontada del bono del paciente.') })}>
-                Facturar {money(item.price)}</Button>
+              <>
+                <Button size="sm" variant="secondary" disabled={act.busy}
+                  onClick={() => act.run(async () => { const r = await api<any[]>(`/clinic/invoices/from-consultation/${item.id}`, { method: 'POST' }); setMsg(r.length ? 'Factura emitida: ' + r.map((i) => `${i.number} (${money(i.total)})${i.status === 'paid' && !i.total ? ' · bonificada' : ''}`).join(' + ') : 'Sesión descontada del bono del paciente.') })}>
+                  Facturar {money(item.price)}</Button>
+                <InvoiceAndPayModal consultationId={item.id} price={item.price} onMsg={setMsg} onChanged={onChanged} />
+              </>
             )}
             {item.room_url && <a href={item.room_url} target="_blank" rel="noreferrer"><Button size="sm" variant="secondary">Sala de vídeo</Button></a>}
           </div>
@@ -500,6 +503,53 @@ function SpecialtyView({ days, items, doctors, onSelect }: { days: Date[]; items
         })}
       </div>
     </div>
+  )
+}
+
+function InvoiceAndPayModal({ consultationId, price, onMsg, onChanged }: { consultationId: number; price: number; onMsg: (m: string) => void; onChanged: () => void }) {
+  const [open, setOpen] = useState(false)
+  const [method, setMethod] = useState('cash')
+  const [priceOverride, setPriceOverride] = useState('')
+  const [notes, setNotes] = useState('')
+  const act = useAction()
+
+  const submit = () => act.run(async () => {
+    const body: any = { method }
+    if (priceOverride) body.price_override = parseFloat(priceOverride)
+    if (notes) body.notes = notes
+    const r = await api(`/clinic/consultations/${consultationId}/invoice-and-pay`, { method: 'POST', json: body })
+    onMsg(`${r.number} cobrada: ${money(r.total)} (${PAYMENT_METHODS.find(([m]) => m === method)?.[1] || method})`)
+    setOpen(false)
+    onChanged()
+  })
+
+  return (
+    <>
+      <Button size="sm" variant="primary" onClick={() => setOpen(true)}>Facturar y cobrar</Button>
+      <Modal open={open} onClose={() => setOpen(false)} title="Facturar y cobrar">
+        <div className="space-y-4 text-sm">
+          {act.error && <Alert variant="error">{act.error}</Alert>}
+          <div className="font-medium text-surface-800">Importe: {money(price)}</div>
+          <Input label="Importe personalizado (opcional)" type="number" step="0.01" min="0"
+            value={priceOverride} onChange={(e) => setPriceOverride(e.target.value)}
+            placeholder={money(price)} />
+          <div>
+            <label className="block text-sm font-medium text-surface-700 mb-1">Método de cobro</label>
+            <div className="flex flex-wrap gap-2">
+              {PAYMENT_METHODS.map(([m, label, emoji]) => (
+                <Button key={m} size="sm" variant={method === m ? 'primary' : 'ghost'}
+                  onClick={() => setMethod(m)}>{emoji} {label}</Button>
+              ))}
+            </div>
+          </div>
+          <Textarea label="Notas (opcional)" value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} />
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setOpen(false)}>Cancelar</Button>
+            <Button onClick={submit} disabled={act.busy}>Confirmar cobro</Button>
+          </div>
+        </div>
+      </Modal>
+    </>
   )
 }
 
