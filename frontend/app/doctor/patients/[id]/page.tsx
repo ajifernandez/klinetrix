@@ -440,14 +440,6 @@ export default function DoctorPatientDetailPage() {
         startedAt: impersonationInfo.startedAt,
         onStop: handleStopImpersonation,
       } : undefined}
-      rightActions={
-        <div className="flex items-center gap-3">
-          <Button variant="secondary" size="sm" onClick={exportHistory}>
-            <IconFileText className="w-4 h-4" />
-            Exportar PDF
-          </Button>
-        </div>
-      }
     >
       {error && (
         <div className="rounded-lg bg-danger-50 border border-danger-200 px-4 py-3 text-sm text-danger-700 mb-4">
