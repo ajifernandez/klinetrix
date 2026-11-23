@@ -25,7 +25,14 @@ export default function InvoiceDetailPage() {
         <Card className="max-w-3xl mx-auto print:shadow-none print:border-0">
           <div className="flex justify-between gap-6">
             <div>
-              <h2 className="text-lg font-bold text-surface-900">{inv.clinic.legal_name || inv.clinic.name}</h2>
+              <div className="flex items-center gap-3 mb-1">
+                {inv.clinic.logo_url ? (
+                  <img src={inv.clinic.logo_url} alt="Logo" className="w-12 h-12 rounded-lg object-contain bg-surface-100" />
+                ) : (
+                  <div className="w-12 h-12 rounded-lg bg-brand-600 flex items-center justify-center text-white font-bold text-lg">T</div>
+                )}
+                <h2 className="text-lg font-bold text-surface-900">{inv.clinic.legal_name || inv.clinic.name}</h2>
+              </div>
               <p className="text-sm text-surface-500">{inv.clinic.tax_id && <>CIF/NIF: {inv.clinic.tax_id}<br /></>}{inv.clinic.address}{inv.clinic.phone && <><br />Tel. {inv.clinic.phone}</>}{inv.clinic.email && <><br />{inv.clinic.email}</>}</p>
             </div>
             <div className="text-right">
