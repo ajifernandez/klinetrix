@@ -74,7 +74,10 @@ export default function AgendaView({ title, subtitle }: { title: string; subtitl
   }), [act, data])
 
   const onMove = (item: AgendaItem, date: string, time: string) => {
-    const body = { start: `${date}T${time}:00` }
+    // Convert local date+time to UTC
+    const localMs = new Date(`${date}T${time}:00`).getTime()
+    const startUtc = new Date(localMs).toISOString().replace('.000Z', '+00:00')
+    const body = { start: startUtc }
     act.run(async () => {
       try { await api(`/agenda/appointments/${item.id}`, { method: 'PATCH', json: body }) }
       catch (e: any) {
@@ -203,7 +206,11 @@ function Details({ item, doctors, addons, onClose, onChanged }: { item: AgendaIt
   const { session } = useSession()
   const act = useAction()
   const [msg, setMsg] = useState('')
-  const [when, setWhen] = useState(item.start.slice(0, 16))
+  // Convert UTC start time to local for the datetime-local input
+  const [when, setWhen] = useState(() => {
+    const d = new Date(item.start)
+    return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
+  })
   const [doc, setDoc] = useState(String(item.doctor_id))
   const [wa, setWa] = useState(item.remind_whatsapp)
   const [dur, setDur] = useState(String(item.duration))
@@ -234,7 +241,12 @@ function Details({ item, doctors, addons, onClose, onChanged }: { item: AgendaIt
           <label className="flex items-center gap-2 text-xs pb-2"><input type="checkbox" checked={overlap} onChange={(e) => setOverlap(e.target.checked)} />Permitir solape</label>
         </div>
         <Button size="sm" disabled={act.busy || (when === item.start.slice(0, 16) && doc === String(item.doctor_id) && dur === String(item.duration))}
-          onClick={() => patch({ start: when + ':00', doctor_id: Number(doc), duration: Number(dur), overlap })}>Guardar cambios</Button>
+          onClick={() => {
+            // Convert local datetime to UTC for the backend
+            const localMs = new Date(when.replace('T', ' ')).getTime()
+            const startUtc = new Date(localMs).toISOString().replace('.000Z', '+00:00')
+            patch({ start: startUtc, doctor_id: Number(doc), duration: Number(dur), overlap })
+          }}>Guardar cambios</Button>
         {addons.whatsapp && (
           <div className="flex items-center justify-between border-t border-surface-200 pt-3">
             <div><div className="font-medium text-surface-800">Recordar por WhatsApp</div><div className="text-xs text-surface-500">{item.patient_phone || 'Sin teléfono'}</div></div>
@@ -275,10 +287,13 @@ function Create({ init, doctors, addons, defaultDoctor, manage, onClose, onDone 
   const svc = services.data?.find((s) => String(s.id) === f.service_id)
 
   const submit = () => act.run(async () => {
+    // Convert local date+time to UTC ISO string so the backend (PostgreSQL UTC) stores the correct moment
+    const localMs = new Date(`${f.date}T${f.time}:00`).getTime()
+    const startUtc = new Date(localMs).toISOString().replace('.000Z', '+00:00')
     await api('/agenda/appointments', { method: 'POST', json: {
       doctor_id: manage ? Number(f.doctor_id) : undefined, patient_id: newPatient ? undefined : Number(f.patient_id),
       patient_name: newPatient ? f.name : undefined, patient_email: newPatient ? f.email : undefined, patient_phone: newPatient ? f.phone || undefined : undefined,
-      start: `${f.date}T${f.time}:00`, service_id: svc ? svc.id : undefined, duration: f.duration ? Number(f.duration) : undefined, overlap: f.overlap, type: f.type, reason: f.reason || undefined, remind_whatsapp: addons.whatsapp && f.wa,
+      start: startUtc, service_id: svc ? svc.id : undefined, duration: f.duration ? Number(f.duration) : undefined, overlap: f.overlap, type: f.type, reason: f.reason || undefined, remind_whatsapp: addons.whatsapp && f.wa,
     } })
     onDone()
   })
@@ -342,11 +357,12 @@ function SpecialtyView({ days, items, doctors, onSelect }: { days: Date[]; items
   // get all specialties (sorted), filtered by current filters
   const allSpecialties = Object.keys(bySpecialty).sort()
 
-  // group items by date
+  // group items by local date (backend returns UTC timestamps)
   const byDay = useMemo(() => {
     const m: Record<string, AgendaItem[]> = {}
     items.forEach((it) => {
-      const dayKey = it.start.slice(0, 10)
+      const d = new Date(it.start)
+      const dayKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
       ;(m[dayKey] ||= []).push(it)
     })
     return m

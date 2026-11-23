@@ -29,6 +29,11 @@ export const startOfWeek = (d: Date) => {
 }
 export const iso = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
 const minutesOf = (s: string) => { const d = new Date(s); return d.getHours() * 60 + d.getMinutes() }
+/** Extract the local date (YYYY-MM-DD) from a UTC-aware ISO string. */
+const localDateOf = (s: string) => {
+  const d = new Date(s)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
 
 /** Lay overlapping appointments of one day side by side. */
 function layout(items: AgendaItem[]) {
@@ -74,7 +79,7 @@ export default function WeekCalendar({ blocks = [], onBlock, weekStart, days = 7
   const todayIso = iso(new Date())
   const byDay = useMemo(() => {
     const m: Record<string, AgendaItem[]> = {}
-    items.forEach((it) => { (m[it.start.slice(0, 10)] ||= []).push(it) })
+    items.forEach((it) => { (m[localDateOf(it.start)] ||= []).push(it) })
     return m
   }, [items])
   const dragging = useRef<AgendaItem | null>(null)
@@ -135,7 +140,7 @@ export default function WeekCalendar({ blocks = [], onBlock, weekStart, days = 7
                       <span className="absolute -left-1 -top-1.5 w-2.5 h-2.5 rounded-full bg-danger-500" />
                     </div>
                   )}
-                  {blocks.filter((b) => b.start.slice(0, 10) <= key && b.end.slice(0, 10) >= key).map((b) => {
+                  {blocks.filter((b) => localDateOf(b.start) <= key && localDateOf(b.end) >= key).map((b) => {
                     const dayStart = new Date(key + 'T00:00:00').getTime(), s = Math.max(new Date(b.start).getTime(), dayStart + startHour * 3600e3), e = Math.min(new Date(b.end).getTime(), dayStart + endHour * 3600e3)
                     if (e <= s) return null
                     return (
