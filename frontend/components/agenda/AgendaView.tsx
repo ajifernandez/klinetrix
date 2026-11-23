@@ -246,38 +246,54 @@ function Details({ item, doctors, addons, onClose, onChanged, onReload }: { item
   const manage = can(session, 'consultations.manage')
   const patch = (body: any) => act.run(async () => { await api(`/agenda/appointments/${item.id}`, { method: 'PATCH', json: body }); onChanged() })
 
+  const hasChanges = when !== item.start.slice(0, 16) || doc !== String(item.doctor_id) || dur !== String(item.duration)
+
   return (
     <Modal open onClose={onClose} title={item.patient_name || 'Cita'}>
       <div className="space-y-4 text-sm">
         {act.error && <Alert variant="error">{act.error}</Alert>}
         {msg && <Alert variant="success">{msg}</Alert>}
+
+        {/* Header: doctor + status */}
         <div className="flex items-center justify-between">
-          <div><div className="font-medium text-surface-900">{item.doctor_name}</div><div className="text-surface-500">{item.specialty}{item.reason ? ' · ' + item.reason : ''}</div></div>
+          <div>
+            <div className="font-medium text-surface-900">{item.doctor_name}</div>
+            <div className="text-surface-500">{item.specialty}{item.reason ? ' · ' + item.reason : ''}</div>
+          </div>
           <StatusBadge status={item.status} />
         </div>
-        <div className="flex flex-wrap gap-2">
-          {STATUS_FLOW.filter(([s]) => s !== item.status).map(([s, l]) => (
-            <Button key={s} size="sm" variant={s === 'cancelled' || s === 'no_show' ? 'ghost' : 'secondary'} disabled={act.busy} onClick={() => patch({ status: s })}>{l}</Button>
-          ))}
+
+        {/* Status flow buttons */}
+        <div>
+          <div className="font-medium text-surface-800 mb-2">Estado</div>
+          <div className="flex flex-wrap gap-2">
+            {STATUS_FLOW.filter(([s]) => s !== item.status).map(([s, l]) => (
+              <Button key={s} size="sm" variant={s === 'cancelled' || s === 'no_show' ? 'ghost' : 'secondary'}
+                disabled={act.busy} onClick={() => patch({ status: s })}>{l}</Button>
+            ))}
+          </div>
         </div>
-        <div className="grid grid-cols-2 gap-3 items-end">
-          <Input label="Fecha y hora" type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} />
-          {manage ? <Select label="Médico" value={doc} onChange={(e) => setDoc(e.target.value)} options={doctors.map((d) => ({ value: String(d.id), label: d.name }))} /> : <div />}
+
+        {/* Editable fields */}
+        <div>
+          <div className="font-medium text-surface-800 mb-2">Detalles</div>
+          <div className="grid grid-cols-2 gap-3 items-end">
+            <Input label="Fecha y hora" type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} />
+            {manage ? <Select label="Médico" value={doc} onChange={(e) => setDoc(e.target.value)} options={doctors.map((d) => ({ value: String(d.id), label: d.name }))} /> : <div />}
+          </div>
+          <div className="grid grid-cols-2 gap-3 items-end mt-3">
+            <Input label="Duración (min)" type="number" min={5} max={480} step={5} value={dur} onChange={(e) => setDur(e.target.value)} />
+            <label className="flex items-center gap-2 text-xs pb-2"><input type="checkbox" checked={overlap} onChange={(e) => setOverlap(e.target.checked)} />Permitir solape</label>
+          </div>
         </div>
-        <div className="grid grid-cols-2 gap-3 items-end">
-          <Input label="Duración (min)" type="number" min={5} max={480} step={5} value={dur} onChange={(e) => setDur(e.target.value)} />
-          <label className="flex items-center gap-2 text-xs pb-2"><input type="checkbox" checked={overlap} onChange={(e) => setOverlap(e.target.checked)} />Permitir solape</label>
-        </div>
-        <Button size="sm" disabled={act.busy || (when === item.start.slice(0, 16) && doc === String(item.doctor_id) && dur === String(item.duration))}
-          onClick={() => {
-            // Convert local datetime to UTC for the backend
-            const localMs = new Date(when.replace('T', ' ')).getTime()
-            const startUtc = new Date(localMs).toISOString().replace('.000Z', '+00:00')
-            patch({ start: startUtc, doctor_id: Number(doc), duration: Number(dur), overlap })
-          }}>Guardar cambios</Button>
+
+        {/* WhatsApp reminder */}
         {addons.whatsapp && (
           <div className="flex items-center justify-between border-t border-surface-200 pt-3">
-            <div><div className="font-medium text-surface-800">Recordar por WhatsApp</div><div className="text-xs text-surface-500">{item.patient_phone || 'Sin teléfono'}</div></div>
+            <div>
+              <div className="font-medium text-surface-800">Recordar por WhatsApp</div>
+              <div className="text-xs text-surface-500">{item.patient_phone || 'Sin teléfono'}</div>
+            </div>
             <div className="flex items-center gap-3">
               <Button size="sm" variant="ghost" disabled={!item.patient_phone || act.busy}
                 onClick={() => act.run(async () => { await api(`/addons/whatsapp/send/${item.id}`, { method: 'POST' }); setMsg('WhatsApp enviado.') })}>Enviar ahora</Button>
@@ -285,6 +301,8 @@ function Details({ item, doctors, addons, onClose, onChanged, onReload }: { item
             </div>
           </div>
         )}
+
+        {/* Payment method */}
         <div className="border-t border-surface-200 pt-3">
           <div className="font-medium text-surface-800 mb-2">Método de pago</div>
           <div className="flex flex-wrap gap-2">
@@ -308,20 +326,38 @@ function Details({ item, doctors, addons, onClose, onChanged, onReload }: { item
             </div>
           )}
         </div>
-        <div className="flex justify-between items-center border-t border-surface-200 pt-3">
-          <div className="flex gap-2">
-            {can(session, 'billing.manage') && !item.invoiced && item.price != null && (
-              <>
-                <Button size="sm" variant="secondary" disabled={act.busy}
-                  onClick={() => act.run(async () => { const r = await api<any[]>(`/clinic/invoices/from-consultation/${item.id}`, { method: 'POST' }); setMsg(r.length ? 'Factura emitida: ' + r.map((i) => `${i.number} (${money(i.total)})${i.status === 'paid' && !i.total ? ' · bonificada' : ''}`).join(' + ') : 'Sesión descontada del bono del paciente.'); onReload() })}>
-                  Facturar {money(item.price)}</Button>
-                <InvoiceAndPayModal consultationId={item.id} price={item.price} onMsg={setMsg} onReload={onReload} />
-              </>
+
+        {/* Invoicing */}
+        {can(session, 'billing.manage') && !item.invoiced && item.price != null && (
+          <div className="border-t border-surface-200 pt-3">
+            <div className="font-medium text-surface-800 mb-2">Facturación</div>
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" variant="secondary" disabled={act.busy}
+                onClick={() => act.run(async () => { const r = await api<any[]>(`/clinic/invoices/from-consultation/${item.id}`, { method: 'POST' }); setMsg(r.length ? 'Factura emitida: ' + r.map((i) => `${i.number} (${money(i.total)})${i.status === 'paid' && !i.total ? ' · bonificada' : ''}`).join(' + ') : 'Sesión descontada del bono del paciente.'); onReload() })}>
+                Facturar {money(item.price)}</Button>
+              <InvoiceAndPayModal consultationId={item.id} price={item.price} onMsg={setMsg} onReload={onReload} />
+            </div>
+          </div>
+        )}
+
+        {/* Footer: actions */}
+        <div className="border-t border-surface-200 pt-3 flex flex-col sm:flex-row gap-3 items-center justify-between">
+          <div className="flex flex-wrap gap-2">
+            {(can(session, 'clinical.read') || can(session, 'patients.read')) && (
+              <Link href={`/doctor/patients/${item.patient_id}`}><Button size="sm" variant="secondary">Ficha del paciente</Button></Link>
             )}
-            {item.room_url && <a href={item.room_url} target="_blank" rel="noreferrer"><Button size="sm" variant="secondary">Sala de vídeo</Button></a>}
+            {item.room_url && (
+              <a href={item.room_url} target="_blank" rel="noreferrer"><Button size="sm" variant="secondary">Sala de vídeo</Button></a>
+            )}
           </div>
           <div className="flex gap-2">
-            {(can(session, 'clinical.read') || can(session, 'patients.read')) && <Link href={`/doctor/patients/${item.patient_id}`}><Button size="sm" variant="secondary">Ficha</Button></Link>}
+            <Button variant="secondary" onClick={onClose}>Cerrar</Button>
+            <Button disabled={act.busy || !hasChanges}
+              onClick={() => {
+                const localMs = new Date(when.replace('T', ' ')).getTime()
+                const startUtc = new Date(localMs).toISOString().replace('.000Z', '+00:00')
+                patch({ start: startUtc, doctor_id: Number(doc), duration: Number(dur), overlap })
+              }}>Guardar cambios</Button>
           </div>
         </div>
       </div>
