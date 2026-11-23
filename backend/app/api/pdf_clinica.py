@@ -1,3 +1,4 @@
+from base64 import b64encode
 from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import Response
@@ -11,736 +12,366 @@ from app.db.session import get_db
 from app.models.user import Patient, User
 from app.models.history import ClinicalRecord
 from app.models.consultation import Consultation
+from app.models.clinic import Clinic
 
 router = APIRouter()
 
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
 
-def _generate_complaint_pdf(patient: Patient, complaint: str, records: list[ClinicalRecord]) -> bytes:
-    """Generate PDF for specific complaint using WeasyPrint and HTML template from clinica"""
-    
-    # Format records for display
-    records_html = ""
-    for i, record in enumerate(records, 1):
-        record_date = record.created_at.strftime("%d/%m/%Y %H:%M")
-        records_html += f"""
-        <div class="section" style="page-break-inside: avoid; margin-bottom: 20px;">
-            <div class="section-header">Nota #{i} - {record_date}</div>
-            <div class="info-card full-width">
-                <div class="info-label">📋 Motivo de consulta</div>
-                <div class="info-value">{record.chief_complaint or 'No registrado'}</div>
+_CLINIC_LOGO_SVG = (
+    '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 40 40">'
+    '<rect width="40" height="40" rx="8" fill="#1e40af"/>'
+    '<text x="20" y="28" font-family="Arial,sans-serif" font-size="24" font-weight="bold" '
+    'fill="white" text-anchor="middle">T</text></svg>'
+)
+
+
+def _clinic_logo_src(clinic: Clinic | None) -> str:
+    """Return an inline SVG data URI for the clinic logo, or a generic 'T' logo."""
+    if clinic and clinic.logo_data:
+        mime = clinic.logo_mime or "image/svg+xml"
+        b64 = b64encode(clinic.logo_data).decode("ascii")
+        return f"data:{mime};base64,{b64}"
+    return _CLINIC_LOGO_SVG
+
+
+def _clinic_name(clinic: Clinic | None) -> str:
+    return (clinic.name or clinic.legal_name or "Clínica") if clinic else "Clínica"
+
+
+def _clinic_contact(clinic: Clinic | None) -> str:
+    if not clinic:
+        return ""
+    parts = []
+    if clinic.address:
+        parts.append(clinic.address)
+    if clinic.phone:
+        parts.append(f"Tlf: {clinic.phone}")
+    if clinic.email:
+        parts.append(clinic.email)
+    return " | ".join(parts)
+
+
+# ---------------------------------------------------------------------------
+# Shared CSS
+# ---------------------------------------------------------------------------
+
+_SHARED_CSS = """
+@page {
+    size: A4;
+    margin: 2cm 2.2cm 2.5cm 2.2cm;
+    @bottom-center {
+        content: "\\2014 Página " counter(page) " de " counter(pages) " \\2014";
+        font-size: 8pt;
+        color: #9ca3af;
+        font-family: 'Inter', Arial, sans-serif;
+    }
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+    font-family: 'Inter', 'Helvetica Neue', Arial, sans-serif;
+    font-size: 9.5pt;
+    line-height: 1.5;
+    color: #1f2937;
+}
+.header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-bottom: 16px;
+    margin-bottom: 20px;
+    border-bottom: 2px solid #1e40af;
+}
+.header-brand { display: flex; align-items: center; gap: 12px; }
+.header-logo { width: 40px; height: 40px; }
+.header-title {
+    font-size: 16pt;
+    font-weight: 700;
+    color: #1e40af;
+    letter-spacing: -0.3px;
+}
+.header-subtitle { font-size: 9pt; color: #6b7280; margin-top: 2px; }
+.header-meta { text-align: right; font-size: 8pt; color: #9ca3af; }
+.contact {
+    font-size: 8pt;
+    color: #6b7280;
+    margin-bottom: 18px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid #e5e7eb;
+}
+.patient-info {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px 24px;
+    margin-bottom: 22px;
+    padding: 14px 16px;
+    background: #f9fafb;
+    border: 1px solid #e5e7eb;
+    border-radius: 4px;
+}
+.patient-info .info-item { display: flex; gap: 6px; font-size: 9pt; }
+.patient-info .info-label { font-weight: 600; color: #4b5563; min-width: 100px; }
+.patient-info .info-value { color: #1f2937; }
+.section-title {
+    font-size: 12pt;
+    font-weight: 700;
+    color: #1e40af;
+    margin-bottom: 12px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid #1e40af;
+}
+.record {
+    margin-bottom: 18px;
+    padding-bottom: 14px;
+    border-bottom: 1px solid #e5e7eb;
+    page-break-inside: avoid;
+}
+.record:last-child { border-bottom: none; }
+.record-header {
+    font-size: 10pt;
+    font-weight: 600;
+    color: #374151;
+    margin-bottom: 10px;
+    padding-left: 10px;
+    border-left: 3px solid #1e40af;
+}
+.field { margin-bottom: 8px; }
+.field-label {
+    display: block;
+    font-size: 7.5pt;
+    font-weight: 600;
+    color: #6b7280;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    margin-bottom: 2px;
+}
+.field-value {
+    font-size: 9.5pt;
+    color: #1f2937;
+    line-height: 1.45;
+    word-wrap: break-word;
+}
+.fields-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0 20px;
+}
+.field.full-width { grid-column: 1 / -1; }
+.footer-note {
+    margin-top: 24px;
+    text-align: center;
+    font-size: 7.5pt;
+    color: #9ca3af;
+    padding-top: 10px;
+    border-top: 1px solid #e5e7eb;
+}
+"""
+
+
+# ---------------------------------------------------------------------------
+# Patient history PDF  (used by both history and complaint endpoints)
+# ---------------------------------------------------------------------------
+
+def _build_records_html(records: list[ClinicalRecord]) -> str:
+    html = ""
+    for i, r in enumerate(records, 1):
+        dt = r.created_at.strftime("%d/%m/%Y %H:%M")
+        html += f"""
+        <div class="record">
+            <div class="record-header">Nota Clínica {i} \\u2014 {dt}</div>
+            <div class="field full-width">
+                <span class="field-label">Motivo de consulta</span>
+                <div class="field-value">{r.chief_complaint or '\\u2014'}</div>
             </div>
-            <div class="info-grid">
-                <div class="info-card">
-                    <div class="info-label">📚 Antecedentes</div>
-                    <div class="info-value">{record.background or 'No registrado'}</div>
+            <div class="fields-row">
+                <div class="field">
+                    <span class="field-label">Antecedentes</span>
+                    <div class="field-value">{r.background or '\\u2014'}</div>
                 </div>
-                <div class="info-card">
-                    <div class="info-label">🔍 Valoración</div>
-                    <div class="info-value">{record.assessment or 'No registrado'}</div>
-                </div>
-            </div>
-            <div class="info-card full-width">
-                <div class="info-label">📝 Plan</div>
-                <div class="info-value">{record.plan or 'No registrado'}</div>
-            </div>
-            <div class="info-grid">
-                <div class="info-card">
-                    <div class="info-label">⚠️ Alergias</div>
-                    <div class="info-value">{record.allergies or 'No registrado'}</div>
-                </div>
-                <div class="info-card">
-                    <div class="info-label">💊 Medicación</div>
-                    <div class="info-value">{record.medications or 'No registrado'}</div>
-                </div>
-            </div>
-        </div>
-        """
-    
-    html_content = f"""
-    <!DOCTYPE html>
-    <html>
-    <head>
-        <meta charset="UTF-8">
-        <style>
-            @page {{
-                size: A4;
-                margin: 1.5cm 2cm;
-                @bottom-center {{
-                    content: "Página " counter(page) " de " counter(pages);
-                    font-size: 8pt;
-                    color: #999;
-                }}
-            }}
-
-            * {{
-                margin: 0;
-                padding: 0;
-                box-sizing: border-box;
-            }}
-
-            body {{
-                font-family: 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
-                font-size: 10pt;
-                line-height: 1.5;
-                color: #2c3e50;
-            }}
-
-            .header {{
-                background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-                color: white;
-                padding: 25px 30px;
-                margin: -1.5cm -2cm 25px -2cm;
-                display: flex;
-                align-items: center;
-                justify-content: space-between;
-            }}
-
-            .header-left {{
-                flex: 1;
-            }}
-
-            .header h1 {{
-                font-size: 28pt;
-                font-weight: 700;
-                margin-bottom: 5px;
-                text-shadow: 2px 2px 4px rgba(0,0,0,0.2);
-            }}
-
-            .header .subtitle {{
-                font-size: 13pt;
-                opacity: 0.95;
-                font-weight: 300;
-            }}
-
-            .document-info {{
-                background: #f8f9fa;
-                border-left: 4px solid #667eea;
-                padding: 12px 15px;
-                margin-bottom: 20px;
-                font-size: 8.5pt;
-                color: #6c757d;
-            }}
-
-            .section {{
-                margin-bottom: 25px;
-                page-break-inside: avoid;
-            }}
-
-            .section-header {{
-                background: linear-gradient(to right, #667eea, #764ba2);
-                color: white;
-                padding: 10px 15px;
-                margin-bottom: 15px;
-                border-radius: 5px;
-                font-size: 12pt;
-                font-weight: 600;
-                display: flex;
-                align-items: center;
-            }}
-
-            .section-header::before {{
-                content: "▶";
-                margin-right: 10px;
-                font-size: 10pt;
-            }}
-
-            .info-grid {{
-                display: grid;
-                grid-template-columns: repeat(2, 1fr);
-                gap: 12px;
-                margin-bottom: 10px;
-            }}
-
-            .info-card {{
-                background: white;
-                border: 1px solid #e9ecef;
-                border-radius: 6px;
-                padding: 12px;
-                box-shadow: 0 1px 3px rgba(0,0,0,0.05);
-            }}
-
-            .info-card.full-width {{
-                grid-column: 1 / -1;
-            }}
-
-            .info-label {{
-                font-size: 8pt;
-                font-weight: 600;
-                color: #667eea;
-                text-transform: uppercase;
-                letter-spacing: 0.5px;
-                margin-bottom: 4px;
-            }}
-
-            .info-value {{
-                font-size: 11pt;
-                color: #2c3e50;
-                font-weight: 500;
-                line-height: 1.4;
-                word-wrap: break-word;
-                overflow-wrap: break-word;
-            }}
-
-            .clinical-notes {{
-                background: white;
-                border: 2px solid #e9ecef;
-                border-radius: 8px;
-                padding: 20px;
-                min-height: 250px;
-                box-shadow: 0 2px 4px rgba(0,0,0,0.05);
-            }}
-
-            .badge {{
-                display: inline-block;
-                padding: 6px 14px;
-                border-radius: 16px;
-                font-size: 10pt;
-                font-weight: 600;
-                background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-                color: white;
-                text-transform: uppercase;
-                letter-spacing: 0.5px;
-            }}
-        </style>
-    </head>
-    <body>
-        <div class="header">
-            <div class="header-left">
-                <h1>Telemedicina Platform</h1>
-                <div class="subtitle">Historia por Motivo: {complaint}</div>
-            </div>
-        </div>
-
-        <div class="document-info">
-            📄 Documento generado el {datetime.now().strftime("%d/%m/%Y a las %H:%M")} |
-            Paciente ID: {patient.id} | {len(records)} notas
-        </div>
-
-        <div class="section">
-            <div class="section-header">Información del Paciente</div>
-            <div class="info-grid">
-                <div class="info-card">
-                    <div class="info-label">👤 Nombre Completo</div>
-                    <div class="info-value">{patient.full_name or 'No registrado'}</div>
-                </div>
-                <div class="info-card">
-                    <div class="info-label">📧 Email</div>
-                    <div class="info-value">{patient.email}</div>
-                </div>
-                <div class="info-card">
-                    <div class="info-label">📞 Teléfono</div>
-                    <div class="info-value">{patient.phone or 'No registrado'}</div>
-                </div>
-                <div class="info-card">
-                    <div class="info-label">📅 Fecha de Registro</div>
-                    <div class="info-value">{patient.created_at.strftime('%d/%m/%Y')}</div>
+                <div class="field">
+                    <span class="field-label">Valoración</span>
+                    <div class="field-value">{r.assessment or '\\u2014'}</div>
                 </div>
             </div>
-        </div>
-
-        <div class="section">
-            <div class="section-header">Historia de "{complaint}" ({len(records)} notas)</div>
-            {records_html}
-        </div>
-    </body>
-    </html>
-    """
-    
-    return HTML(string=html_content).write_pdf()
-
-
-def _generate_patient_history_pdf(patient: Patient, records: list[ClinicalRecord]) -> bytes:
-    """Generate beautiful PDF for patient history using WeasyPrint and HTML template from clinica"""
-    
-    # Format records for display
-    records_html = ""
-    for i, record in enumerate(records, 1):
-        record_date = record.created_at.strftime("%d/%m/%Y %H:%M")
-        records_html += f"""
-        <div class="section" style="page-break-inside: avoid; margin-bottom: 20px;">
-            <div class="section-header">Nota Clínica #{i} - {record_date}</div>
-            <div class="info-card full-width">
-                <div class="info-label">📋 Motivo de Consulta</div>
-                <div class="info-value">{record.chief_complaint or 'No registrado'}</div>
+            <div class="field full-width">
+                <span class="field-label">Plan de tratamiento</span>
+                <div class="field-value">{r.plan or '\\u2014'}</div>
             </div>
-            <div class="info-grid">
-                <div class="info-card">
-                    <div class="info-label">📚 Antecedentes</div>
-                    <div class="info-value">{record.background or 'No registrado'}</div>
+            <div class="fields-row">
+                <div class="field">
+                    <span class="field-label">Alergias</span>
+                    <div class="field-value">{r.allergies or '\\u2014'}</div>
                 </div>
-                <div class="info-card">
-                    <div class="info-label">🔍 Valoración</div>
-                    <div class="info-value">{record.assessment or 'No registrado'}</div>
-                </div>
-            </div>
-            <div class="info-card full-width">
-                <div class="info-label">📝 Plan</div>
-                <div class="info-value">{record.plan or 'No registrado'}</div>
-            </div>
-            <div class="info-grid">
-                <div class="info-card">
-                    <div class="info-label">⚠️ Alergias</div>
-                    <div class="info-value">{record.allergies or 'No registrado'}</div>
-                </div>
-                <div class="info-card">
-                    <div class="info-label">💊 Medicación</div>
-                    <div class="info-value">{record.medications or 'No registrado'}</div>
+                <div class="field">
+                    <span class="field-label">Medicación</span>
+                    <div class="field-value">{r.medications or '\\u2014'}</div>
                 </div>
             </div>
         </div>
         """
-    
-    if not records_html:
-        records_html = '<div class="clinical-notes"><p style="color: #adb5bd; font-style: italic;">No se registraron notas clínicas para este paciente.</p></div>'
-    
-    html_content = f"""
-    <!DOCTYPE html>
-    <html>
-    <head>
-        <meta charset="UTF-8">
-        <style>
-            @page {{
-                size: A4;
-                margin: 1.5cm 2cm;
-                @bottom-center {{
-                    content: "Página " counter(page) " de " counter(pages);
-                    font-size: 8pt;
-                    color: #999;
-                }}
-            }}
+    return html
 
-            * {{
-                margin: 0;
-                padding: 0;
-                box-sizing: border-box;
-            }}
 
-            body {{
-                font-family: 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
-                font-size: 10pt;
-                line-height: 1.5;
-                color: #2c3e50;
-            }}
+def _generate_patient_history_pdf(
+    patient: Patient,
+    records: list[ClinicalRecord],
+    clinic: Clinic | None = None,
+    subtitle: str = "Historia Clínica Completa",
+) -> bytes:
+    cn = _clinic_name(clinic)
+    cl = _clinic_contact(clinic)
+    logo = _clinic_logo_src(clinic)
+    gen = datetime.now().strftime("%d/%m/%Y %H:%M")
+    records_html = _build_records_html(records) if records else (
+        '<p style="color:#6b7280;font-style:italic;">No se registraron notas clínicas para este paciente.</p>'
+    )
+    contact_html = f'<div class="contact">{cl}</div>' if cl else ""
 
-            .header {{
-                background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-                color: white;
-                padding: 25px 30px;
-                margin: -1.5cm -2cm 25px -2cm;
-                display: flex;
-                align-items: center;
-                justify-content: space-between;
-            }}
-
-            .header-left {{
-                flex: 1;
-            }}
-
-            .header h1 {{
-                font-size: 28pt;
-                font-weight: 700;
-                margin-bottom: 5px;
-                text-shadow: 2px 2px 4px rgba(0,0,0,0.2);
-            }}
-
-            .header .subtitle {{
-                font-size: 13pt;
-                opacity: 0.95;
-                font-weight: 300;
-            }}
-
-            .document-info {{
-                background: #f8f9fa;
-                border-left: 4px solid #667eea;
-                padding: 12px 15px;
-                margin-bottom: 20px;
-                font-size: 8.5pt;
-                color: #6c757d;
-            }}
-
-            .section {{
-                margin-bottom: 25px;
-                page-break-inside: avoid;
-            }}
-
-            .section-header {{
-                background: linear-gradient(to right, #667eea, #764ba2);
-                color: white;
-                padding: 10px 15px;
-                margin-bottom: 15px;
-                border-radius: 5px;
-                font-size: 12pt;
-                font-weight: 600;
-                display: flex;
-                align-items: center;
-            }}
-
-            .section-header::before {{
-                content: "▶";
-                margin-right: 10px;
-                font-size: 10pt;
-            }}
-
-            .info-grid {{
-                display: grid;
-                grid-template-columns: repeat(2, 1fr);
-                gap: 12px;
-                margin-bottom: 10px;
-            }}
-
-            .info-card {{
-                background: white;
-                border: 1px solid #e9ecef;
-                border-radius: 6px;
-                padding: 12px;
-                box-shadow: 0 1px 3px rgba(0,0,0,0.05);
-            }}
-
-            .info-card.full-width {{
-                grid-column: 1 / -1;
-            }}
-
-            .info-label {{
-                font-size: 8pt;
-                font-weight: 600;
-                color: #667eea;
-                text-transform: uppercase;
-                letter-spacing: 0.5px;
-                margin-bottom: 4px;
-            }}
-
-            .info-value {{
-                font-size: 11pt;
-                color: #2c3e50;
-                font-weight: 500;
-                line-height: 1.4;
-                word-wrap: break-word;
-                overflow-wrap: break-word;
-            }}
-
-            .clinical-notes {{
-                background: white;
-                border: 2px solid #e9ecef;
-                border-radius: 8px;
-                padding: 20px;
-                min-height: 250px;
-                box-shadow: 0 2px 4px rgba(0,0,0,0.05);
-            }}
-
-            .badge {{
-                display: inline-block;
-                padding: 6px 14px;
-                border-radius: 16px;
-                font-size: 10pt;
-                font-weight: 600;
-                background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-                color: white;
-                text-transform: uppercase;
-                letter-spacing: 0.5px;
-            }}
-        </style>
-    </head>
+    html = f"""<!DOCTYPE html>
+    <html><head><meta charset="UTF-8"><style>{_SHARED_CSS}</style></head>
     <body>
         <div class="header">
-            <div class="header-left">
-                <h1>Telemedicina Platform</h1>
-                <div class="subtitle">Historia Clínica Completa</div>
-            </div>
-        </div>
-
-        <div class="document-info">
-            📄 Documento generado el {datetime.now().strftime("%d/%m/%Y a las %H:%M")} |
-            Paciente ID: {patient.id}
-        </div>
-
-        <div class="section">
-            <div class="section-header">Información del Paciente</div>
-            <div class="info-grid">
-                <div class="info-card">
-                    <div class="info-label">👤 Nombre Completo</div>
-                    <div class="info-value">{patient.full_name or 'No registrado'}</div>
-                </div>
-                <div class="info-card">
-                    <div class="info-label">📧 Email</div>
-                    <div class="info-value">{patient.email}</div>
-                </div>
-                <div class="info-card">
-                    <div class="info-label">📞 Teléfono</div>
-                    <div class="info-value">{patient.phone or 'No registrado'}</div>
-                </div>
-                <div class="info-card">
-                    <div class="info-label">📅 Fecha de Registro</div>
-                    <div class="info-value">{patient.created_at.strftime('%d/%m/%Y')}</div>
+            <div class="header-brand">
+                <img src="{logo}" class="header-logo" alt="Logo">
+                <div>
+                    <div class="header-title">{cn}</div>
+                    <div class="header-subtitle">{subtitle}</div>
                 </div>
             </div>
+            <div class="header-meta">Generado el {gen}</div>
         </div>
-
-        <div class="section">
-            <div class="section-header">Historia Clínica ({len(records)} notas)</div>
-            {records_html}
+        {contact_html}
+        <div class="patient-info">
+            <div class="info-item"><span class="info-label">Nombre:</span><span class="info-value">{patient.full_name or '\\u2014'}</span></div>
+            <div class="info-item"><span class="info-label">Email:</span><span class="info-value">{patient.email}</span></div>
+            <div class="info-item"><span class="info-label">Teléfono:</span><span class="info-value">{patient.phone or '\\u2014'}</span></div>
+            <div class="info-item"><span class="info-label">Registro:</span><span class="info-value">{patient.created_at.strftime('%d/%m/%Y')}</span></div>
         </div>
-    </body>
-    </html>
-    """
-    
-    return HTML(string=html_content).write_pdf()
+        <div class="section-title">Notas Clínicas ({len(records)} notas)</div>
+        {records_html}
+        <div class="footer-note">Documento generado por Telemed \\u2014 {gen}</div>
+    </body></html>"""
+    return HTML(string=html).write_pdf()
 
 
-def _generate_consultation_pdf(consultation: Consultation, patient: Patient) -> bytes:
-    """Generate beautiful PDF for individual consultation using WeasyPrint and HTML template from clinica"""
-    
-    consultation_date = consultation.start_time.strftime("%d/%m/%Y %H:%M")
-    topic = consultation.type or 'Consulta médica'
-    notes_block = consultation.clinical_notes or '<p style="color: #adb5bd; font-style: italic;">No se registraron notas clínicas para esta consulta.</p>'
-    
-    html_content = f"""
-    <!DOCTYPE html>
-    <html>
-    <head>
-        <meta charset="UTF-8">
-        <style>
-            @page {{
-                size: A4;
-                margin: 1.5cm 2cm;
-                @bottom-center {{
-                    content: "Página " counter(page) " de " counter(pages);
-                    font-size: 8pt;
-                    color: #999;
-                }}
-            }}
+def _generate_complaint_pdf(
+    patient: Patient,
+    complaint: str,
+    records: list[ClinicalRecord],
+    clinic: Clinic | None = None,
+) -> bytes:
+    return _generate_patient_history_pdf(
+        patient, records, clinic, subtitle=f'Historia por Motivo: {complaint}'
+    )
 
-            * {{
-                margin: 0;
-                padding: 0;
-                box-sizing: border-box;
-            }}
 
-            body {{
-                font-family: 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
-                font-size: 10pt;
-                line-height: 1.5;
-                color: #2c3e50;
-            }}
+# ---------------------------------------------------------------------------
+# Consultation PDF
+# ---------------------------------------------------------------------------
 
-            .header {{
-                background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-                color: white;
-                padding: 25px 30px;
-                margin: -1.5cm -2cm 25px -2cm;
-                display: flex;
-                align-items: center;
-                justify-content: space-between;
-            }}
+def _generate_consultation_pdf(
+    consultation: Consultation,
+    patient: Patient,
+    clinic: Clinic | None = None,
+) -> bytes:
+    cn = _clinic_name(clinic)
+    cl = _clinic_contact(clinic)
+    logo = _clinic_logo_src(clinic)
+    gen = datetime.now().strftime("%d/%m/%Y %H:%M")
+    dt = consultation.start_time.strftime("%d/%m/%Y %H:%M")
+    topic = consultation.type or "Consulta médica"
+    notes = consultation.clinical_notes or '<p style="color:#6b7280;font-style:italic;">Sin notas clínicas.</p>'
+    doctor_name = consultation.staff.full_name or "\\u2014" if consultation.staff else "\\u2014"
+    specialty = consultation.staff.specialty or "\\u2014" if consultation.staff else "\\u2014"
+    dob = patient.date_of_birth.strftime("%d/%m/%Y") if patient.date_of_birth else "\\u2014"
+    contact_html = f'<div class="contact">{cl}</div>' if cl else ""
 
-            .header-left {{
-                flex: 1;
-            }}
+    diagnosis_section = ""
+    if consultation.diagnosis or consultation.treatment:
+        diagnosis_section = f"""
+        <div class="section-title">Diagnóstico y Tratamiento</div>
+        <div class="field full-width" style="margin-bottom:10px;">
+            <span class="field-label">Diagnóstico</span>
+            <div class="field-value">{consultation.diagnosis or '\\u2014'}</div>
+        </div>
+        <div class="field full-width">
+            <span class="field-label">Tratamiento</span>
+            <div class="field-value">{consultation.treatment or '\\u2014'}</div>
+        </div>"""
 
-            .header h1 {{
-                font-size: 28pt;
-                font-weight: 700;
-                margin-bottom: 5px;
-                text-shadow: 2px 2px 4px rgba(0,0,0,0.2);
-            }}
+    followup_section = ""
+    if consultation.follow_up_required:
+        fu_notes = consultation.follow_up_notes or "Sin notas"
+        followup_section = f"""
+        <div class="section-title">Seguimiento</div>
+        <div class="field full-width">
+            <span class="field-label">Requiere seguimiento</span>
+            <div class="field-value">S\\u00ed</div>
+        </div>
+        <div class="field full-width">
+            <span class="field-label">Notas de seguimiento</span>
+            <div class="field-value">{fu_notes}</div>
+        </div>"""
 
-            .header .subtitle {{
-                font-size: 13pt;
-                opacity: 0.95;
-                font-weight: 300;
-            }}
-
-            .document-info {{
-                background: #f8f9fa;
-                border-left: 4px solid #667eea;
-                padding: 12px 15px;
-                margin-bottom: 20px;
-                font-size: 8.5pt;
-                color: #6c757d;
-            }}
-
-            .section {{
-                margin-bottom: 25px;
-                page-break-inside: avoid;
-            }}
-
-            .section-header {{
-                background: linear-gradient(to right, #667eea, #764ba2);
-                color: white;
-                padding: 10px 15px;
-                margin-bottom: 15px;
-                border-radius: 5px;
-                font-size: 12pt;
-                font-weight: 600;
-                display: flex;
-                align-items: center;
-            }}
-
-            .section-header::before {{
-                content: "▶";
-                margin-right: 10px;
-                font-size: 10pt;
-            }}
-
-            .info-grid {{
-                display: grid;
-                grid-template-columns: repeat(2, 1fr);
-                gap: 12px;
-                margin-bottom: 10px;
-            }}
-
-            .info-card {{
-                background: white;
-                border: 1px solid #e9ecef;
-                border-radius: 6px;
-                padding: 12px;
-                box-shadow: 0 1px 3px rgba(0,0,0,0.05);
-            }}
-
-            .info-card.full-width {{
-                grid-column: 1 / -1;
-            }}
-
-            .info-label {{
-                font-size: 8pt;
-                font-weight: 600;
-                color: #667eea;
-                text-transform: uppercase;
-                letter-spacing: 0.5px;
-                margin-bottom: 4px;
-            }}
-
-            .info-value {{
-                font-size: 11pt;
-                color: #2c3e50;
-                font-weight: 500;
-                line-height: 1.4;
-                word-wrap: break-word;
-                overflow-wrap: break-word;
-            }}
-
-            .clinical-notes {{
-                background: white;
-                border: 2px solid #e9ecef;
-                border-radius: 8px;
-                padding: 20px;
-                min-height: 250px;
-                box-shadow: 0 2px 4px rgba(0,0,0,0.05);
-            }}
-
-            .badge {{
-                display: inline-block;
-                padding: 6px 14px;
-                border-radius: 16px;
-                font-size: 10pt;
-                font-weight: 600;
-                background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-                color: white;
-                text-transform: uppercase;
-                letter-spacing: 0.5px;
-            }}
-        </style>
-    </head>
+    html = f"""<!DOCTYPE html>
+    <html><head><meta charset="UTF-8"><style>{_SHARED_CSS}</style></head>
     <body>
         <div class="header">
-            <div class="header-left">
-                <h1>Telemedicina Platform</h1>
-                <div class="subtitle">Informe de Consulta Médica</div>
+            <div class="header-brand">
+                <img src="{logo}" class="header-logo" alt="Logo">
+                <div>
+                    <div class="header-title">{cn}</div>
+                    <div class="header-subtitle">Informe de Consulta M\\u00e9dica</div>
+                </div>
+            </div>
+            <div class="header-meta">Generado el {gen}</div>
+        </div>
+        {contact_html}
+        <div class="patient-info">
+            <div class="info-item"><span class="info-label">Nombre:</span><span class="info-value">{patient.full_name or '\\u2014'}</span></div>
+            <div class="info-item"><span class="info-label">Email:</span><span class="info-value">{patient.email}</span></div>
+            <div class="info-item"><span class="info-label">Tel\\u00e9fono:</span><span class="info-value">{patient.phone or '\\u2014'}</span></div>
+            <div class="info-item"><span class="info-label">Nacimiento:</span><span class="info-value">{dob}</span></div>
+        </div>
+        <div class="section-title">Detalles de la Consulta</div>
+        <div class="fields-row">
+            <div class="field">
+                <span class="field-label">Fecha y hora</span>
+                <div class="field-value">{dt}</div>
+            </div>
+            <div class="field">
+                <span class="field-label">Estado</span>
+                <div class="field-value">{consultation.status}</div>
             </div>
         </div>
-
-        <div class="document-info">
-            📄 Documento generado el {datetime.now().strftime("%d/%m/%Y a las %H:%M")} |
-            Consulta ID: {consultation.id}
-        </div>
-
-        <div class="section">
-            <div class="section-header">Información del Paciente</div>
-            <div class="info-grid">
-                <div class="info-card">
-                    <div class="info-label">👤 Nombre Completo</div>
-                    <div class="info-value">{patient.full_name or 'No registrado'}</div>
-                </div>
-                <div class="info-card">
-                    <div class="info-label">📧 Email</div>
-                    <div class="info-value">{patient.email}</div>
-                </div>
-                <div class="info-card">
-                    <div class="info-label">📞 Teléfono</div>
-                    <div class="info-value">{patient.phone or 'No registrado'}</div>
-                </div>
-                <div class="info-card">
-                    <div class="info-label">📅 Fecha Nacimiento</div>
-                    <div class="info-value">{patient.date_of_birth.strftime('%d/%m/%Y') if patient.date_of_birth else 'No registrado'}</div>
-                </div>
+        <div class="fields-row">
+            <div class="field">
+                <span class="field-label">M\\u00e9dico</span>
+                <div class="field-value">{doctor_name}</div>
+            </div>
+            <div class="field">
+                <span class="field-label">Especialidad</span>
+                <div class="field-value">{specialty}</div>
             </div>
         </div>
-
-        <div class="section">
-            <div class="section-header">Detalles de la Consulta</div>
-            <div class="info-grid">
-                <div class="info-card">
-                    <div class="info-label">📅 Fecha y Hora</div>
-                    <div class="info-value">{consultation_date}</div>
-                </div>
-                <div class="info-card">
-                    <div class="info-label">🏥 Estado</div>
-                    <div class="info-value"><span class="badge">{consultation.status}</span></div>
-                </div>
-                <div class="info-card">
-                    <div class="info-label">👨 Médico</div>
-                    <div class="info-value">{consultation.staff.full_name or 'No registrado'}</div>
-                </div>
-                <div class="info-card">
-                    <div class="info-label">🏥 Especialidad</div>
-                    <div class="info-value"><span class="badge">{consultation.staff.specialty or 'No registrada'}</span></div>
-                </div>
-            </div>
-            <div class="info-card full-width" style="margin-top: 12px;">
-                <div class="info-label">📋 Motivo de Consulta</div>
-                <div class="info-value" style="white-space: normal; word-wrap: break-word;">{topic}</div>
-            </div>
+        <div class="field full-width" style="margin-top:6px;">
+            <span class="field-label">Motivo de consulta</span>
+            <div class="field-value">{topic}</div>
         </div>
+        <div class="section-title">Notas Cl\\u00ednicas</div>
+        <div class="field-value" style="white-space:pre-wrap;">{notes}</div>
+        {diagnosis_section}
+        {followup_section}
+        <div class="footer-note">Documento generado por Telemed \\u2014 {gen}</div>
+    </body></html>"""
+    return HTML(string=html).write_pdf()
 
-        <div class="section">
-            <div class="section-header">Notas Clínicas</div>
-            <div class="clinical-notes">{notes_block}</div>
-        </div>
 
-        {f'''<div class="section">
-            <div class="section-header">Diagnóstico y Tratamiento</div>
-            <div class="info-card full-width">
-                <div class="info-label">🔍 Diagnóstico</div>
-                <div class="info-value">{consultation.diagnosis or 'No registrado'}</div>
-            </div>
-            <div class="info-card full-width">
-                <div class="info-label">💊 Tratamiento</div>
-                <div class="info-value">{consultation.treatment or 'No registrado'}</div>
-            </div>
-        </div>''' if consultation.diagnosis or consultation.treatment else ''}
-
-        {'''<div class="section">
-            <div class="section-header">Seguimiento</div>
-            <div class="info-card full-width">
-                <div class="info-label">📋 Requiere Seguimiento</div>
-                <div class="info-value">Sí</div>
-            </div>''' + ('''<div class="info-card full-width">
-                <div class="info-label">📝 Notas de Seguimiento</div>
-                <div class="info-value">''' + (consultation.follow_up_notes or 'No hay notas') + '''</div>
-            </div>''' if consultation.follow_up_notes else '') + '''</div>''' if consultation.follow_up_required else ''}
-
-        <div class="section" style="margin-top: 30px;">
-            <div style="text-align: center; color: #999; font-size: 8pt;">
-                ---<br>
-                Generado el {datetime.now().strftime("%d/%m/%Y %H:%M:%S")}<br>
-                Sistema: Telemedicina Platform
-            </div>
-        </div>
-    </body>
-    </html>
-    """
-    
-    return HTML(string=html_content).write_pdf()
-
+# ---------------------------------------------------------------------------
+# Endpoints
+# ---------------------------------------------------------------------------
 
 @router.get("/patients/{patient_id}/complaint/{complaint}/pdf")
 def export_patient_complaint_pdf(
@@ -750,35 +381,22 @@ def export_patient_complaint_pdf(
     db: Session = Depends(get_db),
 ):
     _require_medical_user(current_user)
-    
     patient = ensure_same_clinic(db.query(Patient).filter(Patient.id == patient_id).first(), current_user)
-    
-    # Filter records by specific complaint (case-insensitive)
     records = (
         db.query(ClinicalRecord)
         .filter(ClinicalRecord.patient_id == patient_id)
-        .filter(
-            ClinicalRecord.chief_complaint.ilike(f"%{complaint}%")
-        )
+        .filter(ClinicalRecord.chief_complaint.ilike(f"%{complaint}%"))
         .order_by(ClinicalRecord.created_at.desc())
         .all()
     )
-    
     if not records:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No records found for this complaint")
-    
-    # Generate PDF using the beautiful HTML template
-    pdf_bytes = _generate_complaint_pdf(patient, complaint, records)
-    
-    # Create response
-    safe_complaint = complaint.replace(' ', '_').replace('/', '_')[:20]
+    clinic = current_user.clinic
+    pdf_bytes = _generate_complaint_pdf(patient, complaint, records, clinic)
+    safe_complaint = complaint.replace(" ", "_").replace("/", "_")[:20]
     filename = f"{safe_complaint}_{patient.full_name or patient.email}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.pdf"
-    
-    return Response(
-        content=pdf_bytes,
-        media_type="application/pdf",
-        headers={"Content-Disposition": f"attachment; filename={filename}"}
-    )
+    return Response(content=pdf_bytes, media_type="application/pdf",
+                    headers={"Content-Disposition": f"attachment; filename={filename}"})
 
 
 @router.get("/patients/{patient_id}/history/pdf")
@@ -788,27 +406,18 @@ def export_patient_history_pdf(
     db: Session = Depends(get_db),
 ):
     _require_medical_user(current_user)
-    
     patient = ensure_same_clinic(db.query(Patient).filter(Patient.id == patient_id).first(), current_user)
-    
     records = (
         db.query(ClinicalRecord)
         .filter(ClinicalRecord.patient_id == patient_id)
         .order_by(ClinicalRecord.created_at.desc())
         .all()
     )
-    
-    # Generate PDF using the beautiful HTML template
-    pdf_bytes = _generate_patient_history_pdf(patient, records)
-    
-    # Create response
+    clinic = current_user.clinic
+    pdf_bytes = _generate_patient_history_pdf(patient, records, clinic)
     filename = f"historia_{patient.full_name or patient.email}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.pdf"
-    
-    return Response(
-        content=pdf_bytes,
-        media_type="application/pdf",
-        headers={"Content-Disposition": f"attachment; filename={filename}"}
-    )
+    return Response(content=pdf_bytes, media_type="application/pdf",
+                    headers={"Content-Disposition": f"attachment; filename={filename}"})
 
 
 @router.get("/consultations/{consultation_id}/pdf")
@@ -818,19 +427,12 @@ def export_consultation_pdf(
     db: Session = Depends(get_db),
 ):
     _require_medical_user(current_user)
-    
-    consultation = ensure_same_clinic(db.query(Consultation).filter(Consultation.id == consultation_id).first(), current_user)
-    
-    patient = consultation.patient
-    
-    # Generate PDF using the beautiful HTML template
-    pdf_bytes = _generate_consultation_pdf(consultation, patient)
-    
-    # Create response
-    filename = f"consulta_{consultation.id}_{patient.full_name or patient.email}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.pdf"
-    
-    return Response(
-        content=pdf_bytes,
-        media_type="application/pdf",
-        headers={"Content-Disposition": f"attachment; filename={filename}"}
+    consultation = ensure_same_clinic(
+        db.query(Consultation).filter(Consultation.id == consultation_id).first(), current_user
     )
+    patient = consultation.patient
+    clinic = current_user.clinic
+    pdf_bytes = _generate_consultation_pdf(consultation, patient, clinic)
+    filename = f"consulta_{consultation.id}_{patient.full_name or patient.email}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.pdf"
+    return Response(content=pdf_bytes, media_type="application/pdf",
+                    headers={"Content-Disposition": f"attachment; filename={filename}"})
