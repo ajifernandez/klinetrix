@@ -17,7 +17,7 @@ const STATUS_FLOW: [string, string][] = [
 ]
 
 /** Weekly/daily agenda shared by reception (all doctors) and doctors (own column). */
-export default function AgendaView({ title, subtitle }: { title: string; subtitle?: string }) {
+export default function AgendaView({ title, subtitle, own }: { title: string; subtitle?: string; own?: boolean }) {
   const { session } = useSession()
   const [view, setView] = useState<'week' | 'day'>('week')
   const [groupBySpecialty, setGroupBySpecialty] = useState(false)
@@ -30,7 +30,7 @@ export default function AgendaView({ title, subtitle }: { title: string; subtitl
   const days = (view === 'week' ? 7 : 1)
   const to = new Date(weekStart); to.setDate(to.getDate() + days - 1)
   const dayList = Array.from({ length: days }, (_, i) => { const d = new Date(weekStart); d.setDate(d.getDate() + i); return d })
-  const qs = `from=${iso(weekStart)}&to=${iso(to)}${doctor ? '&doctor_id=' + doctor : ''}${specialty ? '&specialty=' + encodeURIComponent(specialty) : ''}`
+  const qs = `from=${iso(weekStart)}&to=${iso(to)}${own ? '&own=true' : ''}${doctor ? '&doctor_id=' + doctor : ''}${specialty ? '&specialty=' + encodeURIComponent(specialty) : ''}`
   const data = useLoad<any>(`/agenda?${qs}`)
   const [sel, setSel] = useState<AgendaItem | null>(null)
   const [create, setCreate] = useState<{ date: string; time: string } | null>(null)
@@ -47,11 +47,11 @@ export default function AgendaView({ title, subtitle }: { title: string; subtitl
   useEffect(() => {
     if (pq.trim().length < 2) { setResults(null); return }
     const t = setTimeout(() => {
-      api<any>(`/agenda/search?q=${encodeURIComponent(pq.trim())}${specialty ? '&specialty=' + encodeURIComponent(specialty) : ''}${doctor ? '&doctor_id=' + doctor : ''}`)
+      api<any>(`/agenda/search?q=${encodeURIComponent(pq.trim())}${own ? '&own=true' : ''}${specialty ? '&specialty=' + encodeURIComponent(specialty) : ''}${doctor ? '&doctor_id=' + doctor : ''}`)
         .then((r) => setResults(r.results)).catch(() => setResults([]))
     }, 300)
     return () => clearTimeout(t)
-  }, [pq, specialty, doctor])
+  }, [pq, specialty, doctor, own])
   const [selId, setSelId] = useState<number | null>(null)
   const jump = (r: any) => { setCursor(new Date(r.start)); setView('week'); setResults(null); setPq(''); setSelId(r.id) }
   useEffect(() => { // open the picked appointment once its week has loaded

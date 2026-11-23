@@ -1,7 +1,5 @@
-'use client'
-
 import AgendaView from '@/components/agenda/AgendaView'
 
-export default function ClinicAgendaPage() {
-  return <AgendaView title="Agenda" subtitle="Semana completa de todos los profesionales" />
+export default function AdminAgendaPage() {
+  return <AgendaView title="Agenda de la clínica" subtitle="Todas las consultas de la semana" />
 }
