@@ -73,6 +73,36 @@ class StripeGateway:
         except self.stripe.error.StripeError:
             return False
 
+    def create_payment_link(
+        self,
+        *,
+        amount: float,
+        currency: str,
+        description: str,
+        customer_email: str | None,
+        metadata: dict,
+    ) -> str:
+        """Create a Stripe Payment Link and return the URL.
+
+        The link allows a patient to pay without a platform account.
+        On success the webhook marks the payment COMPLETED.
+        """
+        pl = self.stripe.PaymentLink.create(
+            line_items=[
+                {
+                    "price_data": {
+                        "currency": currency.lower(),
+                        "product_data": {"name": description},
+                        "unit_amount": int(round(amount * 100)),
+                    },
+                    "quantity": 1,
+                }
+            ],
+            metadata=metadata,
+            customer_email=customer_email,
+        )
+        return pl.short_url or (pl.url or "")
+
 
 class FakeGateway:
     """Deterministic stand-in: cards ending 0002 are declined, everything else succeeds."""
@@ -93,6 +123,9 @@ class FakeGateway:
 
     def refund(self, gateway_id, amount):
         return True
+
+    def create_payment_link(self, *, amount, currency, description, customer_email, metadata):
+        return f"https://fake.stripe.payment/link_{metadata.get('consultation_id', 'unknown')}"
 
 
 _override = None

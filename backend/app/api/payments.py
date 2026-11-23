@@ -21,6 +21,8 @@ from app.models.user import User
 from app.schemas.consultation import (
     CheckoutSessionCreate,
     CheckoutSessionResponse,
+    PaymentLinkCreate,
+    PaymentLinkResponse,
 )
 from app.schemas.consultation import Consultation as ConsultationSchema
 from app.schemas.consultation import (
@@ -30,6 +32,7 @@ from app.schemas.consultation import (
 )
 from app.schemas.payment import PaymentWithPatient
 from app.services.email import get_email_service
+from app.services.gateway import get_gateway
 
 router = APIRouter()
 
@@ -202,6 +205,101 @@ async def handle_payment_intent_failed(payment_intent: dict, db: Session):
         consultation = payment.consultation
         consultation.status = ConsultationStatus.CANCELLED
         db.commit()
+
+
+@router.post(
+    "/patient/{consultation_id}/create-link",
+    response_model=PaymentLinkResponse,
+)
+def create_patient_payment_link(
+    consultation_id: int,
+    payload: PaymentLinkCreate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Create a Stripe Payment Link for a consultation so the patient can pay without an account.
+
+    The link is returned in the response and optionally sent to the patient by email.
+    When the patient pays, the existing webhook marks the payment as COMPLETED.
+    """
+    # Authorize: staff of the same clinic
+    consultation = ensure_same_clinic(
+        db.query(Consultation).filter(Consultation.id == consultation_id).first(), current_user
+    )
+    if not consultation:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Consulta no encontrada")
+
+    # Find or create payment record
+    payment = db.query(Payment).filter(Payment.consultation_id == consultation_id).first()
+    if not payment:
+        amount = float(consultation.price) if consultation.price else 50.0
+        payment = Payment(
+            consultation_id=consultation_id,
+            amount=amount,
+            clinic_id=consultation.clinic_id,
+            method="card",
+            currency="EUR",
+            status=PaymentStatus.PENDING,
+        )
+        db.add(payment)
+        db.commit()
+        db.refresh(payment)
+
+    # Build description
+    doctor_name = consultation.doctor.full_name if consultation.doctor else "Médico"
+    description = f"Consulta {consultation.specialty} - {doctor_name}"
+
+    # Create payment link via gateway
+    gateway = get_gateway()
+    metadata = {
+        "consultation_id": str(consultation_id),
+        "payment_id": str(payment.id),
+        "clinic_id": str(consultation.clinic_id),
+    }
+    try:
+        payment_link = gateway.create_payment_link(
+            amount=float(payment.amount),
+            currency=payment.currency or "EUR",
+            description=description,
+            customer_email=consultation.patient.email if consultation.patient else None,
+            metadata=metadata,
+        )
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"No se pudo crear el enlace de pago: {e}",
+        )
+
+    email_sent = False
+    if payload.send_email and consultation.patient and consultation.patient.email:
+        try:
+            email_service = get_email_service()
+            html = (
+                f"<p>Hola {consultation.patient.full_name or ''},</p>"
+                f"<p>Para pagar tu consulta de <b>{consultation.specialty}</b> "
+                f"con {doctor_name} ({float(payment.amount):.2f} €), "
+                f"haz clic en el siguiente enlace:</p>"
+                f"<p><a href='{payment_link}' style='display:inline-block;padding:10px 20px;"
+                f"background:#0d6efd;color:#fff;text-decoration:none;border-radius:4px;'> "
+                f"Pagar consulta</a></p>"
+                f"<p>El enlace es seguro y no requiere crear una cuenta.</p>"
+            )
+            email_service._send(
+                consultation.patient.email,
+                f"Pago de consulta - {consultation.specialty}",
+                html,
+            )
+            email_sent = True
+        except Exception:
+            # Email failure is non-fatal; the link is still returned
+            pass
+
+    return PaymentLinkResponse(
+        payment_link=payment_link,
+        consultation_id=consultation_id,
+        amount=float(payment.amount),
+        email_sent=email_sent,
+    )
 
 
 @router.get("/doctor/payments", response_model=list[PaymentWithPatient])

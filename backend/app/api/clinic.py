@@ -1437,22 +1437,83 @@ class ChangePlanIn(BaseModel):
     plan_id: int
 
 
+def _prorate_for_plan(clinic: Clinic, new_plan: "PlanModel") -> dict:
+    """Calculate the prorated difference between old and new plan for the current month.
+
+    Returns a dict with:
+      - prorate: Decimal (positive = extra charge, negative = credit)
+      - old_price: Decimal
+      - new_price: Decimal
+      - remaining_days: int
+      - total_days: int
+    """
+    from decimal import Decimal as D
+
+    from app.services.billing import prorate_amount
+
+    old_price = D(str(clinic.plan.monthly_price)) if clinic.plan else D("0")
+    new_price = D(str(new_plan.monthly_price))
+    prorate = prorate_amount(old_price, new_price)
+
+    now = datetime.utcnow()
+    month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    if now.month == 12:
+        month_end = now.replace(year=now.year + 1, month=1, day=1)
+    else:
+        month_end = now.replace(month=now.month + 1, day=1)
+    total_days = (month_end - month_start).days
+    remaining_days = (month_end - now).days
+
+    return {
+        "prorate": float(prorate),
+        "old_price": float(old_price),
+        "new_price": float(new_price),
+        "remaining_days": remaining_days,
+        "total_days": total_days,
+    }
+
+
+@router.get("/billing/prorate")
+def get_prorate(
+    plan_id: int = Query(..., description="Target plan ID"),
+    user: User = Depends(require_perm("subscription.view")),
+    db: Session = Depends(get_db),
+):
+    """Preview the prorated charge/credit for switching to a different plan without applying it."""
+    from app.models.plan import Plan as PlanModel
+
+    clinic = _my_clinic(db, user)
+    new = db.query(PlanModel).filter(PlanModel.id == plan_id, PlanModel.is_active.is_(True)).first()
+    if not new:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Plan not found")
+    if new.id == clinic.plan_id:
+        return {"prorate": 0.0, "old_price": float(clinic.plan.monthly_price) if clinic.plan else 0, "new_price": float(new.monthly_price), "remaining_days": 0, "total_days": 0}
+    return _prorate_for_plan(clinic, new)
+
+
 @router.post("/billing/plan")
 def change_plan(p: ChangePlanIn, user: User = Depends(require_perm("settings.manage")), db: Session = Depends(get_db)):
     """Self-service plan change by the owner. Paid plans need a card on file; Free needs the team to fit its caps.
-    Clinics with a negotiated deal (custom terms / active discounts) must go through us."""
+    Clinics with a negotiated deal (custom terms / active discounts) must go through us.
+
+    Prorates the difference for the remaining days of the current month:
+    - Upgrade → generates a prorate invoice (charged immediately if card is on file)
+    - Downgrade → generates a credit note against the current month's invoice (if it exists)
+    """
+    import json as _json
+
     from app.models.plan import Plan as PlanModel
     from app.models.saas import ClinicDiscount, ClinicPlanOverride
-    from app.services.billing import active_discounts, clinic_licenses
+    from app.services.billing import active_discounts, clinic_licenses, prorate_amount
     from app.services.plan_history import log_change
-    from app.services.saas_billing import get_billing
+    from app.services.saas_billing import charge_invoice, credit_note, get_billing, register_invoice
 
     clinic = _my_clinic(db, user)
     new = db.query(PlanModel).filter(PlanModel.id == p.plan_id, PlanModel.is_active.is_(True)).first()
     if not new:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Plan not found")
     if new.id == clinic.plan_id:
-        return {"plan": new.name}
+        return {"plan": new.name, "prorate": 0.0}
     if db.query(ClinicPlanOverride).filter(ClinicPlanOverride.clinic_id == clinic.id).first() or active_discounts(clinic.id, db):
         raise HTTPException(status.HTTP_409_CONFLICT, detail="Tu clínica tiene condiciones especiales: contacta con nosotros para cambiar de plan.")
     if new.is_free:
@@ -1461,13 +1522,85 @@ def change_plan(p: ChangePlanIn, user: User = Depends(require_perm("settings.man
             raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=f"El plan gratuito admite {new.doctors_limit} facultativos y {new.included_users} administrativos: desactiva usuarios antes de bajar de plan.")
     elif not get_billing(db, clinic.id).payment_method_id:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Añade primero la tarjeta de la clínica: es el medio de pago de los planes de pago.")
-    old = clinic.plan.name if clinic.plan else "—"
+
+    # Calculate prorate
+    from decimal import Decimal as D
+
+    old_price = D(str(clinic.plan.monthly_price)) if clinic.plan else D("0")
+    new_price = D(str(new.monthly_price))
+    prorate = prorate_amount(old_price, new_price)
+    month = datetime.utcnow().strftime("%Y-%m")
+
+    old_name = clinic.plan.name if clinic.plan else "—"
+
+    # Apply the plan change
     clinic.plan_id = new.id
     if clinic.status == "trial" and not new.is_free:
         clinic.status = "active"
     db.commit()
-    log_change(db, clinic.id, user, "plan_changed_by_owner", f"{old} → {new.name}")
-    return {"plan": new.name}
+
+    # Handle prorate
+    prorate_action = None
+    if prorate > 0:
+        # Upgrade: generate a prorate invoice for the remaining days
+        prorate_inv = Invoice(
+            clinic_id=clinic.id,
+            month=month,
+            plan_base_price=prorate,
+            excess_consultations=0,
+            excess_doctors=0,
+            excess_users=0,
+            excess_charges=D("0"),
+            addons_charges=D("0"),
+            discount_total=D("0"),
+            total_amount=prorate,
+            lines=_json.dumps([{"concept": f"Prorrateo: {old_name} → {new.name} ({prorate_amount(old_price, new_price)} días restantes)", "qty": 1, "unit": float(prorate), "amount": float(prorate)}]),
+            currency=new.currency,
+            status="draft",
+            due_date=datetime.utcnow(),
+        )
+        db.add(prorate_inv)
+        db.flush()
+        prorate_inv = register_invoice(db, prorate_inv)
+        # Try to charge immediately if card is on file
+        billing = get_billing(db, clinic.id)
+        if billing.payment_method_id:
+            try:
+                att = charge_invoice(db, prorate_inv)
+                if att.success:
+                    prorate_action = "charged"
+                else:
+                    prorate_action = "pending"
+            except Exception:
+                prorate_action = "pending"
+        else:
+            prorate_action = "pending"
+    elif prorate < 0:
+        # Downgrade: credit note against the current month's invoice
+        current_inv = (
+            db.query(Invoice)
+            .filter(Invoice.clinic_id == clinic.id, Invoice.month == month, Invoice.kind != "credit_note")
+            .first()
+        )
+        if current_inv and current_inv.status in ("sent", "draft", "overdue", "paid"):
+            try:
+                credit_note(db, current_inv, amount=float(-prorate), reason=f"Prorrateo: {old_name} → {new.name} (bajada de plan)")
+                prorate_action = "credited"
+            except Exception:
+                prorate_action = "credit_failed"
+        else:
+            prorate_action = "no_invoice_to_credit"
+
+    log_change(
+        db, clinic.id, user, "plan_changed_by_owner",
+        f"{old_name} → {new.name} · prorate: {prorate} EUR ({prorate_action or 'none'})"
+    )
+
+    return {
+        "plan": new.name,
+        "prorate": float(prorate),
+        "prorate_action": prorate_action,
+    }
 
 
 @router.post("/billing/card/demo-setup")

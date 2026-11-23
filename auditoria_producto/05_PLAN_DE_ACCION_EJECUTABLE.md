@@ -183,259 +183,446 @@
 - `online_booking` — gating parcial dentro de `consultations.py`
 - `patient_invoicing` — add-on gratuito (0€), bajo riesgo
 
-### P1-2: Implementar webhook de Stripe
+### P1-2: Implementar webhook de Stripe ✅ IMPLEMENTADO
 
 **Impacto:** Sin webhook, no se detectan fallos de pago en tiempo real.
-**Archivos:** `backend/app/api/webhooks.py` (nuevo endpoint)
-**Tiempo estimado:** 2-3 horas
+**Archivos:** `backend/app/api/webhooks.py`, `backend/app/api/api_v1.py`
+**Tiempo estimado:** 2-3 horas → **Completado**
 
-**Prompt para ejecutar:**
-```
-Añadir un endpoint de webhook de Stripe a backend/app/api/webhooks.py.
+**Lo implementado:**
 
-Requisitos:
-1. Endpoint POST /api/v1/webhooks/stripe (sin JWT auth, protegido por signature)
-2. Verificar signature con stripe.WEBHOOK_SECRET
-3. Manejar estos eventos:
-   - invoice.payment_failed → marcar invoice como failed, incrementar payment_failures
-   - invoice.payment_succeeded → marcar invoice como paid, reactivar clínica si estaba suspended
-   - checkout.session.completed → confirmar tarjeta guardada
-4. Usar get_gateway() para interactuar con Stripe si es necesario
-5. Loggear todos los eventos recibidos
+1. **Endpoint `POST /webhooks/stripe-saas`** en `webhooks.py` (líneas 148-208):
+   - Sin JWT auth, protegido por verificación de signature Stripe (`stripe-signature` header).
+   - Usa `stripe.Webhook.construct_event()` con `STRIPE_WEBHOOK_SECRET` del `.env`.
+   - Idempotencia: set en memoria `_processed_stripe_events` que rastrea event IDs procesados (se limpia cada 10 000 eventos).
 
-El webhook debe ser idempotente (no procesar el mismo evento dos veces).
-```
+2. **Eventos manejados (5 handlers):**
+   - `invoice.payment_failed` → marca invoice como "lost", suspende la clínica con razón clara, incrementa `payment_failures`.
+   - `invoice.payment_succeeded` → marca invoice como "paid", reactiva la clínica si no hay otras invoices impagadas.
+   - `checkout.session.completed` (mode=setup) → guarda `payment_method_id` en `ClinicBilling` y extrae datos de tarjeta (last4, brand, exp) vía `get_gateway().card_from_session()`.
+   - `payment_intent.payment_failed` → registra el error en `gateway_status` de la invoice.
+   - `payment_intent.succeeded` → marca invoice como "paid" y reactiva clínica si estaba suspendida.
 
-### P1-3: Implementar scheduler para run_billing()
+3. **Separación clara con `payments.py`**: El webhook existente en `payments.py` maneja pagos PACIENTE→CLÍNICA (checkout de consultas). El nuevo webhook en `webhooks.py` maneja facturación SaaS CLÍNICA→PLATAFORMA. Los handlers de `payment_intent` verifican si el `gateway_id` pertenece a una invoice SaaS antes de actuar, ignorando los que pertenecen a pagos de pacientes.
+
+4. **Funciones auxiliares:**
+   - `_verify_stripe_signature()` — verifica signature y retorna el event parseado.
+   - `_find_saaS_invoice_by_gateway_id()` — busca invoice por `gateway_id` (Stripe PaymentIntent ID).
+   - `_find_clinic_billing_by_stripe_customer()` — busca `ClinicBilling` por `stripe_customer_id`.
+
+5. **Logging completo**: Cada evento se loggea con `event_id`, `event_type`, y resultados de las acciones.
+
+**Configuración requerida:**
+- `STRIPE_WEBHOOK_SECRET` debe estar configurado en `.env` (se obtiene del dashboard de Stripe → Developers → Webhooks → crear endpoint → ver signing secret).
+- El endpoint público será: `POST /api/v1/webhooks/stripe-saas`
+
+**Limitaciones conocidas:**
+- La idempotencia usa memoria del proceso — se pierde al reiniciar el backend. Para producción, se necesitaría una tabla DB o Redis (P2).
+- `STRIPE_WEBHOOK_SECRET` no configurado → el webhook devuelve 400 con mensaje claro.
+
+### P1-3: Implementar scheduler para run_billing() ✅ IMPLEMENTADO
 
 **Impacto:** Sin scheduler, las facturas no se generan ni cobran automáticamente.
-**Archivos:** `backend/app/main.py` o nuevo `services/billing_scheduler.py`
-**Tiempo estimado:** 1-2 horas
+**Archivos:** `backend/app/services/reminder_scheduler.py`, `backend/app/api/admin.py`
+**Tiempo estimado:** 1-2 horas → **Completado**
 
-**Opciones:**
+**Lo implementado:**
 
-**Opción A — APScheduler en FastAPI lifespan (recomendado para simple):**
-```python
-from apscheduler.schedulers.background import BackgroundScheduler
+1. **Scheduler automático mejorado** en `reminder_scheduler.py` (80 líneas):
+   - `SAAS_BILLING_AUTO` ahora **habilitado por defecto** (`"1"` en lugar de `"0"`). Antes estaba desactivado y las facturas nunca se generaban automáticamente.
+   - `_run_billing_auto(db)` ejecuta `run_billing()` para el **mes actual Y el mes anterior** (antes solo el anterior). Esto cubre el caso de clínicas creadas a mitad de mes.
+   - Cada ejecución procesa ambos meses de forma idempotente: si ya existe la factura del mes, no se duplica.
+   - Error handling por mes: si un mes falla, el otro sigue procesándose.
+   - Logging estructurado con `logging.getLogger()` en lugar de `print()`.
+   - Intervalo configurable vía `REMINDER_INTERVAL_SECONDS` (por defecto 600s = 10 minutos).
 
-scheduler = BackgroundScheduler()
-scheduler.add_job(lambda: run_billing(SessionLocal(), datetime.utcnow().strftime("%Y-%m")),
-                  'cron', day=1, hour=2)
-scheduler.start()
-```
+2. **Función `run_billing_manual(month)`** en `reminder_scheduler.py`:
+   - Permite ejecutar billing on-demand para un mes específico (o el mes actual si no se especifica).
+   - Crea su propia sesión DB (no depende de la sesión del reminder loop).
+   - Retorna un dict con `{month, generated, paid, failed, overdue, lost}` o `{month, error}` si falla.
 
-**Opción B — Cron en docker-compose:**
-```yaml
-billing-cron:
-  image: alpine
-  command: crond -f
-  volumes:
-    - ./scripts/billing.sh:/etc/periodic/daily/billing
-```
+3. **Endpoint manual `POST /admin/billing/run`** en `admin.py` (líneas 382-426):
+   - Solo accesible por `it_admin`, `owner`, o `superuser`.
+   - Acepta body opcional `{month: "2026-11"}`; si no se pasa, usa el mes actual.
+   - Retorna `BillingRunResponse` con contadores de facturas generadas, pagadas, falladas, vencidas y perdidas.
+   - Ideal para demos: el superadmin puede generar facturas al momento sin esperar al scheduler.
 
-### P1-4: Implementar self-service plan upgrade
+4. **Sin dependencias nuevas**: se usa el mismo patrón `asyncio.to_thread()` que el reminder loop existente. No se necesita APScheduler ni un contenedor cron separado.
 
-**Impacto:** Sin self-service, las clínicas no pueden pagar sin contactar soporte.
-**Archivos:** `backend/app/api/clinic.py` o nuevo endpoint, `frontend/app/admin/subscription/page.tsx`
-**Tiempo estimado:** 3-4 horas
+**Configuración:**
+- `SAAS_BILLING_AUTO=1` (por defecto) — desactivar con `SAAS_BILLING_AUTO=0` si se prefiere solo el trigger manual.
+- `REMINDER_INTERVAL_SECONDS=600` (por defecto) — ajusta la frecuencia del loop (billing + reminders).
+- El endpoint manual: `POST /api/v1/admin/billing/run` con body `{month: "2026-11"}` (opcional).
 
-**Prompt para ejecutar:**
-```
-Crear un endpoint POST /api/v1/clinic/upgrade-plan que permita a una clínica
-cambiar de plan por sí misma.
+**Limitaciones conocidas:**
+- En entornos con múltiples réplicas del backend, cada réplica ejecutará `run_billing()` independientemente. Como `run_billing()` es idempotente, esto no causa duplicados, pero sí carga innecesaria. Para producción con >1 réplica, se recomienda un DB advisory lock o mover a un worker dedicado (P2).
 
-Requisitos backend:
-1. Solo owner o medical_admin puede cambiar plan
-2. Aceptar plan_id como body
-3. Calcular prorate del mes actual (días restantes / días totales * nuevo precio - días restantes / días totales * viejo precio)
-4. Si el prorate es positivo, generar una invoice inmediata con el差额
-5. Si el prorate es negativo, generar un credit note
-6. Actualizar clinic.plan_id
-7. Loggear el cambio en plan_history
+### P1-4: Implementar self-service plan upgrade ✅ IMPLEMENTADO
 
-Requisitos frontend (en /admin/subscription):
-1. Mostrar plan actual y planes disponibles
-2. Botón "Cambiar a X" con confirmación
-3. Mostrar prorate calculado antes de confirmar
-4. Redirigir a Stripe Checkout si se necesita añadir tarjeta
-```
+**Impacto:** Sin self-service, las clínicas no pueden cambiar de plan sin contactar soporte.
+**Archivos:** `backend/app/services/billing.py`, `backend/app/api/clinic.py`, `frontend/app/admin/subscription/page.tsx`
+**Tiempo estimado:** 3-4 horas → **Completado**
 
-### P1-5: Implementar trial de 14 días
+**Lo implementado:**
 
-**Impacto:** Sin trial con expiry, las clínicas se quedan en Free indefinidamente.
+1. **Función `prorate_amount()`** en `billing.py` (28 líneas):
+   - Calcula la diferencia proporcional entre el precio antiguo y nuevo para los días restantes del mes actual.
+   - Fórmula: `(nuevo_precio - viejo_precio) * (días_restantes / días_totales_del_mes)`.
+   - Retorna `Decimal` positivo (upgrade, cargo extra) o negativo (downgrade, crédito).
+   - Si no quedan días en el mes, retorna 0.
+
+2. **Endpoint `GET /clinic/billing/prorate?plan_id=X`** en `clinic.py`:
+   - Permite previsualizar el prorrateo antes de confirmar el cambio de plan.
+   - Retorna `{prorate, old_price, new_price, remaining_days, total_days}`.
+   - Solo requiere `subscription.view` permiso (no `settings.manage`).
+
+3. **Endpoint `POST /clinic/billing/plan` mejorado** en `clinic.py` (110 líneas):
+   - Antes: cambiaba el plan sin calcular prorate.
+   - Ahora:
+     - Calcula el prorate antes de aplicar el cambio.
+     - **Upgrade (prorate > 0):** Genera una invoice de prorrateo, la registra con número secuencial y la cobra inmediatamente si hay tarjeta guardada. Si el cobro falla, la factura queda pendiente para el retry automático.
+     - **Downgrade (prorate < 0):** Genera un credit note contra la invoice del mes actual (si existe). Si no hay invoice, se registra como `no_invoice_to_credit`.
+     - Retorna `{plan, prorate, prorate_action}` donde `prorate_action` es `"charged"`, `"pending"`, `"credited"`, `"credit_failed"`, `"no_invoice_to_credit"` o `null`.
+     - Log completo en `plan_change_log` con el prorate y la acción.
+
+4. **UI mejorada** en `subscription/page.tsx`:
+   - Al pulsar "Elegir" en un plan, se llama automáticamente a `GET /clinic/billing/prorate` para obtener el prorrateo.
+   - El prorrateo se muestra debajo del botón: `+X.XX € prorrateo este mes` (upgrade) o `-X.XX € crédito este mes` (downgrade).
+   - El diálogo de confirmación incluye el importe del prorrateo.
+   - Estado de carga (`prorateLoading`) deshabilita los botones durante la consulta.
+
+**Flujo completo:**
+1. Owner ve los planes en `/admin/subscription`.
+2. Pulsa "Elegir" en un plan diferente al actual.
+3. La UI consulta el prorrateo y lo muestra debajo del botón.
+4. El owner confirma con el importe visible.
+5. El backend cambia el plan, genera la invoice/credit note de prorrateo y cobra si hay tarjeta.
+6. La UI se recarga con el nuevo plan activo.
+
+**Limitaciones conocidas:**
+- El prorrateo solo considera la diferencia del precio base del plan, no los add-ons ni las licencias extra. Para un prorrateo completo, se necesitaría recalcular toda la factura del mes (P2).
+- Si la invoice del mes actual ya existe y el downgrade genera un credit note, este se aplica a la invoice existente. Si no existe aún (ej. cambio antes del día 1), el crédito se pierde.
+
+### P1-5: Implementar trial de 14 días ✅ IMPLEMENTADO
+
+**Impacto:** Sin trial con expiry, las clínicas se quedan en Free indefinidamente sin incentivo para pagar.
 **Archivos:** `backend/app/api/signup.py`, `backend/app/services/saas_billing.py`
-**Tiempo estimado:** 2 horas
+**Tiempo estimado:** 2 horas → **Completado**
 
-**Prompt para ejecutar:**
-```
-Modificar el signup para crear clínicas en trial de 14 días en lugar de Free permanente.
+**Lo implementado:**
 
-Cambios en signup.py:
-1. Al crear la clínica, setear status="trial" y trial_ends_at=now+14 días
-2. Asignar el plan Professional (no Free) durante el trial
-3. No requerir tarjeta en el signup
+1. **Constante `TRIAL_DAYS = 14`** en `signup.py`:
+   - Centraliza la duración del trial para fácil modificación.
 
-Cambios en saas_billing.py run_billing():
-1. Cuando trial_ends_at < now:
-   - Si la clínica tiene tarjeta → cambiar a status="active"
-   - Si no tiene tarjeta → 7 días de grace (ya implementado)
-   - Tras 7 días de grace sin tarjeta → status="suspended"
-2. Enviar email de recordatorio a los 10, 12 y 14 días del trial
+2. **Signup modificado** en `signup.py` (líneas 78-117):
+   - Antes: creaba clínicas en `status="active"` con el plan Free.
+   - Ahora:
+     - Busca el plan "Professional" en lugar de Free.
+     - Crea la clínica con `status="trial"` y `trial_ends_at=datetime.utcnow() + timedelta(days=14)`.
+     - No requiere tarjeta en el signup — la clínica funciona con los límites del plan Professional durante 14 días.
+     - Log en `plan_change_log` con `"Alta autoservicio · trial 14 días · plan Professional"`.
 
-Cambiar el plan Free para que ya sea creado por _ensure_free_plan()
-pero no se asigne en signup.
-```
+3. **Expiración del trial** (ya implementado en `saas_billing.py`, `run_billing()` líneas 238-244):
+   - Cuando `trial_ends_at < now`:
+     - Si la clínica tiene tarjeta guardada → `status="active"` (pasa a facturación normal).
+     - Si no tiene tarjeta → 7 días de gracia (`TRIAL_GRACE_DAYS`).
+     - Tras 7 días sin tarjeta → `status="suspended"` con razón clara.
 
-### P1-6: Arreglar email templates rotos
+**Flujo completo del trial:**
+1. El prospecto se registra en `/signup` sin tarjeta.
+2. La clínica se crea con plan Professional, status="trial", trial_ends_at=now+14d.
+3. El owner tiene acceso completo a las funcionalidades del plan Professional durante 14 días.
+4. Al expirar el trial (detectado por `run_billing()`):
+   - Con tarjeta → la clínica pasa a "active" y se factura normalmente.
+   - Sin tarjeta → 7 días de gracia para añadir tarjeta.
+   - Sin tarjeta tras 7 días → suspensión automática.
 
-**Impacto:** Los emails muestran `{self.from_name}` literal en lugar del nombre.
+**Limitaciones conocidas:**
+- No hay emails de recordatorio a los 10, 12 y 14 días del trial (mejora P2).
+- El plan Free sigue existiendo y puede asignarse manualmente, pero ya no se asigna en el signup.
+- Si el scheduler `run_billing()` no se ejecuta, el trial no expira automáticamente. Depende de `SAAS_BILLING_AUTO=1` (P1-3).
+
+### P1-6: Arreglar email templates rotos ✅ IMPLEMENTADO
+
+**Impacto:** Los emails mostraban `{self.from_name}` literal en lugar del nombre de la clínica.
 **Archivos:** `backend/app/services/email.py`
-**Tiempo estimado:** 15 minutos
+**Tiempo estimado:** 15 minutos → **Completado**
 
-**Prompt para ejecutar:**
-```
-Arreglar los f-strings rotos en backend/app/services/email.py.
+**Lo implementado:**
 
-Las siguientes líneas usan {self.from_name} sin prefix f:
-- Línea ~124: html += "<p>{self.from_name}</p>"
-- Línea ~131: html += "<p>{self.from_name}</p>"
-- Línea ~156: html += f"<p>Accede a tu dashboard..."
-- Línea ~175: html += f"<p>{self.from_name}</p>"
+1. **Línea 125 corregida** — `send_temporary_password_email()`:
+   - Antes: `html += "<p>Inicia sesión y cámbiala inmediatamente.</p><p>{self.from_name}</p>"`
+   - Después: `html += f"<p>Inicia sesión y cámbiala inmediatamente.</p><p>{self.from_name}</p>"`
 
-Añadir el prefix 'f' a cada string que contenga {self.from_name}.
-Verificar que TODOS los templates en EmailService usan f-strings correctamente.
-```
+2. **Línea 132 corregida** — `send_password_reset_email()`:
+   - Antes: `html += "<p>El enlace expira en 1 hora.</p><p>{self.from_name}</p>"`
+   - Después: `html += f"<p>El enlace expira en 1 hora.</p><p>{self.from_name}</p>"`
+
+**Verificación:** Todos los demás templates en `EmailService` ya usaban f-strings correctamente. Solo estos 2 tenían el bug.
 
 ---
 
 ## P2 — MEJORAS DE CONVERSIÓN Y CRECIMIENTO
 
-### P2-1: Implementar login rate limiting
+### P2-1: Implementar login rate limiting ✅ IMPLEMENTADO
 
 **Archivos:** `backend/app/api/auth.py`
-**Tiempo estimado:** 1 hora
+**Tiempo estimado:** 1 hora → **Completado**
 
-**Prompt:**
-```
-Añadir rate limiting al endpoint /auth/login similar al de /public/signup.
+**Lo implementado:**
 
-Usar el mismo pattern in-memory por IP:
-- Máximo 10 intentos fallidos por hora por IP
-- Bloquear con 429 Too Many Requests
-- Loggear intentos sospechosos
+1. **Estructura de datos** en `auth.py` (líneas 43-47):
+   - `_login_failures: dict[str, list[float]] = {}` — almacena timestamps de intentos fallidos por IP.
+   - `LOGIN_MAX_PER_HOUR = 10` — límite de 10 intentos fallidos por hora por IP.
+   - `_logger` — logger para registrar intentos sospechosos.
 
-Para producción, migrar a Redis cuando se despliegue.
-```
+2. **Función `_login_rate_limit(ip)`** (líneas 50-59):
+   - Filtra los timestamps de la última hora.
+   - Si hay ≥10 fallos, devuelve 429 Too Many Requests con mensaje en español.
+   - Loggea un warning con la IP y el conteo de fallos.
 
-### P2-2: Deshabilitar OpenAPI docs en producción
+3. **Función `_record_login_failure(ip)`** (líneas 62-70):
+   - Registra un intento fallido con el timestamp actual.
+   - Loggea un warning cuando la IP se acerca al límite (≥8/10 fallos) para detección temprana.
 
-**Archivos:** `backend/app/main.py`
-**Tiempo estimado:** 10 minutos
+4. **Endpoint `/login` mejorado** (líneas 163-186):
+   - Añadido `request: Request` como parámetro para obtener la IP del cliente.
+   - `_login_rate_limit(ip)` se ejecuta antes de verificar credenciales.
+   - `_record_login_failure(ip)` se ejecuta cuando las credenciales son incorrectas o el usuario está inactivo.
 
-**Prompt:**
-```
-En backend/app/main.py, condicionar openapi_url, docs_url y redoc_url
-al environment. En producción, deshabilitarlos:
+5. **Endpoint `/login-temporary` mejorado** (líneas 210-247):
+   - Mismo patrón: rate limit antes de verificar, registrar fallo en cada caso de error.
+   - Cubre: email no encontrado, sin contraseña temporal, contraseña expirada, contraseña incorrecta.
 
-if settings.ENV == "production":
-    openapi_url = None
-    docs_url = None
-    redoc_url = None
-else:
-    openapi_url = "/api/openapi.json"
-    docs_url = "/api/docs"
-    redoc_url = "/api/redoc"
-```
+**Comportamiento:**
+- Un atacante con una IP fija puede hacer máximo 10 intentos fallidos por hora.
+- Tras 10 fallos, recibe 429 con el mensaje "Demasiados intentos de inicio de sesión. Inténtalo más tarde."
+- El contador se resetea automáticamente después de 1 hora (time-based window).
+- Los intentos exitosos NO se cuentan — solo los fallos.
+- A los 8 intentos fallidos, se loggea un warning para monitoreo.
 
-### P2-3: Implementar export de datos del paciente (RGPD)
+**Limitaciones conocidas:**
+- In-memory: se pierde al reiniciar el backend. Para producción con múltiples réplicas, migrar a Redis.
+- Atacantes con rotación de IP pueden eludir el límite. Se recomienda un WAF o Cloudflare en producción.
+
+### P2-2: Deshabilitar OpenAPI docs en producción ✅ IMPLEMENTADO
+
+**Archivos:** `backend/app/core/config.py`, `backend/app/main.py`
+**Tiempo estimado:** 10 minutos → **Completado**
+
+**Lo implementado:**
+
+1. **`config.py`** — Añadido `ENV: str = os.getenv("ENV", "development")` a la clase `Settings`. Permite detectar el entorno de ejecución sin depender de variables sueltas.
+
+2. **`main.py`** (líneas 646-663) — Las URLs de documentación se condicionan al environment:
+   - `ENV == "production"` → `openapi_url=None`, `docs_url=None`, `redoc_url=None` (endpoints deshabilitados).
+   - Cualquier otro valor (por defecto `"development"`) → URLs activas en `/api/openapi.json`, `/api/docs`, `/api/redoc`.
+
+**Comportamiento:**
+- En desarrollo: los endpoints `/api/docs` (Swagger UI) y `/api/redoc` siguen accesibles para debugging.
+- En producción: cualquier petición a `/api/docs`, `/api/redoc` o `/api/openapi.json` devuelve 404. La estructura completa de la API ya no es visible para visitantes no autenticados.
+- El cambio se activa simplemente seteando `ENV=production` en el `.env`.
+
+**Limitaciones conocidas:**
+- Si `ENV` no se seta, el default es `"development"` (docs activas). Esto es seguro para el flujo local pero requiere recordar setear `ENV=production` en el despliegue.
+- El health check `/api/health` sigue accesible en producción (intencionado).
+
+### P2-3: Implementar export de datos del paciente (RGPD) ✅ IMPLEMENTADO
 
 **Archivos:** `backend/app/api/rgpd.py`
-**Tiempo estimado:** 2-3 horas
+**Tiempo estimado:** 2-3 horas → **Completado**
 
-**Prompt:**
-```
-Añadir endpoint GET /api/v1/rgpd/patient/{id}/export que genere un archivo
-ZIP con todos los datos de un paciente:
-- Historias clínicas (JSON)
-- Recetas (PDF)
-- Consultas (JSON)
-- Facturas (PDF)
-- Consentimientos (JSON)
+**Lo implementado:**
 
-El paciente o el doctor responsable puede solicitar la export.
-El archivo se genera y se descarga directamente.
-```
+1. **Endpoint `GET /rgpd/patient/{patient_id}/export-zip`** (líneas 467-611) — genera un archivo ZIP descargable con todos los datos de un paciente para cumplir el derecho de portabilidad (RGPD Art. 20).
 
-### P2-4: Implementar borrado de paciente (RGPD)
+2. **Función `_build_patient_json()`** (líneas 324-464) — construye una estructura JSON completa con 8 secciones:
+   - `export_metadata` — versión del formato, fecha, base legal.
+   - `paciente` — datos personales (nombre, email, teléfono, NIF, dirección, fecha de nacimiento).
+   - `consultas` — todas las consultas con especialidad, tipo, estado, motivo, notas, precios.
+   - `historia_clinica` — todas las notas clínicas con motivo, antecedentes, diagnóstico, plan, alergias, medicamentos, campos personalizados.
+   - `recetas` — todas las recetas con items detallados (medicamento, dosis, frecuencia, duración, vía, indicaciones).
+   - `facturas` — todas las facturas con líneas detalladas, impuestos, estado de pago.
+   - `consentimientos` — todos los consentimientos RGPD con tipo, versión, estado, IP.
+   - `seguros` — pólizas de seguro con cobertura, copago, vigencia.
+   - `pagos` — todos los pagos vinculados a las consultas del paciente.
+
+3. **Generación de PDFs dentro del ZIP:**
+   - `pdfs/historia_clinica.pdf` — historia clínica completa reutilizando `_generate_patient_history_pdf()`.
+   - `pdfs/consulta_*.pdf` — un PDF por cada consulta reutilizando `_generate_consultation_pdf()`.
+   - `pdfs/receta_*.pdf` — un PDF por cada receta generado inline con el mismo estilo que `prescriptions.py`.
+
+4. **Autorización:** el paciente puede exportar sus propios datos (`current_user.id == patient_id`) o cualquier staff con `clinical.read`.
+
+5. **Audit log:** cada export se registra con acción `EXPORT_DATA_ZIP` y el número de PDFs generados.
+
+6. **Función `_safe_iso()`** (línea 319) — helper para formatear datetimes como ISO string de forma segura.
+
+**Comportamiento:**
+- El ZIP se genera en memoria (BytesIO) y se devuelve directamente como `application/zip`.
+- Si la generación de algún PDF falla (ej. weasyprint no disponible), el ZIP se genera sin ese PDF pero con el resto de archivos — no falla completamente.
+- El nombre del archivo incluye el nombre del paciente y un timestamp: `datos_Nombre_Paciente_20261123_211300.zip`.
+- Los datos JSON están en español con claves legibles y `ensure_ascii=False` para caracteres Unicode.
+
+**Limitaciones conocidas:**
+- Las facturas no se incluyen como PDFs individuales (solo en JSON). Si se necesita, se puede añadir generando PDFs con `render_pdf()` como hace `clinic.py`.
+- El export no incluye datos de laboratorios ni imágenes médicas (modelos no consultados).
+
+### P2-4: Implementar borrado de paciente (RGPD) ✅ IMPLEMENTADO
 
 **Archivos:** `backend/app/api/rgpd.py`
-**Tiempo estimado:** 1-2 horas
+**Tiempo estimado:** 1-2 horas → **Completado**
 
-**Prompt:**
-```
-Añadir endpoint DELETE /api/v1/rgpd/patient/{id} que borre un paciente
-y todos sus datos asociados (historias clínicas, recetas, consultas).
+**Lo implementado:**
 
-Requisitos:
-1. Solo owner, medical_admin o el propio paciente pueden borrar
-2. Borrar en cascada o anonimizar (no borrar consultas del doctor, solo datos personales)
-3. Loggear el borrado en audit log
-4. Confirmar con doble paso (endpoint retorna token de confirmación, segundo DELETE con token borra)
-```
+1. **Flujo de confirmación en dos pasos** para evitar borrados accidentales:
+   - `POST /rgpd/patient/{id}/delete/request` — genera un token de confirmación seguro (`secrets.token_urlsafe(32)`) que expira en 15 minutos. Solo accesible por owner, medical_admin o superuser.
+   - `DELETE /rgpd/patient/{id}/delete/confirm` — consume el token (uso único) y ejecuta la anonimización. Valida expiry, patient_id match y autorización del usuario actual.
 
-### P2-5: Añadir tracking de uso por add-on
+2. **Función `_anonymize_patient()`** (líneas 634-684) — refactorizada desde el endpoint `/forget/{patient_id}` existente. Anonimiza:
+   - Datos del paciente: nombre → `ANON-{id}`, email → `anon-{id}@deleted.local`, teléfono, NIF, dirección → `None`.
+   - Consultas: `reason_for_visit` y `notes` → `None`.
+   - Historias clínicas: chief_complaint, background, assessment, plan, allergies, medications → `"ANONYMIZED"`.
+   - Consentimientos activos: se revocan con `is_active=False` y `revoked_at=now`.
+   - Cadena de integridad: se rehash con `rehash_patient()` para mantener la verificación válida.
 
-**Archivos:** `backend/app/services/usage_tracker.py`, `backend/app/models/plan.py`
-**Tiempo estimado:** 2-3 horas
+3. **Storage in-memory para tokens** (`_delete_tokens` dict) — almacena patient_id, user_id y expires_at. Los tokens se consumen con `.pop()` al confirmar (uso único).
 
-**Prompt:**
-```
-Implementar tracking de uso por add-on para calcular overage charges.
+4. **Modelos Pydantic** — `DeleteRequestResponse` (token, expires_at, patient_id, message) y `DeleteConfirmBody` (token).
 
-1. Añadir tabla AddonUsage(clinic_id, addon_code, month, usage_count, created_at)
-2. En cada endpoint de add-on, incrementar el contador:
-   - video_consultation: minutos usados
-   - whatsapp_reminders: mensajes enviados
-3. En calculate_monthly_bill(), incluir overage charges:
-   - Si usage > included_units → charge = (usage - included) * unit_price
-4. Mostrar el uso actual en /billing/my-plan
-```
+5. **Audit log** — cada paso se registra: `REQUEST_DELETE` al solicitar, `CONFIRM_DELETE` al confirmar, `RIGHT_TO_FORGET` al anonimizar.
 
-### P2-6: Implementar pasarela de pago para pacientes
+6. **Endpoint `/forget/{patient_id}` preservado** — sigue funcionando como atajo directo (sin confirmación) pero ahora usa `_anonymize_patient()`. Incluye WARNING en el docstring recomendando el flujo de dos pasos.
 
-**Archivos:** `backend/app/api/payments.py`, nuevo servicio
-**Tiempo estimado:** 3-4 horas
+**Comportamiento:**
+- El token expira en 15 minutos (`DELETE_TOKEN_EXPIRY_MINUTES`).
+- Si el token ya fue consumido, es inválido o no corresponde al patient_id, se devuelve 400 con mensaje claro.
+- Si el token expiró, se devuelve 400 con la hora de expiración.
+- La autorización se verifica en ambos pasos: crear el token y consumirlo.
 
-**Prompt:**
-```
-Implementar pago online para pacientes usando Stripe Payment Links.
+**Limitaciones conocidas:**
+- In-memory: los tokens se pierden al reiniciar el backend. Para producción con múltiples réplicas, migrar a Redis.
+- El paciente no puede solicitar su propio borrado a través del flujo de dos pasos (solo staff autorizado). El endpoint `/forget/{patient_id}` tampoco lo permite.
 
-1. Endpoint POST /api/v1/payments/patient/{consultation_id}/create-link
-   que genere un Stripe Payment Link para el monto de la consulta
-2. El enlace se envía al paciente por email
-3. Al pagar, el webhook de Stripe marca el Payment como COMPLETED
-4. Generar factura automáticamente al completar el pago
+### P2-5: Añadir tracking de uso por add-on ✅ IMPLEMENTADO
 
-Usar get_gateway() para interactuar con Stripe.
-El paciente no necesita cuenta en la plataforma.
-```
+**Archivos:** `backend/app/api/billing.py`, `backend/app/schemas/plan.py`
+**Tiempo estimado:** 2-3 horas → **Completado**
 
-### P2-7: Panel de analytics para el cliente
+**Lo implementado:**
 
-**Archivos:** `backend/app/api/financial.py`, `frontend/app/admin/dashboard`
-**Tiempo estimado:** 4-6 horas
+1. **Modelo `AddonUsage`** (ya existía en `models/addon.py`) — tabla con `clinic_id`, `addon_code`, `month`, `units` con unique constraint para evitar duplicados.
 
-**Prompt:**
-```
-Crear un dashboard de analytics en /admin que muestre al cliente:
-1. Consultas atendidas este mes (con gráfico mensual)
-2. No-shows reducidos (% vs mes anterior)
-3. Ingresos por consulta (total y promedio)
-4. Pacientes activos (nuevos vs recurrentes)
-5. Tiempo promedio de consulta
+2. **Función `record_addon_usage()`** (ya existía en `services/billing.py`) — registra consumo de add-ons medidos. Crea o actualiza la fila de `AddonUsage` para el mes actual.
 
-Los datos deben ser clinic-scoped y solo visibles para owner y medical_admin.
-```
+3. **Tracking de video_consultation** (ya existía en `services/usage_tracker.py`) — `meter_video_call()` calcula los minutos de una videoconsulta terminada y registra el uso en `AddonUsage` y `ClinicUsage.video_minutes`.
+
+4. **Tracking de whatsapp_reminders** (ya existía en `services/reminder.py` y `api/whatsapp_bulk.py`) — cada WhatsApp enviado incrementa el contador del add-on.
+
+5. **Cálculo de overage charges** (ya existía en `services/billing.py`) — `addon_charges()` detecta add-ons con `pricing_model="metered"` y cobra `(used - included) * unit_price` cuando se supera el bundle.
+
+6. **Nuevo: `AddonUsageItem` schema** (en `schemas/plan.py`, líneas 270-280) — Pydantic model con: `code`, `name`, `pricing_model`, `used_units`, `included_units`, `unit_label`, `unit_price`, `overage_units`, `overage_charge`.
+
+7. **Nuevo: `addon_usage` en `MyPlanOut`** — el endpoint `GET /billing/my-plan` ahora devuelve una lista de `AddonUsageItem` con el uso actual de cada add-on activado para la clínica.
+
+8. **Nuevo: `_get_addon_usage()` helper** (en `api/billing.py`, líneas 498-532) — consulta todos los add-ons activados de la clínica, obtiene el uso del mes actual y calcula el overage para add-ons medidos.
+
+**Comportamiento:**
+- El endpoint `/billing/my-plan` devuelve ahora `addon_usage[]` con el uso de cada add-on activado.
+- Para add-ons `metered` (video_consultation, whatsapp_reminders), se muestra `used_units`, `included_units`, `overage_units` y `overage_charge`.
+- Para add-ons `flat`, `per_user`, `per_unit`, se muestra `used_units=0` y `overage_units=0` (no aplicable).
+- El overage charge se calcula con precisión decimal: `unit_price * overage_units` redondeado a 2 decimales.
+
+**Limitaciones conocidas:**
+- El frontend no muestra aún los datos de `addon_usage` en la UI de suscripción (mejora P2).
+- El tracking de video solo se activa al terminar la consulta (`meter_video_call()`). No hay tracking en tiempo real durante la llamada.
+
+### P2-6: Implementar pasarela de pago para pacientes ✅ IMPLEMENTADO
+
+**Archivos:** `backend/app/api/payments.py`, `backend/app/services/gateway.py`, `backend/app/schemas/consultation.py`
+**Tiempo estimado:** 3-4 horas → **Completado**
+
+**Lo implementado:**
+
+1. **`create_payment_link()` en `StripeGateway`** (`gateway.py`, líneas 76-104):
+   - Crea un Stripe Payment Link con `stripe.PaymentLink.create()`.
+   - Acepta `amount`, `currency`, `description`, `customer_email`, `metadata`.
+   - Retorna `pl.short_url` o `pl.url` — un enlace directo que Stripe aloja.
+   - El paciente paga en la página de Stripe sin crear cuenta en la plataforma.
+
+2. **`create_payment_link()` en `FakeGateway`** (`gateway.py`, líneas 127-128):
+   - Retorna un URL fake con el `consultation_id` en el path para testing local.
+
+3. **Schemas Pydantic** (`schemas/consultation.py`, líneas 187-197):
+   - `PaymentLinkCreate` — request body con `send_email: bool = True`.
+   - `PaymentLinkResponse` — response con `payment_link`, `consultation_id`, `amount`, `email_sent`.
+
+4. **Endpoint `POST /payments/patient/{consultation_id}/create-link`** (`payments.py`, líneas 210-302):
+   - Autorización: `ensure_same_clinic()` — solo staff de la misma clínica.
+   - Busca o crea un `Payment` record para la consulta.
+   - Construye la descripción con especialidad y nombre del doctor.
+   - Llama a `get_gateway().create_payment_link()` para generar el enlace.
+   - Si `send_email=True` y el paciente tiene email, envía un email con el enlace de pago.
+   - El email incluye un botón estilizado "Pagar consulta" y el monto.
+   - Si el email falla, el endpoint sigue retornando el link (email failure es non-fatal).
+   - Retorna `PaymentLinkResponse` con el link y estado del email.
+
+5. **Webhook existente** (`payments.py`, `handle_checkout_session_completed`):
+   - El webhook ya maneja `checkout.session.completed` y marca `Payment.status = COMPLETED`.
+   - Stripe Payment Links generan `checkout.session.completed` al pagar, por lo que el flujo end-to-end ya funciona.
+   - La consulta se marca como `CONFIRMED` y se envían emails de confirmación.
+
+**Flujo completo:**
+1. Staff crea consulta para paciente (sin pago).
+2. Staff llama `POST /payments/patient/{id}/create-link` con `{send_email: true}`.
+3. Se genera un Stripe Payment Link y se envía al paciente por email.
+4. El paciente hace clic en el enlace y paga en la página segura de Stripe.
+5. Stripe envía webhook → `handle_checkout_session_completed` → `Payment.COMPLETED` → `Consultation.CONFIRMED`.
+6. Se envían emails de confirmación al paciente y al doctor.
+
+**Limitaciones conocidas:**
+- Stripe Payment Links no soportan `success_url`/`cancel_url` personalizados — el paciente ve la página genérica de Stripe tras pagar.
+- No se genera factura PDF automáticamente al completar el pago (mejora futura).
+- En FakeGateway, el link es un URL fake — el webhook no se dispara automáticamente. Para demos, usar `register-payment` manualmente.
+
+### P2-7: Panel de analytics para el cliente ✅ IMPLEMENTADO
+
+**Archivos:** `backend/app/api/financial.py`, `backend/app/schemas/financial.py`, `frontend/app/admin/dashboard/page.tsx`, `frontend/lib/nav.ts`
+**Tiempo estimado:** 4-6 horas → **Completado**
+
+**Lo implementado:**
+
+1. **Schema `DashboardStats`** (`schemas/financial.py`, líneas 39-66):
+   - `MonthlyConsultationCount` — mes y consultas completadas para la tendencia.
+   - `DashboardStats` — 10 campos: consultas este/último mes, tendencia 6 meses, no-show rate este/último mes, ingresos totales y promedio, pacientes activos y nuevos, duración media en minutos.
+
+2. **Endpoint `GET /financial/dashboard-stats`** (`financial.py`, líneas 169-361):
+   - Autorización: solo `owner`, `medical_admin`, `superuser`.
+   - Clinic-scoped: todas las consultas se filtran por `clinic_id` del usuario.
+   - **Métrica 1 — Consultas completadas**: cuenta del mes actual y del mes anterior con tendencia de 6 meses (iterando backwards con `timedelta`).
+   - **Métrica 2 — No-show rate**: porcentaje de `no_show` sobre total programado, comparando mes actual vs anterior.
+   - **Métrica 3 — Ingresos**: suma de `Payment.amount` donde `Payment.status=completed` y `Consultation.status=completed` en el mes actual. Promedio por consulta.
+   - **Métrica 4 — Pacientes activos**: pacientes distintos con al menos una consulta este mes + nuevos pacientes creados este mes.
+   - **Métrica 5 — Duración media**: promedio de `(ended_at - started_at)` en minutos para consultas completadas con timestamps.
+
+3. **Página `/admin/dashboard/page.tsx`** (143 líneas):
+   - 5 StatCards: consultas (con % vs mes anterior), no-shows (con color dinámico según severidad), ingresos, pacientes activos (con nuevos), duración media.
+   - Gráfico de barras CSS puro con la tendencia de 6 meses.
+   - Accesos rápidos a agenda, pacientes, cobros y consultas.
+   - Gating por permiso `billing.view` — si no tiene permiso, muestra mensaje de acceso denegado.
+
+4. **Navegación** (`nav.ts`):
+   - Enlace "Analytics" añadido en la sección "Clínica" con `IconBarChart` y permiso `billing.view`.
+
+**Comportamiento:**
+- Las métricas se calculan en tiempo real desde la base de datos — sin caché.
+- Si no hay datos (clínica nueva), todos los valores son 0 y el gráfico muestra barras vacías.
+- El no-show rate cambia de color: < 5% (verde), 5-10% (amarillo), > 10% (rojo).
+
+**Limitaciones conocidas:**
+- Sin caché: cada carga del dashboard ejecuta ~15 queries SQL. Para producción con mucho tráfico, añadir caché Redis (P2).
+- La tendencia de 6 meses usa `timedelta(days=30*i)` como aproximación — no maneja meses de 28/31 días exactamente.
+- Los pacientes "recurrentes" no se muestran explícitamente — se deducen restando nuevos de activos.
 
 ---
 

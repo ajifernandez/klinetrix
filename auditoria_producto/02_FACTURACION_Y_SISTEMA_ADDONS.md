@@ -79,13 +79,13 @@
 
 **Recomendación:** Implementar self-service plan change en `/admin/subscription` con prorate automático.
 
-#### 🟢 Medio: Trial sin expiry automático
+#### 🟢 Medio: Trial sin expiry automático ✅ RESUELTO (P1-5)
 
-**Problema:** El plan Free es permanente. No hay trial period con expiry. `run_billing()` maneja `status="trial"` con `trial_ends_at`, pero no hay forma de poner una clínica en trial desde el signup.
+**Estado anterior:** El plan Free era permanente. No había trial period con expiry. `run_billing()` manejaba `status="trial"` con `trial_ends_at`, pero no había forma de poner una clínica en trial desde el signup.
 
-**Impacto:** Las clínicas se quedan en Free indefinidamente sin incentivo a pagar.
+**Solución implementada:** El signup ahora crea clínicas en `status="trial"` con 14 días de duración y plan Professional. Al expirar, `run_billing()` activa la clínica si tiene tarjeta o la suspende tras 7 días de gracia.
 
-**Recomendación:** Considerar cambiar el signup para crear clínicas en `status="trial"` con 14-30 días de grace period.
+**Archivos modificados:** `backend/app/api/signup.py` (signup con trial), `backend/app/services/saas_billing.py` (expiración, ya existía).
 
 #### 🟢 Medio: IVA fijo en issuer
 
@@ -117,18 +117,22 @@
 | Generación de PDF | ⚠️ | `services/pdfs.py` existe pero verificar contenido |
 | Envío por email | ✓ | `send_patient_invoice()` con PDF adjunto |
 | Webhook Postmark | ✓ | Tracking de delivery/bounce |
-| Pasarela de pago paciente | ❌ | No hay Stripe para pagos de pacientes |
+| Pasarela de pago paciente | ✓ | Stripe Payment Links vía `POST /payments/patient/{id}/create-link` (P2-6) |
 | VeriFactu / cadena hash | ⚠️ | Mencionado en add-on `patient_invoicing` pero verificar implementación |
 
 ### Hallazgos
 
-#### 🟡 Alto: Sin pasarela de pago para pacientes
+#### ✅ Resuelto (P2-6): Pasarela de pago para pacientes implementada
 
-**Problema:** Los pacientes no pueden pagar online. Los payments se marcan manualmente como `COMPLETED`/`PENDING`.
+**Estado previo:** Los pacientes no podían pagar online. Los payments se marcaban manualmente como `COMPLETED`/`PENDING`.
 
-**Impacto:** En una demo, no se puede mostrar un flujo de pago real del paciente. La clínica tiene que cobrar en efectivo/tarjeta en persona.
-
-**Recomendación:** Implementar Stripe Payment Links o Checkout para que los pacientes reciban un enlace de pago.
+**Resuelto con P2-6:**
+- Endpoint `POST /payments/patient/{consultation_id}/create-link` genera un Stripe Payment Link.
+- El paciente paga en la página segura de Stripe sin crear cuenta en la plataforma.
+- Email automático con el enlace de pago y botón estilizado "Pagar consulta".
+- `create_payment_link()` añadido a `StripeGateway` y `FakeGateway`.
+- El webhook existente (`handle_checkout_session_completed`) marca `Payment.COMPLETED` y `Consultation.CONFIRMED` al pagar.
+- En FakeGateway, el link es un URL fake — para demos usar `register-payment` manualmente.
 
 #### 🟢 Medio: `patient_invoicing` add-on con precio 0€
 
@@ -206,14 +210,14 @@
 
 **Recomendación:** Separar `released` (el código existe) de `enabled` (la clínica lo ha contratado).
 
-#### 🟢 Medio: Pricing models no implementados completamente
+#### ✅ Resuelto (P2-5): Pricing models implementados
 
-**Problema:** Los modelos `metered` y `per_unit` están definidos en el catálogo pero no hay evidencia de:
-- Tracking de uso por add-on (solo `ClinicUsage` general)
-- Cálculo de overage charges en `calculate_monthly_bill()`
-- Límites por add-on en `clinic_has_addon()`
+**Estado previo:** Los modelos `metered` y `per_unit` estaban definidos en el catálogo pero sin tracking ni overage.
 
-**Impacto:** WhatsApp reminders y video consultation tienen pricing metered pero no se cobra el overage.
+**Resuelto con P2-5:**
+- Tracking de uso por add-on: `AddonUsage` tabla + `record_addon_usage()` en cada envío WhatsApp y al terminar videoconsultas.
+- Cálculo de overage charges: `addon_charges()` en `billing.py` cobra `(used - included) * unit_price` para add-ons medidos.
+- Visibilidad: `GET /billing/my-plan` devuelve `addon_usage[]` con uso actual, bundle incluido y overage por add-on.
 
 **Recomendación:** Implementar tracking de uso por add-on y cálculo de overage en la factura mensual.
 
@@ -230,15 +234,30 @@
 | `is_live()` detection | ✓ | Detecta keys reales vs placeholder |
 | Checkout session (setup mode) | ✓ | Tarjeta se guarda sin tocar datos sensibles |
 | Off-session charge | ✓ | Cobra contra tarjeta guardada |
-| Webhook de Stripe | ❌ | No implementado |
+| Webhook de Stripe SaaS | ✓ | `POST /webhooks/stripe-saas` en `webhooks.py` (P1-2) |
+| Webhook de Stripe (pagos paciente) | ✓ | `POST /payments/webhook` en `payments.py` (existente) |
+| Scheduler automático `run_billing()` | ✓ | `reminder_scheduler.py` con `SAAS_BILLING_AUTO=1` (P1-3) |
+| Trigger manual de billing | ✓ | `POST /admin/billing/run` en `admin.py` (P1-3) |
+| Self-service plan change | ✓ | `POST /clinic/billing/plan` con prorate en `clinic.py` (P1-4) |
+| Prorate preview | ✓ | `GET /clinic/billing/prorate` en `clinic.py` (P1-4) |
 | PaymentIntent tracking | ✓ | `gateway_id` en Invoice |
 | Refund | ✓ | `refund()` en gateway |
 
 ### Hallazgos
 
-#### 🟡 Alto: Sin webhook de Stripe
+#### ✅ Resuelto: Webhook de Stripe SaaS implementado
 
-Ver sección 1. Sin webhook, el sistema no reacciona a eventos de Stripe en tiempo real.
+**Archivo:** `api/webhooks.py` (líneas 148-398)
+
+El webhook `POST /webhooks/stripe-saas` maneja 5 eventos de facturación SaaS:
+- `invoice.payment_failed` → suspende clínica
+- `invoice.payment_succeeded` → reactiva clínica
+- `checkout.session.completed` (setup) → guarda tarjeta
+- `payment_intent.payment_failed` → registra fallo
+- `payment_intent.succeeded` → marca invoice pagada
+
+Idempotencia en memoria, verificación de signature con `STRIPE_WEBHOOK_SECRET`.
+Se requiere configurar `STRIPE_WEBHOOK_SECRET` en `.env`.
 
 #### 🟢 Medio: `idempotency_key` basado en attempt number
 
@@ -253,9 +272,9 @@ Ver sección 1. Sin webhook, el sistema no reacciona a eventos de Stripe en tiem
 
 | Severidad | Cantidad | Items |
 |-----------|----------|-------|
-| Crítico | 1 | Sin webhook Stripe |
-| Alto | 5 | run_billing sin scheduler, sin self-service plan change, sin pasarela paciente, RELEASED_NOW bypass, 4 add-ons sin gating (calendar_sync, fhir_export, online_booking, patient_invoicing) |
-| Medio | 4 | Trial sin expiry, IVA fijo, idempotency key, gating endpoint vs router (defensa en profundidad) |
+| Crítico | 0 | — |
+| Alto | 2 | sin pasarela paciente, RELEASED_NOW bypass, 4 add-ons sin gating (calendar_sync, fhir_export, online_booking, patient_invoicing) |
+| Medio | 3 | IVA fijo, idempotency key, gating endpoint vs router (defensa en profundidad) |
 | Bajo | 0 | — |
 
 **Nota:** El hallazgo "9 add-ons sin gating" se ha reevaluado. De los 9, 4 ya tienen gating a nivel de endpoint (`patient_portal`, `lab_integration`, `medical_imaging`, `whatsapp_reminders`). Se ha añadido gating a nivel de `include_router()` para estos 4 como capa de defensa en profundidad (P1-1 implementado).

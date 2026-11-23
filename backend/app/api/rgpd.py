@@ -1,10 +1,14 @@
 """RGPD compliance API: audit logs, consent management, data export, right to be forgotten."""
+import io
 import json
-from datetime import datetime
+import secrets
+import zipfile
+from datetime import datetime, timedelta
 from typing import Optional
 
 from pydantic import BaseModel, Field
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi.responses import Response
 from sqlalchemy.orm import Session
 from sqlalchemy import or_
 
@@ -19,6 +23,22 @@ from app.models.history import ClinicalRecord
 from app.services.audit import log_access, get_patient_audit_logs, get_clinic_audit_logs, purge_old_logs
 
 router = APIRouter()
+
+# In-memory storage for deletion confirmation tokens (expires after 15 minutes)
+_delete_tokens: dict[str, dict] = {}
+
+DELETE_TOKEN_EXPIRY_MINUTES = 15
+
+
+class DeleteRequestResponse(BaseModel):
+    token: str
+    expires_at: str
+    patient_id: int
+    message: str
+
+
+class DeleteConfirmBody(BaseModel):
+    token: str
 
 
 # --- Audit Log Endpoints ---
@@ -313,7 +333,475 @@ def export_patient_data(
     return export_data
 
 
+def _safe_iso(dt):
+    """Safely format a datetime as ISO string."""
+    return dt.isoformat() if dt else None
+
+
+def _build_patient_json(patient, consultations, records, consents, prescriptions, invoices, insurances, payments):
+    """Build a comprehensive JSON structure for patient data export."""
+    return {
+        "export_metadata": {
+            "format_version": "1.0",
+            "export_date": datetime.utcnow().isoformat(),
+            "legal_basis": "RGPD Art. 20 — Derecho de portabilidad de datos",
+        },
+        "paciente": {
+            "id": patient.id,
+            "nombre_completo": patient.full_name,
+            "email": patient.email,
+            "telefono": patient.phone,
+            "fecha_nacimiento": patient.date_of_birth.isoformat() if hasattr(patient, "date_of_birth") and patient.date_of_birth else None,
+            "direccion": patient.address,
+            "nif_nie": patient.tax_id,
+            "fecha_registro": _safe_iso(patient.created_at),
+        },
+        "consultas": [
+            {
+                "id": c.id,
+                "especialidad": c.specialty,
+                "tipo": c.consultation_type,
+                "programada_para": _safe_iso(c.scheduled_at),
+                "estado": c.status,
+                "motivo": c.reason_for_visit,
+                "notas": c.notes,
+                "precio": str(c.price) if c.price else None,
+                "inicio": _safe_iso(c.started_at),
+                "fin": _safe_iso(c.ended_at),
+                "medico_id": c.doctor_id,
+            }
+            for c in consultations
+        ],
+        "historia_clinica": [
+            {
+                "id": r.id,
+                "motivo_consulta": r.chief_complaint,
+                "antecedentes": r.background,
+                "diagnostico": r.assessment,
+                "plan": r.plan,
+                "alergias": r.allergies,
+                "medicamentos_actuales": r.medications,
+                "campos_personalizados": r.custom_fields,
+                "autor_id": r.author_id,
+                "fecha_creacion": _safe_iso(r.created_at),
+            }
+            for r in records
+        ],
+        "recetas": [
+            {
+                "id": p.id,
+                "consulta_id": p.consultation_id,
+                "diagnostico": p.diagnosis,
+                "notas": p.notes,
+                "fecha": p.prescription_date.isoformat() if p.prescription_date else None,
+                "estado": p.status,
+                "medico_id": p.doctor_id,
+                "items": [
+                    {
+                        "medicamento": item.medication_name,
+                        "dosis": item.dosage,
+                        "frecuencia": item.frequency,
+                        "duracion": item.duration,
+                        "via": item.route,
+                        "indicaciones": item.instructions,
+                    }
+                    for item in p.items
+                ],
+            }
+            for p in prescriptions
+        ],
+        "facturas": [
+            {
+                "id": inv.id,
+                "numero": inv.number,
+                "fecha_emision": inv.issue_date.isoformat() if inv.issue_date else None,
+                "fecha_vencimiento": inv.due_date.isoformat() if inv.due_date else None,
+                "tipo_pagador": inv.payer_type,
+                "subtotal": str(inv.subtotal),
+                "impuestos": str(inv.tax_total),
+                "total": str(inv.total),
+                "moneda": inv.currency,
+                "estado": inv.status,
+                "pagada_en": _safe_iso(inv.paid_at),
+                "metodo_pago": inv.payment_method,
+                "notas": inv.notes,
+                "lineas": [
+                    {
+                        "descripcion": line.description,
+                        "cantidad": str(line.quantity),
+                        "precio_unitario": str(line.unit_price),
+                        "iva_pct": str(line.tax_pct),
+                    }
+                    for line in inv.lines
+                ],
+            }
+            for inv in invoices
+        ],
+        "consentimientos": [
+            {
+                "id": c.id,
+                "tipo": c.consent_type,
+                "version": c.version,
+                "activo": c.is_active,
+                "consentido_en": _safe_iso(c.consented_at),
+                "revocado_en": _safe_iso(c.revoked_at),
+                "ip": c.ip_address,
+                "firmado": bool(c.signature),
+            }
+            for c in consents
+        ],
+        "seguros": [
+            {
+                "id": ins.id,
+                "aseguradora": ins.provider_name,
+                "numero_póliza": ins.policy_number,
+                "numero_grupo": ins.group_number,
+                "cobertura_pct": str(ins.coverage_percentage),
+                "copago": str(ins.copay_amount) if ins.copay_amount else None,
+                "activo": ins.is_active,
+                "vigencia_desde": ins.start_date.isoformat() if ins.start_date else None,
+                "vigencia_hasta": ins.end_date.isoformat() if ins.end_date else None,
+                "notas": ins.notes,
+            }
+            for ins in insurances
+        ],
+        "pagos": [
+            {
+                "id": pay.id,
+                "consulta_id": pay.consultation_id,
+                "monto": str(pay.amount),
+                "moneda": pay.currency,
+                "estado": pay.status,
+                "metodo": pay.method,
+                "completado_en": _safe_iso(pay.completed_at),
+                "fecha_creacion": _safe_iso(pay.created_at),
+            }
+            for pay in payments
+        ],
+    }
+
+
+@router.get("/patient/{patient_id}/export-zip")
+def export_patient_data_zip(
+    patient_id: int,
+    request: Request,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Export all patient data as a ZIP archive (RGPD data portability right).
+
+    The ZIP contains:
+    - datos_paciente.json: structured JSON with all patient data
+    - pdfs/historia_clinica.pdf: complete clinical history
+    - pdfs/consulta_*.pdf: individual consultation reports
+    - pdfs/receta_*.pdf: individual prescriptions
+    """
+    patient = ensure_same_clinic(db.query(Patient).filter(Patient.id == patient_id).first(), current_user)
+
+    # Authorize: patient themselves or authorized staff
+    if current_user.id != patient_id and not has_perm(current_user, "clinical.read"):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="No autorizado para exportar estos datos")
+
+    # Query all related data
+    consultations = db.query(Consultation).filter(Consultation.patient_id == patient_id).all()
+    records = db.query(ClinicalRecord).filter(ClinicalRecord.patient_id == patient_id).all()
+    consents = db.query(PatientConsent).filter(PatientConsent.patient_id == patient_id).all()
+
+    # Prescriptions
+    from app.models.prescription import Prescription
+    prescriptions = db.query(Prescription).filter(Prescription.patient_id == patient_id).all()
+
+    # Invoices
+    from app.models.clinic_ops import PatientInvoice
+    invoices = db.query(PatientInvoice).filter(PatientInvoice.patient_id == patient_id).all()
+
+    # Insurances
+    from app.models.insurance import Insurance
+    insurances = db.query(Insurance).filter(Insurance.patient_id == patient_id).all()
+
+    # Payments
+    from app.models.consultation import Payment
+    payment_consultation_ids = [c.id for c in consultations]
+    payments = []
+    if payment_consultation_ids:
+        payments = db.query(Payment).filter(Payment.consultation_id.in_(payment_consultation_ids)).all()
+
+    # Build JSON data
+    json_data = _build_patient_json(
+        patient, consultations, records, consents, prescriptions, invoices, insurances, payments
+    )
+    json_bytes = json.dumps(json_data, ensure_ascii=False, indent=2).encode("utf-8")
+
+    # Build ZIP archive
+    zip_buffer = io.BytesIO()
+    with zipfile.ZipFile(zip_buffer, "w", zipfile.ZIP_DEFLATED) as zf:
+        # Always include the JSON data file
+        zf.writestr("datos_paciente.json", json_bytes)
+
+        # Generate PDFs
+        pdf_files = []
+
+        # 1. Clinical history PDF
+        try:
+            from app.api.pdf_clinica import _generate_patient_history_pdf
+            clinic = current_user.clinic
+            history_pdf = _generate_patient_history_pdf(patient, records, clinic)
+            pdf_files.append(("pdfs/historia_clinica.pdf", history_pdf))
+        except Exception:
+            # If PDF generation fails (e.g. weasyprint not available), continue without it
+            pass
+
+        # 2. Individual consultation PDFs
+        for c in consultations:
+            try:
+                from app.api.pdf_clinica import _generate_consultation_pdf
+                clinic = current_user.clinic
+                consult_pdf = _generate_consultation_pdf(c, patient, clinic)
+                safe_name = f"pdfs/consulta_{c.id}.pdf"
+                pdf_files.append((safe_name, consult_pdf))
+            except Exception:
+                pass
+
+        # 3. Individual prescription PDFs
+        for p in prescriptions:
+            try:
+                from html import escape
+                from weasyprint import HTML
+                from app.services.pdfs import SHARED_CSS, clinic_header
+
+                clinic = p.clinic or current_user.clinic
+                rows = "".join(
+                    f"<tr><td>{escape(i.medication_name)}</td><td>{escape(i.dosage)}</td>"
+                    f"<td>{escape(i.frequency)}</td><td>{escape(i.duration or '')}</td>"
+                    f"<td>{escape(i.instructions or '')}</td></tr>"
+                    for i in p.items
+                )
+                color = "#1e40af"
+                if clinic and clinic.primary_color:
+                    c_color = clinic.primary_color
+                    color = c_color if c_color.startswith("#") else f"#{c_color}"
+
+                html = f"""<html><head>{SHARED_CSS}</head>
+                <body>
+                {clinic_header(clinic, subtitle="Receta médica")}
+                <div class="muted" style="margin-bottom:12px">Nº {p.id} · {p.prescription_date} · Diagnóstico: {escape(p.diagnosis or '-')}</div>
+                <div class="box"><b>Paciente:</b> {escape(p.patient.full_name or '') if p.patient else ''}</div>
+                <table style="margin-top:18px"><tr><th>Medicamento</th><th>Dosis</th><th>Pauta</th><th>Duración</th><th>Indicaciones</th></tr>
+                {rows}</table>
+                {'<p style="margin-top:12px">' + escape(p.notes or '') + '</p>' if p.notes else ''}
+                <div style="margin-top:80px;border-top:1px solid {color};width:260px;padding-top:4px">
+                Dr/a. {escape(p.doctor.full_name or '') if p.doctor else ''}<br/>
+                <span class="muted">Nº colegiado: {escape((p.doctor.license_number or '-') if p.doctor else '-')}</span></div>
+                {'<p style="color:#dc2626"><b>RECETA ANULADA</b></p>' if p.status == 'cancelled' else ''}
+                <div class="footer-note">Documento generado por Telemed — {p.prescription_date}</div>
+                </body></html>"""
+                rx_pdf = HTML(string=html).write_pdf()
+                pdf_files.append((f"pdfs/receta_{p.id}.pdf", rx_pdf))
+            except Exception:
+                pass
+
+        # Add all PDFs to the ZIP
+        for filename, pdf_bytes in pdf_files:
+            zf.writestr(filename, pdf_bytes)
+
+    zip_buffer.seek(0)
+
+    # Log the export
+    log_access(
+        db, "EXPORT_DATA_ZIP", "Patient", patient_id,
+        user_id=current_user.id if isinstance(current_user, User) else None,
+        patient_id=patient_id,
+        details=f"ZIP export with {len(pdf_files)} PDFs and JSON data",
+        request=request
+    )
+
+    safe_name = (patient.full_name or patient.email or f"paciente_{patient_id}").replace(" ", "_")
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    filename = f"datos_{safe_name}_{timestamp}.zip"
+
+    return Response(
+        content=zip_buffer.read(),
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": f"attachment; filename={filename}",
+        },
+    )
+
+
 # --- Right to be Forgotten ---
+
+
+def _anonymize_patient(
+    patient_id: int,
+    current_user: User,
+    db: Session,
+    request: Request,
+) -> dict:
+    """Anonymize all patient data (right to be forgotten). Returns a result dict."""
+    patient = ensure_same_clinic(db.query(Patient).filter(Patient.id == patient_id).first(), current_user)
+
+    # Anonymize patient data instead of hard delete (legal requirement)
+    patient.full_name = f"ANON-{patient.id}"
+    patient.email = f"anon-{patient.id}@deleted.local"
+    patient.phone = None
+    patient.tax_id = None
+    patient.address = None
+    from app.services.records import rehash_patient
+
+    # Anonymize related data
+    db.query(Consultation).filter(Consultation.patient_id == patient_id).update(
+        {"reason_for_visit": None, "notes": None}
+    )
+    db.query(ClinicalRecord).filter(ClinicalRecord.patient_id == patient_id).update(
+        {
+            "chief_complaint": "ANONYMIZED",
+            "background": "ANONYMIZED",
+            "assessment": "ANONYMIZED",
+            "plan": "ANONYMIZED",
+            "allergies": "ANONYMIZED",
+            "medications": "ANONYMIZED",
+        }
+    )
+    db.flush()
+    rehash_patient(db, patient_id)  # anonymisation is a logged legal action: re-seal the chain so verification stays valid
+
+    # Revoke all consents
+    db.query(PatientConsent).filter(
+        PatientConsent.patient_id == patient_id,
+        PatientConsent.is_active.is_(True)
+    ).update({"is_active": False, "revoked_at": datetime.utcnow()})
+
+    db.commit()
+
+    log_access(
+        db, "RIGHT_TO_FORGET", "Patient", patient_id,
+        user_id=current_user.id if isinstance(current_user, User) else None,
+        patient_id=patient_id,
+        details="Patient data anonymized per RGPD right to be forgotten",
+        request=request
+    )
+
+    return {"anonymized": True, "patient_id": patient_id}
+
+
+@router.post("/patient/{patient_id}/delete/request", response_model=DeleteRequestResponse)
+def request_patient_deletion(
+    patient_id: int,
+    request: Request,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Step 1 of two-step deletion: request a confirmation token.
+
+    Only owner, medical_admin, or superuser can request deletion.
+    The returned token expires after 15 minutes.
+    """
+    if not has_perm(current_user, "settings.manage") and not (
+        current_user.is_superuser or current_user.role == "medical_admin"
+    ):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="No autorizado para solicitar borrado de paciente")
+
+    patient = ensure_same_clinic(db.query(Patient).filter(Patient.id == patient_id).first(), current_user)
+
+    # Generate a secure confirmation token
+    token = secrets.token_urlsafe(32)
+    expires_at = datetime.utcnow() + timedelta(minutes=DELETE_TOKEN_EXPIRY_MINUTES)
+
+    _delete_tokens[token] = {
+        "patient_id": patient_id,
+        "user_id": current_user.id,
+        "expires_at": expires_at,
+    }
+
+    log_access(
+        db, "REQUEST_DELETE", "Patient", patient_id,
+        user_id=current_user.id if isinstance(current_user, User) else None,
+        patient_id=patient_id,
+        details=f"Deletion requested, token expires at {expires_at.isoformat()}",
+        request=request
+    )
+
+    return DeleteRequestResponse(
+        token=token,
+        expires_at=expires_at.isoformat(),
+        patient_id=patient_id,
+        message=f"Token de confirmación generado. Use este token en DELETE /patient/{patient_id}/delete/confirm para completar el borrado. El token expira en {DELETE_TOKEN_EXPIRY_MINUTES} minutos.",
+    )
+
+
+@router.delete("/patient/{patient_id}/delete/confirm", status_code=200)
+def confirm_patient_deletion(
+    patient_id: int,
+    body: DeleteConfirmBody,
+    request: Request,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Step 2 of two-step deletion: confirm with the token to anonymize patient data.
+
+    Consumes the token — it can only be used once.
+    """
+    # Validate token
+    token_data = _delete_tokens.pop(body.token, None)
+    if not token_data:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Token inválido o ya consumido. Solicite un nuevo token con POST /patient/{id}/delete/request",
+        )
+
+    # Check expiry
+    if datetime.utcnow() > token_data["expires_at"]:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Token expirado (expiró a las {token_data['expires_at'].isoformat()}). Solicite un nuevo token.",
+        )
+
+    # Check patient_id matches
+    if token_data["patient_id"] != patient_id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="El token no corresponde a este paciente.",
+        )
+
+    # Check authorization again (token was created by authorized user, but verify current user)
+    if not has_perm(current_user, "settings.manage") and not (
+        current_user.is_superuser or current_user.role == "medical_admin"
+    ):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="No autorizado para confirmar borrado de paciente")
+
+    # Perform the anonymization
+    result = _anonymize_patient(patient_id, current_user, db, request)
+
+    log_access(
+        db, "CONFIRM_DELETE", "Patient", patient_id,
+        user_id=current_user.id if isinstance(current_user, User) else None,
+        patient_id=patient_id,
+        details="Deletion confirmed with token",
+        request=request
+    )
+
+    return result
+
+
+@router.delete("/forget/{patient_id}", status_code=200)
+def right_to_be_forgotten(
+    patient_id: int,
+    request: Request,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Anonymize all patient data (right to be forgotten). Superadmin or admin only.
+
+    WARNING: This endpoint performs immediate anonymization without confirmation.
+    Prefer using the two-step flow: POST /patient/{id}/delete/request + DELETE /patient/{id}/delete/confirm
+    """
+    if not has_perm(current_user, "settings.manage") and not (
+        current_user.is_superuser or current_user.role == "medical_admin"
+    ):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized")
+
+    return _anonymize_patient(patient_id, current_user, db, request)
+
 
 @router.get("/export/{patient_id}/fhir")
 def export_patient_fhir(
@@ -363,62 +851,3 @@ def export_patient_fhir(
         }})
     log_access(db, "EXPORT_FHIR", "Patient", patient_id, user_id=current_user.id, patient_id=patient_id, clinic_id=patient.clinic_id, request=request)
     return {"resourceType": "Bundle", "type": "collection", "timestamp": datetime.utcnow().isoformat() + "Z", "entry": entries}
-
-
-@router.delete("/forget/{patient_id}", status_code=200)
-def right_to_be_forgotten(
-    patient_id: int,
-    request: Request,
-    current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db),
-):
-    """Anonymize all patient data (right to be forgotten). Superadmin or admin only."""
-    if not has_perm(current_user, "settings.manage") and not (
-        current_user.is_superuser or current_user.role == "medical_admin"
-    ):
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized")
-
-    patient = ensure_same_clinic(db.query(Patient).filter(Patient.id == patient_id).first(), current_user)
-
-    # Anonymize patient data instead of hard delete (legal requirement)
-    patient.full_name = f"ANON-{patient.id}"
-    patient.email = f"anon-{patient.id}@deleted.local"
-    patient.phone = None
-    patient.tax_id = None
-    patient.address = None
-    from app.services.records import rehash_patient
-
-    # Anonymize related data
-    db.query(Consultation).filter(Consultation.patient_id == patient_id).update(
-        {"reason_for_visit": None, "notes": None}
-    )
-    db.query(ClinicalRecord).filter(ClinicalRecord.patient_id == patient_id).update(
-        {
-            "chief_complaint": "ANONYMIZED",
-            "background": "ANONYMIZED",
-            "assessment": "ANONYMIZED",
-            "plan": "ANONYMIZED",
-            "allergies": "ANONYMIZED",
-            "medications": "ANONYMIZED",
-        }
-    )
-    db.flush()
-    rehash_patient(db, patient_id)  # anonymisation is a logged legal action: re-seal the chain so verification stays valid
-
-    # Revoke all consents
-    db.query(PatientConsent).filter(
-        PatientConsent.patient_id == patient_id,
-        PatientConsent.is_active.is_(True)
-    ).update({"is_active": False, "revoked_at": datetime.utcnow()})
-
-    db.commit()
-
-    log_access(
-        db, "RIGHT_TO_FORGET", "Patient", patient_id,
-        user_id=current_user.id if isinstance(current_user, User) else None,
-        patient_id=patient_id,
-        details="Patient data anonymized per RGPD right to be forgotten",
-        request=request
-    )
-
-    return {"anonymized": True, "patient_id": patient_id}

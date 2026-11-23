@@ -1,8 +1,10 @@
+import logging
 import secrets
 import string
+import time
 from datetime import datetime, timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
 
@@ -37,6 +39,35 @@ oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login")
 settings = get_settings()
 TEMPORARY_PASSWORD_LENGTH = 12
 RESET_TOKEN_EXPIRE_HOURS = 1
+
+# Rate limiting para login — in-memory por IP (mismo patrón que signup.py)
+# Para producción con múltiples réplicas, migrar a Redis.
+_login_failures: dict[str, list[float]] = {}
+LOGIN_MAX_PER_HOUR = 10
+_logger = logging.getLogger(__name__)
+
+
+def _login_rate_limit(ip: str) -> None:
+    """Bloquear si la IP ha fallado LOGIN_MAX_PER_HOUR intentos en la última hora."""
+    now = time.time()
+    failures = [t for t in _login_failures.get(ip, []) if now - t < 3600]
+    if len(failures) >= LOGIN_MAX_PER_HOUR:
+        _logger.warning("Login rate limit exceeded for IP %s (%d failures/h)", ip, len(failures))
+        raise HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Demasiados intentos de inicio de sesión. Inténtalo más tarde.",
+        )
+
+
+def _record_login_failure(ip: str) -> None:
+    """Registrar un intento fallido de login para rate limiting."""
+    now = time.time()
+    failures = [t for t in _login_failures.get(ip, []) if now - t < 3600]
+    failures.append(now)
+    _login_failures[ip] = failures
+    count = len(failures)
+    if count >= LOGIN_MAX_PER_HOUR - 2:
+        _logger.warning("Suspicious login attempts from IP %s (%d/%d failures)", ip, count, LOGIN_MAX_PER_HOUR)
 
 
 def generate_temporary_password(length=12):
@@ -130,11 +161,18 @@ def get_current_user_from_refresh(
 
 
 @router.post("/login", response_model=UserLoginResponse)
-def login(user_credentials: UserLogin, db: Session = Depends(get_db)):
-    """Login with email and password"""
+def login(user_credentials: UserLogin, request: Request, db: Session = Depends(get_db)):
+    """Login with email and password.
+
+    Rate limited: LOGIN_MAX_PER_HOUR failed attempts per IP per hour.
+    """
+    ip = request.client.host if request.client else "unknown"
+    _login_rate_limit(ip)
+
     user = db.query(User).filter(User.email == user_credentials.email).first()
 
     if not user or not verify_password(user_credentials.password, user.hashed_password):
+        _record_login_failure(ip)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect email or password",
@@ -142,6 +180,7 @@ def login(user_credentials: UserLogin, db: Session = Depends(get_db)):
         )
 
     if not user.is_active:
+        _record_login_failure(ip)
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail="Inactive user"
         )
@@ -170,28 +209,38 @@ def login(user_credentials: UserLogin, db: Session = Depends(get_db)):
 
 @router.post("/login-temporary", response_model=UserLoginResponse)
 def login_with_temporary_password(
-    credentials: TemporaryPasswordLogin, db: Session = Depends(get_db)
+    credentials: TemporaryPasswordLogin, request: Request, db: Session = Depends(get_db)
 ):
-    """Login with temporary password (first login)"""
+    """Login with temporary password (first login).
+
+    Rate limited: same limit as /login.
+    """
+    ip = request.client.host if request.client else "unknown"
+    _login_rate_limit(ip)
+
     user = db.query(User).filter(User.email == credentials.email).first()
 
     if not user:
+        _record_login_failure(ip)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="Email not found"
         )
 
     # Check temporary password
     if not user.temporary_password or not user.temporary_password_expires:
+        _record_login_failure(ip)
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail="No temporary password set"
         )
 
     if datetime.utcnow() > user.temporary_password_expires:
+        _record_login_failure(ip)
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail="Temporary password expired"
         )
 
     if not verify_password(credentials.temporary_password, user.temporary_password):
+        _record_login_failure(ip)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid temporary password",

@@ -429,6 +429,35 @@ def mark_invoice_paid(invoice_id: int, db: Session) -> Optional[Invoice]:
     return invoice
 
 
+def prorate_amount(old_price: Decimal, new_price: Decimal) -> Decimal:
+    """Calculate the prorated difference for the remaining days of the current month.
+
+    Returns a positive Decimal when upgrading (extra charge), negative when downgrading (credit).
+    Uses the current day as the boundary: days already elapsed are billed at the old rate,
+    remaining days at the new rate.
+    """
+    now = datetime.utcnow()
+    # First day of current month
+    month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    # First day of next month
+    if now.month == 12:
+        month_end = now.replace(year=now.year + 1, month=1, day=1)
+    else:
+        month_end = now.replace(month=now.month + 1, day=1)
+
+    total_days = (month_end - month_start).days
+    if total_days <= 0:
+        return Decimal("0")
+
+    remaining_days = (month_end - now).days
+    if remaining_days <= 0:
+        return Decimal("0")
+
+    fraction = Decimal(remaining_days) / Decimal(total_days)
+    diff = new_price - old_price
+    return (diff * fraction).quantize(Decimal("0.01"))
+
+
 def send_invoices_for_month(month: str, db: Session) -> int:
     """Generate + register (number, VAT, party snapshots, email) the month's invoices for active clinics.
 

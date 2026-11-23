@@ -122,14 +122,14 @@ class EmailService:
 
     def send_temporary_password_email(self, to_email: str, full_name: str, temporary_password: str):
         html = f"<p>Hola {full_name},</p><p>Tu contraseña temporal es: <b>{temporary_password}</b></p>"
-        html += "<p>Inicia sesión y cámbiala inmediatamente.</p><p>{self.from_name}</p>"
+        html += f"<p>Inicia sesión y cámbiala inmediatamente.</p><p>{self.from_name}</p>"
         self._send(to_email, "Tu contraseña temporal", html)
         return {"success": True}
 
     def send_password_reset_email(self, to_email: str, full_name: str, reset_token: str):
         reset_url = f"https://tuclinica.com/reset-password?token={reset_token}"
         html = f"<p>Hola {full_name},</p><p>Haz clic <a href='{reset_url}'>aquí</a> para restablecer tu contraseña.</p>"
-        html += "<p>El enlace expira en 1 hora.</p><p>{self.from_name}</p>"
+        html += f"<p>El enlace expira en 1 hora.</p><p>{self.from_name}</p>"
         self._send(to_email, "Restablecer contraseña", html)
         return {"success": True}
 

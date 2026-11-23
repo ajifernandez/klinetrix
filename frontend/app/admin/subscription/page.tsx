@@ -18,6 +18,8 @@ export default function SubscriptionPage() {
   const plans = useLoad<any[]>('/clinic/plans')
   const [form, setForm] = useState<any>({})
   const [msg, setMsg] = useState('')
+  const [proratePreview, setProratePreview] = useState<any>(null)
+  const [prorateLoading, setProrateLoading] = useState(false)
   const act = useAction()
   const owner = can(session, 'settings.manage')
   useEffect(() => { if (info.data) setForm(info.data) }, [info.data])
@@ -36,7 +38,22 @@ export default function SubscriptionPage() {
   const saveInfo = () => act.run(async () => { await api('/clinic/billing/info', { method: 'PUT', json: Object.fromEntries(FIELDS.map(([k]) => [k, form[k] || null])) }); setMsg('Datos de facturación guardados.') })
   const addCard = () => act.run(async () => { const r = await api<any>(`/clinic/billing/card/setup?return_url=${encodeURIComponent(window.location.origin + '/admin/subscription')}`, { method: 'POST' }); window.location.href = r.url })
   const demoAddCard = () => act.run(async () => { await api('/clinic/billing/card/demo-setup', { method: 'POST' }); setMsg('Tarjeta de prueba guardada (Visa 4242).'); info.reload(); sessionStorage.removeItem('session_cache') })
-  const choosePlan = (p: any) => confirm(`¿Cambiar al plan ${p.name}?${p.is_free ? '' : ' Se cobrará con la tarjeta de la clínica.'}`) && act.run(async () => {
+  const previewProrate = (p: any) => {
+    if (p.current) return
+    setProrateLoading(true)
+    setProratePreview(null)
+    api(`/clinic/billing/prorate?plan_id=${p.id}`).then((r) => {
+      setProratePreview(r)
+    }).catch(() => {}).finally(() => setProrateLoading(false))
+  }
+  const choosePlan = (p: any) => act.run(async () => {
+    const prorate = proratePreview?.prorate ?? 0
+    const prorateMsg = prorate > 0
+      ? ` Se cobrará un prorrateo de ${money(prorate)} por los días restantes del mes.`
+      : prorate < 0
+        ? ` Se acreditarán ${money(-prorate)} por los días restantes del mes.`
+        : ''
+    if (!confirm(`¿Cambiar al plan ${p.name}?${p.is_free ? '' : prorateMsg || ' Se cobrará con la tarjeta de la clínica.'}`)) return
     await api('/clinic/billing/plan', { method: 'POST', json: { plan_id: p.id } })
     sessionStorage.removeItem('session_cache')
     window.location.reload()
@@ -102,7 +119,24 @@ export default function SubscriptionPage() {
                     {!p.is_free && <li>{money(p.excess_doctor_price)} por facultativo extra</li>}
                     {p.is_free && <li>Sin add-ons de pago</li>}
                   </ul>
-                  {p.current ? <Badge variant="info">Tu plan</Badge> : owner && <Button size="sm" className="mt-3" variant={p.is_free ? 'secondary' : 'primary'} disabled={act.busy} onClick={() => choosePlan(p)}>{p.is_free ? 'Bajar a gratis' : 'Elegir'}</Button>}
+                  {p.current ? (
+                    <Badge variant="info">Tu plan</Badge>
+                  ) : owner ? (
+                    <div>
+                      <Button size="sm" className="mt-3 w-full" variant={p.is_free ? 'secondary' : 'primary'} disabled={act.busy || prorateLoading} onClick={() => { previewProrate(p); choosePlan(p) }}>
+                        {p.is_free ? 'Bajar a gratis' : 'Elegir'}
+                      </Button>
+                      {proratePreview && proratePreview.old_price !== undefined && proratePreview.new_price === p.monthly_price && (
+                        <p className={`text-xs mt-2 font-medium ${proratePreview.prorate > 0 ? 'text-warning-700' : proratePreview.prorate < 0 ? 'text-success-700' : 'text-surface-500'}`}>
+                          {proratePreview.prorate > 0
+                            ? `+${money(proratePreview.prorate)} prorrateo este mes`
+                            : proratePreview.prorate < 0
+                              ? `${money(proratePreview.prorate)} crédito este mes`
+                              : 'Sin prorrateo'}
+                        </p>
+                      )}
+                    </div>
+                  ) : null}
                 </div>
               ))}
             </div>

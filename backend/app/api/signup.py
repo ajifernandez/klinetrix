@@ -50,6 +50,9 @@ def _slug(db: Session, name: str) -> str:
     return slug
 
 
+TRIAL_DAYS = 14
+
+
 def seed_demo(db: Session, clinic: Clinic) -> None:
     """Example data so the prospect can see the agenda, billing and patient screens working."""
     from decimal import Decimal
@@ -74,6 +77,12 @@ def seed_demo(db: Session, clinic: Clinic) -> None:
 
 @router.post("/signup", status_code=201)
 def signup(body: SignupIn, request: Request, db: Session = Depends(get_db)):
+    """Self-service sign-up: creates a clinic on a 14-day trial with the Professional plan.
+    
+    No card is required at signup. When the trial expires, run_billing() will:
+    - Activate the clinic if a card is on file
+    - Suspend after TRIAL_GRACE_DAYS (7) if no card is added
+    """
     if os.getenv("SELF_SIGNUP", "1") != "1":
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not found")
     if body.website:  # bot
@@ -81,10 +90,17 @@ def signup(body: SignupIn, request: Request, db: Session = Depends(get_db)):
     _rate_limit(request.client.host if request.client else "unknown")
     if db.query(User).filter(User.email == body.email).first():
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Ya existe una cuenta con ese email. Inicia sesión.")
-    free = db.query(Plan).filter(Plan.is_free.is_(True), Plan.is_active.is_(True)).first()
-    if not free:
+    # Find the Professional plan for the trial (not Free)
+    professional = db.query(Plan).filter(Plan.name.ilike("professional"), Plan.is_active.is_(True)).first()
+    if not professional:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, detail="Registro no disponible ahora mismo")
-    clinic = Clinic(name=body.clinic_name, slug=_slug(db, body.clinic_name), plan_id=free.id, status="active")
+    clinic = Clinic(
+        name=body.clinic_name,
+        slug=_slug(db, body.clinic_name),
+        plan_id=professional.id,
+        status="trial",
+        trial_ends_at=datetime.utcnow() + timedelta(days=TRIAL_DAYS),
+    )
     db.add(clinic)
     db.flush()
     owner = User(email=body.email, full_name=body.owner_name, role="owner", clinic_id=clinic.id, is_active=True,
@@ -93,7 +109,7 @@ def signup(body: SignupIn, request: Request, db: Session = Depends(get_db)):
     if body.demo_data:
         seed_demo(db, clinic)
     db.commit()
-    log_change(db, clinic.id, owner, "clinic_created", "Alta autoservicio · plan Free")
+    log_change(db, clinic.id, owner, "clinic_created", f"Alta autoservicio · trial {TRIAL_DAYS} días · plan {professional.name}")
     return {
         "access_token": create_access_token({"sub": str(owner.id)}),
         "refresh_token": create_refresh_token({"sub": str(owner.id)}),

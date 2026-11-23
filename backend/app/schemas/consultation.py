@@ -184,6 +184,19 @@ class CheckoutSessionResponse(BaseModel):
     checkout_url: str
 
 
+class PaymentLinkCreate(BaseModel):
+    """Request to create a payment link for a consultation."""
+    send_email: bool = True
+
+
+class PaymentLinkResponse(BaseModel):
+    """Response with the generated payment link."""
+    payment_link: str
+    consultation_id: int
+    amount: float
+    email_sent: bool = False
+
+
 # Webhook Events
 class WebhookEvent(BaseModel):
     type: str

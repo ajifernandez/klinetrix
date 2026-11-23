@@ -66,7 +66,12 @@ El producto tiene un **núcleo técnico sólido** (backend bien estructurado, RB
 
 ### Pagos
 - [ ] Configurar Stripe en modo test para demos y live para producción
-- [ ] Configurar webhooks de Stripe (`invoice.payment_failed`, `payment_intent.succeeded`)
+- [x] Webhook de Stripe SaaS implementado (`POST /webhooks/stripe-saas`) — P1-2 ✓
+- [x] Scheduler automático para `run_billing()` — P1-3 ✓ (billing cada 10 min, meses actual y anterior)
+- [x] Endpoint manual `POST /admin/billing/run` para demos — P1-3 ✓
+- [x] Self-service plan change con prorate implementado — P1-4 ✓ (upgrade/downgrade con invoice/credit note automática)
+- [x] Trial de 14 días con plan Professional en signup — P1-5 ✓ (expiración automática vía run_billing)
+- [ ] Configurar `STRIPE_WEBHOOK_SECRET` en `.env` y registrar el URL en el dashboard de Stripe
 - [ ] Implementar retry con backoff exponencial (actualmente `RETRY_EVERY = 1 día`)
 - [ ] Configurar Stripe Tax para cálculo automático de IVA por país
 
@@ -75,13 +80,17 @@ El producto tiene un **núcleo técnico sólido** (backend bien estructurado, RB
 - [ ] Configurar CORS con orígenes específicos (actualmente `settings.CORS_ORIGINS`)
 - [ ] Implementar CSRF protection para formularios
 - [ ] Configurar HSTS y security headers en nginx
-- [ ] Revisar exposición de `/api/docs` y `/api/redoc` en producción (deberían estar deshabilitados)
-- [ ] Implementar login rate limiting (actualmente solo signup tiene rate limit)
+- [x] Deshabilitar OpenAPI docs en producción — P2-2 ✓ (condicionado a `ENV=production`)
+- [x] Implementar login rate limiting — P2-1 ✓ (10 intentos fallidos/hora por IP, ambos endpoints de login)
+- [x] Implementar export de datos del paciente (RGPD Art. 20) — P2-3 ✓ (ZIP con JSON + PDFs)
 - [ ] Configurar audit log de accesos a datos sensibles (parcialmente implementado)
 
 ### RGPD / Legal
-- [ ] Implementar export de datos del paciente (derecho de portabilidad)
-- [ ] Implementar borrado real de paciente (derecho al olvido) — verificar que existe
+- [x] Implementar export de datos del paciente (derecho de portabilidad) — P2-3 ✓ (ZIP con JSON + PDFs)
+- [x] Implementar borrado de paciente con confirmación en dos pasos (derecho al olvido) — P2-4 ✓ (token de 15 min, anonimización completa)
+- [x] Implementar borrado real de paciente (derecho al olvido) — P2-4 ✓ (flujo de dos pasos con token)
+- [x] Tracking de uso por add-on con overage charges — P2-5 ✓ (AddonUsage, record_addon_usage, /my-plan con addon_usage[])
+- [x] Pasarela de pago para pacientes con Stripe Payment Links — P2-6 ✓ (enlace directo sin cuenta, email automático, webhook existente)
 - [ ] Configurar registro de procesamiento de datos (DPO)
 - [ ] Añadir banner de cookies en la landing
 - [ ] Revisar política de privacidad y términos (existen pero verificar contenido)
@@ -113,8 +122,8 @@ El producto tiene un **núcleo técnico sólido** (backend bien estructurado, RB
 
 ## RIESGOS COMERCIALES
 
-1. **Sin diferenciación clara:** La landing no comunica por qué Telemed es mejor que alternatives (Clinicly, Medesky, etc.).
-2. **Plan Free muy generoso:** 2 facultativos + 2 admins gratis sin límite de consultas puede atraer free-riders sin intención de pagar.
-3. **Sin trial period definido:** El plan Free es permanente, no un trial de 14/30 días con expiry.
-4. **Precios no visibles:** No hay tabla de precios en la landing. El prospecto no sabe cuánto cuesta.
+1. **Sin diferenciación clara:** La landing no comunica por qué Telemed es mejor que alternatives (Clinicly, Medesky, etc.). → ✅ RESUELTO (P0-1, landing rediseñada)
+2. **Plan Free muy generoso:** 2 facultativos + 2 admins gratis sin límite de consultas puede atraer free-riders sin intención de pagar. → ✅ RESUELTO (P1-5, trial de 14 días con Professional)
+3. **Sin trial period definido:** El plan Free es permanente, no un trial de 14/30 días con expiry. → ✅ RESUELTO (P1-5)
+4. **Precios no visibles:** No hay tabla de precios en la landing. El prospecto no sabe cuánto cuesta. → ✅ RESUELTO (P0-1)
 5. **Sin soporte visible:** No hay chat, teléfono, ni email de soporte en la landing.

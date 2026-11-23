@@ -267,6 +267,19 @@ class ClinicWithPlan(BaseModel):
 
 # ─── My Plan (for clinic admin/doctor) ──────────────────────────────────────
 
+class AddonUsageItem(BaseModel):
+    """Usage info for a single activated add-on."""
+    code: str
+    name: str
+    pricing_model: str
+    used_units: int = 0
+    included_units: int = 0
+    unit_label: str = "unidades"
+    unit_price: float = 0.0
+    overage_units: int = 0
+    overage_charge: float = 0.0
+
+
 class MyPlanOut(BaseModel):
     plan_name: str
     monthly_price: float
@@ -279,3 +292,4 @@ class MyPlanOut(BaseModel):
     rooms_used: int
     warning_level: str
     month: str
+    addon_usage: list[AddonUsageItem] = []
