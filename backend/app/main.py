@@ -145,14 +145,27 @@ def _seed_full_demo():
 
 
 def _seed_clinic_defaults():
-    """Demo tariffs, insurers and commissions so the billing screens aren't empty."""
+    """Demo tariffs, insurers, commissions and demo add-ons so the billing screens aren't empty."""
     from decimal import Decimal
+
+    from app.models.addon import Addon, ClinicAddon
 
     db = SessionLocal()
     try:
         clinic = db.query(Clinic).order_by(Clinic.id.asc()).first()
         if not clinic or not settings.SEED_DEMO_DATA:
             return
+        # Enable patient_invoicing add-on for the demo clinic so patient invoicing works out of the box
+        for addon_code in ("patient_invoicing",):
+            addon = db.query(Addon).filter(Addon.code == addon_code).first()
+            if addon:
+                row = db.query(ClinicAddon).filter(
+                    ClinicAddon.clinic_id == clinic.id, ClinicAddon.addon_code == addon_code
+                ).first()
+                if not row:
+                    db.add(ClinicAddon(clinic_id=clinic.id, addon_code=addon_code, enabled=True, notes="Demo default"))
+                else:
+                    row.enabled = True
         if not db.query(ClinicService).filter(ClinicService.clinic_id == clinic.id).count():
             for name, price, mins in (("Primera consulta", "60", 45), ("Consulta de revisión", "40", 30),
                                       ("Videoconsulta", "35", 20)):
