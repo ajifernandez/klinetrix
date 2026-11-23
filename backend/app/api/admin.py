@@ -138,6 +138,9 @@ class AdminConsultationOut(BaseModel):
     duration_minutes: int
     status: str
     jitsi_room_url: str | None = None
+    price: float | None = None
+    payment_method: str | None = None
+    payment_status: str | None = None
     patient: PatientOut
     doctor: AdminDoctorOut
 
@@ -155,7 +158,7 @@ def list_consultations(
     _require_admin_clinic(current_user)
 
     query = clinic_scoped(db.query(Consultation), Consultation, current_user).options(
-        joinedload(Consultation.patient), joinedload(Consultation.doctor)
+        joinedload(Consultation.patient), joinedload(Consultation.doctor), joinedload(Consultation.payment)
     )
 
     if day:
@@ -192,6 +195,7 @@ def list_consultations(
 
     out: list[AdminConsultationOut] = []
     for c in rows:
+        p = c.payment
         out.append(
             {
                 "id": c.id,
@@ -204,6 +208,9 @@ def list_consultations(
                 "duration_minutes": c.duration_minutes,
                 "status": c.status,
                 "jitsi_room_url": c.jitsi_room_url,
+                "price": float(c.price) if c.price is not None else None,
+                "payment_method": p.method if p else None,
+                "payment_status": p.status if p else None,
                 "patient": c.patient,
                 "doctor": c.doctor,
             }
@@ -230,7 +237,7 @@ def update_consultation(
 
     consultation = ensure_same_clinic(
         db.query(Consultation)
-        .options(joinedload(Consultation.patient), joinedload(Consultation.doctor))
+        .options(joinedload(Consultation.patient), joinedload(Consultation.doctor), joinedload(Consultation.payment))
         .filter(Consultation.id == consultation_id)
         .first(),
         current_user,
@@ -270,6 +277,7 @@ def update_consultation(
         except Exception:
             return str(dt)
 
+    p = consultation.payment
     return {
         "id": consultation.id,
         "patient_id": consultation.patient_id,
@@ -281,6 +289,9 @@ def update_consultation(
         "duration_minutes": consultation.duration_minutes,
         "status": consultation.status,
         "jitsi_room_url": consultation.jitsi_room_url,
+        "price": float(consultation.price) if consultation.price is not None else None,
+        "payment_method": p.method if p else None,
+        "payment_status": p.status if p else None,
         "patient": consultation.patient,
         "doctor": consultation.doctor,
     }

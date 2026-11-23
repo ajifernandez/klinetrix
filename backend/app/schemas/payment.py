@@ -1,13 +1,23 @@
+from enum import Enum
+
 from pydantic import BaseModel, field_serializer
 from datetime import datetime
 from typing import Optional
 from decimal import Decimal
 
 
+class PaymentMethod(str, Enum):
+    CARD = "card"
+    CASH = "cash"
+    TRANSFER = "transfer"
+    INSURANCE = "insurance"
+
+
 class PaymentBase(BaseModel):
     amount: Decimal
     currency: str = "EUR"
     status: str
+    method: Optional[PaymentMethod] = None
 
     @field_serializer('amount')
     def serialize_amount(self, value: Decimal, _info) -> float:
@@ -21,6 +31,7 @@ class PaymentCreate(PaymentBase):
 
 class PaymentUpdate(BaseModel):
     status: Optional[str] = None
+    method: Optional[PaymentMethod] = None
     stripe_payment_intent_id: Optional[str] = None
     stripe_session_id: Optional[str] = None
     stripe_customer_id: Optional[str] = None
@@ -30,6 +41,7 @@ class PaymentUpdate(BaseModel):
 class Payment(PaymentBase):
     id: int
     consultation_id: int
+    method: Optional[PaymentMethod] = None
     stripe_payment_intent_id: Optional[str] = None
     stripe_session_id: Optional[str] = None
     stripe_customer_id: Optional[str] = None

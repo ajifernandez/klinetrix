@@ -59,7 +59,7 @@ export default function ClinicSettingsPage() {
   return (
     <SidebarLayout title="Datos de la clínica" subtitle="Aparecen en las facturas que emite tu clínica">
       {loading ? <Spinner /> : (
-        <Card className="max-w-3xl">
+        <Card>
           {act.error && <Alert variant="error" className="mb-4">{act.error}</Alert>}
           {saved && <Alert variant="success" className="mb-4">Datos guardados.</Alert>}
           <div className="flex items-center gap-4 mb-6 pb-6 border-b border-surface-200">

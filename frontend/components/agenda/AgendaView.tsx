@@ -16,6 +16,13 @@ const STATUS_FLOW: [string, string][] = [
   ['completed', 'Finalizada'], ['no_show', 'No vino'], ['cancelled', 'Cancelar'],
 ]
 
+const PAYMENT_METHODS: [string, string, string][] = [
+  ['cash', 'Efectivo', '💵'],
+  ['card', 'Tarjeta', '💳'],
+  ['transfer', 'Transferencia', '🏦'],
+  ['insurance', 'Aseguradora', '🛡️'],
+]
+
 /** Weekly/daily agenda shared by reception (all doctors) and doctors (own column). */
 export default function AgendaView({ title, subtitle, own }: { title: string; subtitle?: string; own?: boolean }) {
   const { session } = useSession()
@@ -257,6 +264,29 @@ function Details({ item, doctors, addons, onClose, onChanged }: { item: AgendaIt
             </div>
           </div>
         )}
+        <div className="border-t border-surface-200 pt-3">
+          <div className="font-medium text-surface-800 mb-2">Método de pago</div>
+          <div className="flex flex-wrap gap-2">
+            {PAYMENT_METHODS.map(([m, label, emoji]) => (
+              <Button
+                key={m}
+                size="sm"
+                variant={item.payment_method === m ? 'primary' : 'ghost'}
+                disabled={act.busy}
+                onClick={() => act.run(async () => {
+                  await api(`/payments/consultations/${item.id}/register-payment`, { method: 'POST', json: { method: m, amount: item.price || undefined } })
+                  setMsg(`Pago registrado: ${label}`)
+                  onChanged()
+                })}
+              >{emoji} {label}</Button>
+            ))}
+          </div>
+          {item.payment_method && (
+            <div className="mt-1 text-xs text-surface-500">
+              Pagado con: {PAYMENT_METHODS.find(([m]) => m === item.payment_method)?.[1] || item.payment_method}
+            </div>
+          )}
+        </div>
         <div className="flex justify-between items-center border-t border-surface-200 pt-3">
           <div className="flex gap-2">
             {can(session, 'billing.manage') && !item.invoiced && item.price != null && (

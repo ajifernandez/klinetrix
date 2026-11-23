@@ -6,7 +6,7 @@ export type AgendaItem = {
   id: number; doctor_id: number; doctor_name: string | null; patient_id: number; patient_name: string | null
   patient_phone: string | null; start: string; end: string; duration: number; status: string; type: string
   specialty: string; reason: string | null; price: number | null; service_id: number | null
-  remind_whatsapp: boolean; invoiced: boolean; room_url: string | null
+  payment_method: string | null; remind_whatsapp: boolean; invoiced: boolean; room_url: string | null
 }
 
 const HOUR_PX = 64
