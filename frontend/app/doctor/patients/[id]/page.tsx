@@ -5,6 +5,7 @@ import { useRouter, useParams } from 'next/navigation'
 import { getApiBase, getToken, fmtDateTime } from '@/lib/api'
 import SidebarLayout from '@/components/ui/layout'
 import { SummaryAlerts } from '@/components/patient/PatientClinical'
+import Icd9Autocomplete from '@/components/patient/Icd9Autocomplete'
 import { Card, Badge, Button, Input, Textarea, EmptyState, StatusBadge } from '@/components/ui/components'
 import {
   IconMail,
@@ -809,13 +810,13 @@ export default function DoctorPatientDetailPage() {
                     )
                   })}
                 </div>
-                {/* ICD-9 always available */}
+                {/* ICD-9 autocomplete */}
                 <div>
                   <label className="block text-sm font-medium text-surface-700 mb-1">Código ICD-9</label>
-                  <Input
-                    placeholder="Ej: 401.1 - Hipertensión esencial benigna"
+                  <Icd9Autocomplete
                     value={createForm.icd9}
-                    onChange={(e) => setCreateForm({ ...createForm, icd9: e.target.value })}
+                    onChange={(code) => setCreateForm({ ...createForm, icd9: code })}
+                    placeholder="Buscar código ICD-9..."
                   />
                 </div>
                 <div className="flex items-center gap-3 pt-2">
