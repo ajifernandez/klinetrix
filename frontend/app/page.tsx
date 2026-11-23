@@ -548,6 +548,7 @@ export default function Home() {
           <p className="text-sm text-surface-400">
             <a href="/privacidad" className="hover:underline">Privacidad</a> ·{' '}
             <a href="/terminos" className="hover:underline">Términos</a> ·{' '}
+            <Link href="/status" className="hover:underline">Estado del sistema</Link> ·{' '}
             Datos cifrados · RGPD
           </p>
         </div>

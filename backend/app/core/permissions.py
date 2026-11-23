@@ -78,6 +78,19 @@ def home_for(user) -> str:
     return "/doctor" if (role == "specialist" or user.is_medical_professional) else "/"
 
 
+def require_role(allowed_roles: list[str]):
+    """FastAPI dependency: user's role must be in the allowed list."""
+    from app.api.auth import get_current_user
+
+    def dep(user=Depends(get_current_user)):
+        role = getattr(user, "role", None) or ""
+        if role not in allowed_roles and not user.is_superuser:
+            raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Not authorized")
+        return user
+
+    return dep
+
+
 def require_perm(*perms: str):
     """FastAPI dependency: user must hold ANY of the given permissions."""
     from app.api.auth import get_current_user

@@ -1,4 +1,4 @@
-"""Monitoring and health check API for system observability."""
+"""Monitoring, health check, and status page API for system observability."""
 import os
 from datetime import datetime, timedelta
 
@@ -12,8 +12,18 @@ from app.db.session import get_db
 from app.models.consultation import Consultation, ConsultationStatus
 from app.models.user import User, Patient
 from app.models.clinic import Clinic
+from app.models.extras import StatusIncident
 
 router = APIRouter()
+
+
+def _check_service(name: str, check_fn) -> dict:
+    """Run a health check and return a status dict."""
+    try:
+        ok, detail = check_fn()
+        return {"name": name, "status": "operational" if ok else "degraded", "detail": detail}
+    except Exception as e:
+        return {"name": name, "status": "error", "detail": str(e)}
 
 
 @router.get("/health")
@@ -31,6 +41,183 @@ def health_check(db: Session = Depends(get_db)):
         "timestamp": datetime.utcnow().isoformat(),
         "database": "connected" if db_healthy else "disconnected",
     }
+
+
+@router.get("/status")
+def get_system_status(db: Session = Depends(get_db)):
+    """Detailed public status page data — checks all services."""
+    services = []
+
+    # Database
+    db_ok = False
+    try:
+        db.execute(text("SELECT 1"))
+        db_ok = True
+    except Exception:
+        pass
+    services.append({"name": "Base de datos", "status": "operational" if db_ok else "error"})
+
+    # Backend (if we're here, it's running)
+    services.append({"name": "Backend API", "status": "operational"})
+
+    # Redis
+    try:
+        from app.services.redis_store import store
+        redis_status = "operational" if store.is_redis else "degraded"
+        services.append({"name": "Redis", "status": redis_status})
+    except Exception:
+        services.append({"name": "Redis", "status": "degraded"})
+
+    # Email (check if provider is configured)
+    email_configured = bool(os.getenv("EMAIL_FROM") or os.getenv("POSTMARK_TOKEN") or os.getenv("SMTP_HOST"))
+    services.append({"name": "Email", "status": "operational" if email_configured else "degraded"})
+
+    # Stripe
+    stripe_key = os.getenv("STRIPE_SECRET_KEY", "")
+    stripe_status = "operational" if stripe_key.startswith("sk_") else "degraded"
+    services.append({"name": "Pagos (Stripe)", "status": stripe_status})
+
+    # Jitsi
+    jitsi_domain = os.getenv("JITSI_DOMAIN", "")
+    jitsi_status = "operational" if jitsi_domain else "degraded"
+    services.append({"name": "Video (Jitsi)", "status": jitsi_status})
+
+    # Active incidents (non-resolved)
+    active_incidents = db.query(StatusIncident).filter(
+        StatusIncident.status != "resolved"
+    ).order_by(StatusIncident.started_at.desc()).limit(10).all()
+
+    # Overall status
+    has_error = any(s["status"] == "error" for s in services)
+    has_active_incident = len(active_incidents) > 0
+    if has_error:
+        overall = "major_outage"
+    elif has_active_incident:
+        overall = "degraded"
+    else:
+        has_degraded = any(s["status"] == "degraded" for s in services)
+        overall = "partial_outage" if has_degraded else "operational"
+
+    # Uptime calculation (last 30 days)
+    now = datetime.utcnow()
+    thirty_days_ago = now - timedelta(days=30)
+    total_incidents = db.query(StatusIncident).filter(
+        StatusIncident.started_at >= thirty_days_ago,
+        StatusIncident.status == "resolved"
+    ).all()
+
+    total_downtime_minutes = 0
+    for inc in total_incidents:
+        if inc.resolved_at:
+            total_downtime_minutes += (inc.resolved_at - inc.started_at).total_seconds() / 60
+
+    total_minutes_30d = 30 * 24 * 60
+    uptime_pct = round(((total_minutes_30d - total_downtime_minutes) / total_minutes_30d) * 100, 2)
+    if uptime_pct < 0:
+        uptime_pct = 0.0
+
+    return {
+        "overall_status": overall,
+        "timestamp": now.isoformat(),
+        "services": services,
+        "active_incidents": [
+            {
+                "id": inc.id,
+                "title": inc.title,
+                "description": inc.description,
+                "service": inc.service,
+                "severity": inc.severity,
+                "status": inc.status,
+                "started_at": inc.started_at.isoformat(),
+                "updated_at": inc.updated_at.isoformat(),
+            }
+            for inc in active_incidents
+        ],
+        "uptime_30d": uptime_pct,
+    }
+
+
+@router.get("/status/incidents")
+def get_incidents(
+    limit: int = 20,
+    db: Session = Depends(get_db),
+):
+    """Public endpoint: list recent incidents (including resolved)."""
+    incidents = db.query(StatusIncident).order_by(
+        StatusIncident.started_at.desc()
+    ).limit(limit).all()
+
+    return [
+        {
+            "id": inc.id,
+            "title": inc.title,
+            "description": inc.description,
+            "service": inc.service,
+            "severity": inc.severity,
+            "status": inc.status,
+            "started_at": inc.started_at.isoformat(),
+            "updated_at": inc.updated_at.isoformat(),
+            "resolved_at": inc.resolved_at.isoformat() if inc.resolved_at else None,
+        }
+        for inc in incidents
+    ]
+
+
+@router.post("/status/incidents")
+def create_incident(
+    data: dict,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Create a status incident. Only IT admin / superuser."""
+    if current_user.role not in ("it_admin", "superuser"):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized")
+
+    inc = StatusIncident(
+        title=data.get("title", "Incidente"),
+        description=data.get("description", ""),
+        service=data.get("service", "all"),
+        severity=data.get("severity", "minor"),
+        status=data.get("status", "investigating"),
+        created_by_id=current_user.id,
+    )
+    db.add(inc)
+    db.commit()
+    db.refresh(inc)
+    return {"id": inc.id, "message": "Incidente creado"}
+
+
+@router.patch("/status/incidents/{incident_id}")
+def update_incident(
+    incident_id: int,
+    data: dict,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Update a status incident. Only IT admin / superuser."""
+    if current_user.role not in ("it_admin", "superuser"):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized")
+
+    inc = db.query(StatusIncident).filter(StatusIncident.id == incident_id).first()
+    if not inc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Incidente no encontrado")
+
+    if "status" in data:
+        inc.status = data["status"]
+    if "description" in data:
+        inc.description = data["description"]
+    if "severity" in data:
+        inc.severity = data["severity"]
+    if "title" in data:
+        inc.title = data["title"]
+    inc.updated_at = datetime.utcnow()
+
+    if data.get("status") == "resolved" and not inc.resolved_at:
+        inc.resolved_at = datetime.utcnow()
+
+    db.commit()
+    db.refresh(inc)
+    return {"id": inc.id, "message": "Incidente actualizado"}
 
 
 @router.get("/metrics")
