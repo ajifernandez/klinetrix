@@ -93,14 +93,16 @@ def week(
     end: date = Query(..., alias="to"),
     doctor_id: int | None = None,
     specialty: str | None = None,
+    own: bool = Query(False, description="If true, show only current user's appointments even if they have manage permission"),
     user: User = Depends(_agenda),
     db: Session = Depends(get_db),
 ):
     """Appointments between two dates (inclusive) + grid config + doctors that can be shown.
-    `specialty` narrows doctors and appointments to that specialty (reception/owner filter)."""
+    `specialty` narrows doctors and appointments to that specialty (reception/owner filter).
+    `own` forces own-doctor-only view even for users with consultations.manage."""
     if (end - start).days > 45:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Range too large")
-    own_only = not has_perm(user, "consultations.manage")
+    own_only = own or not has_perm(user, "consultations.manage")
     q = clinic_scoped(db.query(Consultation), Consultation, user).options(
         joinedload(Consultation.patient), joinedload(Consultation.doctor)
     ).filter(Consultation.scheduled_at >= datetime(start.year, start.month, start.day),
@@ -146,6 +148,7 @@ def search_appointments(
     q: str = Query(..., min_length=2, max_length=60),
     specialty: str | None = None,
     doctor_id: int | None = None,
+    own: bool = Query(False),
     user: User = Depends(_agenda),
     db: Session = Depends(get_db),
 ):
@@ -158,7 +161,8 @@ def search_appointments(
         .options(joinedload(Consultation.patient), joinedload(Consultation.doctor))
         .filter(Consultation.scheduled_at >= now - timedelta(days=365), Consultation.scheduled_at <= now + timedelta(days=365))
     )
-    if not has_perm(user, "consultations.manage"):
+    search_own = own or not has_perm(user, "consultations.manage")
+    if search_own:
         rows = rows.filter(Consultation.doctor_id == user.id)
     elif doctor_id:
         rows = rows.filter(Consultation.doctor_id == doctor_id)
