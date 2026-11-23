@@ -31,8 +31,9 @@ def list_images(patient_id: int, user: User = Depends(require_perm("clinical.rea
 @router.post("/patient/{patient_id}", status_code=201)
 async def upload_image(
     patient_id: int, file: UploadFile = File(...), title: str = Form(...), modality: str | None = Form(None),
-    notes: str | None = Form(None), request: Request,
+    notes: str | None = Form(None),
     user: User = Depends(require_perm("clinical.write")), _=_addon, db: Session = Depends(get_db),
+    request: Request = None,
 ):
     patient = ensure_same_clinic(db.query(Patient).filter(Patient.id == patient_id).first(), user)
     data = await file.read()
@@ -44,7 +45,8 @@ async def upload_image(
                      mime=file.content_type, data=data, uploaded_by_id=user.id)
     db.add(s)
     db.commit()
-    log_access(db, "UPLOAD_IMAGE", "ImagingStudy", s.id, user_id=user.id, patient_id=patient_id, clinic_id=patient.clinic_id, request=request)
+    if request:
+        log_access(db, "UPLOAD_IMAGE", "ImagingStudy", s.id, user_id=user.id, patient_id=patient_id, clinic_id=patient.clinic_id, request=request)
     return _out(s)
 
 
