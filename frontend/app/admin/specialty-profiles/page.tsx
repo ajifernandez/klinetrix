@@ -15,6 +15,10 @@ import { getToken } from '@/lib/api'
 interface SummarySection {
   type: string
   label: string
+  /** How many grid rows this section spans (1-4) */
+  row_span?: number
+  /** How many grid columns this section spans (1-2) */
+  col_span?: number
 }
 
 interface NoteField {
@@ -435,6 +439,20 @@ function ProfileEditor({ profile, onSave, onClose }: {
     }))
   }
 
+  const setSectionRowSpan = (type: string, rowSpan: number) => {
+    setLayout(prev => ({
+      ...prev,
+      summary_sections: prev.summary_sections.map(s => s.type === type ? { ...s, row_span: rowSpan } : s),
+    }))
+  }
+
+  const setSectionColSpan = (type: string, colSpan: number) => {
+    setLayout(prev => ({
+      ...prev,
+      summary_sections: prev.summary_sections.map(s => s.type === type ? { ...s, col_span: colSpan } : s),
+    }))
+  }
+
   const reorder = (key: 'summary_sections' | 'note_fields', fromIndex: number, toIndex: number) => {
     setLayout(prev => {
       const arr = [...prev[key]]
@@ -616,6 +634,8 @@ function ProfileEditor({ profile, onSave, onClose }: {
                 )}
                 {layout.summary_sections.map((section, index) => {
                   const isDragging = draggingKey === 'summary_sections' && dragIndex === index
+                  const rowSpan = section.row_span || 1
+                  const colSpan = section.col_span || 1
                   return (
                     <div
                       key={section.type}
@@ -636,14 +656,43 @@ function ProfileEditor({ profile, onSave, onClose }: {
                       </div>
                       <div className="flex-1">
                         <div className="text-sm font-medium text-surface-900">{section.label}</div>
+                        <div className="text-xs text-surface-500">{rowSpan}×{colSpan} {rowSpan > 1 || colSpan > 1 ? `(ocupa ${rowSpan} fila${rowSpan>1?'s':''} × ${colSpan} col${colSpan>1?'s':''})` : ''}</div>
                       </div>
-                      <button
-                        onClick={() => toggleSummarySection(section.type)}
-                        className="p-1 text-danger-400 hover:text-danger-600"
-                        title="Quitar sección"
-                      >
-                        <IconX className="w-4 h-4" />
-                      </button>
+                      <div className="flex items-center gap-2 flex-shrink-0">
+                        {/* Row span selector */}
+                        <div className="flex items-center gap-1">
+                          <span className="text-xs text-surface-500">Filas:</span>
+                          <select
+                            value={rowSpan}
+                            onChange={(e) => setSectionRowSpan(section.type, Number(e.target.value))}
+                            className="text-xs border border-surface-200 rounded px-1 py-0.5 bg-white"
+                          >
+                            {[1, 2, 3, 4].map(n => (
+                              <option key={n} value={n}>{n}</option>
+                            ))}
+                          </select>
+                        </div>
+                        {/* Col span selector */}
+                        <div className="flex items-center gap-1">
+                          <span className="text-xs text-surface-500">Cols:</span>
+                          <select
+                            value={colSpan}
+                            onChange={(e) => setSectionColSpan(section.type, Number(e.target.value))}
+                            className="text-xs border border-surface-200 rounded px-1 py-0.5 bg-white"
+                          >
+                            {[1, 2].map(n => (
+                              <option key={n} value={n}>{n}</option>
+                            ))}
+                          </select>
+                        </div>
+                        <button
+                          onClick={() => toggleSummarySection(section.type)}
+                          className="p-1 text-danger-400 hover:text-danger-600"
+                          title="Quitar sección"
+                        >
+                          <IconX className="w-4 h-4" />
+                        </button>
+                      </div>
                     </div>
                   )
                 })}
@@ -683,13 +732,27 @@ function ProfileEditor({ profile, onSave, onClose }: {
               </div>
 
               <div className="p-4 bg-surface-50 rounded-lg border border-surface-200">
-                <div className="text-xs font-medium text-surface-700 mb-2">Secciones del resumen</div>
-                <div className="flex flex-wrap gap-2">
-                  {layout.summary_sections.map((s) => (
-                    <Badge key={s.type} variant="neutral">{s.label}</Badge>
-                  ))}
-                  {layout.summary_sections.length === 0 && <span className="text-xs text-surface-400">Ninguna sección seleccionada</span>}
-                </div>
+                <div className="text-xs font-medium text-surface-700 mb-2">Vista previa del grid del resumen</div>
+                {layout.summary_sections.length === 0 ? (
+                  <span className="text-xs text-surface-400">Ninguna sección seleccionada</span>
+                ) : (
+                  <div className="grid grid-cols-2 gap-2" style={{ gridTemplateRows: 'repeat(4, minmax(60px, auto))' }}>
+                    {layout.summary_sections.map((s) => {
+                      const rowSpan = s.row_span || 1
+                      const colSpan = s.col_span || 1
+                      return (
+                        <div
+                          key={s.type}
+                          style={{ gridRow: `span ${rowSpan}`, gridColumn: `span ${colSpan}` }}
+                          className="bg-white border border-surface-300 rounded-lg p-3 flex flex-col justify-center items-center text-center"
+                        >
+                          <div className="text-xs font-medium text-surface-700">{s.label}</div>
+                          <div className="text-xs text-surface-400 mt-1">{rowSpan}×{colSpan}</div>
+                        </div>
+                      )
+                    })}
+                  </div>
+                )}
               </div>
             </div>
           )}
