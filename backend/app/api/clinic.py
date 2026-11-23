@@ -1516,6 +1516,21 @@ def change_plan(p: ChangePlanIn, user: User = Depends(require_perm("settings.man
         return {"plan": new.name, "prorate": 0.0}
     if db.query(ClinicPlanOverride).filter(ClinicPlanOverride.clinic_id == clinic.id).first() or active_discounts(clinic.id, db):
         raise HTTPException(status.HTTP_409_CONFLICT, detail="Tu clínica tiene condiciones especiales: contacta con nosotros para cambiar de plan.")
+    # Validate fiscal data for paid plans
+    if not new.is_free and new.monthly_price > 0:
+        missing = []
+        if not clinic.legal_name:
+            missing.append("razón social")
+        if not clinic.tax_id:
+            missing.append("NIF/CIF")
+        if not clinic.address:
+            missing.append("dirección fiscal")
+        if missing:
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"No se puede pasar a un plan de pago sin datos fiscales completos. Faltan: {', '.join(missing)}. Rellene los datos fiscales en Ajustes de la clínica.",
+            )
+
     if new.is_free:
         lic = clinic_licenses(clinic.id, db)
         if lic["doctors"] > (new.doctors_limit or 0) or lic["admins"] > (new.included_users or 0):

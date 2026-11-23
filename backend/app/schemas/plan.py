@@ -210,6 +210,21 @@ class BillingClinicDetail(BaseModel):
     suspension_reason: Optional[str] = None
     payment_failures: int = 0
 
+    # Fiscal data (required before upgrade to paid plan)
+    legal_name: Optional[str] = None
+    tax_id: Optional[str] = None
+    address: Optional[str] = None
+    phone: Optional[str] = None
+    email: Optional[str] = None
+    invoice_prefix: Optional[str] = "F"
+
+    # Configuration status
+    has_card: bool = False
+    card_last4: Optional[str] = None
+    email_configured: bool = False
+    email_invoices_enabled: bool = False
+    active_addons: list[str] = []
+
     # Usage
     consultations_used: int = 0
     consultations_limit: int = 0
@@ -293,3 +308,15 @@ class MyPlanOut(BaseModel):
     warning_level: str
     month: str
     addon_usage: list[AddonUsageItem] = []
+
+
+# ─── Fiscal Data (required before paid plan upgrade) ────────────────────────
+
+class ClinicFiscalDataIn(BaseModel):
+    """Fiscal/tax data for a clinic. Required fields for paid plans."""
+    legal_name: Optional[str] = None
+    tax_id: Optional[str] = None
+    address: Optional[str] = None
+    phone: Optional[str] = None
+    email: Optional[str] = None
+    invoice_prefix: Optional[str] = None

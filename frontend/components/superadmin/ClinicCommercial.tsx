@@ -2,9 +2,28 @@
 
 import { useState } from 'react'
 import { Alert, Badge, Button, Card, Modal, Select, Spinner, Table, Td, Toggle, Tr } from '@/components/ui/components'
-import { IconSettings } from '@/components/ui/icons'
+import { IconSettings, IconClock } from '@/components/ui/icons'
 import { api, fmtDateTime, money } from '@/lib/api'
 import { useAction, useLoad } from '@/lib/hooks'
+
+/** Calculate days remaining until expires_at, or null if no expiry. */
+function daysRemaining(expiresAt: string | null): number | null {
+  if (!expiresAt) return null
+  const diff = new Date(expiresAt).getTime() - Date.now()
+  return Math.max(0, Math.ceil(diff / (1000 * 60 * 60 * 24)))
+}
+
+/** Format the trial status badge for an add-on. */
+function trialBadge(expiresAt: string | null, enabled: boolean) {
+  const days = daysRemaining(expiresAt)
+  if (days === null) {
+    return enabled ? <Badge variant="success">Permanente</Badge> : null
+  }
+  if (days === 0) {
+    return <Badge variant="danger">Expirado</Badge>
+  }
+  return <Badge variant="warning">{days}d restantes</Badge>
+}
 
 /** Superadmin: plan assignment + which add-ons this clinic has (and at what negotiated price). */
 export default function ClinicCommercial({ clinicId, planId, onChange }: { clinicId: number; planId: number | null; onChange: () => void }) {
@@ -18,10 +37,54 @@ export default function ClinicCommercial({ clinicId, planId, onChange }: { clini
   const hist = useLoad<any[]>(`/platform/clinics/${clinicId}/history`)
   const act = useAction()
 
-  const setAddon = (a: any, enabled: boolean) => act.run(async () => {
+  const setAddon = (a: any, enabled: boolean, expiresAt?: string | null) => act.run(async () => {
     const custom = prices[a.code] ?? (a.custom_price ?? '')
-    await api(`/platform/clinics/${clinicId}/addons/${a.code}`, { method: 'PUT', json: { enabled, custom_price: custom === '' ? null : Number(custom), quantity: Number(qty[a.code] ?? a.quantity ?? 1) } })
+    await api(`/platform/clinics/${clinicId}/addons/${a.code}`, {
+      method: 'PUT',
+      json: {
+        enabled,
+        custom_price: custom === '' ? null : Number(custom),
+        quantity: Number(qty[a.code] ?? a.quantity ?? 1),
+        expires_at: expiresAt,
+      },
+    })
     setMsg(`${a.name}: ${enabled ? 'activado' : 'desactivado'}`)
+    addons.reload()
+    hist.reload()
+    onChange()
+  })
+
+  const startTrial = (a: any, days: number) => act.run(async () => {
+    const expiresAt = new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString()
+    const custom = prices[a.code] ?? (a.custom_price ?? '')
+    await api(`/platform/clinics/${clinicId}/addons/${a.code}`, {
+      method: 'PUT',
+      json: {
+        enabled: true,
+        custom_price: custom === '' ? null : Number(custom),
+        quantity: Number(qty[a.code] ?? a.quantity ?? 1),
+        expires_at: expiresAt,
+        notes: `Trial ${days} días iniciado por superadmin`,
+      },
+    })
+    setMsg(`${a.name}: trial de ${days} días iniciado`)
+    addons.reload()
+    hist.reload()
+    onChange()
+  })
+
+  const revokeTrial = (a: any) => act.run(async () => {
+    const custom = prices[a.code] ?? (a.custom_price ?? '')
+    await api(`/platform/clinics/${clinicId}/addons/${a.code}`, {
+      method: 'PUT',
+      json: {
+        enabled: false,
+        custom_price: custom === '' ? null : Number(custom),
+        quantity: Number(qty[a.code] ?? a.quantity ?? 1),
+        expires_at: null,
+      },
+    })
+    setMsg(`${a.name}: trial revocado y desactivado`)
     addons.reload()
     hist.reload()
     onChange()
@@ -44,7 +107,12 @@ export default function ClinicCommercial({ clinicId, planId, onChange }: { clini
             <div key={a.code} className="py-3 flex flex-wrap items-center gap-4">
               <Toggle checked={a.enabled} disabled={act.busy || !a.is_active} onChange={(v) => setAddon(a, v)} label={a.name} />
               <div className="flex-1 min-w-[200px]">
-                <div className="text-sm font-medium text-surface-900">{a.name} {!a.is_active && <Badge>Retirado</Badge>} {a.released === false && <Badge variant="warning">Próximamente</Badge>}</div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-sm font-medium text-surface-900">{a.name}</span>
+                  {trialBadge(a.expires_at, a.enabled)}
+                  {!a.is_active && <Badge>Retirado</Badge>}
+                  {a.released === false && <Badge variant="warning">Próximamente</Badge>}
+                </div>
                 <div className="text-xs text-surface-500">{a.description}</div>
               </div>
               <div className="text-sm text-surface-600 w-40">
@@ -57,6 +125,19 @@ export default function ClinicCommercial({ clinicId, planId, onChange }: { clini
               <div className="w-40">
                 <input type="number" step="0.01" placeholder="Precio pactado" defaultValue={a.custom_price ?? ''} className="w-full px-2 py-1.5 border border-surface-300 rounded-md text-sm"
                   onChange={(e) => setPrices({ ...prices, [a.code]: e.target.value })} onBlur={() => a.enabled && prices[a.code] !== undefined && setAddon(a, true)} />
+              </div>
+              <div className="flex items-center gap-2">
+                {a.enabled && a.expires_at ? (
+                  <Button size="sm" variant="secondary" onClick={() => revokeTrial(a)} disabled={act.busy} title="Revocar trial">
+                    <IconClock className="w-3.5 h-3.5" />
+                    Revocar
+                  </Button>
+                ) : (
+                  <Button size="sm" variant="secondary" onClick={() => startTrial(a, 14)} disabled={act.busy || !a.is_active} title="Activar trial de 14 días">
+                    <IconClock className="w-3.5 h-3.5" />
+                    Trial 14d
+                  </Button>
+                )}
               </div>
             </div>
           ))}
