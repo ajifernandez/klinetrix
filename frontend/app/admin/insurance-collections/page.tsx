@@ -41,6 +41,7 @@ export default function InsuranceCollectionsPage() {
   const registerSingle = () => act.run(async () => {
     await api('/clinic/insurance-collections', {
       method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         consultation_id: parseInt(formConsultation),
         insurer_id: formInsurer ? parseInt(formInsurer) : null,
@@ -63,6 +64,7 @@ export default function InsuranceCollectionsPage() {
     const items = batchItems.filter(i => i.consultation_id && i.amount)
     await api('/clinic/insurance-collections/batch', {
       method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         insurer_id: batchInsurer ? parseInt(batchInsurer) : null,
         collection_date: batchDate,
