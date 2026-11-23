@@ -1,5 +1,6 @@
 import './globals.css'
 import CookieBanner from '@/components/CookieBanner'
+import { ThemeProvider } from '@/lib/useTheme'
 import type { Metadata } from 'next'
 import { Inter } from 'next/font/google'
 
@@ -19,12 +20,14 @@ export default function RootLayout({
   children: React.ReactNode
 }) {
   return (
-    <html lang="en">
-      <body className={inter.className}>
-        <main className="min-h-screen bg-surface-50 text-surface-900">
+    <html lang="en" suppressHydrationWarning>
+      <body className={`${inter.className} bg-surface-50 text-surface-900 dark:bg-surface-900 dark:text-surface-100 transition-colors`}>
+        <ThemeProvider>
+          <main className="min-h-screen">
             {children}
-        </main>
-        <CookieBanner />
+          </main>
+          <CookieBanner />
+        </ThemeProvider>
       </body>
     </html>
   )

@@ -3,9 +3,10 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { IconStethoscope, IconLogOut, IconMenu, IconMask, IconAlertTriangle } from './icons'
+import { IconStethoscope, IconLogOut, IconMenu, IconMask, IconAlertTriangle, IconSun, IconMoon } from './icons'
 import { Button } from './components'
 import { useSession, can, logout } from '@/lib/session'
+import { useTheme } from '@/lib/useTheme'
 import { buildNav, guardFor, isActive } from '@/lib/nav'
 
 const ROLE_LABEL: Record<string, string> = {
@@ -40,6 +41,7 @@ function readImpersonation(): { impersonator: string; target: string } | null {
 export default function SidebarLayout({ children, title, subtitle, rightActions }: SidebarLayoutProps) {
   const pathname = usePathname() || ''
   const { session, loading } = useSession()
+  const { theme, toggle: toggleTheme } = useTheme()
   const [open, setOpen] = useState(true)
   const [mobile, setMobile] = useState(false)
   const sections = buildNav(session)
@@ -55,7 +57,7 @@ export default function SidebarLayout({ children, title, subtitle, rightActions 
   const needCard = !!b && !b.has_card && !locked && !b.is_free
 
   return (
-    <div className="min-h-screen bg-surface-50 flex">
+    <div className="min-h-screen bg-surface-50 dark:bg-surface-950 flex">
       {mobile && <div className="fixed inset-0 bg-surface-900/50 z-30 lg:hidden" onClick={() => setMobile(false)} />}
       <aside
         className={`${open ? 'w-64' : 'lg:w-20'} ${mobile ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'} fixed lg:static inset-y-0 left-0 z-40 w-64 bg-surface-900 text-white flex flex-col transition-all duration-200 flex-shrink-0`}
@@ -130,21 +132,29 @@ export default function SidebarLayout({ children, title, subtitle, rightActions 
       </aside>
 
       <div className="flex-1 flex flex-col min-w-0">
-        <header className="h-16 bg-white border-b border-surface-200 flex items-center justify-between px-4 sm:px-6 flex-shrink-0">
+        <header className="h-16 bg-white dark:bg-surface-900 border-b border-surface-200 dark:border-surface-700 flex items-center justify-between px-4 sm:px-6 flex-shrink-0">
           <div className="flex items-center gap-3 min-w-0">
-            <button className="lg:hidden p-2 -ml-2 text-surface-600" onClick={() => setMobile(true)} aria-label="Menú">
+            <button className="lg:hidden p-2 -ml-2 text-surface-600 dark:text-surface-300" onClick={() => setMobile(true)} aria-label="Menú">
               <IconMenu className="w-5 h-5" />
             </button>
             <div className="min-w-0">
-              <h1 className="text-lg font-semibold text-surface-900 truncate">{title}</h1>
-              {subtitle && <p className="text-xs text-surface-500 mt-0.5 truncate">{subtitle}</p>}
+              <h1 className="text-lg font-semibold text-surface-900 dark:text-surface-100 truncate">{title}</h1>
+              {subtitle && <p className="text-xs text-surface-500 dark:text-surface-400 mt-0.5 truncate">{subtitle}</p>}
             </div>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2">
             {rightActions}
             <button
+              onClick={toggleTheme}
+              className="flex items-center gap-2 px-3 py-2 text-sm text-surface-600 dark:text-surface-300 hover:text-surface-900 dark:hover:text-surface-100 hover:bg-surface-100 dark:hover:bg-surface-800 rounded-lg transition-colors"
+              title={theme === 'dark' ? 'Modo claro' : 'Modo oscuro'}
+              aria-label="Cambiar tema"
+            >
+              {theme === 'dark' ? <IconSun className="w-4 h-4" /> : <IconMoon className="w-4 h-4" />}
+            </button>
+            <button
               onClick={() => logout(!!imp)}
-              className="flex items-center gap-2 px-3 py-2 text-sm text-surface-600 hover:text-surface-900 hover:bg-surface-100 rounded-lg transition-colors"
+              className="flex items-center gap-2 px-3 py-2 text-sm text-surface-600 dark:text-surface-300 hover:text-surface-900 dark:hover:text-surface-100 hover:bg-surface-100 dark:hover:bg-surface-800 rounded-lg transition-colors"
             >
               <IconLogOut className="w-4 h-4" />
               <span className="hidden sm:inline">{imp ? 'Salir de la emulación' : 'Cerrar sesión'}</span>
@@ -153,11 +163,11 @@ export default function SidebarLayout({ children, title, subtitle, rightActions 
         </header>
 
         {imp && (
-          <div className="bg-warning-100 border-b border-warning-500/20 px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
+          <div className="bg-warning-100 dark:bg-warning-900/30 border-b border-warning-500/20 px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 text-sm min-w-0">
-              <IconMask className="w-5 h-5 text-warning-600 flex-shrink-0" />
-              <span className="font-medium text-warning-800">Emulación activa</span>
-              <span className="text-warning-700 truncate">
+              <IconMask className="w-5 h-5 text-warning-600 dark:text-warning-400 flex-shrink-0" />
+              <span className="font-medium text-warning-800 dark:text-warning-200">Emulación activa</span>
+              <span className="text-warning-700 dark:text-warning-300 truncate">
                 Actúas como <strong>{imp.target}</strong>
               </span>
             </div>
@@ -168,13 +178,13 @@ export default function SidebarLayout({ children, title, subtitle, rightActions 
         )}
 
         {b?.is_free && !onBilling && (
-          <div className="border-b border-brand-200 bg-brand-50 text-brand-800 px-4 sm:px-6 py-2.5 flex items-center justify-between gap-3 text-sm">
+          <div className="border-b border-brand-200 dark:border-brand-800 bg-brand-50 dark:bg-brand-900/30 text-brand-800 dark:text-brand-200 px-4 sm:px-6 py-2.5 flex items-center justify-between gap-3 text-sm">
             <span>Estás en el <strong>plan gratuito</strong> (límite de 2 facultativos y 2 usuarios administrativos). Cuando quieras más, pasa a un plan de pago.</span>
             <Link href="/admin/subscription"><Button size="sm">Ver planes</Button></Link>
           </div>
         )}
         {needCard && !onBilling && (
-          <div className={`border-b px-4 sm:px-6 py-2.5 flex items-center justify-between gap-3 text-sm ${trialDays !== null && trialDays <= 3 ? 'bg-danger-50 border-danger-200 text-danger-800' : 'bg-brand-50 border-brand-200 text-brand-800'}`}>
+          <div className={`border-b px-4 sm:px-6 py-2.5 flex items-center justify-between gap-3 text-sm ${trialDays !== null && trialDays <= 3 ? 'bg-danger-50 dark:bg-danger-900/30 border-danger-200 dark:border-danger-800 text-danger-800 dark:text-danger-200' : 'bg-brand-50 dark:bg-brand-900/30 border-brand-200 dark:border-brand-800 text-brand-800 dark:text-brand-200'}`}>
             <span>
               {trialDays !== null ? (trialDays > 0 ? `Te quedan ${trialDays} día(s) de prueba. ` : 'Tu prueba ha terminado. ') : ''}
               <strong>Añade la tarjeta de la clínica</strong> para activar la suscripción: es la que usaremos para cobrar el servicio.
@@ -186,12 +196,12 @@ export default function SidebarLayout({ children, title, subtitle, rightActions 
           {locked && !onBilling ? (
             <div className="max-w-lg mx-auto mt-16 text-center">
               <IconAlertTriangle className="w-10 h-10 text-danger-500 mx-auto" />
-              <h2 className="mt-4 text-lg font-semibold text-surface-900">La cuenta de la clínica está suspendida</h2>
-              <p className="mt-2 text-sm text-surface-600">{b?.suspension_reason || session?.clinic?.name + ': el servicio está suspendido por un pago pendiente.'}</p>
+              <h2 className="mt-4 text-lg font-semibold text-surface-900 dark:text-surface-100">La cuenta de la clínica está suspendida</h2>
+              <p className="mt-2 text-sm text-surface-600 dark:text-surface-400">{b?.suspension_reason || session?.clinic?.name + ': el servicio está suspendido por un pago pendiente.'}</p>
               {b ? (
                 <Link href="/admin/subscription"><Button className="mt-5">Actualizar tarjeta y pagar</Button></Link>
               ) : (
-                <p className="mt-3 text-sm text-surface-500">Contacta con el propietario de la clínica para regularizar el pago.</p>
+                <p className="mt-3 text-sm text-surface-500 dark:text-surface-400">Contacta con el propietario de la clínica para regularizar el pago.</p>
               )}
             </div>
           ) : allowed ? (
@@ -199,11 +209,11 @@ export default function SidebarLayout({ children, title, subtitle, rightActions 
           ) : (
             <div className="max-w-md mx-auto mt-16 text-center">
               <IconAlertTriangle className="w-10 h-10 text-warning-500 mx-auto" />
-              <h2 className="mt-4 text-lg font-semibold text-surface-900">No tienes acceso a esta sección</h2>
-              <p className="mt-1 text-sm text-surface-500">
+              <h2 className="mt-4 text-lg font-semibold text-surface-900 dark:text-surface-100">No tienes acceso a esta sección</h2>
+              <p className="mt-1 text-sm text-surface-500 dark:text-surface-400">
                 Tu rol no incluye este módulo{guard?.addon ? ' o tu clínica no tiene contratado el add-on' : ''}.
               </p>
-              <Link href={session?.home || '/'} className="inline-block mt-5 text-sm text-brand-600 hover:underline">
+              <Link href={session?.home || '/'} className="inline-block mt-5 text-sm text-brand-600 dark:text-brand-400 hover:underline">
                 Volver al inicio
               </Link>
             </div>

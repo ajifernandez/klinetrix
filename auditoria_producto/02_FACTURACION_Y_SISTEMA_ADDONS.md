@@ -93,6 +93,14 @@
 
 **Archivos modificados:** `backend/app/api/signup.py` (signup con trial), `backend/app/services/saas_billing.py` (expiración, ya existía).
 
+#### 🟢 Medio: Add-ons no disponibles durante trial ✅ RESUELTO (P2-20)
+
+**Estado anterior:** Durante los 14 días de trial, las clínicas no podían probar los add-ons (videoconsulta, WhatsApp, portal del paciente, etc.) porque `require_addon()` devolvía 402. El cliente no veía el valor completo del producto, lo que reducía la conversión a pago.
+
+**Solución implementada:** `permissions.py` ahora detecta `clinic.status == "trial"` y bypass del gating de add-ons. Las clínicas en trial tienen acceso a TODOS los add-ons activos del catálogo. Al expirar el trial, el gating funciona normalmente según los add-ons contratados.
+
+**Archivos modificados:** `backend/app/core/permissions.py` (`_clinic_is_in_trial()`, `clinic_has_addon()`, `enabled_addons()`, `require_addon()`).
+
 #### 🟢 Medio: IVA fijo en issuer
 
 **Archivo:** `services/saas_billing.py:75-77`

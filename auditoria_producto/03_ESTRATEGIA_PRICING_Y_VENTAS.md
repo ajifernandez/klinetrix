@@ -189,6 +189,8 @@ Add-ons (WhatsApp, etc.)
 17. ✅ **Soporte visible en landing** — P2-14: Email, teléfono y chat en vivo
 18. ✅ **Importación CSV de datos** — P2-15: Pacientes y consultas con plantillas
 19. ✅ **Documentación de onboarding** — P2-16: Guía de 10 pasos
+20. ✅ **Modo oscuro** — P2-19: Toggle en header, todos los componentes UI con variantes oscuras
+21. ✅ **Add-ons en trial** — P2-20: bypass de gating para clínicas en trial, acceso completo a todos los add-ons
 
 ### P2/P3 — Siguientes pasos
 
@@ -197,6 +199,8 @@ Add-ons (WhatsApp, etc.)
 - **API pública** — para integraciones con otros sistemas
 - ✅ **Configurar STRIPE_WEBHOOK_SECRET** — P2-17: webhook signing secret configurado en `.env`
 - ✅ **Dashboard de Analytics SaaS** — P2-18: visibilidad total de negocio (MRR, churn, trial conversion, plan distribution)
+- ✅ **Modo oscuro en el frontend** — P2-19: experiencia completa para guardias nocturnas
+- ✅ **Add-ons disponibles durante trial** — P2-20: las clínicas en trial prueban todos los add-ons sin gating
 
 ---
 

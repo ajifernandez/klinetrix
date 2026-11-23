@@ -23,8 +23,8 @@ export function Button({
 
   const variantClasses: Record<ButtonVariant, string> = {
     primary: 'bg-brand-600 text-white hover:bg-brand-700 focus:ring-brand-500',
-    secondary: 'bg-white text-surface-700 border border-surface-300 hover:bg-surface-50 focus:ring-brand-500',
-    ghost: 'text-surface-600 hover:bg-surface-100 hover:text-surface-900 focus:ring-surface-500',
+    secondary: 'bg-white dark:bg-surface-800 text-surface-700 dark:text-surface-200 border border-surface-300 dark:border-surface-600 hover:bg-surface-50 dark:hover:bg-surface-700 focus:ring-brand-500',
+    ghost: 'text-surface-600 dark:text-surface-300 hover:bg-surface-100 dark:hover:bg-surface-700 hover:text-surface-900 dark:hover:text-surface-100 focus:ring-surface-500',
     danger: 'bg-danger-600 text-white hover:bg-danger-700 focus:ring-danger-500',
     success: 'bg-success-600 text-white hover:bg-success-700 focus:ring-success-500',
   }
@@ -57,11 +57,11 @@ interface BadgeProps {
 
 export function Badge({ variant = 'neutral', children, className = '' }: BadgeProps) {
   const variantClasses: Record<BadgeVariant, string> = {
-    success: 'bg-success-50 text-success-700 ring-success-600/20',
-    warning: 'bg-warning-50 text-warning-700 ring-warning-600/20',
-    danger: 'bg-danger-50 text-danger-700 ring-danger-600/20',
-    info: 'bg-brand-50 text-brand-700 ring-brand-600/20',
-    neutral: 'bg-surface-100 text-surface-700 ring-surface-500/10',
+    success: 'bg-success-50 dark:bg-success-900/30 text-success-700 dark:text-success-300 ring-success-600/20 dark:ring-success-500/20',
+    warning: 'bg-warning-50 dark:bg-warning-900/30 text-warning-700 dark:text-warning-300 ring-warning-600/20 dark:ring-warning-500/20',
+    danger: 'bg-danger-50 dark:bg-danger-900/30 text-danger-700 dark:text-danger-300 ring-danger-600/20 dark:ring-danger-500/20',
+    info: 'bg-brand-50 dark:bg-brand-900/30 text-brand-700 dark:text-brand-300 ring-brand-600/20 dark:ring-brand-500/20',
+    neutral: 'bg-surface-100 dark:bg-surface-700 text-surface-700 dark:text-surface-300 ring-surface-500/10 dark:ring-surface-500/20',
   }
 
   return (
@@ -83,7 +83,7 @@ interface CardProps {
 
 export function Card({ children, className = '', padding = true }: CardProps) {
   return (
-    <div className={`bg-white rounded-xl border border-surface-200 shadow-sm ${padding ? 'p-6' : ''} ${className}`}>
+    <div className={`bg-white dark:bg-surface-800 rounded-xl border border-surface-200 dark:border-surface-700 shadow-sm ${padding ? 'p-6' : ''} ${className}`}>
       {children}
     </div>
   )
@@ -111,8 +111,8 @@ export function StatCard({ label, value, icon, trend, color = 'brand' }: StatCar
     <Card>
       <div className="flex items-start justify-between">
         <div>
-          <p className="text-sm text-surface-500">{label}</p>
-          <p className="text-2xl font-semibold text-surface-900 mt-1">{value}</p>
+          <p className="text-sm text-surface-500 dark:text-surface-400">{label}</p>
+          <p className="text-2xl font-semibold text-surface-900 dark:text-surface-100 mt-1">{value}</p>
           {trend && (
             <p className={`text-xs mt-2 ${colorMap[color].trend}`}>
               {trend.value > 0 ? '↑ ' : trend.value < 0 ? '↓ ' : ''}{trend.label}
@@ -141,10 +141,10 @@ interface AlertProps {
 
 export function Alert({ variant = 'info', children, className = '' }: AlertProps) {
   const variantClasses: Record<AlertVariant, string> = {
-    info: 'bg-brand-50 border-brand-200 text-brand-800',
-    success: 'bg-success-50 border-success-200 text-success-800',
-    warning: 'bg-warning-50 border-warning-200 text-warning-800',
-    error: 'bg-danger-50 border-danger-200 text-danger-800',
+    info: 'bg-brand-50 dark:bg-brand-900/30 border-brand-200 dark:border-brand-800 text-brand-800 dark:text-brand-200',
+    success: 'bg-success-50 dark:bg-success-900/30 border-success-200 dark:border-success-800 text-success-800 dark:text-success-200',
+    warning: 'bg-warning-50 dark:bg-warning-900/30 border-warning-200 dark:border-warning-800 text-warning-800 dark:text-warning-200',
+    error: 'bg-danger-50 dark:bg-danger-900/30 border-danger-200 dark:border-danger-800 text-danger-800 dark:text-danger-200',
   }
 
   return (
@@ -165,18 +165,18 @@ export function Input({ label, error, className = '', ...props }: InputProps) {
   return (
     <div className="w-full">
       {label && (
-        <label className="block text-sm font-medium text-surface-700 mb-1.5">
+        <label className="block text-sm font-medium text-surface-700 dark:text-surface-300 mb-1.5">
           {label}
         </label>
       )}
       <input
-        className={`w-full px-3 py-2 border rounded-lg text-sm bg-white transition-colors focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500 ${
-          error ? 'border-danger-300' : 'border-surface-300'
+        className={`w-full px-3 py-2 border rounded-lg text-sm bg-white dark:bg-surface-900 text-surface-900 dark:text-surface-100 transition-colors focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500 ${
+          error ? 'border-danger-300 dark:border-danger-700' : 'border-surface-300 dark:border-surface-600'
         } ${className}`}
         {...props}
       />
       {error && (
-        <p className="mt-1 text-xs text-danger-600">{error}</p>
+        <p className="mt-1 text-xs text-danger-600 dark:text-danger-400">{error}</p>
       )}
     </div>
   )
@@ -194,13 +194,13 @@ export function Select({ label, options, error, className = '', ...props }: Sele
   return (
     <div className="w-full">
       {label && (
-        <label className="block text-sm font-medium text-surface-700 mb-1.5">
+        <label className="block text-sm font-medium text-surface-700 dark:text-surface-300 mb-1.5">
           {label}
         </label>
       )}
       <select
-        className={`w-full px-3 py-2 border rounded-lg text-sm bg-white transition-colors focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500 ${
-          error ? 'border-danger-300' : 'border-surface-300'
+        className={`w-full px-3 py-2 border rounded-lg text-sm bg-white dark:bg-surface-900 text-surface-900 dark:text-surface-100 transition-colors focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500 ${
+          error ? 'border-danger-300 dark:border-danger-700' : 'border-surface-300 dark:border-surface-600'
         } ${className}`}
         {...props}
       >
@@ -228,18 +228,18 @@ export function Textarea({ label, error, className = '', ...props }: TextareaPro
   return (
     <div className="w-full">
       {label && (
-        <label className="block text-sm font-medium text-surface-700 mb-1.5">
+        <label className="block text-sm font-medium text-surface-700 dark:text-surface-300 mb-1.5">
           {label}
         </label>
       )}
       <textarea
-        className={`w-full px-3 py-2 border rounded-lg text-sm bg-white transition-colors focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500 ${
-          error ? 'border-danger-300' : 'border-surface-300'
+        className={`w-full px-3 py-2 border rounded-lg text-sm bg-white dark:bg-surface-900 text-surface-900 dark:text-surface-100 transition-colors focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500 ${
+          error ? 'border-danger-300 dark:border-danger-700' : 'border-surface-300 dark:border-surface-600'
         } ${className}`}
         {...props}
       />
       {error && (
-        <p className="mt-1 text-xs text-danger-600">{error}</p>
+        <p className="mt-1 text-xs text-danger-600 dark:text-danger-400">{error}</p>
       )}
     </div>
   )
@@ -256,14 +256,14 @@ interface EmptyStateProps {
 export function EmptyState({ title, description, action }: EmptyStateProps) {
   return (
     <div className="flex flex-col items-center justify-center py-12 text-center">
-      <div className="w-12 h-12 rounded-full bg-surface-100 flex items-center justify-center mb-4">
-        <svg className="w-6 h-6 text-surface-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
+      <div className="w-12 h-12 rounded-full bg-surface-100 dark:bg-surface-700 flex items-center justify-center mb-4">
+        <svg className="w-6 h-6 text-surface-400 dark:text-surface-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
           <circle cx="12" cy="12" r="10" />
           <line x1="8" y1="12" x2="16" y2="12" />
         </svg>
       </div>
-      <h3 className="text-sm font-medium text-surface-900">{title}</h3>
-      {description && <p className="text-sm text-surface-500 mt-1">{description}</p>}
+      <h3 className="text-sm font-medium text-surface-900 dark:text-surface-100">{title}</h3>
+      {description && <p className="text-sm text-surface-500 dark:text-surface-400 mt-1">{description}</p>}
       {action && <div className="mt-4">{action}</div>}
     </div>
   )
@@ -290,12 +290,12 @@ export function ProgressBar({ value, max, color = 'success', showLabel = true }:
   return (
     <div className="w-full">
       {showLabel && (
-        <div className="flex justify-between text-xs text-surface-500 mb-1">
+        <div className="flex justify-between text-xs text-surface-500 dark:text-surface-400 mb-1">
           <span>{value} / {max}</span>
           <span>{Math.round(percentage)}%</span>
         </div>
       )}
-      <div className="w-full bg-surface-200 rounded-full h-2">
+      <div className="w-full bg-surface-200 dark:bg-surface-700 rounded-full h-2">
         <div
           className={`h-2 rounded-full transition-all ${colorClasses[color]}`}
           style={{ width: `${percentage}%` }}
@@ -330,15 +330,15 @@ export function Modal({ open, onClose, title, children, size = 'md' }: ModalProp
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center" role="dialog" aria-modal="true">
       <div
-        className="fixed inset-0 bg-surface-900/60 backdrop-blur-sm transition-opacity"
+        className="fixed inset-0 bg-surface-900/60 dark:bg-black/70 backdrop-blur-sm transition-opacity"
         onClick={onClose}
       />
-      <div className={`relative bg-white rounded-xl shadow-2xl border border-surface-200 w-full ${MODAL_SIZES[size]} mx-4 max-h-[90vh] flex flex-col`}>
-        <div className="flex items-center justify-between px-6 py-4 border-b border-surface-200">
-          <h2 className="text-base font-semibold text-surface-900">{title}</h2>
+      <div className={`relative bg-white dark:bg-surface-800 rounded-xl shadow-2xl border border-surface-200 dark:border-surface-700 w-full ${MODAL_SIZES[size]} mx-4 max-h-[90vh] flex flex-col`}>
+        <div className="flex items-center justify-between px-6 py-4 border-b border-surface-200 dark:border-surface-700">
+          <h2 className="text-base font-semibold text-surface-900 dark:text-surface-100">{title}</h2>
           <button
             onClick={onClose}
-            className="text-surface-400 hover:text-surface-600 transition-colors p-1 rounded-md hover:bg-surface-100"
+            className="text-surface-400 hover:text-surface-600 dark:hover:text-surface-200 transition-colors p-1 rounded-md hover:bg-surface-100 dark:hover:bg-surface-700"
           >
             <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
               <line x1="18" y1="6" x2="6" y2="18" />
@@ -356,7 +356,7 @@ export function Modal({ open, onClose, title, children, size = 'md' }: ModalProp
 
 export function Spinner({ label }: { label?: string }) {
   return (
-    <div className="flex items-center justify-center gap-3 py-12 text-sm text-surface-500">
+    <div className="flex items-center justify-center gap-3 py-12 text-sm text-surface-500 dark:text-surface-400">
       <div className="animate-spin rounded-full h-5 w-5 border-2 border-brand-600 border-t-transparent" />
       {label}
     </div>
@@ -374,7 +374,7 @@ export function Toggle({ checked, onChange, disabled, label }: { checked: boolea
       aria-label={label}
       disabled={disabled}
       onClick={() => onChange(!checked)}
-      className={`relative inline-flex h-6 w-11 flex-shrink-0 rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2 disabled:opacity-50 ${checked ? 'bg-brand-600' : 'bg-surface-300'}`}
+      className={`relative inline-flex h-6 w-11 flex-shrink-0 rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2 dark:focus:ring-offset-surface-800 disabled:opacity-50 ${checked ? 'bg-brand-600' : 'bg-surface-300 dark:bg-surface-600'}`}
     >
       <span className={`inline-block h-5 w-5 mt-0.5 rounded-full bg-white shadow transition-transform ${checked ? 'translate-x-[22px]' : 'translate-x-0.5'}`} />
     </button>
@@ -390,11 +390,11 @@ export function Table({ head, children, empty }: { head: (string | { label: stri
     <div className="overflow-x-auto">
       <table className="w-full text-sm">
         <thead>
-          <tr className="border-b border-surface-200">
+          <tr className="border-b border-surface-200 dark:border-surface-700">
             {head.map((h, i) => {
               const o = typeof h === 'string' ? { label: h } : h
               return (
-                <th key={i} className={`py-3 px-4 font-medium text-surface-500 ${(o as any).right ? 'text-right' : (o as any).center ? 'text-center' : 'text-left'}`}>
+                <th key={i} className={`py-3 px-4 font-medium text-surface-500 dark:text-surface-400 ${(o as any).right ? 'text-right' : (o as any).center ? 'text-center' : 'text-left'}`}>
                   {o.label}
                 </th>
               )
@@ -408,10 +408,10 @@ export function Table({ head, children, empty }: { head: (string | { label: stri
 }
 
 export const Tr = ({ children, onClick }: { children: React.ReactNode; onClick?: () => void }) => (
-  <tr onClick={onClick} className={`border-b border-surface-100 hover:bg-surface-50 ${onClick ? 'cursor-pointer' : ''}`}>{children}</tr>
+  <tr onClick={onClick} className={`border-b border-surface-100 dark:border-surface-700 hover:bg-surface-50 dark:hover:bg-surface-700/50 ${onClick ? 'cursor-pointer' : ''}`}>{children}</tr>
 )
 export const Td = ({ children, right, center, className = '' }: { children?: React.ReactNode; right?: boolean; center?: boolean; className?: string }) => (
-  <td className={`py-3 px-4 text-surface-700 ${right ? 'text-right' : center ? 'text-center' : ''} ${className}`}>{children}</td>
+  <td className={`py-3 px-4 text-surface-700 dark:text-surface-300 ${right ? 'text-right' : center ? 'text-center' : ''} ${className}`}>{children}</td>
 )
 
 // ─── Status badges (shared vocabulary across all screens) ──────────────────
