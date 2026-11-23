@@ -153,107 +153,6 @@ function getTimeAgo(iso: string) {
   return `hace ${Math.floor(seconds / 86400)} días`
 }
 
-/** Render form fields grouped by layout type for grid display */
-function renderFormFields(fields: NoteField[], createForm: Record<string, string>, setCreateForm: (val: Record<string, string>) => void) {
-  // Group consecutive fields with the same layout type
-  const groups: NoteField[][] = []
-  let currentGroup: NoteField[] = []
-  let currentLayout: string = ''
-
-  for (const field of fields) {
-    const layout = field.layout || 'full'
-    if (layout === 'full') {
-      // Flush any pending group
-      if (currentGroup.length > 0) {
-        groups.push(currentGroup)
-        currentGroup = []
-        currentLayout = ''
-      }
-      groups.push([field])
-    } else {
-      if (layout !== currentLayout && currentGroup.length > 0) {
-        groups.push(currentGroup)
-        currentGroup = []
-        currentLayout = layout
-      }
-      currentLayout = layout
-      currentGroup.push(field)
-    }
-  }
-  if (currentGroup.length > 0) {
-    groups.push(currentGroup)
-  }
-
-  return (
-    <div className="space-y-4">
-      {groups.map((group, gi) => {
-        const first = group[0]
-        const layout = first.layout || 'full'
-        const isRow = layout !== 'full'
-        const colSpan = layout === 'half' ? 2 : 3
-
-        if (isRow) {
-          return (
-            <div key={gi} className={`grid grid-cols-1 md:grid-cols-${colSpan} gap-4`}>
-              {group.map((field) => {
-                const value = createForm[field.field] || ''
-                const isTextarea = field.type === 'textarea'
-                return (
-                  <div key={field.field}>
-                    <label className="block text-sm font-medium text-surface-700 mb-1">
-                      {field.label} {field.required && <span className="text-danger-500">*</span>}
-                    </label>
-                    {isTextarea ? (
-                      <Textarea
-                        placeholder={`Describe ${field.label.toLowerCase()}...`}
-                        value={value}
-                        onChange={(e) => setCreateForm({ ...createForm, [field.field]: e.target.value })}
-                        rows={2}
-                      />
-                    ) : (
-                      <Input
-                        placeholder={field.field === 'vitals' ? 'TA: 120/80, FC: 72, T: 36.5°C...' : `Ej: ${field.label}...`}
-                        value={value}
-                        onChange={(e) => setCreateForm({ ...createForm, [field.field]: e.target.value })}
-                      />
-                    )}
-                  </div>
-                )
-              })}
-            </div>
-          )
-        } else {
-          // Full width field
-          const field = first
-          const value = createForm[field.field] || ''
-          const isTextarea = field.type === 'textarea'
-          return (
-            <div key={gi}>
-              <label className="block text-sm font-medium text-surface-700 mb-1">
-                {field.label} {field.required && <span className="text-danger-500">*</span>}
-              </label>
-              {isTextarea ? (
-                <Textarea
-                  placeholder={`Describe ${field.label.toLowerCase()}...`}
-                  value={value}
-                  onChange={(e) => setCreateForm({ ...createForm, [field.field]: e.target.value })}
-                  rows={field.field === 'chief_complaint' ? 2 : 3}
-                />
-              ) : (
-                <Input
-                  placeholder={field.field === 'vitals' ? 'TA: 120/80, FC: 72, T: 36.5°C...' : `Ej: ${field.label}...`}
-                  value={value}
-                  onChange={(e) => setCreateForm({ ...createForm, [field.field]: e.target.value })}
-                />
-              )}
-            </div>
-          )
-        }
-      })}
-    </div>
-  )
-}
-
 export default function DoctorPatientDetailPage() {
   const router = useRouter()
   const params = useParams()
@@ -783,8 +682,66 @@ export default function DoctorPatientDetailPage() {
                 </div>
               )}
 
-              {/* Dynamic form fields with grid layout based on layout_config */}
-              {renderFormFields(layoutConfig.note_fields, createForm, setCreateForm)}
+              <div className="space-y-4">
+                {/* Dynamic form fields grouped by layout */}
+                {(() => {
+                  const groups: NoteField[][] = []
+                  let cur: NoteField[] = []
+                  let curL = ''
+                  for (const f of layoutConfig.note_fields) {
+                    const l = f.layout || 'full'
+                    if (l === 'full') {
+                      if (cur.length) { groups.push(cur); cur = []; curL = '' }
+                      groups.push([f])
+                    } else {
+                      if (l !== curL && cur.length) { groups.push(cur); cur = []; curL = l }
+                      curL = l
+                      cur.push(f)
+                    }
+                  }
+                  if (cur.length) groups.push(cur)
+                  return groups.map((grp, gi) => {
+                    const first = grp[0]
+                    const l = first.layout || 'full'
+                    const cols = l === 'half' ? 2 : 3
+                    if (l !== 'full') {
+                      return (
+                        <div key={gi} className={`grid grid-cols-1 md:grid-cols-${cols} gap-4`}>
+                          {grp.map((field) => {
+                            const value = createForm[field.field as keyof typeof createForm] as string || ''
+                            return (
+                              <div key={field.field}>
+                                <label className="block text-sm font-medium text-surface-700 mb-1">
+                                  {field.label} {field.required && <span className="text-danger-500">*</span>}
+                                </label>
+                                {field.type === 'textarea' ? (
+                                  <Textarea placeholder={`Describe ${field.label.toLowerCase()}...`} value={value} onChange={(e) => setCreateForm({ ...createForm, [field.field]: e.target.value })} rows={2} />
+                                ) : (
+                                  <Input placeholder={field.field === 'vitals' ? 'TA: 120/80, FC: 72, T: 36.5°C...' : `Ej: ${field.label}...`} value={value} onChange={(e) => setCreateForm({ ...createForm, [field.field]: e.target.value })} />
+                                )}
+                              </div>
+                            )
+                          })}
+                        </div>
+                      )
+                    } else {
+                      const field = first
+                      const value = createForm[field.field as keyof typeof createForm] as string || ''
+                      return (
+                        <div key={gi}>
+                          <label className="block text-sm font-medium text-surface-700 mb-1">
+                            {field.label} {field.required && <span className="text-danger-500">*</span>}
+                          </label>
+                          {field.type === 'textarea' ? (
+                            <Textarea placeholder={`Describe ${field.label.toLowerCase()}...`} value={value} onChange={(e) => setCreateForm({ ...createForm, [field.field]: e.target.value })} rows={field.field === 'chief_complaint' ? 2 : 3} />
+                          ) : (
+                            <Input placeholder={field.field === 'vitals' ? 'TA: 120/80, FC: 72, T: 36.5°C...' : `Ej: ${field.label}...`} value={value} onChange={(e) => setCreateForm({ ...createForm, [field.field]: e.target.value })} />
+                          )}
+                        </div>
+                      )
+                    }
+                  })
+                })()}
                 {/* ICD-9 always available */}
                 <div>
                   <label className="block text-sm font-medium text-surface-700 mb-1">Código ICD-9</label>
