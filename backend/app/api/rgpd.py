@@ -260,6 +260,38 @@ def get_patient_consents(
     ]
 
 
+@router.get("/consent/{patient_id}/check")
+def check_consent(
+    patient_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Check if a patient has active data_processing consent. Returns consent status and details."""
+    patient = ensure_same_clinic(db.query(Patient).filter(Patient.id == patient_id).first(), current_user)
+
+    consent = (
+        db.query(PatientConsent)
+        .filter(
+            PatientConsent.patient_id == patient_id,
+            PatientConsent.consent_type == "data_processing",
+            PatientConsent.is_active.is_(True),
+        )
+        .order_by(PatientConsent.consented_at.desc())
+        .first()
+    )
+
+    return {
+        "patient_id": patient_id,
+        "has_consent": consent is not None,
+        "consent": {
+            "id": consent.id,
+            "version": consent.version,
+            "consented_at": consent.consented_at.isoformat() if consent and consent.consented_at else None,
+            "signed": bool(consent.signature) if consent else False,
+        } if consent else None,
+    }
+
+
 # --- Data Export (Portability) ---
 
 @router.get("/export/{patient_id}")

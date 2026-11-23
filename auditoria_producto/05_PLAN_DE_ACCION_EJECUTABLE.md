@@ -1,6 +1,6 @@
 # PLAN DE ACCIÓN EJECUTABLE
 
-**Fecha:** 23 de noviembre de 2026
+**Fecha:** 23 de noviembre de 2026 (actualizado post-P2-24, 35 tareas completadas)
 
 ---
 
@@ -632,8 +632,8 @@
 |-----------|--------|-----------------|---------|--------|
 | P0 | 5 tareas | ~10-14 horas | Demo comercial viable | ✅ 5/5 completadas |
 | P1 | 6 tareas | ~13-18 horas | Capacidad de cobrar | ✅ 6/6 completadas |
-| P2 | 19 tareas | ~30-36 horas | Crecimiento, retención, escalabilidad, catálogo completo, protección anti-bot, conversión de trial, transparencia de consumo, soporte visible, migración de datos, onboarding, webhook Stripe, dashboard SaaS y modo oscuro | ✅ 19/19 completadas |
-| **Total** | **30 tareas** | **~54-72 horas** | **Producto comercialmente viable, listo para producción con onboarding autónomo, visibilidad total de negocio y experiencia de usuario completa** | ✅ **30/30 completadas** |
+| P2 | 24 tareas | ~38-48 horas | Crecimiento, retención, escalabilidad, catálogo completo, protección anti-bot, conversión de trial, transparencia de consumo, soporte visible, migración de datos, onboarding, webhook Stripe, dashboard SaaS, modo oscuro, emails profesionales, panel de soporte, audit log mejorado y consentimiento explícito | ✅ 24/24 completadas |
+| **Total** | **35 tareas** | **~62-90 horas** | **Producto comercialmente viable, listo para producción con onboarding autónomo, visibilidad total de negocio, experiencia de usuario completa, soporte integrado, cumplimiento RGPD reforzado y emails profesionales** | ✅ **35/35 completadas** |
 
 ---
 
@@ -641,7 +641,7 @@
 
 1. ✅ **Semana 1:** P0-1 a P0-5 (landing, Stripe, seed, email, video) → Demo viable
 2. ✅ **Semana 2:** P1-1 a P1-6 (gating, webhook, scheduler, upgrade, trial, emails) → Cobro viable
-3. ✅ **Semana 3:** P2-1 a P2-18 (seguridad, RGPD, tracking, pagos paciente, analytics, precios, Redis, catálogo add-ons, CAPTCHA, trial reminders, addon_usage UI, soporte visible, import CSV, onboarding docs, dashboard SaaS) → Producto maduro, escalable, protegido, con onboarding autónomo y visibilidad total de negocio
+3. ✅ **Semana 3:** P2-1 a P2-24 (seguridad, RGPD, tracking, pagos paciente, analytics, precios, Redis, catálogo add-ons, CAPTCHA, trial reminders, addon_usage UI, soporte visible, import CSV, onboarding docs, dashboard SaaS, modo oscuro, emails profesionales, panel de soporte, audit log mejorado, consentimiento explícito) → Producto maduro, escalable, protegido, con onboarding autónomo, visibilidad total de negocio, soporte integrado y cumplimiento RGPD reforzado
 4. ✅ **Post-plan:** P2-17 (configurar STRIPE_WEBHOOK_SECRET real en Stripe dashboard) → Webhook funcional en producción
 
 ---
@@ -1136,6 +1136,24 @@ Cada tarjeta tiene icono SVG inline, hover con borde azul y sombra, y diseño re
 
 ---
 
+## P2-24: Consentimiento explícito antes de tratamiento ✅ IMPLEMENTADO
+
+**Impacto:** El modelo `PatientConsent` existía y se creaba al hacer la primera consulta, pero no había validación de que el consentimiento existiera antes de crear registros clínicos. Esto era un riesgo legal: se podían crear historias clínicas sin consentimiento activo del paciente.
+**Archivos:** `backend/app/api/doctor.py`, `backend/app/api/rgpd.py`
+
+**Lo implementado:**
+
+1. **Validación en `create_patient_record`** (`doctor.py`) — antes de crear un `ClinicalRecord`, se verifica que exista un `PatientConsent` activo de tipo `data_processing`. Si no existe, devuelve 403 con mensaje claro indicando que se necesita consentimiento.
+
+2. **Endpoint `GET /rgpd/consent/{patient_id}/check`** (`rgpd.py`) — retorna el estado del consentimiento del paciente: `has_consent` (booleano), versión, fecha de consentimiento y si tiene firma. Permite al frontend verificar antes de intentar crear un registro.
+
+**Comportamiento:**
+- Si el paciente ya dio consentimiento en la primera consulta (`accept_privacy=True`), los registros clínicos se crean sin problema.
+- Si alguien intenta crear un registro sin consentimiento, la API devuelve 403 con instrucciones claras.
+- El consentimiento se puede registrar vía `POST /rgpd/consent/{patient_id}` (endpoint existente).
+
+---
+
 ## PRÓXIMOS PASOS (fuera del plan original)
 
 Los siguientes items se han identificado como mejoras post-plan que no bloquean demos ni ventas:
@@ -1154,3 +1172,15 @@ Los siguientes items se han identificado como mejoras post-plan que no bloquean 
 | P2 | ✅ Templates de emails profesionales — P2-21: 10 templates con branding, tablas HTML, botones CTA | Percepción de calidad |
 | P2 | ✅ Panel de soporte integrado — P2-22: sistema de tickets con API, UI clínica y panel superadmin | Soporte escalable |
 | P2 | ✅ Audit log mejorado — P2-23: filtros avanzados en API, UI modernizada con stats y filtros dinámicos | Cumplimiento RGPD |
+| P2 | ✅ Consentimiento explícito — P2-24: validación antes de crear historia clínica + endpoint de check | Blindaje legal |
+
+### Mejoras futuras (no bloquean demos ni ventas)
+
+| Prioridad | Tarea | Impacto |
+|-----------|-------|---------|
+| P2 | Programa de referral — incentivar a clientes satisfechos con meses gratis | Crecimiento orgánico |
+| P2 | Blog + SEO — contenido para inbound orgánico | Adquisición de tráfico |
+| P2 | API pública — para integraciones con farmacias y laboratorios | Ecosistema de partners |
+| P2 | Retry con backoff exponencial — mejorar reintento de pagos (1d, 3d, 7d, 14d) | Reducir churn por fallos temporales |
+| P3 | Backups automáticos de PostgreSQL — pg_dump diario con retención | Protección de datos |
+| P3 | Stripe Tax — cálculo automático de IVA por país | Expansión internacional |

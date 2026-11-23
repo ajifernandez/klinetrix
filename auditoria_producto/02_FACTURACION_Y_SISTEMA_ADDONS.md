@@ -1,6 +1,6 @@
 # FACTURACIÓN Y SISTEMA DE ADD-ONS
 
-**Fecha:** 23 de noviembre de 2026
+**Fecha:** 23 de noviembre de 2026 (actualizado post-P2-24, 35 tareas completadas)
 
 ---
 
@@ -308,4 +308,4 @@ Idempotencia en RedisStore (P2-9), verificación de signature con `STRIPE_WEBHOO
 | Medio | 2 | IVA fijo, idempotency key, gating parcial (online_booking) |
 | Bajo | 1 | `patient_invoicing` sin gating (0€, intencional) |
 
-**Nota:** El hallazgo "9 add-ons sin gating" se ha reevaluado. De los 9, 6 tienen gating a nivel de router con defensa en profundidad: `patient_portal`, `lab_integration`, `medical_imaging`, `whatsapp_reminders` (P1-1) y `calendar_sync`, `fhir_export` (P2-10). La pasarela de pago para pacientes se ha implementado con P2-6 (Stripe Payment Links). La idempotencia del webhook Stripe ahora usa RedisStore (P2-9).
+**Nota:** El hallazgo "9 add-ons sin gating" se ha reevaluado. De los 9, 6 tienen gating a nivel de router con defensa en profundidad: `patient_portal`, `lab_integration`, `medical_imaging`, `whatsapp_reminders` (P1-1) y `calendar_sync`, `fhir_export` (P2-10). La pasarela de pago para pacientes se ha implementado con P2-6 (Stripe Payment Links). La idempotencia del webhook Stripe ahora usa RedisStore (P2-9). P2-20 permite que las clínicas en trial accedan a TODOS los add-ons sin gating para maximizar la experiencia de prueba. P2-21 reemplaza los emails inline básicos por 10 templates profesionales con branding consistente.

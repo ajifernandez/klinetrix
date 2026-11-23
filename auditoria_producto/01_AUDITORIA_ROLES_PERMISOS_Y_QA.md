@@ -236,8 +236,8 @@ El webhook busca `PatientInvoice` por ID sin verificar que pertenece a una clín
 | Severidad | Cantidad | Items clave |
 |-----------|----------|-------------|
 | Crítico | 1 | Endpoints sin protección de permisos |
-| Alto | 2 | IDOR potencial, email templates rotos ✅ (P1-6) |
-| Medio | 4 | `is_medical_professional` bypass, password token sin hash, impersonation audit, run_billing sin cron ✅ (P1-3) |
+| Alto | 1 | IDOR potencial |
+| Medio | 3 | `is_medical_professional` bypass, password token sin hash, impersonation audit |
 | Bajo | 3 | Login duplicados en frontend, `and False` en signup, webhook sin tenant check |
 
-**Nota:** Los hallazgos "Login sin rate limiting" (Alto), "OpenAPI expuesto" (Alto) y "Signup sin CAPTCHA" se han resuelto con P2-1, P2-2 y P2-11. La cantidad de hallazgos altos activos baja de 4 a 1 (IDOR potencial). P2-9 (RedisStore) ha resuelto la limitación de datos en memoria para rate limiting, tokens RGPD e idempotencia de webhooks. P2-10 ha completado el catálogo de add-ons con routers dedicados para `calendar_sync` y `fhir_export` con gating a nivel de router. P2-11 añade Cloudflare Turnstile invisible al signup con fallback automático a honeypot + rate limiting si Turnstile no está configurado.
+**Nota:** Los hallazgos "Login sin rate limiting" (Alto), "OpenAPI expuesto" (Alto), "email templates rotos" (Alto) y "run_billing sin cron" (Medio) se han resuelto con P2-1, P2-2, P1-6 y P1-3. La cantidad de hallazgos altos activos baja de 4 a 1 (IDOR potencial). P2-9 (RedisStore) ha resuelto la limitación de datos en memoria para rate limiting, tokens RGPD e idempotencia de webhooks. P2-10 ha completado el catálogo de add-ons con routers dedicados para `calendar_sync` y `fhir_export` con gating a nivel de router. P2-11 añade Cloudflare Turnstile invisible al signup con fallback automático a honeypot + rate limiting si Turnstile no está configurado. P2-23 ha mejorado el audit log con filtros por acción, recurso y fecha, y una UI modernizada con stats. P2-24 añade validación obligatoria de consentimiento activo antes de crear historia clínica.

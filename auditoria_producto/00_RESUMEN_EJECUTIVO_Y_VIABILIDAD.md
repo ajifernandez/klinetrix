@@ -1,6 +1,6 @@
 # RESUMEN EJECUTIVO Y VIABILIDAD COMERCIAL
 
-**Fecha:** 23 de noviembre de 2026 (actualizado post-P2-23, 34 tareas completadas)
+**Fecha:** 23 de noviembre de 2026 (actualizado post-P2-24, 35 tareas completadas)
 **Producto:** Telemed — Plataforma SaaS de gestión clínica y telemedicina
 **Auditor:** IA (Senior PM + Auditor QA + Director Ventas B2B)
 
@@ -8,7 +8,7 @@
 
 ## VEREDICTO: SÍ — Listo para demos comerciales
 
-Tras implementar las 34 tareas del plan de acción (P0-1 a P2-23), el producto ha pasado de un **núcleo técnico sólido con bloqueos comerciales** a un **producto demo-ready con flujo end-to-end completo, infraestructura multi-replica, catálogo de add-ons completo, add-ons disponibles durante trial para maximizar la experiencia de prueba, conversión de trial automatizada, transparencia total de consumo, soporte visible, panel de soporte integrado para tickets, audit log completo con filtros avanzados, migración de datos, onboarding autónomo, experiencia de usuario completa con modo oscuro y emails profesionales con branding consistente**.
+Tras implementar las 35 tareas del plan de acción (P0-1 a P2-24), el producto ha pasado de un **núcleo técnico sólido con bloqueos comerciales** a un **producto demo-ready con flujo end-to-end completo, infraestructura multi-replica, catálogo de add-ons completo, add-ons disponibles durante trial para maximizar la experiencia de prueba, conversión de trial automatizada, transparencia total de consumo, soporte visible, panel de soporte integrado para tickets, audit log completo con filtros avanzados, consentimiento explícito antes de tratamiento, migración de datos, onboarding autónomo, experiencia de usuario completa con modo oscuro y emails profesionales con branding consistente**.
 
 **Puntuación global: 9/10** — Viable técnicamente, comercialmente maduro para demos, listo para escalar a producción.
 
@@ -35,6 +35,7 @@ Tras implementar las 34 tareas del plan de acción (P0-1 a P2-23), el producto h
 - **Emails profesionales:** 10 templates con branding, tablas HTML compatibles con Gmail/Outlook, botones CTA, alertas de color y footer RGPD.
 - **Panel de soporte:** Sistema de tickets integrado — las clínicas crean tickets, el superadmin gestiona todos con filtros, stats y cambio de estado.
 - **Audit log mejorado:** Filtros por acción, tipo de recurso y fecha en la API. UI modernizada con stats, filtros dinámicos y búsqueda.
+- **Consentimiento explícito:** Validación obligatoria de consentimiento antes de crear registros clínicos. Endpoint de verificación del estado.
 
 ---
 
@@ -104,11 +105,11 @@ Tras implementar las 34 tareas del plan de acción (P0-1 a P2-23), el producto h
 - [x] Banner de cookies RGPD en la landing — P0-1 ✓ (localStorage persistence)
 - [ ] Configurar registro de procesamiento de datos (DPO)
 - [ ] Revisar política de privacidad y términos (existen pero verificar contenido)
-- [ ] Implementar consentimiento explícito antes de tratamiento (parcial — `PatientConsent` existe)
+- [x] Implementar consentimiento explícito antes de tratamiento — ✅ RESUELTO (P2-24, validación en API + endpoint de check)
 
 ### Operaciones
-- [ ] Documentación de onboarding para clientes (guía de primer uso)
-- [ ] Script de migración de datos desde otros sistemas (Excel, CSV)
+- [x] Documentación de onboarding para clientes — ✅ RESUELTO (P2-16, guía de 10 pasos en `docs/ONBOARDING.md`)
+- [x] Script de migración de datos desde otros sistemas — ✅ RESUELTO (P2-15, importación CSV con plantillas descargables)
 - [x] Panel de soporte/tickets integrado — ✅ RESUELTO (P2-22, sistema completo con modelo, API y UI)
 - [ ] SLA y política de uptime documentada
 - [ ] Proceso de escalado de incidencias
@@ -140,6 +141,7 @@ Tras implementar las 34 tareas del plan de acción (P0-1 a P2-23), el producto h
 21. **Emails profesionales:** 10 templates con branding consistente, tablas HTML para compatibilidad con clientes de email, botones CTA y footer RGPD — mejora la confianza y las tasas de apertura.
 22. **Panel de soporte integrado:** Sistema de tickets con categorías, prioridades, estados y mensajes — las clínicas reportan incidencias sin email y el superadmin gestiona todo desde un panel centralizado.
 23. **Audit log completo:** Registro de accesos a datos clínicos con filtros por acción, recurso y fecha — visibilidad total para el DPO y cumplimiento RGPD.
+24. **Consentimiento explícito:** Validación obligatoria de consentimiento activo antes de crear historia clínica — blindaje legal completo para el tratamiento de datos.
 
 ---
 

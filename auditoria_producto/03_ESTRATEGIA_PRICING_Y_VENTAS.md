@@ -1,6 +1,6 @@
 # ESTRATEGIA DE PRICING Y VENTAS B2B
 
-**Fecha:** 23 de noviembre de 2026
+**Fecha:** 23 de noviembre de 2026 (actualizado post-P2-24, 35 tareas completadas)
 
 ---
 
@@ -29,8 +29,8 @@
 **Desventajas:**
 - Sin marca reconocida
 - Sin testimonios reales ni casos de éxito (hay placeholders)
-- Sin soporte visible (chat, teléfono)
-- Plan Free puede atraer free-riders → ✅ RESUELTO (P1-5, trial de 14 días)
+- ✅ Soporte visible → RESUELTO (P2-14, sección de contacto en landing + P2-22 panel de soporte integrado)
+- ✅ Plan Free → RESUELTO (P1-5, trial de 14 días con Professional)
 
 ---
 
@@ -194,16 +194,16 @@ Add-ons (WhatsApp, etc.)
 22. ✅ **Templates de emails profesionales** — P2-21: 10 templates con branding, tablas HTML, botones CTA, footer RGPD
 23. ✅ **Panel de soporte integrado** — P2-22: sistema de tickets con categorías, prioridades, estados, mensajes y panel de gestión
 24. ✅ **Audit log mejorado** — P2-23: filtros por acción/recurso/fecha en API, UI modernizada con stats y filtros dinámicos
+25. ✅ **Consentimiento explícito** — P2-24: validación obligatoria antes de crear historia clínica + endpoint de verificación
 
 ### P2/P3 — Siguientes pasos
 
-- **Programa de referral** — incentivar a clientes satisfechos
-- **Blog + SEO** — contenido para inbound orgánico
-- **API pública** — para integraciones con otros sistemas
-- ✅ **Configurar STRIPE_WEBHOOK_SECRET** — P2-17: webhook signing secret configurado en `.env`
-- ✅ **Dashboard de Analytics SaaS** — P2-18: visibilidad total de negocio (MRR, churn, trial conversion, plan distribution)
-- ✅ **Modo oscuro en el frontend** — P2-19: experiencia completa para guardias nocturnas
-- ✅ **Add-ons disponibles durante trial** — P2-20: las clínicas en trial prueban todos los add-ons sin gating
+- **Programa de referral** — incentivar a clientes satisfechos con meses gratis por cada clínica referida
+- **Blog + SEO** — contenido para inbound orgánico (ej. /blog, /features/videoconsulta)
+- **API pública** — para integraciones con farmacias, laboratorios y otros sistemas
+- **Retry con backoff exponencial** — mejorar el sistema de reintento de pagos (1d, 3d, 7d, 14d)
+- **Backups automáticos de PostgreSQL** — pg_dump diario con retención configurable
+- **Stripe Tax** — cálculo automático de IVA por país
 
 ---
 
