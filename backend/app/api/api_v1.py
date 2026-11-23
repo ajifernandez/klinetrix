@@ -55,10 +55,16 @@ api_router.include_router(platform_router, prefix="/platform", tags=["platform"]
 api_router.include_router(addons_router, prefix="/addons", tags=["addons"])
 api_router.include_router(agenda_router, prefix="/agenda", tags=["agenda"])
 api_router.include_router(documents_router, prefix="/documents", tags=["documents"])
-api_router.include_router(portal_router, prefix="/portal", tags=["patient-portal"])
-api_router.include_router(labs_router, prefix="/labs", tags=["labs"])
-api_router.include_router(imaging_router, prefix="/imaging", tags=["imaging"])
+# Add-on gated routers: defense-in-depth — these routers also gate individual endpoints,
+# but the router-level dependency returns 402 immediately without hitting endpoint logic.
+api_router.include_router(portal_router, prefix="/portal", tags=["patient-portal"],
+                          dependencies=[Depends(require_addon("patient_portal"))])
+api_router.include_router(labs_router, prefix="/labs", tags=["labs"],
+                          dependencies=[Depends(require_addon("lab_integration"))])
+api_router.include_router(imaging_router, prefix="/imaging", tags=["imaging"],
+                          dependencies=[Depends(require_addon("medical_imaging"))])
 api_router.include_router(signup_router, prefix="/public", tags=["public"])
-api_router.include_router(whatsapp_bulk_router, prefix="/addons", tags=["addons"])
+api_router.include_router(whatsapp_bulk_router, prefix="/addons", tags=["addons"],
+                          dependencies=[Depends(require_addon("whatsapp_reminders"))])
 # Public webhook — no JWT auth, protected by POSTMARK_WEBHOOK_SECRET
 api_router.include_router(webhooks_router, tags=["webhooks"])
