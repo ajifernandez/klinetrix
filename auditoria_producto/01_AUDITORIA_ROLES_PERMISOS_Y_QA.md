@@ -84,23 +84,35 @@ Algunos endpoints filtran por `clinic_id` del usuario, pero otros dependen solo 
 
 **Recomendación:** Auditar todos los endpoints que aceptan IDs de recursos y verificar que usan `ensure_same_clinic()` o `clinic_scoped()`.
 
-### 🟡 Alto: `/api/docs` y `/api/redoc` expuestos en producción
+### 🟡 Alto: `/api/docs` y `/api/redoc` expuestos en producción ✅ RESUELTO (P2-2)
 
-**Archivo:** `backend/app/main.py:628-631`
-**Severidad:** Alto
+**Archivo:** `backend/app/main.py:646-663`
+**Severidad:** Alto → Resuelto
 
-Los endpoints de documentación OpenAPI están activos en producción. Un atacante puede ver toda la API, incluyendo endpoints internos, schemas de datos, y lógica de negocio.
+**Estado anterior:** Los endpoints de documentación OpenAPI estaban siempre activos. Un atacante podía ver toda la API, incluyendo endpoints internos, schemas de datos y lógica de negocio.
 
-**Recomendación:** Deshabilitar en producción con `openapi_url=None, docs_url=None, redoc_url=None` cuando `settings.ENV == "production"`.
+**Solución implementada:** Las URLs de documentación se condicionan al environment:
+- `ENV == "production"` → `openapi_url=None`, `docs_url=None`, `redoc_url=None` (endpoints deshabilitados, devuelven 404).
+- `ENV != "production"` (default `"development"`) → URLs activas para debugging local.
+- Se activa seteando `ENV=production` en el `.env`.
 
-### 🟡 Alto: Login sin rate limiting
+**Archivos modificados:** `backend/app/core/config.py` (añadido `ENV`), `backend/app/main.py` (condicionamiento de URLs).
 
-**Archivo:** `api/auth.py:132`
-**Severidad:** Alto
+### 🟡 Alto: Login sin rate limiting ✅ RESUELTO (P2-1)
 
-El login no tiene rate limiting. Solo el signup lo tiene (`api/signup.py:37-42`). Un atacante puede hacer brute force contra las credenciales.
+**Archivo:** `api/auth.py:163-186`
+**Severidad:** Alto → Resuelto
 
-**Recomendación:** Implementar rate limiting en `/auth/login` similar al de signup.
+**Estado anterior:** El login no tenía rate limiting. Solo el signup lo tenía. Un atacante podía hacer brute force contra las credenciales.
+
+**Solución implementada:** Rate limiting in-memory por IP en ambos endpoints de login (`/login` y `/login-temporary`):
+- Máximo 10 intentos fallidos por hora por IP.
+- Bloqueo con 429 Too Many Requests tras superar el límite.
+- Logging de intentos sospechosos a partir del intento 8/10.
+- Solo los intentos fallidos se cuentan; los exitosos no afectan el contador.
+- Ventana de 1 hora con auto-reset.
+
+**Archivos modificados:** `backend/app/api/auth.py` (funciones `_login_rate_limit()`, `_record_login_failure()`, integración en ambos endpoints).
 
 ### 🟢 Medio: Password reset token en DB sin hash
 
@@ -226,6 +238,8 @@ El webhook busca `PatientInvoice` por ID sin verificar que pertenece a una clín
 | Severidad | Cantidad | Items clave |
 |-----------|----------|-------------|
 | Crítico | 1 | Endpoints sin protección de permisos |
-| Alto | 4 | IDOR potencial, OpenAPI expuesto, login sin rate limit, email templates rotos |
-| Medio | 4 | `is_medical_professional` bypass, password token sin hash, impersonation audit, run_billing sin cron |
+| Alto | 2 | IDOR potencial, email templates rotos ✅ (P1-6) |
+| Medio | 4 | `is_medical_professional` bypass, password token sin hash, impersonation audit, run_billing sin cron ✅ (P1-3) |
 | Bajo | 3 | Login duplicados en frontend, `and False` en signup, webhook sin tenant check |
+
+**Nota:** Los hallazgos "Login sin rate limiting" (Alto) y "OpenAPI expuesto" (Alto) se han resuelto con P2-1 y P2-2. La cantidad de hallazgos altos activos baja de 4 a 1 (IDOR potencial).

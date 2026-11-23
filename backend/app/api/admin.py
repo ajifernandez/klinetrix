@@ -377,3 +377,50 @@ def clear_pending_emails(current_user: User = Depends(get_current_user)):
 
     count = clear_dev_email_log()
     return {"cleared": count}
+
+
+# ─── Billing scheduler (P1-3: manual trigger) ────────────────────────────────
+
+class BillingRunRequest(BaseModel):
+    month: str | None = None  # YYYY-MM format; defaults to current month
+
+
+class BillingRunResponse(BaseModel):
+    month: str
+    generated: int = 0
+    paid: int = 0
+    failed: int = 0
+    overdue: int = 0
+    lost: int = 0
+    error: str | None = None
+
+
+@router.post("/billing/run", response_model=BillingRunResponse)
+def run_billing_manual(
+    payload: BillingRunRequest = BillingRunRequest(),
+    current_user: User = Depends(get_current_user),
+):
+    """Manually trigger SaaS billing for a specific month.
+
+    Only accessible to it_admin, owner, or superuser.
+    Runs idempotently: safe to call multiple times for the same month.
+    """
+    if not (current_user.is_superuser or current_user.role in ("it_admin", "owner")):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only IT admin, owner, or superuser can trigger billing"
+        )
+
+    from app.services.reminder_scheduler import run_billing_manual as scheduler_run
+
+    result = scheduler_run(payload.month)
+
+    return BillingRunResponse(
+        month=result.get("month", ""),
+        generated=result.get("generated", 0),
+        paid=result.get("paid", 0),
+        failed=result.get("failed", 0),
+        overdue=result.get("overdue", 0),
+        lost=result.get("lost", 0),
+        error=result.get("error"),
+    )

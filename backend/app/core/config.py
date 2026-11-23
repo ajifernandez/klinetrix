@@ -5,6 +5,9 @@ from functools import lru_cache
 class Settings:
     """Centralized settings with validation. Fails fast if required secrets are missing."""
 
+    # Environment
+    ENV: str = os.getenv("ENV", "development")
+
     # Database
     DATABASE_URL: str = os.getenv(
         "DATABASE_URL", "postgresql://telemed_user:password@localhost:5432/telemed_db"

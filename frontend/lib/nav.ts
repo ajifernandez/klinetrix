@@ -53,6 +53,7 @@ const CLINIC: NavSection[] = [
   {
     title: 'Clínica',
     items: [
+      { label: 'Analytics', href: '/admin/dashboard', icon: IconBarChart, perm: 'billing.view' },
       { label: 'Equipo', href: '/admin/personal', icon: IconUsers, perm: 'staff.manage' },
       { label: 'Datos de la clínica', href: '/admin/settings', icon: IconBuilding, perm: 'settings.manage' },
       { label: 'Facturación y tarjeta', href: '/admin/subscription', icon: IconSettings, perm: 'subscription.view' },

@@ -66,5 +66,5 @@ api_router.include_router(imaging_router, prefix="/imaging", tags=["imaging"],
 api_router.include_router(signup_router, prefix="/public", tags=["public"])
 api_router.include_router(whatsapp_bulk_router, prefix="/addons", tags=["addons"],
                           dependencies=[Depends(require_addon("whatsapp_reminders"))])
-# Public webhook — no JWT auth, protected by POSTMARK_WEBHOOK_SECRET
+# Public webhooks — no JWT auth, each protected by its own secret/signature
 api_router.include_router(webhooks_router, tags=["webhooks"])

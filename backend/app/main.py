@@ -643,11 +643,21 @@ async def lifespan(app: FastAPI):
     print("Telemed backend shutting down")
 
 
+# Disable OpenAPI docs in production to prevent API structure exposure
+if settings.ENV == "production":
+    _openapi_url = None
+    _docs_url = None
+    _redoc_url = None
+else:
+    _openapi_url = "/api/openapi.json"
+    _docs_url = "/api/docs"
+    _redoc_url = "/api/redoc"
+
 app = FastAPI(
     title="Telemedicine Platform",
-    openapi_url="/api/openapi.json",
-    docs_url="/api/docs",
-    redoc_url="/api/redoc",
+    openapi_url=_openapi_url,
+    docs_url=_docs_url,
+    redoc_url=_redoc_url,
     lifespan=lifespan,
     redirect_slashes=False,
 )

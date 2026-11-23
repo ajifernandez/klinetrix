@@ -1,5 +1,6 @@
 """Billing API endpoints for superadmin panel."""
 from datetime import datetime
+from decimal import Decimal
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -18,6 +19,7 @@ from app.models.plan import (
 )
 from app.models.user import User
 from app.schemas.plan import (
+    AddonUsageItem,
     BillingClinicDetail,
     BillingClinicSummary,
     ClinicLimitOverrideCreate,
@@ -455,7 +457,7 @@ def get_my_plan(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """Get the current user's clinic plan and usage (clinic admin/doctor)."""
+    """Get the current user's clinic plan, usage, and add-on consumption (clinic admin/doctor)."""
     if not user.clinic_id:
         raise HTTPException(status_code=404, detail="No clinic assigned")
 
@@ -474,6 +476,10 @@ def get_my_plan(
 
     warning = get_warning_level(consultations_used, consultations_limit)
 
+    # Gather add-on usage for the current month
+    month_str = datetime.utcnow().strftime("%Y-%m")
+    addon_usage_list = _get_addon_usage(clinic.id, month_str, db)
+
     return MyPlanOut(
         plan_name=plan.name,
         monthly_price=float(plan.monthly_price),
@@ -485,5 +491,43 @@ def get_my_plan(
         doctors_used=doctors_used,
         rooms_used=0,
         warning_level=warning,
-        month=datetime.utcnow().strftime("%Y-%m"),
+        month=month_str,
+        addon_usage=addon_usage_list,
     )
+
+
+def _get_addon_usage(clinic_id: int, month: str, db: Session) -> list[AddonUsageItem]:
+    """Return usage info for all activated add-ons of a clinic for a given month."""
+    from app.models.addon import Addon, AddonUsage, ClinicAddon
+    from app.services.billing import addon_units_used
+
+    rows = (
+        db.query(ClinicAddon, Addon)
+        .join(Addon, Addon.code == ClinicAddon.addon_code)
+        .filter(
+            ClinicAddon.clinic_id == clinic_id,
+            ClinicAddon.enabled.is_(True),
+            Addon.is_active.is_(True),
+        )
+        .all()
+    )
+    items = []
+    for ca, addon in rows:
+        used = addon_units_used(clinic_id, addon.code, month, db)
+        included = addon.included_units or 0
+        overage = max(0, used - included) if addon.pricing_model == "metered" else 0
+        overage_charge = float((Decimal(str(addon.unit_price or 0)) * overage).quantize(Decimal("0.01"))) if addon.pricing_model == "metered" else 0.0
+        items.append(
+            AddonUsageItem(
+                code=addon.code,
+                name=addon.name,
+                pricing_model=addon.pricing_model or "flat",
+                used_units=used,
+                included_units=included,
+                unit_label=addon.unit_label or "unidades",
+                unit_price=float(addon.unit_price or 0),
+                overage_units=overage,
+                overage_charge=overage_charge,
+            )
+        )
+    return items
