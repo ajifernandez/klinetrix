@@ -26,10 +26,11 @@ class EmailService:
         self.postmark_server_token = os.getenv("POSTMARK_SERVER_TOKEN", "")
 
         # SMTP settings (Gmail, Brevo, Mailtrap, etc.)
-        self.smtp_host = os.getenv("SMTP_HOST", "smtp.gmail.com")
-        self.smtp_port = int(os.getenv("SMTP_PORT", "587"))
-        self.smtp_user = os.getenv("SMTP_USER", "")
-        self.smtp_password = os.getenv("SMTP_PASSWORD", "")
+        self.smtp_host = os.getenv("SMTP_HOST", "smtp.gmail.com") or "smtp.gmail.com"
+        smtp_port_str = os.getenv("SMTP_PORT", "587")
+        self.smtp_port = int(smtp_port_str) if smtp_port_str else 587
+        self.smtp_user = os.getenv("SMTP_USER", "") or ""
+        self.smtp_password = os.getenv("SMTP_PASSWORD", "") or ""
 
         # SendGrid settings (legacy)
         self.sendgrid_api_key = os.getenv("SENDGRID_API_KEY", "")
