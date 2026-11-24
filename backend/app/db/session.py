@@ -9,9 +9,13 @@ Base = declarative_base()
 
 def _get_database_url():
     """Get the current DATABASE_URL from environment, with a default fallback."""
-    return os.getenv(
-        "DATABASE_URL", "postgresql://telemed_user:b4e8991c53e21f145e64890c9605733b@localhost:5432/telemed_db"
+    url = os.getenv(
+        "DATABASE_URL", "postgresql+psycopg2://telemed_user:b4e8991c53e21f145e64890c9605733b@db:5432/telemed_db"
     )
+    # Force psycopg2 driver if not explicitly specified (SQLAlchemy 2.x defaults to psycopg3)
+    if url.startswith("postgresql://") and not url.startswith("postgresql+psycopg2"):
+        url = url.replace("postgresql://", "postgresql+psycopg2://", 1)
+    return url
 
 
 @lru_cache()
