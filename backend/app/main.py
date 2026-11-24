@@ -13,7 +13,7 @@ from app.db.session import Base, SessionLocal, engine
 from app.services.audit import log_access
 from app.models import consultation  # noqa: F401
 from app.models.audit import AuditLog  # noqa: F401
-from app.models.clinic import Clinic  # noqa: F401
+from app.models.clinic import Clinic, ClinicWorkstationSession  # noqa: F401
 from app.models.consent import PatientConsent  # noqa: F401
 from app.models.plan import Plan, ClinicUsage, ClinicLimitOverride, Invoice  # noqa: F401
 from app.models.addon import Addon, ClinicAddon, AddonUsage, PlanChangeLog  # noqa: F401

@@ -7,6 +7,20 @@ export function getApiBase(): string {
 }
 
 const LEGACY_KEYS = ['superadmin_token', 'admin_token', 'doctor_token', 'default_token']
+const WORKSTATION_ID_KEY = 'telemed_workstation_id'
+let refreshInFlight: Promise<string | null> | null = null
+
+/** Stable per browser profile, so all tabs use the same concurrent workstation. */
+export function getWorkstationId(): string {
+  if (typeof window === 'undefined') return ''
+  const existing = localStorage.getItem(WORKSTATION_ID_KEY)
+  if (existing && /^[A-Za-z0-9._:-]{16,128}$/.test(existing)) return existing
+  const bytes = new Uint8Array(24)
+  window.crypto.getRandomValues(bytes)
+  const id = `telemed-${Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')}`
+  localStorage.setItem(WORKSTATION_ID_KEY, id)
+  return id
+}
 
 /** Real login token (single key since the unified login; legacy keys kept for old sessions). */
 function realToken(): string | null {
@@ -32,10 +46,33 @@ export function getToken(): string | null {
 }
 
 export function clearSession() {
-  ;['access_token', 'impersonation_token', 'impersonation_info', 'session_cache', ...LEGACY_KEYS].forEach((k) => {
+  ;['access_token', 'refresh_token', 'auth_email', 'impersonation_token', 'impersonation_info', 'session_cache', ...LEGACY_KEYS].forEach((k) => {
     localStorage.removeItem(k)
     sessionStorage.removeItem(k)
   })
+}
+
+async function refreshAccessToken(): Promise<string | null> {
+  const refreshToken = localStorage.getItem('refresh_token')
+  const email = localStorage.getItem('auth_email')
+  if (!refreshToken || !email) return null
+  if (!refreshInFlight) {
+    refreshInFlight = fetch(`${getApiBase()}/auth/refresh`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password: refreshToken }),
+    })
+      .then(async (response) => {
+        if (!response.ok) return null
+        const tokens = await response.json()
+        localStorage.setItem('access_token', tokens.access_token)
+        localStorage.setItem('refresh_token', tokens.refresh_token)
+        return tokens.access_token as string
+      })
+      .catch(() => null)
+      .finally(() => { refreshInFlight = null })
+  }
+  return refreshInFlight
 }
 
 export class ApiError extends Error {
@@ -59,12 +96,22 @@ export async function api<T = any>(path: string, init: RequestInit & { json?: un
   const token = getToken()
   const headers: Record<string, string> = { ...(init.headers as Record<string, string>) }
   if (token) headers.Authorization = `Bearer ${token}`
+  if (typeof window !== 'undefined') headers['X-Workstation-ID'] = getWorkstationId()
   let body = init.body
   if (init.json !== undefined) {
     headers['Content-Type'] = 'application/json'
     body = JSON.stringify(init.json)
   }
-  const res = await fetch(`${getApiBase()}${withSlash(path)}`, { ...init, headers, body })
+  const url = `${getApiBase()}${withSlash(path)}`
+  let res = await fetch(url, { ...init, headers, body })
+  const impersonationToken = localStorage.getItem('impersonation_token')
+  if (res.status === 401 && token && token !== impersonationToken && path !== '/auth/refresh') {
+    const refreshedToken = await refreshAccessToken()
+    if (refreshedToken) {
+      headers.Authorization = `Bearer ${refreshedToken}`
+      res = await fetch(url, { ...init, headers, body })
+    }
+  }
   if (res.status === 401 && typeof window !== 'undefined' && !window.location.pathname.startsWith('/login')) {
     clearSession()
     window.location.href = '/login'
@@ -74,7 +121,7 @@ export async function api<T = any>(path: string, init: RequestInit & { json?: un
     let detail = res.statusText
     try {
       const j = await res.json()
-      detail = typeof j.detail === 'string' ? j.detail : JSON.stringify(j.detail ?? j)
+      detail = typeof j.detail === 'string' ? j.detail : j.detail?.message || JSON.stringify(j.detail ?? j)
     } catch {
       /* not json */
     }

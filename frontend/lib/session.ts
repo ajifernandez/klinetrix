@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api, clearSession, getToken } from './api'
 
 export type Session = {
@@ -34,6 +34,10 @@ function readCache(token: string): Session | null {
 export function useSession(): { session: Session | null; loading: boolean } {
   const [session, setSession] = useState<Session | null>(null)
   const [loading, setLoading] = useState(true)
+  const lastActivity = useRef(Date.now())
+  const lastHeartbeatActivity = useRef(0)
+  const lastHeartbeatAt = useRef(0)
+  const heartbeatPending = useRef(false)
 
   useEffect(() => {
     const token = getToken()
@@ -55,6 +59,42 @@ export function useSession(): { session: Session | null; loading: boolean } {
       .finally(() => setLoading(false))
   }, [])
 
+  useEffect(() => {
+    if (!session?.clinic) return
+    lastActivity.current = Date.now()
+    const heartbeat = () => {
+      const activityAt = lastActivity.current
+      if (
+        Date.now() - activityAt > 90_000 ||
+        activityAt <= lastHeartbeatActivity.current ||
+        heartbeatPending.current
+      ) return
+      heartbeatPending.current = true
+      api('/auth/workstations/heartbeat', { method: 'POST' })
+        .then(() => {
+          lastHeartbeatActivity.current = activityAt
+          lastHeartbeatAt.current = Date.now()
+        })
+        .catch(() => {})
+        .finally(() => { heartbeatPending.current = false })
+    }
+    const markActivity = () => {
+      lastActivity.current = Date.now()
+      if (Date.now() - lastHeartbeatAt.current >= 30_000) heartbeat()
+    }
+    const interval = window.setInterval(heartbeat, 60_000)
+    const events: (keyof WindowEventMap)[] = ['pointerdown', 'keydown', 'touchstart', 'scroll', 'mousemove']
+    events.forEach((event) => window.addEventListener(event, markActivity, { passive: true }))
+    const onVisibilityChange = () => { if (!document.hidden) markActivity() }
+    document.addEventListener('visibilitychange', onVisibilityChange)
+    heartbeat()
+    return () => {
+      window.clearInterval(interval)
+      events.forEach((event) => window.removeEventListener(event, markActivity))
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+    }
+  }, [session?.clinic?.id])
+
   return { session, loading }
 }
 
@@ -73,6 +113,11 @@ export async function logout(stopImpersonation = false) {
     sessionStorage.removeItem(CACHE_KEY)
     window.location.href = '/superadmin'
     return
+  }
+  try {
+    await api('/auth/logout', { method: 'POST' })
+  } catch {
+    /* lease expiry releases the workstation if the server cannot be reached */
   }
   clearSession()
   window.location.href = '/login'

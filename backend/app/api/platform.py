@@ -188,9 +188,11 @@ def create_clinic(payload: ClinicCreate, db: Session = Depends(get_db), _: User 
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Slug already in use")
     if payload.plan_id and not db.query(Plan).filter(Plan.id == payload.plan_id).first():
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Plan not found")
+    plan = db.query(Plan).filter(Plan.id == payload.plan_id).first() if payload.plan_id else None
 
     clinic = Clinic(
         name=payload.name, slug=slug, plan_id=payload.plan_id,
+        billable_workstations=max(1, plan.included_workstations or 1) if plan else 1,
         status="trial" if payload.trial_days else "active",
         trial_ends_at=datetime.utcnow() + timedelta(days=payload.trial_days) if payload.trial_days else None,
     )

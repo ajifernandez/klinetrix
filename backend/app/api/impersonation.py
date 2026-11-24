@@ -15,6 +15,10 @@ from app.core.security import create_access_token
 from app.models.user import User
 from app.services.audit import log_access
 from app.models.clinic import Clinic
+from app.services.workstation_sessions import (
+    release_workstation_session,
+    reserve_workstation_session,
+)
 from app.services.impersonation import (
     create_impersonation_session,
     find_clinic_admin,
@@ -92,6 +96,10 @@ def impersonate_user(
     if not target_user.is_active:
         raise HTTPException(status_code=400, detail="Cannot impersonate an inactive user")
 
+    workstation_session = reserve_workstation_session(
+        db, target_user, request.headers.get("x-workstation-id")
+    )
+
     # Create impersonation session
     session = create_impersonation_session(
         db=db,
@@ -121,6 +129,8 @@ def impersonate_user(
         "impersonated_by": str(current_user.id),
         "impersonation_session": session.session_token,
     }
+    if workstation_session:
+        token_data["workstation_session"] = workstation_session.session_key
     access_token = create_access_token(data=token_data)
 
     return ImpersonationOut(
@@ -170,6 +180,10 @@ def impersonate_clinic(
             detail="No active users found in this clinic",
         )
 
+    workstation_session = reserve_workstation_session(
+        db, target_user, request.headers.get("x-workstation-id")
+    )
+
     # Create impersonation session
     session = create_impersonation_session(
         db=db,
@@ -199,6 +213,8 @@ def impersonate_clinic(
         "impersonated_by": str(current_user.id),
         "impersonation_session": session.session_token,
     }
+    if workstation_session:
+        token_data["workstation_session"] = workstation_session.session_key
     access_token = create_access_token(data=token_data)
 
     return ImpersonationOut(
@@ -265,6 +281,14 @@ def stop_impersonation(
         stopped = stop_impersonation_session(db, impersonation_session_token)
         if not stopped:
             raise HTTPException(status_code=400, detail="Impersonation session not found or already stopped")
+
+        release_workstation_session(
+            db,
+            current_user.clinic_id,
+            current_user.id,
+            payload.get("workstation_session"),
+        )
+        db.commit()
 
         # Log the impersonation stop
         impersonator_id = payload.get("impersonated_by")

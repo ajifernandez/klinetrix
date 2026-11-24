@@ -13,7 +13,7 @@ from app.db.session import Base
 
 # Import all models so Alembic can detect them
 from app.models.user import User, Patient  # noqa: F401
-from app.models.clinic import Clinic  # noqa: F401
+from app.models.clinic import Clinic, ClinicWorkstationSession  # noqa: F401
 from app.models.plan import Plan, ClinicUsage, ClinicLimitOverride, Invoice  # noqa: F401
 from app.models.consultation import Consultation, Payment  # noqa: F401
 from app.models.history import ClinicalRecord  # noqa: F401

@@ -1,7 +1,20 @@
 """Clinic model for multi-tenancy support."""
 from datetime import datetime
 
-from sqlalchemy import Boolean, Column, DateTime, Enum, ForeignKey, Integer, LargeBinary, Numeric, String, Text
+from sqlalchemy import (
+    Boolean,
+    Column,
+    DateTime,
+    Enum,
+    ForeignKey,
+    Index,
+    Integer,
+    LargeBinary,
+    Numeric,
+    String,
+    Text,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import relationship
 
 from app.db.session import Base
@@ -60,7 +73,30 @@ class Clinic(Base):
     users = relationship("User", back_populates="clinic")
     patients = relationship("Patient", back_populates="clinic")
     consultations = relationship("Consultation", back_populates="clinic")
+    workstation_sessions = relationship(
+        "ClinicWorkstationSession", back_populates="clinic", cascade="all, delete-orphan"
+    )
     plan = relationship("Plan", back_populates="clinics")
     usage = relationship("ClinicUsage", back_populates="clinic")
     limit_overrides = relationship("ClinicLimitOverride", back_populates="clinic")
     invoices = relationship("Invoice", back_populates="clinic")
+
+
+class ClinicWorkstationSession(Base):
+    __tablename__ = "clinic_workstation_sessions"
+    __table_args__ = (
+        UniqueConstraint("clinic_id", "device_key", name="uq_clinic_workstation_device"),
+        Index("ix_workstation_clinic_expiry", "clinic_id", "expires_at"),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    clinic_id = Column(Integer, ForeignKey("clinics.id", ondelete="CASCADE"), nullable=False)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    device_key = Column(String(64), nullable=False)
+    session_key = Column(String(64), nullable=False, unique=True, index=True)
+    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+    last_seen_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+    expires_at = Column(DateTime, nullable=False, index=True)
+
+    clinic = relationship("Clinic", back_populates="workstation_sessions")
+    user = relationship("User")
