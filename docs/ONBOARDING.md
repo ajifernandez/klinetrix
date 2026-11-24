@@ -13,8 +13,9 @@ Bienvenido a Telemed. Esta guía te llevará paso a paso desde el registro hasta
 **Tu clínica viene con:**
 - 14 días de prueba gratuita con el plan Professional
 - Datos de ejemplo para explorar la plataforma
-- 3 licencias de facultativo incluidas
-- 2 usuarios administrativos gratis
+- 3 puestos simultáneos incluidos
+- Hasta 6 profesionales con cuenta nominativa incluidos
+- El propietario y 2 usuarios administrativos incluidos
 
 ---
 
@@ -41,7 +42,7 @@ Ve a **Clínica → Equipo** y haz clic en "Invitar usuario":
    - **Owner** — acceso total (solo uno por clínica)
 3. El invitado recibirá un email con un enlace para crear su cuenta.
 
-**Nota:** Los médicos cuentan como licencias. Los administrativos van incluidos (2 gratis).
+**Nota:** Cada profesional clínico debe tener una cuenta individual; no compartas credenciales. Professional incluye 6 profesionales y 3 puestos simultáneos. Los puestos contratados se configuran con soporte y todavía no se limitan técnicamente por concurrencia. Excedentes en Professional: 6€/mes por profesional, 14€/mes por puesto y 5€/mes por administrativo.
 
 ---
 
@@ -158,11 +159,11 @@ Puedes consultar el **estado del sistema** en [telemed.es/status](/status) para 
 **¿Puedo cambiar de plan?**
 Sí. Ve a Facturación y elige otro plan. El prorrateo se calcula automáticamente.
 
-**¿Qué pasa si supero el número de facultativos?**
-Se te cobrará un extra por cada facultativo adicional. Puedes ver el desglose en Facturación.
+**¿Qué pasa si necesito más puestos o profesionales?**
+Se aplican los precios de exceso del plan vigente. Los puestos se configuran en la ficha comercial de la clínica; cada profesional conserva su cuenta propia. Puedes solicitar el desglose en Facturación.
 
 **¿Mis datos están seguros?**
-Sí. Los datos de los pacientes están cifrados con AES-256. Cumplimos con RGPD y puedes exportar o borrar los datos de cualquier paciente en cualquier momento.
+Algunos campos de pacientes se cifran con Fernet; Telemed incluye controles de acceso, consentimiento y opciones de exportación. La clínica debe revisar la política de privacidad y el acuerdo de tratamiento; estas funciones no equivalen a una certificación legal.
 
 **¿Puedo migrar desde otro sistema?**
 Sí. Usa la función de importación CSV (Paso 4 y 5) para migrar pacientes y consultas.

@@ -44,7 +44,7 @@ export default function SuperadminPage() {
 
           <Card padding={false} className="mb-6">
             <div className="px-6 py-4 border-b border-surface-200"><h2 className="text-base font-semibold text-surface-900">Lo que factura cada clínica este mes</h2></div>
-            <Table head={['Clínica', 'Plan', { label: 'Facult. / Admin', right: true }, { label: 'Plan', right: true }, { label: 'Extras', right: true }, { label: 'Add-ons', right: true }, { label: 'Total mes', right: true }, { label: 'Estado', center: true }]}
+            <Table head={['Clínica', 'Plan', { label: 'Profes. / Admin', right: true }, { label: 'Puestos', right: true }, { label: 'Plan', right: true }, { label: 'Extras', right: true }, { label: 'Add-ons', right: true }, { label: 'Total mes', right: true }, { label: 'Estado', center: true }]}
               empty={<EmptyState title="Sin clínicas" description="Crea la primera clínica cliente." />}>
               {d.rows.map((r: any) => (
                 <Tr key={r.clinic_id}>
@@ -52,6 +52,7 @@ export default function SuperadminPage() {
                     {r.addon_list.length > 0 && <div className="flex gap-1 mt-1 flex-wrap">{r.addon_list.map((a: string) => <Badge key={a} variant="info">{a}</Badge>)}</div>}</Td>
                   <Td>{r.plan || <span className="text-warning-700">Sin plan</span>}</Td>
                   <Td right>{r.doctors} / {r.admins}</Td>
+                  <Td right>{r.workstations}{r.excess_workstations > 0 ? <span className="text-xs text-warning-700"> (+{r.excess_workstations})</span> : null}</Td>
                   <Td right>{money(r.plan_price)}</Td>
                   <Td right>{money(r.excess)}</Td>
                   <Td right>{money(r.addons)}</Td>

@@ -1,6 +1,6 @@
 # FACTURACIÓN Y SISTEMA DE ADD-ONS
 
-**Fecha:** 24 de noviembre de 2026 (actualizado con modelo modular, 40 tareas completadas)
+**Fecha:** 24 de noviembre de 2026 (actualizado con tarifa híbrida v2, 41 tareas completadas)
 
 ---
 
@@ -30,22 +30,26 @@
 
 | Modelo | Propósito |
 |--------|-----------|
-| `Plan` | Planes SaaS (Free, Starter, Professional, Enterprise) |
+| `Plan` | Planes SaaS disponibles (Starter, Professional, Business) |
 | `Invoice` | Facturas mensuales con numeración correlativa |
 | `ClinicBilling` | Datos fiscales y tarjeta de cada clínica |
 | `InvoiceIssuer` | Datos del emisor (nuestra empresa) |
 | `InvoicePaymentAttempt` | Historial de intentos de cobro |
 | `ClinicUsage` | Uso mensual (consultas, doctores, storage) |
 | `ClinicLimitOverride` | Overrides temporales de límites |
+| `ClinicPlanOverride` | Condiciones comerciales individuales, incluidos términos heredados |
 
-### Planes actuales
+### Planes actuales — tarifa híbrida v2 (P2-29)
 
-| Plan | Precio/mes | Doctores incluidos | Usuarios admin | Storage | Exceso doctor |
-|------|-----------|-------------------|----------------|---------|---------------|
-| Free | 0€ | 2 | 2 | 1 GB | 0€ |
-| Starter | 29€ | 1 | 2 | 10 GB | 29€ |
-| Professional | 79€ | 3 | 2 | 50 GB | 25€ |
-| Business | 149€ | 7 | 2 | 200 GB | 19€ |
+| Plan | Base/mes | Puestos incluidos | Profesionales nominativos incluidos | Puesto extra/mes | Profesional extra/mes | Admins incluidos | Storage |
+|------|---------:|------------------:|------------------------------------:|-----------------:|----------------------:|-----------------:|--------:|
+| Starter | 29€ | 1 | 2 | 15€ | 8€ | 2 + owner | 10 GB |
+| Professional | 59€ | 3 | 6 | 14€ | 6€ | 2 + owner | 50 GB |
+| Business | 119€ | 6 | 12 | 13€ | 5€ | 2 + owner | 200 GB |
+
+Pacientes y consultas son ilimitados. Los precios son mensuales antes de IVA. Cada profesional usa una cuenta nominativa; el puesto es una cantidad contractual configurada por superadmin, no un dispositivo detectado ni una sesión bloqueada automáticamente. Los administrativos extra cuestan 5€/mes.
+
+Al actualizar el catálogo, las clínicas que ya tenían un plan conservan el precio/límites anteriores mediante condiciones heredadas. Para ellas el precio de puestos queda en 0€ hasta el máximo configurable de 500; no se les añade un cargo inesperado. Cambiar su plan requiere contacto con soporte.
 
 ### Hallazgos
 
@@ -83,7 +87,7 @@
 - `POST /clinic/billing/plan` mejorado con prorate automático (upgrade → invoice cobrada; downgrade → credit note).
 - UI en `/admin/subscription` muestra el prorrateo antes de confirmar.
 
-**Limitación:** El prorrateo solo considera el precio base del plan, no add-ons ni licencias extra.
+**Estado actualizado (P2-29):** El prorrateo contempla cuota base y extras por profesional, puesto y administrativo. Los add-ons no cambian al cambiar de plan y quedan fuera de la diferencia. Las clínicas con precio personalizado o descuentos activos deben contactar soporte.
 
 #### 🟢 Medio: Trial sin expiry automático ✅ RESUELTO (P1-5)
 

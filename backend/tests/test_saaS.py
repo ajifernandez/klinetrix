@@ -223,7 +223,21 @@ class TestLimitChecker:
         db.commit()
 
         result = check_doctor_limit(clinic_with_plan.id, db)
-        assert result.allowed is False
+        assert result.allowed is True
+        assert result.warning_level == "yellow"
+
+    def test_doctor_overage_is_blocked_when_not_billable(self, db, clinic_with_plan, test_plan):
+        test_plan.excess_doctor_price = Decimal("0")
+        db.commit()
+        usage = ClinicUsage(
+            clinic_id=clinic_with_plan.id,
+            month=datetime.utcnow().strftime("%Y-%m"),
+            active_doctors=test_plan.doctors_limit + 1,
+        )
+        db.add(usage)
+        db.commit()
+
+        assert check_doctor_limit(clinic_with_plan.id, db).allowed is False
 
     def test_override_increases_limit(self, db, clinic_with_plan, test_plan):
         now = datetime.utcnow()

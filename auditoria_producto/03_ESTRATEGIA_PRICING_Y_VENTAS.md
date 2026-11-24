@@ -1,6 +1,6 @@
 # ESTRATEGIA DE PRICING Y VENTAS B2B
 
-**Fecha:** 24 de noviembre de 2026 (actualizado con análisis de turnos rotativos, 40 tareas completadas)
+**Fecha:** 24 de noviembre de 2026 (propuesta tarifaria híbrida v2)
 
 ---
 
@@ -10,7 +10,7 @@
 
 | Competidor | Modelo | Precio aproximado | Target |
 |------------|--------|-------------------|--------|
-| **Medigest Axon** | Cloud/On-premise | **384€/año/usuario** (cloud) o **600€ servidor + 420€/año** (escritorio) | Clínicas y hospitales (referente en España) |
+| **Medigest Axon** | Cloud/On-premise | Sin tarifa pública verificada. Referencia aportada por el usuario: 70€ por el primer puesto + 32€ por puesto adicional; confirmar oferta vigente. | Clínicas y hospitales |
 | Clinicly | SaaS | 49-199€/mes | Clínicas pequeñas-medias |
 | Medesky | SaaS | 39-149€/mes | Médicos individuales y clínicas |
 | Sanitas Gestión | On-premise/SaaS | 150-500€/mes | Clínicas medianas-grandes |
@@ -19,7 +19,7 @@
 
 ### ⚔️ Comparación directa: Telemed vs competencia principal
 
-**⚠️ Dato clave:** Axon NO publica precios. Es presupuesto a medida. Las licitaciones públicas muestran precios muy superiores a los que se asumían (1.110€ y 52.800€ para lotes institucionales). Los 32€/mes/puesto que circulaban como referencia no están confirmados por Medigest.
+**⚠️ Dato clave:** Axon no publica una tarifa comparable verificable en esta auditoría. Para los ejemplos siguientes se usa únicamente como hipótesis comercial la referencia aportada por el usuario: 70€ por un puesto y 32€ por cada puesto adicional; solicitar cotización escrita antes de usarla en ventas.
 
 **Competidores con precios públicos en 2026:**
 
@@ -34,64 +34,61 @@
 | **Doctoralia Pro** | No publicado | Presupuesto a medida | Clínicas con volumen |
 | **Axon** | No publicado | Presupuesto a medida | Clínicas y hospitales |
 
-**Modelo de cobro de Telemed:** Telemed cobra por **clínica** (plan fijo con X doctores incluidos + precio por doctor extra). No cobra por puesto ni por usuario individual. El admin y la recepción están incluidos sin coste extra.
+**Modelo híbrido de Telemed:** cuota fija por clínica que incluye un número de **puestos simultáneos contratados** y cuentas de **profesionales nominativos**. Se factura un extra mensual por cada puesto o profesional sobre el paquete. No se comparten credenciales: cada persona mantiene su usuario y trazabilidad. Los puestos se configuran contractualmente por superadmin; el producto todavía no limita técnicamente las sesiones concurrentes.
 
 | Característica | **Telemed** | **Axon** | **Clinic Cloud** | **Nubimed** |
 |---------------|-------------|----------|------------------|-------------|
-| **Precio base** | 29€/mes (Starter, 1 médico) | No publicado | 29€/mes (Mini) | 27,40€/mes (Lite) |
-| **Precio para 3 doctores** | **79€/mes** (Professional) | Presupuesto | 49€/mes (Pro) | 34,60€/mes |
-| **Videoconsulta** | ✅ Add-on (no incluida en base) | ❌ Módulo extra | ❌ No | ✅ Premium (50,10€) |
-| **Audit log de acciones** | ✅ Completo (P2-23) | ❌ Sin constancia | ❌ No | ❌ No |
-| **Portal del paciente** | ✅ Add-on | ❌ No | ❌ No | ❌ No |
-| **Reserva online** | ✅ Add-on | ❌ No | ✅ Sí | ❌ No |
-| **Recordatorios WhatsApp** | ✅ Add-on (29€ + 0.06€/msg) | ❌ SMS opcional | ❌ No | ❌ No |
-| **Consentimiento RGPD** | ✅ Explícito con timestamp (P2-24) | ⚠️ Básico | ✅ Sí | ⚠️ Básico |
-| **Encriptación en reposo** | ✅ AES-256 en campos sensibles | ⚠️ No especificado | ⚠️ No especificado | ⚠️ No especificado |
-| **Trial sin tarjeta** | ✅ 14 días | ❌ Solo demo guiada | ❌ No | ❌ No |
-| **Self-service** | ✅ Cambio de plan, add-ons, export | ❌ Soporte telefónico | ⚠️ Limitado | ⚠️ Limitado |
-| **Status page pública** | ✅ /status en tiempo real | ❌ No | ❌ No | ❌ No |
-| **Soporte integrado** | ✅ Tickets en la app (P2-22) | ⚠️ Email/teléfono | ⚠️ Email | ⚠️ Email |
-| **Multi-tenant** | ✅ Aislamiento real por clínica | ❌ Monolítico | ✅ Sí | ✅ Sí |
-| **VeriFactu/TicketBAI** | ✅ Facturación incluida | ⚠️ Módulo extra | ✅ Sí | ✅ Premium |
-| **Migración de datos** | ✅ Import CSV (P2-15) | ❌ Compleja | ⚠️ Soporte | ✅ Gratis |
-| **Export de datos** | ✅ ZIP completo (P2-3) + FHIR (P2-10) | ⚠️ Limitado | ⚠️ Limitado | ⚠️ Limitado |
+| **Precio base** | 29€/mes (Starter, 1 puesto + 2 profesionales) | Cotización; referencia del usuario | 29€/mes (Mini) | 27,40€/mes (Lite) |
+| **Precio para 3 doctores / 2 puestos** | **52€/mes** (Starter + 1 profesional y 1 puesto extra), o 59€ Professional | 102€ según referencia aportada (2 puestos) | 49€/mes (alcance publicado por verificar) | 32,20€/mes estimados (alcance por verificar) |
+| **Videoconsulta** | Add-on disponible (35€/mes; 600 min) | Oferta actual por verificar | Oferta/plan por verificar | Oferta/plan por verificar |
+| **Trazabilidad de acciones** | Registro de acciones concretas; cobertura parcial a validar | No verificado | No verificado | No verificado |
+| **Portal del paciente** | Add-on (39€/mes) | No verificado | No verificado | No verificado |
+| **Reserva online** | Add-on (19€/mes) | No verificado | Publicado; alcance por verificar | No verificado |
+| **Recordatorios WhatsApp** | Add-on (29€/mes + 0,06€/mensaje extra) | No verificado | No verificado | No verificado |
+| **Consentimiento RGPD** | Flujo de consentimiento con timestamp | No verificado | No verificado | No verificado |
+| **Cifrado en reposo** | Campos sensibles cifrados con Fernet; no anunciar AES-256 sin validación específica | No verificado | No verificado | No verificado |
+| **Trial sin tarjeta** | 14 días | Condiciones por verificar | Condiciones por verificar | Condiciones por verificar |
+| **Self-service / exportación** | Cambio de plan, add-ons y funciones de exportación | No verificado | No verificado | No verificado |
+| **Status page / soporte** | Status page pública y tickets integrados | No verificado | No verificado | No verificado |
+| **VeriFactu/TicketBAI** | Cumplimiento legal no acreditado por esta auditoría; no usar como claim | Requisitos por verificar | Oferta por verificar | Oferta por verificar |
+| **Migración de datos** | Importación de pacientes y consultas CSV; alcance limitado | Oferta por verificar | Oferta por verificar | Oferta por verificar |
+| **Export de datos** | ZIP de datos y export FHIR disponible; revisar alcance | Oferta por verificar | Oferta por verificar | Oferta por verificar |
+
+La tabla no sustituye una prueba de producto ni una cotización comparable. Las funciones de terceros se marcan como no verificadas cuando no existe evidencia directa de esta auditoría.
 
 #### Ventajas competitivas clave de Telemed
 
-1. **Audit log completo (P2-23)** — Ningún competidor con precios públicos registra qué médico ha hecho qué acción. Telemed sí: cada acceso a datos clínicos, cada receta firmada, cada consulta modificada queda registrado con timestamp, usuario, acción y recurso. Esto es crítico para:
-   - **Compliance RGPD**: demostrar quién accedió a qué datos y cuándo
-   - **Responsabilidad profesional**: si un médico prescribe un medicamento, queda constancia
-   - **Detección de accesos indebidos**: si un empleado accede a datos de un paciente sin motivo clínico
-   - **Auditorías externas**: la AEPD o el colegio de médicos pueden solicitar el registro
+1. **Identidad por profesional y trazabilidad** — Telemed registra acciones clínicas concretas asociadas a cuentas individuales. La cobertura no debe describirse como un registro exhaustivo de todo acceso hasta auditar cada endpoint; tampoco se debe afirmar que un producto rival carece de logs sin una prueba directa.
 
-2. **Modelo modular — pagas solo lo que usas** — Videoconsulta y portal del paciente son add-ons opcionales. Si la clínica solo quiere historia clínica + agenda + recetas, paga el plan base sin pagar por features que no usa. Clinic Cloud y Nubimed incluyen features que la clínica no necesita.
+2. **Modelo modular — pagas solo lo que usas** — Videoconsulta y portal son add-ons opcionales. Comparar el paquete funcional concreto antes de afirmar que un competidor incluye módulos que la clínica no necesita.
 
-3. **Sin inversión en servidor** — Axon escritorio requiere 600€ de servidor + 420€/año de mantenimiento. Telemed es 100% SaaS.
+3. **Sin inversión en servidor propio** — Telemed se ofrece como SaaS; comparar el coste total y condiciones de cada oferta, no solo el precio de licencia.
 
-4. **Trial de 14 días sin tarjeta** — Ningún competidor con precios públicos ofrece trial sin tarjeta. Axon solo ofrece demos guiadas.
+4. **Prueba de 14 días sin tarjeta** — permite validar el flujo con usuarios propios antes de comprometerse.
 
-5. **Transparencia total** — status page pública, soporte integrado, export de datos en cualquier momento. Axon es opaco: sin precios públicos, sin status page, sin self-service.
+5. **Transparencia operativa** — status page pública, soporte integrado y exportación de datos; verificar el alcance de exportación que necesita cada clínica.
 
 6. **Precios predecibles** — A diferencia de Axon (presupuesto a medida), Telemed tiene precios fijos y transparentes. El cliente sabe exactamente cuánto paga cada mes.
 
 ### Posicionamiento actual de Telemed
 
 **Ventajas competitivas (vs Axon y el mercado):**
-- ✅ **Audit log completo** — Ningún competidor con precios públicos lo tiene. Obligatorio por RGPD.
+- ✅ **Identidad y trazabilidad de acciones clínicas** — valor de control operativo; no presentarlo como certificación ni como obligación legal específica.
 - ✅ **Modelo modular** — Videoconsulta y portal son add-ons opcionales. Pagas solo lo que usas.
 - ✅ **Precios transparentes** — A diferencia de Axon (presupuesto a medida), el cliente sabe exactamente cuánto paga.
-- ✅ **Trial de 14 días sin tarjeta** — Ningún competidor lo ofrece.
+- ✅ **Trial de 14 días sin tarjeta** — facilita una prueba propia antes del compromiso.
 - ✅ **Transparencia total** — status page pública, soporte integrado, export de datos.
 - Multi-tenant con aislamiento real
-- Encriptación AES-256 en datos sensibles
-- Facturación automática con Stripe (VeriFactu/TicketBAI)
+- Cifrado de campos sensibles con Fernet (sin claim AES-256 específico)
+- Facturación de clínica y Stripe; VeriFactu/TicketBAI requiere validación externa antes de prometer cumplimiento
 - Consentimiento RGPD explícito (P2-24)
 - Firma electrónica (add-on)
 
 **Desventajas:**
 - Sin marca reconocida (Axon lleva 30+ años en el mercado)
 - Sin testimonios reales ni casos de éxito (hay placeholders)
-- ⚠️ **Videoconsulta no incluida en el plan base** — Clinic Cloud y Nubimed la incluyen en planes superiores. Telemed la ofrece como add-on para no encarecer el plan base.
+- ⚠️ **Los puestos se facturan pero no se limitan técnicamente** — superadmin configura puestos pactados; falta control de sesiones simultáneas.
+- ⚠️ **Precios y alcance de competidores deben confirmarse** antes de usar la comparativa en ventas.
 - ✅ Soporte visible → RESUELTO (P2-14, sección de contacto en landing + P2-22 panel de soporte integrado)
 - ✅ Plan Free → RESUELTO (P1-5, trial de 14 días con Professional)
 
@@ -99,97 +96,52 @@
 
 ## 2. PROPUESTA DE TIERS (PLANES)
 
-### Problema con los planes actuales → RESUELTO
+### Tarifa híbrida v2: puestos simultáneos + cuentas nominativas
 
-Los planes originales tenían una estructura confusa:
-- **Free** daba más doctores (2) que **Starter** (1) — el upgrade era un downgrade en doctores → ✅ RESUELTO (P1-5, trial de 14 días con Professional)
-- Los precios no estaban visibles en la landing → ✅ RESUELTO (P0-1, tabla de precios implementada)
-- No había trial period definido → ✅ RESUELTO (P1-5, trial de 14 días)
-- Las consultas son ilimitadas en todos los planes (bien, pero no se comunica) → ✅ RESUELTO (P0-1, "Consultas ilimitadas" en tabla de precios)
+**Principios de cobro y operación:**
+- El plan incluye un número contratado de puestos simultáneos y de profesionales clínicos nominativos. Un puesto es una licencia de concurrencia, no necesariamente un ordenador físico.
+- Cada profesional usa sus propias credenciales; compartir cuentas está prohibido para conservar la trazabilidad.
+- El número de puestos se configura en la ficha de la clínica por superadmin y se factura contractualmente. El producto no mide ni bloquea todavía las sesiones simultáneas; no prometer control técnico de concurrencia.
+- El propietario y 2 usuarios administrativos están incluidos; cada administrativo adicional cuesta 5€/mes. Pacientes y consultas no tienen límite por plan.
+- Importes mensuales en euros, antes de IVA. No se anuncia descuento anual: no está implementado como modalidad de facturación.
 
-**✅ RESUELTO (P2-8):** Los precios en la DB se han sincronizado con la landing. La tabla `Plan` ahora tiene Starter 29€, Professional 79€, Business 149€ (antes Enterprise 249€).
+| Plan | Base/mes | Puestos incluidos | Profesionales nominativos incluidos | Puesto adicional/mes | Profesional adicional/mes | Almacenamiento |
+|------|---------:|------------------:|------------------------------------:|---------------------:|--------------------------:|--------------:|
+| **Starter** | 29€ | 1 | 2 | 15€ | 8€ | 10 GB |
+| **Professional** | 59€ | 3 | 6 | 14€ | 6€ | 50 GB |
+| **Business** | 119€ | 6 | 12 | 13€ | 5€ | 200 GB |
 
-### Propuesta revisada — Modelo modular
+La tarifa mensual se calcula como: `base del plan + profesionales clínicos excedentes × precio por profesional + puestos contratados excedentes × precio por puesto + administrativos excedentes × 5€ + add-ons contratados + consumo medido - descuentos`.
 
-**Principio clave:** Los planes base incluyen solo lo esencial (historia clínica, agenda, recetas, facturación). Videoconsulta y portal del paciente son **add-ons opcionales** para que la clínica que no los usa no los pague.
+**Ejemplos comparables:**
+- 3 profesionales y 2 puestos: Starter = 29€ + 1×8€ + 1×15€ = **52€/mes**. Professional cuesta 59€ e incluye hasta 6 profesionales y 3 puestos; para una clínica que prevé crecer, la diferencia compra capacidad de reserva.
+- 15 profesionales y 8 puestos: Business = 119€ + 3×5€ + 2×13€ = **160€/mes**.
+- Con la referencia aportada para Axon, 8 puestos serían 70€ + 7×32€ = 294€/mes; frente a Telemed 160€, diferencia orientativa de 134€/mes. No usar como claim hasta verificar una oferta escrita equivalente (mismo alcance, IVA, soporte, módulos y permanencia).
 
-| Plan | Precio/mes | Doctores | Admins | Storage | Features clave | Target |
-|------|-----------|----------|--------|---------|----------------|--------|
-| **Starter** | 29€ | 1 | 2 | 5 GB | Historial clínico, agenda, recetas, facturación VeriFactu | Médico autónomo |
-| **Professional** | 79€ | 3 | 3 | 25 GB | + Todo lo esencial, recordatorios email, templates | Clínica pequeña |
-| **Business** | 149€ | 7 | 5 | 100 GB | + Todo ilimitado, integraciones API, multi-sede | Clínica media |
-| **Enterprise** | Custom | ∞ | ∞ | ∞ | + SLA, onboarding dedicado, FHIR | Grupo médico |
+**Add-ons: precios actuales del catálogo backend** (variables por clínica solo mediante acuerdo superadmin):
 
-**Add-ons opcionales (no incluidos en ningún plan):**
+| Add-on | Precio configurado | Estado/alcance |
+|--------|-------------------:|----------------|
+| Videoconsulta | 35€/mes + 600 min incluidos; 0,03€/min extra | Disponible |
+| Portal del paciente | 39€/mes | Disponible |
+| Reserva online | 19€/mes | Disponible |
+| WhatsApp | 29€/mes + 300 mensajes; 0,06€/mensaje extra | Disponible; confirmar costes del proveedor antes de fijar margen |
+| Firma biométrica | 9€/tableta | No liberada actualmente |
+| Firma electrónica | 19€/mes | No liberada actualmente |
+| Laboratorios / imagen médica | 49€/59€ al mes | Disponible; confirmar costes de integración/almacenamiento |
+| Calendar sync | 9€/profesional al mes | Disponible |
 
-| Add-on | Precio | Descripción |
-|--------|--------|-------------|
-| Videoconsulta | 25€/mes (500 min) | Jitsi self-hosted, sin límite de pacientes |
-| Portal del paciente | 19€/mes | Citas, recetas, historial desde el navegador |
-| Reserva online | 19€/mes | Página de booking público 24/7 |
-| WhatsApp reminders | 29€/mes + 0.06€/msg | Recordatorios automáticos por WhatsApp |
-| Firma electrónica | 15€/mes | Recetas y consentimientos con firma digital |
-| Integración laboratorios | 39€/mes | Resultados de análisis en la historia clínica |
-| Imagen médica | 39€/mes | Radiografías y estudios de imagen |
-| Calendar sync | 9€/mes por doctor | Sincronización con Google Calendar/Outlook |
+Los precios anteriores son valores semilla para nuevas instalaciones; el seed no sobrescribe tarifas ya personalizadas en una base existente. Antes de vender, comprobar el catálogo real en `/superadmin/addons`.
 
-### Cambios clave (estado de implementación)
+### Por qué puede ganar la tarifa híbrida
 
-1. ✅ **Trial de 14 días** — Implementado (P1-5). El signup crea clínicas en `status="trial"` con plan Professional. Sin tarjeta requerida.
-2. ✅ **Starter más barato** — Precios sincronizados DB y landing (P2-8). Starter 29€, Professional 79€, Business 149€.
-3. ✅ **Professional como plan recomendado** — Implementado en la landing con badge "Más popular".
-4. ⚠️ **Business sin video incluido** — Plan Business con 7 doctores y 200 GB. Videoconsulta es add-on opcional (no incluida en ningún plan base).
-5. ✅ **Enterprise custom** — Renombrado a Business en la DB (P2-8). Enterprise sigue disponible como plan custom vía ventas.
-6. ✅ **Self-service plan change** — Implementado (P1-4) con prorate automático.
-7. ✅ **Tabla de precios visible** — Implementada (P0-1) con toggle mensual/anual (-20%).
+- **Un solo médico:** Starter a 29€ y prueba de 14 días reducen la barrera de entrada.
+- **Equipo pequeño:** una clínica de tres profesionales que comparte dos puestos paga 52€ en Starter o 59€ en Professional; evita cobrar como si necesitara tres puestos.
+- **Equipo rotativo:** el precio no crece uno a uno por cada médico cuando muchos comparten pocos accesos, pero mantiene una cuenta individual por profesional.
+- **Upsell modular:** video, portal y mensajería se compran cuando aportan valor, no se fuerzan dentro de la cuota base.
+- **Transparencia:** el resumen y las facturas deben separar cuota, puestos extra, profesionales extra, administrativos y add-ons.
 
-### Justificación de precios (benchmark: mercado real)
-
-- **Starter 29€:** Competitivo con Nubimed (27,40€) y Clinic Cloud (29€). Incluye audit log RGPD que ninguno tiene. Sin video ni portal — la clínica que no los usa no los paga.
-- **Professional 79€:** Sweet spot para clínicas de 2-3 doctores. Clinic Cloud Pro = 49€/mes pero sin audit log ni trial. Nubimed Premium = 50,10€/mes solo para 1 doctor. Telemed = 79€/mes para 3 doctores + audit log + consentimiento RGPD + encriptación AES-256.
-- **Business 149€:** Para clínicas de 5-7 doctores. DriCloud = 249€/mes para centros médicos. Telemed = 149€/mes con todo ilimitado + integraciones API.
-- **Enterprise custom:** Permite upselling de servicios (onboarding, migración de datos, training).
-
-**Nota clave:** Con el modelo modular, el plan base compite en precio puro con los competidores. Si la clínica quiere videoconsulta o portal, los añade como add-on — igual que Axon cobra módulos extra, pero con precios transparentes.
-
-### Comparativa de coste mensual (clínica de 3 doctores, sin video ni portal)
-
-| | **Telemed Professional** | **Clinic Cloud Pro** | **Nubimed Premium** |
-|--|--------------------------|---------------------|---------------------|
-| **Lo esencial** | **79€/mes** (3 doctores) | **49€/mes** (1-3 doctores) | **50,10€/mes** (1 doctor) |
-| Audit log RGPD | ✅ Incluido | ❌ No | ❌ No |
-| Consentimiento RGPD | ✅ Explícito | ✅ Sí | ⚠️ Básico |
-| Encriptación AES-256 | ✅ Sí | ⚠️ No especificado | ⚠️ No especificado |
-| VeriFactu/TicketBAI | ✅ Sí | ✅ Sí | ✅ Sí |
-| Trial sin tarjeta | ✅ 14 días | ❌ No | ❌ No |
-| **Si quieren videoconsulta** | +25€/mes (add-on) | ❌ No disponible | +Premium (50,10€/mes) |
-| **Si quieren portal paciente** | +19€/mes (add-on) | ❌ No disponible | ❌ No disponible |
-
-### 🔄 Escenario: Clínica que solo quiere lo básico
-
-**El problema que resolvemos:** Una clínica de 3 doctores que solo necesita historia clínica, agenda y recetas. No usa video ni portal.
-
-| | **Telemed Professional** | **Clinic Cloud Pro** | **Nubimed Premium** |
-|--|--------------------------|---------------------|---------------------|
-| **Precio** | **79€/mes** | **49€/mes** | **50,10€/mes** |
-| **Lo que obtienen** | Historia clínica, agenda, recetas, facturación, audit log, consentimiento RGPD, encriptación | Historia clínica, agenda, recetas, facturación | Historia clínica, agenda, recetas (1 doctor) |
-| **Lo que NO pagan** | Videoconsulta, portal, WhatsApp | — | — |
-| **Diferencia vs más barato** | +30€/mes vs Clinic Cloud | — | — |
-
-**⚠️ Clinic Cloud es más barato en precio puro.** Sin embargo:
-
-1. **Audit log RGPD** — Clinic Cloud no registra qué médico ha hecho qué. Telemed sí. Esto es un requisito legal, no opcional.
-2. **Encriptación AES-256** — Los datos de pacientes están cifrados en reposo. Clinic Cloud no especifica.
-3. **Trial de 14 días** — Pueden probar antes de pagar. Clinic Cloud no ofrece trial.
-4. **Self-service** — Cambio de plan, add-ons, export de datos. Clinic Cloud requiere soporte.
-
-**El pitch para este escenario:**
-
-> "Clinic Cloud cuesta 49€/mes y da historia clínica y agenda. Telemed cuesta 79€/mes y da lo mismo más audit log completo (obligatorio por RGPD), encriptación AES-256, consentimiento explícito con timestamp, y la posibilidad de añadir videoconsulta o portal cuando lo necesites — sin cambiar de proveedor. La diferencia es 1€/día por cumplir la ley y dormir tranquilo."
-
-**Conclusión estratégica:**
-
-Con el modelo modular, **competimos en precio puro cuando la clínica solo quiere lo básico** (el plan base no incluye video ni portal). El sobreprecio vs el competidor más barato se justifica con audit log RGPD (requisito legal), encriptación y trial sin tarjeta. Cuando la clínica necesita video o portal, **upsellamos con add-ons** — el cliente ya está en la plataforma y añade lo que necesita sin migrar.
+La comparación con competidores debe normalizar profesionales nominativos, concurrencia, add-ons, impuestos, migración y soporte. Los precios de terceros anotados arriba son referencias recopiladas previamente, no ofertas verificadas en esta implementación.
 
 ---
 
@@ -197,23 +149,24 @@ Con el modelo modular, **competimos en precio puro cuando la clínica solo quier
 
 ### Add-ons recomendados (priorizados por ARPU)
 
-| Add-on | Precio | Modelo | Margen | Prioridad |
-|--------|--------|--------|--------|-----------|
-| WhatsApp reminders | 29€/mes + 0.06€/msg | metered | Alto (Baileys es gratis) | ★★★★★ |
-| Videoconsulta extra | 25€/mes por 500 min | metered | Alto (Jitsi self-hosted) | ★★★★ |
-| Portal paciente | 19€/mes | flat | Muy alto (solo desarrollo) | ★★★★ |
-| Reserva online | 19€/mes | flat | Muy alto | ★★★ |
-| Firma electrónica | 15€/mes | flat | Alto | ★★★ |
-| Integración laboratorios | 39€/mes | flat | Medio (depende de API) | ★★ |
-| Imagen médica | 39€/mes | flat | Medio (storage costs) | ★★ |
-| Calendar sync | 9€/mes por doctor | per_user | Muy alto | ★★ |
+| Add-on | Precio seed actual | Modelo | Estado / coste por validar |
+|--------|--------------------:|--------|---------------------------|
+| WhatsApp reminders | 29€/mes + 0,06€/mensaje extra | Metered | Verificar coste real del proveedor y operación |
+| Videoconsulta | 35€/mes + 600 min; 0,03€/min extra | Metered | Verificar coste de infraestructura |
+| Portal paciente | 39€/mes | Flat | Disponible |
+| Reserva online | 19€/mes | Flat | Disponible |
+| Firma biométrica | 9€/tableta | Por unidad | No liberada |
+| Firma electrónica | 19€/mes | Flat | No liberada |
+| Integración laboratorios | 49€/mes | Flat | Verificar APIs y soporte |
+| Imagen médica | 59€/mes | Flat | Verificar almacenamiento y transferencia |
+| Calendar sync | 9€/profesional/mes | Por usuario | Disponible |
 
 ### Estrategia de add-ons
 
 1. **Videoconsulta como add-on** — No incluirla en el plan base para no encarecerlo. La clínica que no la usa no la paga. Es un upsell natural cuando el cliente quiere empezar con telemedicina.
 2. **Portal del paciente como add-on** — Igual que la videoconsulta: opcional para no inflar el precio base.
-3. **WhatsApp como upsell principal** — Alto valor percibido, coste marginal casi cero (Baileys es gratis).
-4. **No cobrar por patient_invoicing** — Es compliance (VeriFactu), no un feature premium.
+3. **WhatsApp como upsell sujeto a coste real** — el precio unitario debe cubrir proveedor, soporte y variabilidad de uso; no asumir coste marginal cero.
+4. **No usar VeriFactu como claim** hasta validar alcance técnico, legal y certificación aplicable.
 5. **Trial de add-ons (P2-25)** — El superadmin puede activar cualquier add-on durante 14 días para que la clínica lo pruebe antes de contratarlo.
 
 ---
@@ -224,13 +177,13 @@ Con el modelo modular, **competimos en precio puro cuando la clínica solo quier
 
 | Objeción | Argumento |
 |----------|-----------|
-| "Ya usamos Axon" | "Axon no registra qué médico ha hecho qué acción — es un requisito RGPD. Con Telemed tienes audit log completo. Además, Axon no publica precios (presupuesto a medida) y cobra módulos extra sin transparencia. Con Telemed sabes exactamente cuánto pagas cada mes." |
-| "Ya usamos otro software" | "Migramos tus datos gratis con import CSV. Y con Telemed puedes añadir videoconsulta o portal del paciente cuando lo necesites — sin cambiar de proveedor." |
-| "Es caro" | "Professional es 79€/mes para 3 doctores. Son 2.6€/día por doctor. Una consulta privada cubre el coste del software. Y si no usas video ni portal, no los pagas — son add-ons opcionales." |
+| "Ya usamos Axon" | "Comparemos una cotización con el mismo número de puestos, profesionales, soporte y módulos. En Telemed cada profesional conserva su cuenta, y la tarifa combina puestos simultáneos con cuentas nominativas." |
+| "Ya usamos otro software" | "Podemos importar pacientes y consultas desde CSV dentro del alcance documentado. Revisamos juntos una muestra antes de acordar una migración completa. Video y portal se pueden añadir aparte." |
+| "Es caro" | "Elige el paquete según concurrencia y profesionales: por ejemplo, 3 profesionales y 2 puestos cuestan 52€/mes en Starter o 59€ en Professional. Add-ons e IVA se muestran aparte." |
 | "Mis pacientes no usan video" | "Entendido. Con Telemed no pagas por videoconsulta si no la usas — es un add-on opcional. Cuando quieras empezar con telemedicina, la activas en un clic sin cambiar de software." |
-| "¿Y mis datos?" | "Encriptación AES-256, servidores en la UE, RGPD compliant con audit log de accesos. Axon no especifica encriptación en reposo y no tiene audit log. Tus datos no salen de Europa." |
-| "¿Qué pasa si dejáis de existir?" | "Exportación completa de datos en ZIP + FHIR en cualquier momento. Tus datos son tuyos. Axon hace la migración compleja y requiere soporte técnico." |
-| "Axon lleva 30 años en el mercado" | "Axon lleva 30 años sin audit log, sin videoconsulta incluida, sin trial sin tarjeta, y sin status page. Telemed nace con todas estas features porque está diseñado para el estándar actual, no para 1992." |
+| "¿Y mis datos?" | "Te enseñamos los controles de acceso, el registro de acciones disponible y las opciones de exportación; revisa también el acuerdo de tratamiento, retención y ubicación de servicios." |
+| "¿Qué pasa si dejáis de existir?" | "Telemed dispone de exportaciones ZIP/FHIR; confirmaremos qué categorías y formatos cubren tu caso antes del contrato." |
+| "¿Por qué elegir un proveedor nuevo?" | "Te damos una prueba de 14 días y una demo con tu flujo para que evalúes la experiencia, el soporte y la migración antes de decidir." |
 
 ### Para el médico especialista
 
@@ -238,14 +191,14 @@ Con el modelo modular, **competimos en precio puro cuando la clínica solo quier
 |----------|-----------|
 | "No quiero aprender otro sistema" | "Interfaz simple. Si sabes usar un email, sabes usar Telemed. Y tenemos templates para que no escribas lo mismo cada vez." |
 | "Las recetas las hago en papel" | "Recetas electrónicas con tu firma. El paciente las recibe por email. Menos papel, menos errores." |
-| "Mi clínica ya tiene software" | "Telemed se integra. Puedes usarlo solo para videoconsultas y portal paciente." |
+| "Mi clínica ya tiene software" | "Antes de ofrecer una integración, confirmaremos qué conexión existe. También puedes probar Telemed con sus funciones clínicas y exportaciones disponibles." |
 
 ### Para el administrativo/recepción
 
 | Objeción | Argumento |
 |----------|-----------|
 | "La agenda actual me va bien" | "Con Telemed, los pacientes pueden reservar online 24/7. Tú solo gestionas los casos especiales." |
-| "Los recordatorios los hago por teléfono" | "Los recordatorios automáticos por email y WhatsApp reducen los no-shows un 25%. Ahorras 2-3 horas diarias." |
+| "Los recordatorios los hago por teléfono" | "Puedes empezar con recordatorios disponibles y probar WhatsApp como add-on; mediremos el efecto en tu clínica sin prometer porcentajes no validados." |
 
 ---
 
@@ -271,14 +224,14 @@ Add-ons (WhatsApp, etc.)
 
 ### Métricas clave
 
-| Métrica | Target | Actual |
-|---------|--------|--------|
-| Visitas → Trial | >30% | N/A (sin tracking) |
-| Trial → Pago | >20% | N/A |
-| CAC (Customer Acquisition Cost) | <100€ | N/A |
-| LTV (Lifetime Value) | >1,000€ (12+ meses) | N/A |
-| Churn mensual | <5% | N/A |
-| ARPU (Revenue promedio por usuario) | 79€+ | N/A |
+| Métrica | Hipótesis inicial | Actual |
+|---------|-------------------|--------|
+| Visitas → Trial | Definir tras 100 visitas calificadas | N/A (sin tracking) |
+| Trial → Pago | Medir cohortes antes de fijar objetivo | N/A |
+| CAC (Customer Acquisition Cost) | Calcular por canal, no fijar sin datos | N/A |
+| LTV (Lifetime Value) | Medir retención y margen real | N/A |
+| Churn mensual | Establecer objetivo tras primeros 3 meses | N/A |
+| ARPU por clínica | Base 29/59/119€ + extras/add-ons | N/A |
 
 ---
 
@@ -295,7 +248,7 @@ Add-ons (WhatsApp, etc.)
 
 5. ✅ **Implementar trial de 14 días** — P1-5: Signup con Professional en trial
 6. ✅ **Self-service plan upgrade** — P1-4: Con prorate automático
-7. ✅ **Tabla de precios en landing** — P0-1: 3 planes + toggle anual
+7. ✅ **Tabla de precios en landing** — P0-1/P2-29: 3 planes híbridos, sin descuento anual no implementado
 8. ✅ **Webhook de Stripe** — P1-2: 5 handlers con idempotencia en RedisStore (P2-9)
 
 ### P2 — Escalar ✅ COMPLETADO
@@ -322,6 +275,7 @@ Add-ons (WhatsApp, etc.)
 28. ✅ **Status page pública** — P2-27: página /status con estado en tiempo real de 6 servicios, historial de incidencias, uptime 30 días y panel de gestión en /superadmin/status
 29. ✅ **Páginas legales públicas** — P2-28: /privacidad (9 secciones RGPD) y /terminos (14 secciones) accesibles desde el footer
 30. ✅ **Registro DPO (Art. 30 RGPD)** — P2-28: modelo + API CRUD + panel /superadmin/dpo-register con estadísticas y revisión anual
+31. ✅ **Tarifa híbrida por concurrencia y profesional** — P2-29: 29/59/119€, puestos y cuentas nominativas incluidos, extras desglosados, conservación de condiciones existentes
 
 ### P2/P3 — Siguientes pasos
 
@@ -338,15 +292,15 @@ Add-ons (WhatsApp, etc.)
 
 ### El pitch en 30 segundos
 
-> "Telemed es el software de gestión clínica con precios transparentes y audit log obligatorio por RGPD. A diferencia de Axon (presupuesto a medida), sabes exactamente cuánto pagas cada mes. Si solo quieres historia clínica y agenda, pagas el plan base. Si necesitas videoconsulta o portal del paciente, los añades como add-on — sin cambiar de proveedor. Pruébalo 14 días gratis, sin tarjeta."
+> "Telemed combina una cuota por clínica con los puestos de acceso simultáneo y las cuentas profesionales que realmente necesita tu equipo. Por ejemplo, tres profesionales y dos puestos cuestan 52€ al mes en Starter, antes de IVA; cada profesional conserva su propio usuario. Video y portal se añaden solo si te aportan valor. Puedes probarlo durante 14 días sin tarjeta."
 
 ### Los 3 pilares del posicionamiento
 
-1. **Modelo modular — pagas solo lo que usas** — Videoconsulta y portal son add-ons opcionales. Si la clínica solo quiere historia clínica, agenda y recetas, paga el plan base sin pagar por features que no usa. Axon cobra módulos extra sin transparencia. Clinic Cloud y Nubimed incluyen features que la clínica no necesita.
+1. **Precio alineado al uso previsto** — el plan incluye puestos simultáneos y usuarios clínicos nominativos; los extras tienen precio por unidad visible. Puestos se acuerdan contractualmente y todavía no se controlan automáticamente.
 
-2. **Compliance RGPD como diferenciador** — El audit log no es un "nice to have". Es la diferencia entre poder demostrar ante la AEPD quién accedió a los datos de un paciente y no poder hacerlo. Ningún competidor con precios públicos lo tiene. Encriptación AES-256, consentimiento explícito con timestamp, export de datos completo. Esto es un requisito legal, no opcional.
+2. **Identidad profesional y trazabilidad** — cada profesional utiliza su propia cuenta; Telemed registra algunas acciones clínicas. No presentarlo como cobertura completa, certificación RGPD ni ventaja frente a competidores sin pruebas comparativas.
 
-3. **Precios transparentes vs presupuesto a medida** — Axon no publica precios. Telemed tiene precios fijos y visibles. El cliente sabe exactamente cuánto paga cada mes. Sin sorpresas, sin módulos ocultos, sin llamadas al soporte para cambiar de plan.
+3. **Modularidad sin paquetes forzados** — video, portal y mensajería son opcionales; se presenta su precio real por separado y se valida el coste final con impuestos, consumo y soporte.
 
 ### Cuándo NO vender Telemed (aún)
 
@@ -363,18 +317,18 @@ Add-ons (WhatsApp, etc.)
 | Plan | Clínicas | Revenue mensual |
 |------|----------|----------------|
 | Starter | 20 | 580€ |
-| Professional | 15 | 1,185€ |
-| Business | 5 | 745€ |
+| Professional | 15 | 885€ |
+| Business | 5 | 595€ |
 | Add-ons promedio | 40 clínicas × 2 add-ons | 960€ |
-| **Total MRR** | | **3,470€** |
+| **Total MRR** | | **3,020€** |
 
 ### Escenario optimista (mes 12)
 
 | Plan | Clínicas | Revenue mensual |
 |------|----------|----------------|
 | Starter | 50 | 1,450€ |
-| Professional | 40 | 3,160€ |
-| Business | 15 | 2,235€ |
-| Enterprise | 2 | 1,000€ |
+| Professional | 40 | 2,360€ |
+| Business | 15 | 1,785€ |
+| Servicios custom | — | 1,000€ |
 | Add-ons promedio | 107 clínicas × 2.5 add-ons | 3,100€ |
-| **Total MRR** | | **10,945€** |
+| **Total MRR** | | **9,695€** |

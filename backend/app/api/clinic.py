@@ -1284,12 +1284,13 @@ def reset_staff_password(
 def my_subscription(
     user: User = Depends(require_perm("subscription.view")), db: Session = Depends(get_db)
 ):
-    from app.services.billing import addon_units_used, calculate_monthly_bill, clinic_licenses
+    from app.services.billing import addon_units_used, calculate_monthly_bill, clinic_licenses, effective_terms
 
     clinic = _my_clinic(db, user)
     month = datetime.utcnow().strftime("%Y-%m")
     bill = calculate_monthly_bill(clinic.id, month, db)
     plan = clinic.plan
+    terms = effective_terms(clinic, db) if plan else {}
     catalog = db.query(Addon).filter(Addon.is_active.is_(True)).order_by(Addon.name).all()
     mine = {a.addon_code: a for a in db.query(ClinicAddon).filter(ClinicAddon.clinic_id == clinic.id).all()}
     invoices = (
@@ -1299,11 +1300,15 @@ def my_subscription(
         "clinic": {"id": clinic.id, "name": clinic.name, "status": clinic.status,
                    "trial_ends_at": clinic.trial_ends_at.isoformat() if clinic.trial_ends_at else None},
         "plan": {
-            "name": plan.name, "monthly_price": float(plan.monthly_price), "currency": plan.currency,
-            "doctors_limit": plan.doctors_limit, "excess_doctor_price": float(plan.excess_doctor_price or 0),
-            "included_users": plan.included_users, "excess_user_price": float(plan.excess_user_price or 0),
+            "name": plan.name, "monthly_price": float(terms["monthly_price"]), "currency": plan.currency,
+            "doctors_limit": terms["doctors_limit"], "excess_doctor_price": float(terms["excess_doctor_price"]),
+            "included_workstations": terms["included_workstations"],
+            "excess_workstation_price": float(terms["excess_workstation_price"]),
+            "included_users": terms["included_users"], "excess_user_price": float(terms["excess_user_price"]),
+            "custom_terms": terms["custom"],
         } if plan else None,
         "licenses": clinic_licenses(clinic.id, db),
+        "billable_workstations": clinic.billable_workstations or 1,
         "seats": clinic_licenses(clinic.id, db)["total"],
         "estimate": {"month": month, **bill},
         "addons": [
@@ -1436,6 +1441,8 @@ def available_plans(user: User = Depends(require_perm("subscription.view")), db:
     return [{
         "id": p.id, "name": p.name, "description": p.description, "monthly_price": float(p.monthly_price), "is_free": bool(p.is_free),
         "doctors_limit": p.doctors_limit, "included_users": p.included_users, "excess_doctor_price": float(p.excess_doctor_price or 0),
+        "included_workstations": p.included_workstations,
+        "excess_workstation_price": float(p.excess_workstation_price or 0),
         "excess_user_price": float(p.excess_user_price or 0), "current": p.id == clinic.plan_id,
     } for p in db.query(PlanModel).filter(PlanModel.is_active.is_(True)).order_by(PlanModel.monthly_price).all()]
 
@@ -1444,7 +1451,7 @@ class ChangePlanIn(BaseModel):
     plan_id: int
 
 
-def _prorate_for_plan(clinic: Clinic, new_plan: "PlanModel") -> dict:
+def _prorate_for_plan(clinic: Clinic, new_plan: "PlanModel", db: Session) -> dict:
     """Calculate the prorated difference between old and new plan for the current month.
 
     Returns a dict with:
@@ -1454,12 +1461,11 @@ def _prorate_for_plan(clinic: Clinic, new_plan: "PlanModel") -> dict:
       - remaining_days: int
       - total_days: int
     """
-    from decimal import Decimal as D
+    from app.services.billing import effective_terms, monthly_plan_charge, prorate_amount
 
-    from app.services.billing import prorate_amount
-
-    old_price = D(str(clinic.plan.monthly_price)) if clinic.plan else D("0")
-    new_price = D(str(new_plan.monthly_price))
+    old_terms = effective_terms(clinic, db) if clinic.plan else None
+    old_price = monthly_plan_charge(clinic, clinic.plan, db, old_terms) if clinic.plan else Decimal("0")
+    new_price = monthly_plan_charge(clinic, new_plan, db)
     prorate = prorate_amount(old_price, new_price)
 
     now = datetime.utcnow()
@@ -1472,6 +1478,7 @@ def _prorate_for_plan(clinic: Clinic, new_plan: "PlanModel") -> dict:
     remaining_days = (month_end - now).days
 
     return {
+        "plan_id": new_plan.id,
         "prorate": float(prorate),
         "old_price": float(old_price),
         "new_price": float(new_price),
@@ -1494,8 +1501,8 @@ def get_prorate(
     if not new:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Plan not found")
     if new.id == clinic.plan_id:
-        return {"prorate": 0.0, "old_price": float(clinic.plan.monthly_price) if clinic.plan else 0, "new_price": float(new.monthly_price), "remaining_days": 0, "total_days": 0}
-    return _prorate_for_plan(clinic, new)
+        return {"plan_id": new.id, "prorate": 0.0, "old_price": float(clinic.plan.monthly_price) if clinic.plan else 0, "new_price": float(new.monthly_price), "remaining_days": 0, "total_days": 0}
+    return _prorate_for_plan(clinic, new, db)
 
 
 @router.post("/billing/plan")
@@ -1511,7 +1518,7 @@ def change_plan(p: ChangePlanIn, user: User = Depends(require_perm("settings.man
 
     from app.models.plan import Plan as PlanModel
     from app.models.saas import ClinicDiscount, ClinicPlanOverride
-    from app.services.billing import active_discounts, clinic_licenses, prorate_amount
+    from app.services.billing import active_discounts, clinic_licenses, effective_terms, monthly_plan_charge, prorate_amount
     from app.services.plan_history import log_change
     from app.services.saas_billing import charge_invoice, credit_note, get_billing, register_invoice
 
@@ -1548,8 +1555,9 @@ def change_plan(p: ChangePlanIn, user: User = Depends(require_perm("settings.man
     # Calculate prorate
     from decimal import Decimal as D
 
-    old_price = D(str(clinic.plan.monthly_price)) if clinic.plan else D("0")
-    new_price = D(str(new.monthly_price))
+    old_terms = effective_terms(clinic, db) if clinic.plan else None
+    old_price = monthly_plan_charge(clinic, clinic.plan, db, old_terms) if clinic.plan else D("0")
+    new_price = monthly_plan_charge(clinic, new, db)
     prorate = prorate_amount(old_price, new_price)
     month = datetime.utcnow().strftime("%Y-%m")
 

@@ -1,12 +1,12 @@
 # RGPD/GDPR Compliance — Resumen Técnico
 
-**Última actualización:** Noviembre 2026 (40 tareas implementadas)
+**Última actualización:** Noviembre 2026 (41 tareas documentadas)
 
 ---
 
 ## Overview
 
-Este documento describe cómo la plataforma Telemed cumple con el Reglamento General de Protección de Datos (RGPD/GDPR). Cubre medidas técnicas, derechos del interesado, cumplimiento legal y herramientas de gestión.
+Este documento resume controles técnicos y funcionalidades relacionadas con privacidad; no constituye una certificación ni una conclusión de cumplimiento legal. La clínica debe revisar su rol, configuración, contratos y obligaciones con asesoría especializada.
 
 ---
 
@@ -14,7 +14,7 @@ Este documento describe cómo la plataforma Telemed cumple con el Reglamento Gen
 
 ### Cifrado en reposo
 
-- **Algoritmo:** AES-256 (Fernet symmetric encryption)
+- **Algoritmo:** Fernet; no anunciar AES-256 como claim comercial sin validar la configuración criptográfica concreta.
 - **Campos cifrados:**
   - Nombre completo del paciente
   - Email del paciente
@@ -43,7 +43,7 @@ SELECT full_name, email, phone FROM patients LIMIT 1;
 - **Sesiones:** Tokens JWT con expiración de 30 minutos.
 - **Rate limiting:** Máximo 10 intentos fallidos por hora por IP en login.
 - **Aislamiento multi-tenant:** Middleware garantiza que cada clínica solo accede a sus propios datos.
-- **Audit log:** Registro de todos los accesos a datos sensibles con filtros avanzados.
+- **Audit log:** Registro de acciones implementadas con filtros; la cobertura de todos los accesos sensibles no está acreditada.
 
 ---
 
@@ -59,7 +59,7 @@ SELECT full_name, email, phone FROM patients LIMIT 1;
 
 **Endpoint:** `GET /api/v1/rgpd/patient/{patient_id}/export-zip`
 
-Se genera un archivo ZIP descargable con **todos los datos del paciente** estructurados en 8 secciones:
+Se genera un archivo ZIP descargable con datos disponibles estructurados en 8 secciones:
 
 1. **Paciente** — datos personales en JSON
 2. **Consultas** — lista de consultas con PDFs individuales
@@ -174,7 +174,7 @@ Con persistencia en `localStorage` — el usuario puede aceptar o rechazar cooki
 
 ### Logging y Monitorización
 
-- Todos los accesos a datos de pacientes se registran en el audit log.
+- Se registran acciones implementadas en el audit log; la cobertura de todos los accesos a datos de pacientes no está acreditada.
 - Intentos de autenticación fallidos se trackean con rate limiting.
 - Alertas automáticas para actividad sospechosa (a partir del intento 8/10).
 
@@ -199,7 +199,7 @@ Con persistencia en `localStorage` — el usuario puede aceptar o rechazar cooki
 | **Jitsi Meet** | Videoconferencia | Auto-hospedado (opción) |
 | **Cloudflare** | Turnstile CAPTCHA | GDPR compliant |
 
-Todos los processors tienen Data Processing Agreements (DPAs) firmados.
+Verificar que existe un DPA firmado y vigente para cada proveedor antes de producción; esta lista no acredita que estén firmados.
 
 ---
 
@@ -226,7 +226,7 @@ Todos los processors tienen Data Processing Agreements (DPAs) firmados.
 
 ## 13. Audit Trail
 
-El audit log registra todos los accesos a datos sensibles:
+El audit log registra acciones sensibles instrumentadas; no se garantiza que cubra todos los accesos:
 
 ```json
 {
@@ -248,12 +248,12 @@ El audit log registra todos los accesos a datos sensibles:
 
 ## Checklist de Cumplimiento
 
-- [x] PII cifrado en reposo (AES-256)
+- [x] Campos PII seleccionados cifrados con Fernet (revisar gestión de claves antes de producción)
 - [x] Datos cifrados en tránsito (TLS 1.2+)
 - [x] Control de acceso (JWT + RBAC + multi-tenant)
 - [x] Derecho al olvido implementado (borrado en dos pasos)
 - [x] Portabilidad de datos implementada (export ZIP completo)
-- [x] Audit logging con filtros avanzados
+- [x] Registro de acciones instrumentadas con filtros (cobertura parcial; no auditoría exhaustiva)
 - [x] Consentimiento explícito antes de tratamiento
 - [x] Registro DPO (Art. 30 RGPD)
 - [x] Política de privacidad publicada (9 secciones)

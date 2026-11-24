@@ -4,9 +4,10 @@ import Link from 'next/link'
 import { useState, useEffect } from 'react'
 
 export default function Home() {
-  const [billingAnnual, setBillingAnnual] = useState(false)
   const [openFaq, setOpenFaq] = useState<number | null>(null)
   const [showCookies, setShowCookies] = useState(false)
+  const [quoteDoctors, setQuoteDoctors] = useState(3)
+  const [quoteWorkstations, setQuoteWorkstations] = useState(2)
 
   useEffect(() => {
     const accepted = localStorage.getItem('cookies-accepted')
@@ -26,7 +27,7 @@ export default function Home() {
   const features = [
     {
       title: 'Agenda inteligente',
-      desc: 'Reserva online 24/7, recordatorios automáticos por email y WhatsApp. Reduce los no-shows un 25% sin esfuerzo.',
+      desc: 'Gestiona la agenda y añade reserva online o recordatorios por WhatsApp solo si los necesitas.',
       color: 'brand',
       icon: (
         <><rect x="3" y="4" width="18" height="18" rx="2" /><line x1="16" y1="2" x2="16" y2="6" /><line x1="8" y1="2" x2="8" y2="6" /><line x1="3" y1="10" x2="21" y2="10" /></>
@@ -34,7 +35,7 @@ export default function Home() {
     },
     {
       title: 'Historia clínica en segundos',
-      desc: 'Templates reutilizables, recetas electrónicas y notas clínicas encriptadas. Tus médicos atienden un 30% más de pacientes.',
+      desc: 'Templates reutilizables, recetas electrónicas y notas clínicas para mantener la información organizada.',
       color: 'success',
       icon: (
         <><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><polyline points="14,2 14,8 20,8" /><line x1="16" y1="13" x2="8" y2="13" /><line x1="16" y1="17" x2="8" y2="17" /></>
@@ -42,7 +43,7 @@ export default function Home() {
     },
     {
       title: 'Videoconsulta integrada',
-      desc: 'Salas seguras con un clic. Sin software adicional para el paciente. Incluida en tu plan — sin coste por consulta.',
+      desc: 'Salas seguras con un clic. Actívala solo si la necesitas; es un add-on opcional con minutos incluidos.',
       color: 'warning',
       icon: (
         <><path d="M23 7l-7 5 7 5V7z" /><rect x="1" y="5" width="15" height="14" rx="2" /></>
@@ -50,7 +51,7 @@ export default function Home() {
     },
     {
       title: 'Facturación automática',
-      desc: 'Cobra con tarjeta, genera facturas con VeriFactu, gestiona seguros y copagos. Todo sin salir de la plataforma.',
+      desc: 'Registra cobros y facturas de pacientes, seguros y copagos desde la plataforma.',
       color: 'brand',
       icon: (
         <><line x1="12" y1="1" x2="12" y2="23" /><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" /></>
@@ -58,15 +59,15 @@ export default function Home() {
     },
     {
       title: 'Portal del paciente',
-      desc: 'Tus pacientes acceden a sus citas, recetas y documentos desde cualquier dispositivo. Menos llamadas, más satisfacción.',
+      desc: 'Actívalo como add-on para que tus pacientes accedan a citas, recetas y documentos desde el navegador.',
       color: 'brand',
       icon: (
         <><rect x="4" y="2" width="16" height="20" rx="2" /><path d="M9 22v-4h6v4" /></>
       ),
     },
     {
-      title: 'RGPD desde el día 1',
-      desc: 'Datos encriptados AES-256, servidores en la UE, registro de auditoría y consentimiento explícito. Sin sorpresas legales.',
+      title: 'Acceso y trazabilidad',
+      desc: 'Controles de acceso por usuario, registro de acciones clínicas y gestión del consentimiento.',
       color: 'success',
       icon: (
         <><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /></>
@@ -77,96 +78,108 @@ export default function Home() {
   const plans = [
     {
       name: 'Starter',
-      priceMonthly: 29,
-      priceAnnual: 23,
-      doctors: 1,
+      price: 29,
+      doctors: 2,
+      workstations: 1,
+      extraDoctor: 8,
+      extraWorkstation: 15,
       admins: 2,
       consultations: '∞',
-      storage: '5 GB',
-      video: '—',
-      portal: '—',
+      storage: '10 GB',
+      video: 'Opcional',
+      portal: 'Opcional',
       reminders: 'Email',
-      billing: 'Básica',
-      support: 'Email',
+      billing: 'Esencial',
+      support: 'Tickets',
       cta: 'Probar gratis',
       href: '/signup',
       popular: false,
     },
     {
       name: 'Professional',
-      priceMonthly: 79,
-      priceAnnual: 63,
-      doctors: 3,
-      admins: 3,
+      price: 59,
+      doctors: 6,
+      workstations: 3,
+      extraDoctor: 6,
+      extraWorkstation: 14,
+      admins: 2,
       consultations: '∞',
-      storage: '25 GB',
-      video: '500 min/mes',
-      portal: '✓',
-      reminders: 'Email + WhatsApp',
-      billing: 'Completa',
-      support: 'Prioritario',
+      storage: '50 GB',
+      video: 'Opcional',
+      portal: 'Opcional',
+      reminders: 'Email',
+      billing: 'Esencial',
+      support: 'Tickets',
       cta: 'Probar gratis',
       href: '/signup',
       popular: true,
     },
     {
       name: 'Business',
-      priceMonthly: 149,
-      priceAnnual: 119,
-      doctors: 7,
-      admins: 5,
+      price: 119,
+      doctors: 12,
+      workstations: 6,
+      extraDoctor: 5,
+      extraWorkstation: 13,
+      admins: 2,
       consultations: '∞',
-      storage: '100 GB',
-      video: '∞',
-      portal: '✓',
-      reminders: 'Email + WhatsApp',
-      billing: 'Completa',
-      support: 'Dedicado',
+      storage: '200 GB',
+      video: 'Opcional',
+      portal: 'Opcional',
+      reminders: 'Email',
+      billing: 'Esencial',
+      support: 'Tickets',
       cta: 'Contactar ventas',
       href: '/contact',
       popular: false,
     },
   ]
+  const quotes = plans.map((plan) => ({
+    ...plan,
+    total: plan.price
+      + Math.max(0, quoteDoctors - plan.doctors) * plan.extraDoctor
+      + Math.max(0, quoteWorkstations - plan.workstations) * plan.extraWorkstation,
+  })).sort((a, b) => a.total - b.total)
 
   const included = [
     'Historial clínico electrónico con templates',
     'Recetas electrónicas',
     'Agenda y gestión de citas',
-    'Cumplimiento RGPD completo',
+    'Herramientas de privacidad y gestión de consentimientos',
     'Actualizaciones incluidas',
     'Sin costes de setup ni permanencia',
   ]
 
-  const testimonials = [
+  const pricingExamples = [
     {
-      text: 'Desde que usamos Telemed, los no-shows bajaron un 30% y mis médicos están más contentos. La videoconsulta es un game-changer.',
-      name: 'Dra. María García',
-      role: 'Clínica Salud Integral (3 doctores)',
+      detail: 'Starter cubre hasta 2 profesionales y 1 puesto. Un puesto y profesional adicionales se facturan aparte.',
+      name: '3 profesionales · 2 puestos',
+      role: 'Starter · 52€/mes antes de IVA',
     },
     {
-      text: 'Migramos desde un software antiguo en un día. El equipo de Telemed nos ayudó con todo. Ahora facturo un 15% más con el mismo tiempo.',
-      name: 'Dr. Carlos López',
-      role: 'Medicina Familiar',
+      detail: 'Business incluye 12 profesionales y 6 puestos. Se añaden 3 profesionales y 2 puestos.',
+      name: '15 profesionales · 8 puestos',
+      role: 'Business · 160€/mes antes de IVA',
     },
     {
-      text: 'El portal del paciente redujo las llamadas a recepción un 40%. Mis administrativas pueden centrarse en lo importante.',
-      name: 'Ana Martínez',
-      role: 'Gerente Clínica Dental Sonríe',
+      detail: 'El plan de entrada incluye una cuenta para el propietario y hasta 2 usuarios clínicos nominativos.',
+      name: '1 profesional · 1 puesto',
+      role: 'Starter · 29€/mes antes de IVA',
     },
   ]
 
   const faqs = [
     {
       q: '¿Necesito tarjeta de crédito para probar?',
-      a: 'No. Tienes 14 días gratis con todas las funciones de Professional. Sin tarjeta, sin compromiso.',
+      a: 'No. Tienes 14 días para probar el plan Professional y los add-ons disponibles. Sin tarjeta ni compromiso.',
     },
     {
       q: '¿Puedo migrar mis datos desde otro software?',
-      a: 'Sí. Importamos desde Excel, CSV y los principales software de gestión clínica. Te ayudamos gratis en la migración.',
+      a: 'La importación disponible cubre pacientes y consultas CSV. Revisamos el formato y el alcance antes de acordar una migración.',
     },
     {
       q: '¿Mis datos están seguros?',
-      a: 'Sí. Encriptación AES-256 en datos sensibles, servidores en la UE, cumplimiento RGPD total. Tus datos nunca salen de Europa.',
+      a: 'Telemed incluye controles de acceso, funciones de consentimiento y exportación. Antes de contratar, revisa el acuerdo de tratamiento, la ubicación efectiva de los servicios y la política de privacidad.',
     },
     {
       q: '¿Qué pasa con la videoconsulta? ¿Necesito instalar algo?',
@@ -178,18 +191,18 @@ export default function Home() {
     },
     {
       q: '¿Ofrecéis soporte en español?',
-      a: 'Sí. Soporte por email en todos los planes, por teléfono en Business y dedicado en Enterprise.',
+      a: 'Puedes abrir y seguir solicitudes en el sistema de tickets integrado. Confirma los horarios y niveles de servicio antes de contratar.',
     },
     {
       q: '¿Cumple con VeriFactu?',
-      a: 'Sí. Las facturas generadas incluyen la cadena hash VeriFactu requerida por la AEAT.',
+      a: 'Telemed permite gestionar facturas clínicas. No contrates basándote en una promesa de conformidad VeriFactu: confirma con nosotros el alcance y estado de certificación aplicable a tu caso.',
     },
   ]
 
   const painPoints = [
     'Tus pacientes olvidan las citas y pierdes ingresos por no-shows',
     'Pasas horas cada semana con facturas, papeleo y seguimiento telefónico',
-    'Tu software actual no tiene videoconsulta — o la cobra como extra caro',
+    'Necesitas ajustar el coste a los puestos compartidos y a la identidad de cada profesional',
     'Tus médicos pierden tiempo reescribiendo lo mismo en cada historia clínica',
     'No tienes visibilidad real de cómo va la clínica: ingresos, gastos, rendimiento',
   ]
@@ -260,9 +273,8 @@ export default function Home() {
               <span className="text-brand-600">Tus pacientes, más cerca que nunca.</span>
             </h1>
             <p className="mt-6 text-lg text-surface-600 leading-relaxed max-w-2xl">
-              El software de gestión clínica que reduce los no-shows un 25%,
-              elimina el papeleo y te permite atender pacientes por video —
-              todo cumpliendo RGPD y sin costes ocultos.
+              Organiza agenda, historias clínicas y cobros con cuentas individuales
+              para cada profesional y módulos opcionales cuando los necesites.
             </p>
             <div className="mt-10 flex flex-col sm:flex-row gap-4">
               <Link
@@ -336,26 +348,8 @@ export default function Home() {
         <div className="text-center mb-12">
           <h2 className="text-2xl font-semibold text-surface-900">Planes diseñados para tu clínica</h2>
           <p className="mt-3 text-surface-600 max-w-2xl mx-auto">
-            Sin costes ocultos. Sin permanencia. Escala cuando quieras.
+            Pagas por capacidad simultánea y profesionales con cuenta propia. Los add-ons son opcionales; precios mensuales sin IVA.
           </p>
-          <div className="mt-6 inline-flex items-center gap-3 p-1 bg-surface-100 rounded-lg">
-            <button
-              onClick={() => setBillingAnnual(false)}
-              className={`px-4 py-2 text-sm font-medium rounded-md transition-colors ${
-                !billingAnnual ? 'bg-white text-surface-900 shadow-sm' : 'text-surface-600'
-              }`}
-            >
-              Mensual
-            </button>
-            <button
-              onClick={() => setBillingAnnual(true)}
-              className={`px-4 py-2 text-sm font-medium rounded-md transition-colors ${
-                billingAnnual ? 'bg-white text-surface-900 shadow-sm' : 'text-surface-600'
-              }`}
-            >
-              Anual <span className="text-success-600 font-semibold">(-20%)</span>
-            </button>
-          </div>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-8 items-start">
@@ -376,18 +370,17 @@ export default function Home() {
               <h3 className="text-lg font-semibold text-surface-900">{plan.name}</h3>
               <div className="mt-4 flex items-baseline gap-1">
                 <span className="text-4xl font-bold text-surface-900">
-                  {billingAnnual ? plan.priceAnnual : plan.priceMonthly}€
+                  {plan.price}€
                 </span>
                 <span className="text-surface-500">/mes</span>
               </div>
-              {billingAnnual && (
-                <p className="mt-1 text-sm text-surface-500 line-through">
-                  {plan.priceMonthly}€/mes en facturación mensual
-                </p>
-              )}
               <ul className="mt-6 space-y-3 text-sm text-surface-700">
-                <li><strong>{plan.doctors}</strong> doctor{plan.doctors > 1 ? 'es' : ''}</li>
-                <li><strong>{plan.admins}</strong> admin{plan.admins > 1 ? 's' : ''}</li>
+                <li><strong>{plan.workstations}</strong> puestos de acceso simultáneo</li>
+                <li><strong>{plan.doctors}</strong> profesionales con cuenta nominativa</li>
+                <li><strong>{plan.admins}</strong> usuarios administrativos + propietario</li>
+                <li>Administrativo extra: <strong>5€/mes</strong></li>
+                <li>Profesional extra: <strong>{plan.extraDoctor}€/mes</strong></li>
+                <li>Puesto extra: <strong>{plan.extraWorkstation}€/mes</strong></li>
                 <li>Consultas: <strong>{plan.consultations}</strong></li>
                 <li>Storage: <strong>{plan.storage}</strong></li>
                 <li>Videoconsulta: <strong>{plan.video}</strong></li>
@@ -408,6 +401,45 @@ export default function Home() {
               </Link>
             </div>
           ))}
+        </div>
+
+        <div className="mt-12 max-w-4xl mx-auto rounded-xl border border-surface-200 bg-surface-50 p-6">
+          <div className="text-center">
+            <h3 className="text-lg font-semibold text-surface-900">Calcula tu cuota base mensual</h3>
+            <p className="mt-1 text-sm text-surface-600">Compara el tamaño del equipo con los accesos simultáneos que necesitas.</p>
+          </div>
+          <div className="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-4 max-w-xl mx-auto">
+            <label className="text-sm text-surface-700">Profesionales clínicos
+              <input type="number" min={1} max={500} value={quoteDoctors} onChange={(e) => setQuoteDoctors(Math.max(1, Number(e.target.value)))} className="mt-1 w-full rounded-md border border-surface-300 bg-white px-3 py-2" />
+            </label>
+            <label className="text-sm text-surface-700">Puestos simultáneos
+              <input type="number" min={1} max={500} value={quoteWorkstations} onChange={(e) => setQuoteWorkstations(Math.max(1, Number(e.target.value)))} className="mt-1 w-full rounded-md border border-surface-300 bg-white px-3 py-2" />
+            </label>
+          </div>
+          <div className="mt-5 grid grid-cols-1 sm:grid-cols-3 gap-3">
+            {quotes.map((plan, index) => (
+              <div key={plan.name} className={`rounded-lg border p-4 bg-white ${index === 0 ? 'border-brand-500 ring-1 ring-brand-500' : 'border-surface-200'}`}>
+                <div className="flex justify-between items-center gap-2">
+                  <span className="font-medium text-surface-900">{plan.name}</span>
+                  {index === 0 && <span className="text-xs font-medium text-brand-700">Mejor precio</span>}
+                </div>
+                <div className="mt-2 text-2xl font-bold text-surface-900">{plan.total}€<span className="text-xs font-normal text-surface-500">/mes</span></div>
+                <p className="mt-1 text-xs text-surface-500">Base + extras de profesionales y puestos</p>
+              </div>
+            ))}
+          </div>
+          <p className="mt-4 text-center text-xs text-surface-500">Precios antes de IVA; no incluye add-ons ni usuarios administrativos extra (5€/mes). Puestos contractuales, sin bloqueo técnico de sesiones simultáneas.</p>
+        </div>
+
+        <div className="mt-10 max-w-4xl mx-auto">
+          <h3 className="text-center text-lg font-semibold text-surface-900">Add-ons opcionales</h3>
+          <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-sm">
+            <div className="rounded-lg border border-surface-200 p-4"><strong>Videoconsulta</strong><p className="mt-1 text-surface-600">35€/mes · 600 min incluidos, luego 0,03€/min</p></div>
+            <div className="rounded-lg border border-surface-200 p-4"><strong>Portal del paciente</strong><p className="mt-1 text-surface-600">39€/mes</p></div>
+            <div className="rounded-lg border border-surface-200 p-4"><strong>Reserva online</strong><p className="mt-1 text-surface-600">19€/mes</p></div>
+            <div className="rounded-lg border border-surface-200 p-4"><strong>Recordatorios WhatsApp</strong><p className="mt-1 text-surface-600">29€/mes · 300 mensajes incluidos, luego 0,06€/mensaje</p></div>
+          </div>
+          <p className="mt-3 text-center text-xs text-surface-500">El catálogo y los precios de add-ons pueden variar por condiciones comerciales; confirma el importe vigente antes de contratar.</p>
         </div>
 
         <div className="mt-12 text-center">
@@ -433,12 +465,12 @@ export default function Home() {
       <section className="bg-surface-50 border-y border-surface-200">
         <div className="max-w-7xl mx-auto px-6 py-20">
           <div className="text-center mb-12">
-            <h2 className="text-2xl font-semibold text-surface-900">Lo que dicen nuestros clientes</h2>
+            <h2 className="text-2xl font-semibold text-surface-900">Cómo aporta valor Telemed</h2>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-            {testimonials.map((t, i) => (
+            {pricingExamples.map((t, i) => (
               <div key={i} className="p-6 rounded-xl border border-surface-200 bg-white">
-                <p className="text-sm text-surface-700 leading-relaxed italic">"{t.text}"</p>
+                <p className="text-sm text-surface-700 leading-relaxed">{t.detail}</p>
                 <div className="mt-4 pt-4 border-t border-surface-100">
                   <p className="text-sm font-semibold text-surface-900">{t.name}</p>
                   <p className="text-xs text-surface-500">{t.role}</p>

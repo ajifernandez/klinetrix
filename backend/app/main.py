@@ -183,43 +183,84 @@ def _ensure_free_plan():
     pass
 
 
-def _seed_default_plan():
-    """Create default SaaS plans if they don't exist."""
-    db = SessionLocal()
+def _seed_default_plan(db_session=None):
+    """Create or migrate the standard hybrid workstation/clinician plans."""
+    db = db_session or SessionLocal()
+    owns_session = db_session is None
     try:
-        existing = db.query(Plan).count()
-        if existing > 0:
-            print(f"Plans already exist ({existing}), skipping plan seed")
-            db.close()
-            return
-
         from decimal import Decimal
 
-        # Pricing is per LICENCE: unlimited patients/consultations, owner + 2 admin users free,
-        # doctors_limit = facultativos included in the base price, extra ones at excess_doctor_price.
+        from app.models.saas import ClinicPlanOverride
+
         default_plans = [
-            Plan(name="Starter", description="Clínica pequeña: 1 facultativo incluido", monthly_price=Decimal("29.00"),
-                 currency="EUR", consultations_limit=0, doctors_limit=1, rooms_limit=0, storage_limit_gb=10,
-                 included_users=2, excess_user_price=Decimal("5.00"), excess_consultation_price=Decimal("0"),
-                 excess_doctor_price=Decimal("29.00"), excess_room_price=Decimal("0")),
-            Plan(name="Professional", description="Clínica en crecimiento: 3 facultativos incluidos", monthly_price=Decimal("79.00"),
-                 currency="EUR", consultations_limit=0, doctors_limit=3, rooms_limit=0, storage_limit_gb=50,
-                 included_users=2, excess_user_price=Decimal("5.00"), excess_consultation_price=Decimal("0"),
-                 excess_doctor_price=Decimal("25.00"), excess_room_price=Decimal("0")),
-            Plan(name="Business", description="Grupo médico: 7 facultativos incluidos", monthly_price=Decimal("149.00"),
-                 currency="EUR", consultations_limit=0, doctors_limit=7, rooms_limit=0, storage_limit_gb=200,
-                 included_users=2, excess_user_price=Decimal("4.00"), excess_consultation_price=Decimal("0"),
-                 excess_doctor_price=Decimal("19.00"), excess_room_price=Decimal("0")),
+            {
+                "name": "Starter", "description": "1 puesto simultáneo y hasta 2 profesionales nominativos",
+                "monthly_price": Decimal("29.00"), "currency": "EUR", "consultations_limit": 0,
+                "doctors_limit": 2, "included_workstations": 1, "rooms_limit": 0, "storage_limit_gb": 10,
+                "included_users": 2, "excess_user_price": Decimal("5.00"),
+                "excess_consultation_price": Decimal("0"), "excess_doctor_price": Decimal("8.00"),
+                "excess_workstation_price": Decimal("15.00"), "excess_room_price": Decimal("0"),
+                "pricing_version": 2,
+            },
+            {
+                "name": "Professional", "description": "3 puestos simultáneos y hasta 6 profesionales nominativos",
+                "monthly_price": Decimal("59.00"), "currency": "EUR", "consultations_limit": 0,
+                "doctors_limit": 6, "included_workstations": 3, "rooms_limit": 0, "storage_limit_gb": 50,
+                "included_users": 2, "excess_user_price": Decimal("5.00"),
+                "excess_consultation_price": Decimal("0"), "excess_doctor_price": Decimal("6.00"),
+                "excess_workstation_price": Decimal("14.00"), "excess_room_price": Decimal("0"),
+                "pricing_version": 2,
+            },
+            {
+                "name": "Business", "description": "6 puestos simultáneos y hasta 12 profesionales nominativos",
+                "monthly_price": Decimal("119.00"), "currency": "EUR", "consultations_limit": 0,
+                "doctors_limit": 12, "included_workstations": 6, "rooms_limit": 0, "storage_limit_gb": 200,
+                "included_users": 2, "excess_user_price": Decimal("5.00"),
+                "excess_consultation_price": Decimal("0"), "excess_doctor_price": Decimal("5.00"),
+                "excess_workstation_price": Decimal("13.00"), "excess_room_price": Decimal("0"),
+                "pricing_version": 2,
+            },
         ]
-        for plan in default_plans:
-            db.add(plan)
+
+        for values in default_plans:
+            plan = db.query(Plan).filter(Plan.name == values["name"]).first()
+            if not plan:
+                db.add(Plan(**values))
+                continue
+            if (plan.pricing_version or 0) < 2:
+                # Preserve the terms clinics already signed up for; new customers get the hybrid catalog.
+                clinics = db.query(Clinic).filter(Clinic.plan_id == plan.id).all()
+                for clinic in clinics:
+                    deal = db.query(ClinicPlanOverride).filter(ClinicPlanOverride.clinic_id == clinic.id).first()
+                    if not deal:
+                        deal = ClinicPlanOverride(
+                            clinic_id=clinic.id,
+                            monthly_price=plan.monthly_price,
+                            doctors_limit=plan.doctors_limit,
+                            included_users=plan.included_users,
+                            excess_doctor_price=plan.excess_doctor_price,
+                            excess_user_price=plan.excess_user_price,
+                            included_workstations=500,
+                            excess_workstation_price=Decimal("0"),
+                            notes="Tarifa anterior conservada al migrar a precios híbridos.",
+                        )
+                        db.add(deal)
+                    else:
+                        if deal.included_workstations is None:
+                            deal.included_workstations = 500
+                        if deal.excess_workstation_price is None:
+                            deal.excess_workstation_price = Decimal("0")
+                for key, value in values.items():
+                    setattr(plan, key, value)
+
         db.commit()
-        print(f"Created {len(default_plans)} default plans")
+        print("Hybrid pricing catalog ensured")
     except Exception as e:
         print(f"Error seeding default plans: {e}")
         db.rollback()
     finally:
-        db.close()
+        if owns_session:
+            db.close()
 
 
 def _assign_plan_to_clinic():

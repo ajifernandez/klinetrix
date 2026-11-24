@@ -34,6 +34,7 @@ interface ClinicDetail {
     status: string
     plan_name: string | null
     plan_id: number | null
+    billable_workstations: number
     trial_ends_at: string | null
     suspended_at: string | null
     suspension_reason: string | null
@@ -393,7 +394,7 @@ export default function ClinicDetailPage() {
                 </div>
             </Card>
 
-            <ClinicCommercial clinicId={clinic.clinic_id} planId={clinic.plan_id} onChange={loadClinic} />
+            <ClinicCommercial clinicId={clinic.clinic_id} planId={clinic.plan_id} billableWorkstations={clinic.billable_workstations} onChange={loadClinic} />
             <ClinicDeal clinicId={clinic.clinic_id} onChange={loadClinic} />
 
             {/* Overrides */}

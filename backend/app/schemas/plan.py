@@ -2,7 +2,7 @@
 from datetime import datetime
 from typing import Optional
 
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, Field, field_validator
 
 
 # ─── Plan ───────────────────────────────────────────────────────────────────
@@ -14,12 +14,14 @@ class PlanBase(BaseModel):
     currency: str = "EUR"
     consultations_limit: int = 100
     doctors_limit: int = 5
+    included_workstations: int = Field(1, ge=1, le=500)
     rooms_limit: int = 3
     storage_limit_gb: int = 10
     included_users: int = 10
     excess_user_price: float = 0.0
     excess_consultation_price: float = 0.0
     excess_doctor_price: float = 0.0
+    excess_workstation_price: float = Field(0.0, ge=0)
     excess_room_price: float = 0.0
     is_active: bool = True
     is_free: bool = False
@@ -36,12 +38,14 @@ class PlanUpdate(BaseModel):
     currency: Optional[str] = None
     consultations_limit: Optional[int] = None
     doctors_limit: Optional[int] = None
+    included_workstations: Optional[int] = Field(None, ge=1, le=500)
     rooms_limit: Optional[int] = None
     storage_limit_gb: Optional[int] = None
     included_users: Optional[int] = None
     excess_user_price: Optional[float] = None
     excess_consultation_price: Optional[float] = None
     excess_doctor_price: Optional[float] = None
+    excess_workstation_price: Optional[float] = Field(None, ge=0)
     excess_room_price: Optional[float] = None
     is_active: Optional[bool] = None
     is_free: Optional[bool] = None
@@ -209,6 +213,7 @@ class BillingClinicDetail(BaseModel):
     suspended_at: Optional[datetime] = None
     suspension_reason: Optional[str] = None
     payment_failures: int = 0
+    billable_workstations: int = 1
 
     # Fiscal data (required before upgrade to paid plan)
     legal_name: Optional[str] = None

@@ -117,14 +117,21 @@ def check_doctor_limit(clinic_id: int, db: Session) -> LimitCheckResult:
             message="No plan assigned, allowing by default",
         )
 
-    effective_limit = get_effective_limit(clinic, "doctors", db)
+    from app.services.billing import effective_terms
+
+    terms = effective_terms(clinic, db)
+    effective_limit = terms["doctors_limit"]
     usage = get_current_month_usage(clinic_id, db)
     current = usage.active_doctors if usage else 0
 
     warning = get_warning_level(current, effective_limit)
-    allowed = current < effective_limit
+    billable_overage = not clinic.plan.is_free and terms["excess_doctor_price"] > 0
+    allowed = current < effective_limit or billable_overage
 
-    if not allowed:
+    if current >= effective_limit and billable_overage:
+        message = f"Límite incluido alcanzado ({current}/{effective_limit}); cada facultativo adicional cuesta {terms['excess_doctor_price']} €/mes."
+        warning = "yellow"
+    elif not allowed:
         message = f"Doctor limit reached ({current}/{effective_limit}). Please upgrade your plan."
     elif warning == "red":
         message = f"Doctor limit almost reached ({current}/{effective_limit}). Consider upgrading."

@@ -40,6 +40,7 @@ class Plan(Base):
     # Usage limits
     consultations_limit = Column(Integer, nullable=False, default=100)
     doctors_limit = Column(Integer, nullable=False, default=5)
+    included_workstations = Column(Integer, nullable=False, default=1, server_default="1")
     rooms_limit = Column(Integer, nullable=False, default=3)
     storage_limit_gb = Column(Integer, nullable=False, default=10)
 
@@ -50,7 +51,9 @@ class Plan(Base):
     # Excess pricing (per unit over limit)
     excess_consultation_price = Column(Numeric(10, 2), nullable=False, default=0.0)
     excess_doctor_price = Column(Numeric(10, 2), nullable=False, default=0.0)
+    excess_workstation_price = Column(Numeric(10, 2), nullable=False, default=0.0, server_default="0")
     excess_room_price = Column(Numeric(10, 2), nullable=False, default=0.0)
+    pricing_version = Column(Integer, nullable=False, default=2, server_default="2")
 
     # Free plan: no invoicing, HARD caps (doctors_limit / included_users) instead of paid overage
     is_free = Column(Boolean, nullable=True, default=False)

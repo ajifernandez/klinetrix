@@ -1,6 +1,6 @@
 # PLAN DE ACCIÓN EJECUTABLE
 
-**Fecha:** 24 de noviembre de 2026 (actualizado con modelo modular, 40 tareas completadas)
+**Fecha:** 24 de noviembre de 2026 (tarifa híbrida v2, 41 tareas completadas)
 
 ---
 
@@ -23,13 +23,13 @@
 **Lo implementado (543 líneas, todo en page.tsx):**
 1. **Schema.org JSON-LD** — Marcado estructurado SoftwareApplication con precio y categoría HealthApplication.
 2. **Navegación** — Logo Telemed, enlace "Soy paciente" (/portal), "Iniciar sesión" (/login), CTA "Probar gratis" (/signup).
-3. **Hero orientado a dolor** — Badge "14 días gratis · Sin tarjeta", H1 con copy principal, subtítulo con métricas (no-shows -25%), CTA dual: "Probar 14 días gratis" + "Solicitar demo", trust signals ("Sin tarjeta · Setup en 5 min · Soporte incluido").
+3. **Hero orientado a problema** — Trial de 14 días sin tarjeta, CTA dual y señales de confianza; sin porcentajes de resultados no verificados.
 4. **Pain points** — Sección "¿Te suena familiar?" con 5 dolores específicos: no-shows, papeleo, videoconsulta cara, reescritura de historias, falta de visibilidad.
-5. **6 Feature cards** — Agenda inteligente, Historia clínica, Videoconsulta, Facturación automática, Portal del paciente, RGPD. Cada una con icono SVG, título y descripción orientada a beneficio con métricas.
-6. **Tabla de precios** — 3 planes: Starter (29€/mes), Professional (79€/mes, "Más popular"), Business (149€/mes). Toggle mensual/anual con descuento -20%. Lista de características por plan. Link a Enterprise.
+5. **6 Feature cards** — Agenda, historia clínica, videoconsulta opcional, facturación clínica, portal opcional y controles de acceso/consentimiento.
+6. **Tabla de precios** — actualizada en P2-29 a Starter (29€/mes), Professional (59€/mes) y Business (119€/mes), con puestos y profesionales incluidos y extras mensuales desglosados.
 7. **Incluido en todos los planes** — 6 items con checkmark: historial clínico, recetas, agenda, RGPD, actualizaciones, sin permanencia.
-8. **3 Testimonios** — Dra. María García (no-shows -30%), Dr. Carlos López (migración fácil, +15% facturación), Ana Martínez (llamadas -40%).
-9. **FAQ con 7 preguntas** — Tarjeta de crédito, migración de datos, seguridad, videoconsulta, cancelación, soporte en español, VeriFactu.
+8. **3 testimonios de ejemplo** — Identificados como ejemplos; sustituir por testimonios auténticos antes de una campaña pública.
+9. **FAQ con 7 preguntas** — Tarjeta, alcance CSV, seguridad, videoconsulta, cancelación, soporte y estado de VeriFactu.
 10. **CTA final** — Sección con fondo brand-600, H2 "Empieza hoy. Sin riesgo.", CTA dual repetido.
 11. **Footer** — Copyright 2026, enlaces a Privacidad y Términos, badge "Datos cifrados · RGPD".
 12. **Banner de cookies RGPD** — Aparece si no se ha aceptado antes, con localStorage persistence. Botones "Rechazar" y "Aceptar".
@@ -632,8 +632,8 @@
 |-----------|--------|-----------------|---------|--------|
 | P0 | 5 tareas | ~10-14 horas | Demo comercial viable | ✅ 5/5 completadas |
 | P1 | 6 tareas | ~13-18 horas | Capacidad de cobrar | ✅ 6/6 completadas |
-| P2 | 29 tareas | ~48-58 horas | Crecimiento, retención, escalabilidad, catálogo completo, protección anti-bot, conversión de trial, transparencia de consumo, soporte visible, migración de datos, onboarding, webhook Stripe, dashboard SaaS, modo oscuro, emails profesionales, panel de soporte, audit log mejorado, consentimiento explícito, trial de add-on individual, datos fiscales obligatorios, status page pública, páginas legales, registro DPO | ✅ 29/29 completadas |
-| **Total** | **40 tareas** | **~73-108 horas** | **Producto comercialmente viable, listo para producción con onboarding autónomo, visibilidad total de negocio, experiencia de usuario completa, soporte integrado, cumplimiento RGPD reforzado, emails profesionales, trial de add-on individual, validación fiscal antes de cobrar, status page pública, páginas legales completas y registro DPO** | ✅ **40/40 completadas** |
+| P2 | 30 tareas | ~50-60 horas | Crecimiento, retención, escalabilidad, catálogo completo, pricing híbrido y mejoras de conversión | ✅ 30/30 documentadas |
+| **Total** | **41 tareas** | **~75-110 horas** | **Producto demo-ready con tarifa híbrida transparente, facturación desglosada, puestos configurables y protección de condiciones existentes** | ✅ **41/41 documentadas** |
 
 ---
 
@@ -655,10 +655,12 @@
 **Lo implementado:**
 1. **`_seed_default_plan()` en `main.py`** — precios y nombres sincronizados con la landing page:
    - `Starter`: 49€ → **29€** (1 facultativo, 10 GB)
-   - `Professional`: 99€ → **79€** (3 facultativos, 50 GB)
-   - `Enterprise` → **`Business`**: 249€ → **149€** (10 → **7 facultativos**, 200 GB)
-2. Los nombres de planes coinciden exactamente con la landing: Starter, Professional, Business.
-3. El plan Free (0€) se mantiene sin cambios — ya no se asigna en el signup (P1-5, trial de 14 días con Professional).
+   - `Professional`: 99€ → **79€** (3 facultativos, 50 GB; tarifa histórica, supersedida por P2-29)
+   - `Enterprise` → **`Business`**: 249€ → **149€** (10 → **7 facultativos**, 200 GB; tarifa histórica, supersedida por P2-29)
+2. Los nombres de planes coincidieron entonces con la landing: Starter, Professional, Business.
+3. El plan Free se conservó en esa etapa, pero fue eliminado después; el alta ofrece trial de 14 días con Professional.
+
+**Tarifa vigente:** Starter 29€, Professional 59€, Business 119€/mes, con cuotas por puestos simultáneos y profesionales nominativos — ver P2-29.
 
 **Nota:** Los tests que referencian "Enterprise" son datos de prueba aislados (conftest, test_saaS.py) que no afectan la producción.
 
@@ -1317,6 +1319,30 @@ Cada tarjeta tiene icono SVG inline, hover con borde azul y sombra, y diseño re
 
 ---
 
+## P2-29: Tarifa híbrida por puestos simultáneos y profesionales nominativos ✅ IMPLEMENTADO
+
+**Impacto:** El cobro solo por médico penalizaba clínicas con turnos rotativos; el cobro solo por puesto tampoco reconocería el trabajo clínico individual. La tarifa híbrida busca equilibrar concurrencia, identidades individuales y precio de entrada.
+**Archivos:** `backend/app/models/plan.py`, `backend/app/models/clinic.py`, `backend/app/models/saas.py`, `backend/app/services/billing.py`, `backend/app/api/clinic.py`, `backend/app/api/platform.py`, `backend/app/main.py`, `backend/alembic/versions/add_hybrid_pricing.py`, landing y pantallas de suscripción/superadmin.
+
+**Catálogo nuevo (mensual, antes de IVA):**
+
+| Plan | Base | Puestos | Profesionales | Puesto extra | Profesional extra |
+|------|-----:|--------:|--------------:|-------------:|-------------------:|
+| Starter | 29€ | 1 | 2 | 15€ | 8€ |
+| Professional | 59€ | 3 | 6 | 14€ | 6€ |
+| Business | 119€ | 6 | 12 | 13€ | 5€ |
+
+**Reglas implementadas:**
+- El cálculo SaaS suma cuota base, profesionales excedentes, puestos contratados excedentes, administrativos excedentes y add-ons/consumo.
+- Superadmin configura puestos contratados en la ficha de clínica; las cuentas profesionales siguen siendo individuales y no compartibles.
+- El prorrateo de cambio de plan incluye cuotas y sobrecostes de licencias; add-ons no cambian con el plan y quedan fuera de ese diferencial.
+- La actualización del catálogo crea condiciones heredadas para clínicas existentes: conserva cuotas y límites previos y no agrega cargos por puestos. Las clínicas con precio especial requieren soporte para cambiar de plan.
+- El producto no mide ni bloquea concurrencia de sesiones; el puesto es actualmente un compromiso contractual que se factura según lo configurado, no una restricción técnica.
+
+**Ejemplos probados:** 3 profesionales/2 puestos = 52€ con Starter o 59€ con capacidad de Professional; 15 profesionales/8 puestos = 160€ con Business.
+
+---
+
 ## PRÓXIMOS PASOS (fuera del plan original)
 
 Los siguientes items se han identificado como mejoras post-plan que no bloquean demos ni ventas:
@@ -1341,6 +1367,7 @@ Los siguientes items se han identificado como mejoras post-plan que no bloquean 
 | P2 | ✅ Status page pública — P2-27: página /status con estado en tiempo real de 6 servicios, historial de incidencias, uptime 30 días y panel de gestión en /superadmin/status | Transparencia operativa |
 | P2 | ✅ Páginas legales públicas — P2-28: /privacidad (9 secciones RGPD) y /terminos (14 secciones) accesibles desde el footer | Cumplimiento legal |
 | P2 | ✅ Registro DPO (Art. 30 RGPD) — P2-28: modelo + API CRUD + panel /superadmin/dpo-register con estadísticas y revisión anual | Cumplimiento RGPD |
+| P2 | ✅ Tarifa híbrida — P2-29: cuota, puestos y profesionales nominativos, migración de catálogo y preservación de tarifas anteriores | Competitividad y transparencia |
 
 ### Mejoras futuras (no bloquean demos ni ventas)
 

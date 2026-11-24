@@ -45,6 +45,7 @@ class Clinic(Base):
 
     # SaaS billing
     plan_id = Column(Integer, ForeignKey("plans.id"), nullable=True)
+    billable_workstations = Column(Integer, nullable=False, default=1, server_default="1")
     status = Column(
         Enum("active", "suspended", "trial", name="clinic_statuses"),
         default="active",
