@@ -260,53 +260,6 @@ def _assign_plan_to_clinic():
 
 
 
-def _seed_demo_data():
-    """Seed only the default doctor user for login. Commercial demo data is seeded by _seed_commercial_demo()."""
-    if not settings.SEED_DEMO_DATA:
-        return
-
-    db = SessionLocal()
-    try:
-        doctor_email = os.getenv("DEFAULT_DOCTOR_EMAIL", "beatrizjc87@gmail.com")
-        doctor_full_name = os.getenv(
-            "DEFAULT_DOCTOR_FULL_NAME", "Beatriz Jiménez Canet"
-        )
-        doctor_specialty = os.getenv("DEFAULT_DOCTOR_SPECIALTY", "Medicina de familia")
-        doctor_password = os.getenv("DEFAULT_DOCTOR_PASSWORD", "ChangeMe123!")
-        force_doctor_password = os.getenv("FORCE_DEFAULT_DOCTOR_PASSWORD", "0") == "1"
-
-        doctor = db.query(User).filter(User.email == doctor_email).first()
-        if not doctor:
-            doctor = User(
-                email=doctor_email,
-                hashed_password=get_password_hash(doctor_password),
-                is_active=True,
-                is_superuser=False,
-                is_medical_professional=True,
-                role="specialist",
-                full_name=doctor_full_name,
-                specialty=doctor_specialty,
-                is_first_login=False,
-            )
-            db.add(doctor)
-            db.commit()
-            db.refresh(doctor)
-            print(f"Demo seed: created default doctor {doctor_email}")
-        elif force_doctor_password:
-            doctor.hashed_password = get_password_hash(doctor_password)
-            doctor.is_active = True
-            doctor.is_medical_professional = True
-            doctor.role = doctor.role or "specialist"
-            doctor.is_first_login = False
-            db.commit()
-            print(f"Demo seed: updated password for default doctor {doctor_email}")
-        else:
-            print(f"Demo seed: default doctor exists {doctor_email}")
-    except Exception as e:
-        print(f"Error during demo seed: {e}")
-        db.rollback()
-    finally:
-        db.close()
 
 
 @asynccontextmanager
@@ -322,7 +275,6 @@ async def lifespan(app: FastAPI):
     _seed_default_plan()
     _ensure_free_plan()
     _seed_addons()
-    _seed_demo_data()
     _assign_plan_to_clinic()
     _backfill_tenancy()
     _seed_clinic_defaults()

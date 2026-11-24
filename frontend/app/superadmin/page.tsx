@@ -4,7 +4,7 @@ import { useState } from 'react'
 import Link from 'next/link'
 import SidebarLayout from '@/components/ui/layout'
 import { Alert, Badge, Button, Card, EmptyState, Input, Modal, Select, Spinner, StatCard, StatusBadge, Table, Td, Tr } from '@/components/ui/components'
-import { IconBuilding, IconDollarSign, IconPlus, IconSettings, IconUsers } from '@/components/ui/icons'
+import { IconAlertTriangle, IconBuilding, IconDollarSign, IconPlus, IconSettings, IconUsers } from '@/components/ui/icons'
 import { api, money } from '@/lib/api'
 import { useAction, useLoad } from '@/lib/hooks'
 
@@ -13,8 +13,11 @@ export default function SuperadminPage() {
   const plans = useLoad<any[]>('/billing/plans')
   const [creating, setCreating] = useState(false)
   const [created, setCreated] = useState<any>(null)
+  const [resetOpen, setResetOpen] = useState(false)
+  const [resetDone, setResetDone] = useState(false)
   const [f, setF] = useState({ name: '', owner_name: '', owner_email: '', plan_id: '', trial_days: 14 })
   const act = useAction()
+  const resetAct = useAction()
 
   const create = () => act.run(async () => {
     const r = await api<any>('/platform/clinics', { method: 'POST', json: { ...f, plan_id: f.plan_id ? Number(f.plan_id) : null } })
@@ -93,6 +96,52 @@ export default function SuperadminPage() {
           </div>
         )}
       </Modal>
+
+      {/* Reset Database Modal */}
+      <Modal open={resetOpen} onClose={() => setResetOpen(false)} title="Resetear base de datos">
+        <div className="space-y-4">
+          <div className="flex items-start gap-3 p-4 bg-danger-50 dark:bg-danger-900/20 rounded-lg">
+            <IconAlertTriangle className="w-5 h-5 text-danger-600 flex-shrink-0 mt-0.5" />
+            <div className="text-sm text-danger-800 dark:text-danger-200">
+              <p className="font-semibold mb-1">Esta acción es irreversible</p>
+              <p>Se eliminarán <strong>todas</strong> las clínicas, usuarios, pacientes, consultas, recetas, facturas y cualquier otro dato. Los planes y el catálogo de add-ons se conservarán.</p>
+            </div>
+          </div>
+          {resetAct.error && <Alert variant="error">{resetAct.error}</Alert>}
+          {resetDone && (
+            <Alert variant="success">Base de datos reseteada correctamente. Recargando...</Alert>
+          )}
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setResetOpen(false)}>Cancelar</Button>
+            <Button
+              variant="danger"
+              disabled={resetAct.busy}
+              onClick={() => resetAct.run(async () => {
+                await api('/platform/reset-all', { method: 'POST' })
+                setResetDone(true)
+                ov.reload()
+                setTimeout(() => setResetOpen(false), 1500)
+              })}
+            >
+              {resetAct.busy ? 'Eliminando...' : 'Sí, borrar todo'}
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Reset button at the bottom */}
+      <Card className="mt-6 border-danger-200 dark:border-danger-800">
+        <div className="flex items-center justify-between">
+          <div>
+            <h3 className="font-semibold text-danger-700 dark:text-danger-400">Zona de peligro</h3>
+            <p className="text-sm text-surface-500 mt-1">Eliminar todos los datos de prueba y empezar de cero.</p>
+          </div>
+          <Button variant="secondary" size="sm" onClick={() => setResetOpen(true)}>
+            <IconAlertTriangle className="w-4 h-4" />
+            Resetear base de datos
+          </Button>
+        </div>
+      </Card>
     </SidebarLayout>
   )
 }

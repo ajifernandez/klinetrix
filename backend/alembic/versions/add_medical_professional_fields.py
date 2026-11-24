@@ -12,7 +12,7 @@ from sqlalchemy import inspect
 
 # revision identifiers, used by Alembic.
 revision = 'add_medical_professional_fields'
-down_revision = None
+down_revision = 'create_base_tables'
 branch_labels = None
 depends_on = None
 
