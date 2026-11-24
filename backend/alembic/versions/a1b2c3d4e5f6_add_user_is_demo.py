@@ -1,6 +1,6 @@
 """Add is_demo column to users
 
-Revision ID: add_user_is_demo
+Revision ID: a1b2c3d4e5f6
 Revises: a1a25daba070
 Create Date: 2026-11-24 08:15:00.000000
 
