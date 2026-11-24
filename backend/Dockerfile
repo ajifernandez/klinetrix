@@ -10,9 +10,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libpango-1.0-0 libpangocairo-1.0-0 libgdk-pixbuf-xlib-2.0-0 libffi-dev libcairo2 \
     && rm -rf /var/lib/apt/lists/*
 
-# Python dependencies — uv pip install from requirements.txt (fast + reliable on constrained servers)
+# Python dependencies — pip with requirements.txt (reliable on constrained servers)
 COPY requirements.txt .
-RUN pip install --no-cache-dir uv && uv pip install --system --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir -r requirements.txt
 
 # Application code — changes frequently, goes last for best cache hits
 COPY . .
