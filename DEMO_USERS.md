@@ -1,61 +1,36 @@
 # Usuarios de Demo
 
-Todos los usuarios usan la contraseña **`Demo123!`**. Se entra por `/login`: el sistema redirige según el rol y
-**el menú lateral se construye con los permisos del rol** (todas las pantallas comparten el mismo layout).
+Solo existe un usuario en la base de datos: el **superadmin**. Las clínicas se crean mediante el registro autoservicio (`/signup`) o manualmente por el superadmin.
 
 ## Plataforma (nosotros)
 
-| Email | Rol | Home | Qué ve |
-|-------|-----|------|--------|
-| `agustinjf87@gmail.com` | **superadmin** | `/superadmin` | Resumen y MRR por clínica, Facturación a clínicas, Catálogo de add-ons, Emulación. Activa add-ons y planes por clínica en `/superadmin/clinics/{id}`. |
+| Email | Rol | Home | Contraseña |
+|-------|-----|------|------------|
+| `agustinjf87@gmail.com` | **superadmin** | `/superadmin` | `Demo123!` |
 
-## Demo Clínica — Administración
+El superadmin puede:
+- Crear y gestionar clínicas desde `/superadmin`
+- Emular cualquier usuario de cualquier clínica desde `/superadmin/impersonate`
+- Gestionar el catálogo de add-ons en `/superadmin/addons`
+- Ver analytics de plataforma en `/superadmin/analytics`
 
-| Email | Rol | Home | Qué ve |
-|-------|-----|------|--------|
-| `owner.demo@telemed.es` | **owner** | `/admin` | Todo: agenda, pacientes, historial, equipo, datos de clínica, suscripción, auditoría, monitorización, perfiles por especialidad |
-| `admin.demo@telemed.es` | **medical_admin** | `/admin` | Agenda, pacientes, historial, equipo, auditoría, monitorización, aseguradoras/tarifas |
-| `recepcion.demo@telemed.es` | **reception** | `/admin` | Agenda de la clínica y pacientes |
+## Crear usuarios de prueba
 
-Rol **administration** (no sembrado): facturación, cobros, aseguradoras, tarifas y liquidaciones; sin acceso clínico.
+Para crear usuarios de prueba de una clínica, el superadmin debe:
 
-## Demo Clínica — Especialistas
+1. Crear la clínica (o usar el signup `/signup`)
+2. Emular la clínica como owner desde `/superadmin/impersonate`
+3. Añadir profesionales desde `/admin/personal`
 
-Cada especialista ve un **formulario de nota clínica adaptado a su especialidad** (configurable por el owner en `/admin/specialty-profiles`). Si no hay perfil configurado, se usa el layout por defecto.
+Los roles disponibles por clínica son:
 
-| Email | Rol | Especialidad | Home |
-|-------|-----|-------------|------|
-| `beatrizjc87@gmail.com` | **specialist** | Medicina de familia | `/doctor` |
-| `carlos.demo@telemed.es` | **specialist** | Medicina de familia | `/doctor` |
-| `pediatria1.demo@telemed.es` | **specialist** | Pediatría | `/doctor` |
-| `pediatria2.demo@telemed.es` | **specialist** | Pediatría | `/doctor` |
-| `gine1.demo@telemed.es` | **specialist** | Ginecología | `/doctor` |
-| `logo1.demo@telemed.es` | **specialist** | Logopedia | `/doctor` |
-| `logo2.demo@telemed.es` | **specialist** | Logopedia | `/doctor` |
-| `logo3.demo@telemed.es` | **specialist** | Logopedia | `/doctor` |
-| `cardio1.demo@telemed.es` | **specialist** | Cardiología | `/doctor` |
-| `uro1.demo@telemed.es` | **specialist** | Urología | `/doctor` |
-| `derma1.demo@telemed.es` | **specialist** | Dermatología | `/doctor` |
-| `trauma1.demo@telemed.es` | **specialist** | Traumatología | `/doctor` |
-| `psico1.demo@telemed.es` | **specialist** | Psicología | `/doctor` |
-
-### Qué ve un especialista
-
-- **Mi agenda** (`/doctor/agenda`) — Solo sus citas (no las de otros médicos)
-- **Pacientes** (`/doctor/patients`) — Buscar y abrir ficha de pacientes
-- **Plantillas clínicas** (`/doctor/templates`) — Crear, editar y aplicar plantillas
-- **Ficha del paciente** (`/doctor/patients/{id}`) — Resumen adaptado a su especialidad + crear notas clínicas con los campos de su perfil
-
-### Perfiles por especialidad
-
-El owner puede personalizar la ficha del paciente para cada especialidad desde `/admin/specialty-profiles`:
-
-- **Resumen**: qué secciones mostrar (alertas, antecedentes, alergias, medicación, signos vitales)
-- **Formulario de nota clínica**: qué campos incluir, su orden, etiquetas y si son obligatorios
-
-Si no hay perfil configurado para una especialidad, se usa el layout por defecto con:
-- Resumen: alertas, antecedentes clínicos, alergias, medicación actual
-- Nota clínica: motivo de consulta, signos vitales, antecedentes, valoración, plan, alergias, medicación
+| Rol | Descripción |
+|-----|-------------|
+| **owner** | Propietario, acceso total a su clínica |
+| **medical_admin** | Admin médico, gestiona personal y pacientes |
+| **reception** | Recepción, gestiona citas y datos básicos |
+| **administration** | Administración, facturación y cobros |
+| **specialist** | Médico, atiende pacientes |
 
 ## Matriz de permisos
 
