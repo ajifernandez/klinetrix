@@ -26,15 +26,15 @@ const ejecutar = (cmd, args) => new Promise((resolve) => {
   execFile(cmd, args, { timeout: 15000, windowsHide: true }, (_err, stdout) => resolve(String(stdout || '')));
 });
 
-const sesionGuardada = () => fs.existsSync(PERFIL_DIR);
+const sesionGuardada = (authDir = AUTH_PATH) => fs.existsSync(path.join(path.resolve(authDir), 'session'));
 
 // Borra cache de version web de WhatsApp. En Windows (sobre todo version
 // portable) una escritura interrumpida deja este cache corrupto y el cliente
 // se queda colgado al iniciar sin emitir 'qr' ni 'ready'. Limpiar antes de
 // arrancar evita tener que borrar la carpeta a mano.
-function limpiarCacheWeb(log) {
+function limpiarCacheWeb(log, cachePath = CACHE_PATH) {
   try {
-    if (fs.existsSync(CACHE_PATH)) fs.rmSync(CACHE_PATH, { recursive: true, force: true });
+    if (fs.existsSync(cachePath)) fs.rmSync(cachePath, { recursive: true, force: true });
   } catch (err) {
     log('error', 'No se pudo limpiar cache: ' + err.message, true);
   }
@@ -44,10 +44,10 @@ function limpiarCacheWeb(log) {
 // perfil y el siguiente arranque se cuelga creyendo que otra instancia lo usa.
 // Aquí solo corre un Chromium (el nuestro, aún sin crear), así que son seguros de borrar.
 const locksAlArrancar = [];
-function limpiarLocksChromium(log) {
+function limpiarLocksChromium(log, perfilDir = PERFIL_DIR) {
   for (const f of ['SingletonLock', 'SingletonCookie', 'SingletonSocket', 'DevToolsActivePort']) {
     try {
-      const ruta = path.join(PERFIL_DIR, f);
+      const ruta = path.join(perfilDir, f);
       if (fs.existsSync(ruta) || fs.lstatSync(ruta, { throwIfNoEntry: false })) {
         log('aviso', `Lock huérfano de Chromium eliminado: ${f}`);
         locksAlArrancar.push(f);
@@ -61,15 +61,15 @@ function limpiarLocksChromium(log) {
 // lo mato): mantiene el perfil bloqueado y el siguiente intento se cuelga. Solo se
 // tocan procesos de navegador cuya linea de comandos lleva nuestra ruta de perfil,
 // nunca el Chrome del usuario. Devuelve cuantos hay (y los termina si matar=true).
-async function chromiumDelPerfil(matar) {
+async function chromiumDelPerfil(matar, perfilDir = PERFIL_DIR) {
   try {
     if (process.platform === 'win32') {
-      const ruta = PERFIL_DIR.replace(/'/g, "''");
+      const ruta = perfilDir.replace(/'/g, "''");
       const ps = "$p=@(Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -ne $PID -and $_.Name -match '^(chrome|chromium|msedge|chrome-headless-shell)\\.exe$' -and $_.CommandLine -and $_.CommandLine.Contains('" + ruta + "') });"
         + (matar ? '$p | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue };' : '') + '$p.Count';
       return parseInt((await ejecutar('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps])).trim(), 10) || 0;
     }
-    const patron = '--user-data-dir=' + PERFIL_DIR.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const patron = '--user-data-dir=' + perfilDir.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const n = (await ejecutar('pgrep', ['-f', '--', patron])).split('\n').filter(Boolean).length;
     if (matar && n) await ejecutar('pkill', ['-9', '-f', '--', patron]);
     return n;
@@ -153,24 +153,26 @@ async function cerrarPestanasDuplicadas(navegador, propia) {
 }
 
 // Antes de crear un cliente: Chromium huerfano, cache y locks.
-async function prepararArranque(log) {
-  const huerfanos = await chromiumDelPerfil(true);
-  limpiarCacheWeb(log);
-  limpiarLocksChromium(log);
+async function prepararArranque(log, { authDir = AUTH_PATH, cacheDir = CACHE_PATH } = {}) {
+  const perfilDir = path.join(path.resolve(authDir), 'session');
+  const huerfanos = await chromiumDelPerfil(true, perfilDir);
+  limpiarCacheWeb(log, cacheDir);
+  limpiarLocksChromium(log, perfilDir);
   // Pestañas que Chromium restauraría tras un cierre brusco (cada una otra copia de WhatsApp
   // Web peleando por la sesión). Solo guarda pestañas; la sesión de WhatsApp vive en otro sitio.
-  try { fs.rmSync(path.join(PERFIL_DIR, 'Default', 'Sessions'), { recursive: true, force: true }); } catch (_) { /* ignorar */ }
+  try { fs.rmSync(path.join(perfilDir, 'Default', 'Sessions'), { recursive: true, force: true }); } catch (_) { /* ignorar */ }
   return huerfanos;
 }
 
-async function diagnostico() {
+async function diagnostico({ authDir = AUTH_PATH } = {}) {
+  const perfilDir = path.join(path.resolve(authDir), 'session');
   const version = (modulo) => { try { return JSON.parse(fs.readFileSync(path.join(DIR_APP, 'node_modules', modulo, 'package.json'), 'utf8')).version; } catch (_) { return null; } };
   let chromiumRuta = null; try { chromiumRuta = require('puppeteer').executablePath(); } catch (_) { /* sin puppeteer */ }
   return {
-    sesionVinculada: sesionGuardada(),
-    locksChromium: ['SingletonLock', 'SingletonCookie', 'SingletonSocket'].filter((f) => fs.lstatSync(path.join(PERFIL_DIR, f), { throwIfNoEntry: false })),
+    sesionVinculada: sesionGuardada(authDir),
+    locksChromium: ['SingletonLock', 'SingletonCookie', 'SingletonSocket'].filter((f) => fs.lstatSync(path.join(perfilDir, f), { throwIfNoEntry: false })),
     lockYaExistiaAlArrancar: locksAlArrancar,
-    procesosChromiumPerfil: await chromiumDelPerfil(false),
+    procesosChromiumPerfil: await chromiumDelPerfil(false, perfilDir),
     whatsappWebJs: version('whatsapp-web.js'), puppeteer: version('puppeteer'), chromiumRuta
   };
 }
@@ -178,14 +180,14 @@ async function diagnostico() {
 // Errores del navegador (pagina colgada, cerrada...): no son "numero sin WhatsApp"
 const ERROR_NAVEGADOR = /timed out|Target closed|Session closed|Protocol error|context was destroyed|detached|disconnected/i;
 
-function crear({ log, timeoutMs, esperaIdMs = 30000, esperaPingMs = 15000 }) {
+function crear({ log, timeoutMs, esperaIdMs = 30000, esperaPingMs = 15000, authDir = AUTH_PATH }) {
   // require diferido: con el motor Baileys no hace falta cargar puppeteer
   const { Client, LocalAuth } = require('whatsapp-web.js');
   const motor = new EventEmitter();
   let listo = false;
   let descartado = false;
   const c = new Client({
-    authStrategy: new LocalAuth({ dataPath: path.resolve(AUTH_PATH) }),
+    authStrategy: new LocalAuth({ dataPath: path.resolve(authDir) }),
     // «WhatsApp está abierto en otra ventana · Usar aquí»: tomar el control en vez de quedarse esperando
     takeoverOnConflict: true,
     webVersionCache: { type: 'none' },

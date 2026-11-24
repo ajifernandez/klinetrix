@@ -16,10 +16,12 @@ const ENVIADOS = path.join(DIR, 'enviados.log');
 
 const falso = {
   nombre: 'falso',
-  sesionGuardada: () => process.env.FALSO_SESION === '1',
+  sesionGuardada: (authDir) => authDir
+    ? fs.existsSync(path.join(authDir, 'falso-sesion'))
+    : process.env.FALSO_SESION === '1',
   prepararArranque: async () => 0,
   diagnostico: async () => ({ sesionVinculada: falso.sesionGuardada(), chromiumRuta: null }),
-  crear() {
+  crear(options = {}) {
     const m = new EventEmitter();
     let vigilancia = null;
     m.iniciar = async () => {
@@ -40,7 +42,10 @@ const falso = {
     m.ping = async () => {
       if (fs.existsSync(path.join(DIR, 'ping_falla'))) throw Object.assign(new Error('WhatsApp no responde'), { sinRespuesta: true });
     };
-    m.enviar = async (id, texto) => fs.appendFileSync(ENVIADOS, JSON.stringify({ id, texto }) + '\n');
+    m.enviar = async (id, texto) => {
+      const destino = options.clinicId ? path.join(DIR, `enviados-clinica-${options.clinicId}.log`) : ENVIADOS;
+      fs.appendFileSync(destino, JSON.stringify({ id, texto }) + '\n');
+    };
     m.cerrarSesion = async () => fs.appendFileSync(ENVIADOS, JSON.stringify({ cerrarSesion: true }) + '\n');
     m.descartar = () => { clearInterval(vigilancia); m.removeAllListeners(); };
     // FALSO_APAGAR_MS: tarda en cerrarse, como Chromium con whatsapp-web.js

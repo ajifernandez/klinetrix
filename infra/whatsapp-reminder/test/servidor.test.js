@@ -24,7 +24,7 @@ async function arrancar({ sesionWwebjs = false, env = {}, saludPrevia = null, co
   fs.symlinkSync(path.join(RAIZ, 'node_modules'), path.join(dir, 'node_modules'), 'junction');
   const puerto = 3900 + Math.floor(Math.random() * 90);
   const proc = spawn(process.execPath, ['-r', path.join(__dirname, 'motor-falso.js'), 'server.js'], {
-    cwd: dir, env: { ...process.env, PORT: String(puerto), FALSO_DIR: dir, FALSO_SESION: '1', DIAG_URL: '', LATIDO_URL: '', WR_SIN_ACTUALIZAR: '1', ...env }, stdio: 'ignore'
+    cwd: dir, env: { ...process.env, PORT: String(puerto), FALSO_DIR: dir, FALSO_SESION: '1', DIAG_URL: '', LATIDO_URL: '', WR_SIN_ACTUALIZAR: '1', ...env }, stdio: process.env.FALSO_LOG === '1' ? 'inherit' : 'ignore'
   });
   const base = `http://localhost:${puerto}`;
   const api = async (ruta, cuerpo) => (await fetch(base + ruta, cuerpo === undefined ? {} : {
@@ -319,6 +319,54 @@ const cita = (nombre, telefono, extra = {}) => ({ nombre, telefono, fecha: '2026
     await s.salida;
     assert.match(fs.readFileSync(path.join(s.dir, 'data', 'app.log'), 'utf8'), /Aplicación cerrada \(botón Apagar/);
     ok('apagar: rechaza otro origen; desde la página cierra el proceso y lo registra');
+  } finally { await s.cerrar(); }
+
+  s = await arrancar({ env: { WHATSAPP_TENANT_MODE: '1', WHATSAPP_API_KEY: 'test-secret', WHATSAPP_SESSIONS_DIR: 'clinic-sessions', WHATSAPP_MAX_SESSIONS: '3' } });
+  try {
+    const url = (clinicId, operation) => `/api/clinics/${clinicId}/${operation}`;
+    const req = (ruta, method = 'GET', body = undefined, key = 'test-secret') => fetch(s.base + ruta, {
+      method,
+      headers: { ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...(key ? { 'X-API-Key': key } : {}) },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) })
+    });
+
+    let listo = false;
+    for (let i = 0; i < 60 && !listo; i++) {
+      try { listo = (await req(url(1, 'status'))).status === 200; } catch (_) { /* proceso aún iniciando */ }
+      if (!listo) await pausa(50);
+    }
+    assert.ok(listo, 'el servidor multi-sesión inició');
+    assert.equal((await req(url(1, 'connect'), 'POST', undefined, null)).status, 401, 'conexión exige API key');
+    const inicioA = await req(url(1, 'connect'), 'POST');
+    assert.equal(inicioA.status, 200);
+    assert.equal((await inicioA.json()).state, 'connecting');
+    const inicioB = await req(url(2, 'connect'), 'POST');
+    assert.equal(inicioB.status, 200);
+    for (let i = 0; i < 30; i++) {
+      const estadoA = await (await req(url(1, 'status'))).json();
+      const estadoB = await (await req(url(2, 'status'))).json();
+      if (estadoA.state === 'connected' && estadoB.state === 'connected') break;
+      await pausa(20);
+    }
+    const estadoA = await (await req(url(1, 'status'))).json();
+    const estadoB = await (await req(url(2, 'status'))).json();
+    assert.equal(estadoA.state, 'connected');
+    assert.equal(estadoB.state, 'connected');
+    assert.equal(estadoA.clinicId, 1);
+    assert.equal(estadoB.clinicId, 2);
+    assert.equal((await req(url(1, 'status'), 'GET', undefined, null)).status, 401, 'consulta de estado exige API key');
+
+    const envio = await req(url(1, 'send'), 'POST', { telefono: '612345678', texto: 'Mensaje clínica 1' });
+    assert.equal(envio.status, 200);
+    assert.ok(fs.existsSync(path.join(s.dir, 'enviados-clinica-1.log')));
+    assert.ok(!fs.existsSync(path.join(s.dir, 'enviados-clinica-2.log')), 'el envío de la clínica 1 no usa el cliente de la 2');
+    assert.equal((await req('/api/mensaje-auth', 'POST', { telefono: '612345678', texto: 'legacy' })).status, 410, 'el modo multi-sesión rechaza el envío global antiguo');
+    assert.equal((await req('/api/conectar', 'POST', {})).status, 410, 'el modo multi-sesión rechaza la conexión global antigua');
+
+    assert.equal((await req(url(1, 'session'), 'DELETE')).status, 200);
+    assert.equal((await (await req(url(1, 'status'))).json()).state, 'not_linked');
+    assert.equal((await (await req(url(2, 'status'))).json()).state, 'connected');
+    ok('API multi-sesión autenticada, aislada por clínica y sin fallback a rutas globales');
   } finally { await s.cerrar(); }
 
   console.log('\nTODAS LAS PRUEBAS DEL SERVIDOR PASAN');

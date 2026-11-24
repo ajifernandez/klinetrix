@@ -2,9 +2,8 @@
 
 * Email 24h before: every clinic.
 * WhatsApp (24h + 1h): ONLY clinics with the `whatsapp_reminders` add-on enabled.
-  The add-on talks to a whatsapp-reminder instance.
-  - If the service runs as a Docker container (telemed_whatsapp), uses /api/mensaje-auth with API key.
-  - Otherwise falls back to the clinic's configured URL or WHATSAPP_REMINDER_URL env var.
+  The add-on talks to the internal multi-session manager. Every send includes
+  the trusted clinic ID and never falls back to a shared or clinic-provided URL.
 """
 import json
 import os
@@ -35,9 +34,7 @@ def whatsapp_config(db: Session, clinic_id: int | None) -> dict:
         .first()
     )
     cfg = json.loads(row.config) if row and row.config else {}
-    cfg.setdefault("url", os.getenv("WHATSAPP_REMINDER_URL", ""))
-    cfg.setdefault("template", DEFAULT_TEMPLATE)
-    return cfg
+    return {"template": cfg.get("template") or DEFAULT_TEMPLATE}
 
 
 def render_message(template: str, consultation: Consultation, when: str) -> str:
@@ -58,50 +55,84 @@ class _Safe(dict):
         return "{" + key + "}"
 
 
-def send_whatsapp(url: str, phone: str, text: str) -> bool:
-    """Send a WhatsApp message via the internal Docker service or an external URL.
+class WhatsAppServiceError(RuntimeError):
+    def __init__(self, message: str, status_code: int = 503):
+        super().__init__(message)
+        self.status_code = status_code
 
-    If WHATSAPP_API_KEY is set, uses the internal /api/mensaje-auth endpoint
-    on the whatsapp-reminder container. Otherwise falls back to the clinic's
-    configured URL using the legacy /api/mensaje endpoint.
-    """
+
+_WHATSAPP_OPERATIONS = {
+    "connect": ("connect", "POST"),
+    "status": ("status", "GET"),
+    "session": ("session", "DELETE"),
+    "send": ("send", "POST"),
+}
+
+
+def whatsapp_service_request(
+    clinic_id: int, operation: str, method: str | None = None,
+    payload: dict | None = None, timeout: int = 5,
+) -> dict:
+    """Call the internal manager for one clinic; never accept an external URL."""
+    if not isinstance(clinic_id, int) or clinic_id <= 0:
+        raise WhatsAppServiceError("Clínica no válida", 400)
+    if operation not in _WHATSAPP_OPERATIONS:
+        raise WhatsAppServiceError("Operación WhatsApp no válida", 400)
+
+    route, expected_method = _WHATSAPP_OPERATIONS[operation]
+    method = method or expected_method
+    if method != expected_method:
+        raise WhatsAppServiceError("Método WhatsApp no válido", 405)
+    api_key = os.getenv("WHATSAPP_API_KEY", "")
+    if not api_key:
+        raise WhatsAppServiceError("WhatsApp API key no configurada", 503)
+
+    internal_url = os.getenv("WHATSAPP_REMINDER_URL", "http://whatsapp-reminder:3000").rstrip("/")
+    body = json.dumps(payload).encode() if payload is not None else None
+    headers = {"X-API-Key": api_key}
+    if body is not None:
+        headers["Content-Type"] = "application/json"
+    req = urllib.request.Request(
+        f"{internal_url}/api/clinics/{clinic_id}/{route}",
+        data=body,
+        headers=headers,
+        method=method,
+    )
+    try:
+        response = urllib.request.urlopen(req, timeout=timeout)
+        try:
+            data = json.loads(response.read().decode())
+        finally:
+            response.close()
+        return data if isinstance(data, dict) else {}
+    except urllib.error.HTTPError as exc:
+        try:
+            details = json.loads(exc.read().decode())
+        except Exception:
+            details = {}
+        message = details.get("error") or "El servicio de WhatsApp rechazó la operación"
+        raise WhatsAppServiceError(message, exc.code) from exc
+    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        raise WhatsAppServiceError("Servicio de WhatsApp no disponible", 503) from exc
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise WhatsAppServiceError("Respuesta inválida del servicio de WhatsApp", 502) from exc
+
+
+def send_whatsapp(clinic_id: int, phone: str, text: str) -> bool:
+    """Send via the clinic's internal session only; no legacy URL fallback."""
     if not phone:
         return False
     digits = "".join(ch for ch in phone if ch.isdigit())
     if len(digits) == 9:  # Spanish national number -> international
         digits = "34" + digits
-    body = json.dumps({"telefono": digits, "texto": text}).encode()
-
-    # Try internal Docker service first if API key is configured
-    api_key = os.getenv("WHATSAPP_API_KEY", "")
-    if api_key:
-        internal_url = os.getenv("WHATSAPP_REMINDER_URL", "http://whatsapp-reminder:3000")
-        try:
-            req = urllib.request.Request(
-                internal_url.rstrip("/") + "/api/mensaje-auth",
-                data=body,
-                headers={
-                    "Content-Type": "application/json",
-                    "X-API-Key": api_key,
-                },
-                method="POST",
-            )
-            urllib.request.urlopen(req, timeout=8)
-            return True
-        except Exception:
-            pass  # Fall through to external URL if configured
-
-    # Fallback: external URL configured per clinic (legacy /api/mensaje)
-    if not url:
-        return False
     try:
-        req = urllib.request.Request(
-            url.rstrip("/") + "/api/mensaje" if not url.rstrip("/").endswith("/api/mensaje") else url,
-            data=body, headers={"Content-Type": "application/json"}, method="POST",
-        )
-        urllib.request.urlopen(req, timeout=8)
-        return True
-    except Exception:
+        return whatsapp_service_request(
+            clinic_id,
+            "send",
+            payload={"telefono": digits, "texto": text},
+            timeout=8,
+        ).get("ok") is True
+    except WhatsAppServiceError:
         return False  # WhatsApp is best-effort; never break the reminder loop
 
 
@@ -135,7 +166,7 @@ def send_reminder_24h(db: Session) -> int:
                 print(f"Reminder email failed for consultation {c.id}: {exc}")
         if c.remind_whatsapp and clinic_has_addon(db, c.clinic_id, WHATSAPP_ADDON):
             cfg = whatsapp_config(db, c.clinic_id)
-            if send_whatsapp(cfg["url"], patient.phone, render_message(cfg["template"], c, "mañana")):
+            if send_whatsapp(c.clinic_id, patient.phone, render_message(cfg["template"], c, "mañana")):
                 record_addon_usage(db, c.clinic_id, WHATSAPP_ADDON)  # metered: bundle + overage
         c.reminder_24h_sent_at = now
         count += 1
@@ -161,7 +192,7 @@ def send_reminder_1h(db: Session) -> int:
         if not (c.patient and c.remind_whatsapp and clinic_has_addon(db, c.clinic_id, WHATSAPP_ADDON)):
             continue
         cfg = whatsapp_config(db, c.clinic_id)
-        if send_whatsapp(cfg["url"], c.patient.phone, "⚠️ " + render_message(cfg["template"], c, "en 1 hora")):
+        if send_whatsapp(c.clinic_id, c.patient.phone, "⚠️ " + render_message(cfg["template"], c, "en 1 hora")):
             record_addon_usage(db, c.clinic_id, WHATSAPP_ADDON)
             c.reminder_1h_sent_at = now
             count += 1

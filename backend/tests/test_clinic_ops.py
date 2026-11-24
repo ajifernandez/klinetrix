@@ -177,6 +177,76 @@ def test_addon_only_for_clinics_we_enable(client, world, superadmin_auth_headers
     assert client.get(url, headers=H(world["owner_b"])).status_code == 402  # other clinic still locked
 
 
+def test_whatsapp_session_management_uses_only_the_authenticated_clinic(client, world, db_session, monkeypatch):
+    db = db_session
+    enable(db, world["a"], "whatsapp_reminders")
+    base = "/api/v1/addons/whatsapp"
+    assert client.post(f"{base}/connect", headers=H(world["owner_b"])).status_code == 402
+    enable(db, world["b"], "whatsapp_reminders")
+    calls = []
+
+    def call_service(clinic_id, operation, method="GET", payload=None, timeout=5):
+        calls.append((clinic_id, operation, method, payload))
+        if operation == "status":
+            return {"clinicId": clinic_id, "state": "connected", "qr": None, "qrExpired": False}
+        return {"clinicId": clinic_id, "state": "connecting" if operation == "connect" else "not_linked"}
+
+    monkeypatch.setattr(reminder, "whatsapp_service_request", call_service, raising=False)
+    sent = []
+    monkeypatch.setattr(reminder, "send_whatsapp", lambda clinic_id, phone, text: sent.append((clinic_id, phone, text)) or True)
+    r = client.post(f"{base}/connect?clinic_id={world['b'].id}", headers=H(world["owner_a"]))
+    assert r.status_code == 200 and r.json()["clinicId"] == world["a"].id
+    status_a = client.get(f"{base}/status?clinic_id={world['b'].id}", headers=H(world["owner_a"]))
+    assert status_a.status_code == 200 and status_a.json()["state"] == "connected"
+    assert client.post(f"{base}/connect", headers=H(world["owner_b"])).json()["clinicId"] == world["b"].id
+    assert client.delete(f"{base}/disconnect", headers=H(world["owner_a"])).status_code == 200
+    assert [call[0] for call in calls] == [world["a"].id, world["a"].id, world["b"].id, world["a"].id]
+    assert [call[1] for call in calls] == ["connect", "status", "connect", "session"]
+    assert client.get(f"{base}/status", headers=H(world["recep_a"])).status_code == 403
+    assert client.post(f"{base}/connect", headers=H(world["doc_a"])).status_code == 403
+
+    consultation = make_consultation(world)
+    manual = client.post(f"{base}/send/{consultation.id}", headers=H(world["owner_a"]))
+    assert manual.status_code == 200 and sent[0][0] == world["a"].id
+    assert sent[0][1] == world["pat_a"].phone
+    assert client.post(f"{base}/send/{consultation.id}", headers=H(world["owner_b"])).status_code == 404
+
+
+def test_whatsapp_sender_uses_only_the_internal_tenant_endpoint(monkeypatch):
+    import urllib.error
+
+    monkeypatch.setenv("WHATSAPP_API_KEY", "internal-key")
+    monkeypatch.setenv("WHATSAPP_REMINDER_URL", "http://whatsapp-reminder:3000/")
+    requests = []
+
+    class Response:
+        def read(self):
+            return b'{"ok": true}'
+
+        def close(self):
+            pass
+
+    def successful_request(request, timeout):
+        requests.append(request)
+        assert timeout == 8
+        return Response()
+
+    monkeypatch.setattr(reminder.urllib.request, "urlopen", successful_request)
+    assert reminder.send_whatsapp(73, "+34 600 000 001", "Aviso de prueba") is True
+    request = requests[0]
+    assert request.full_url == "http://whatsapp-reminder:3000/api/clinics/73/send"
+    assert request.get_header("X-api-key") == "internal-key"
+    assert json.loads(request.data) == {"telefono": "34600000001", "texto": "Aviso de prueba"}
+
+    def failed_request(request, timeout):
+        requests.append(request)
+        raise urllib.error.URLError("service unavailable")
+
+    monkeypatch.setattr(reminder.urllib.request, "urlopen", failed_request)
+    assert reminder.send_whatsapp(73, "600000001", "Aviso") is False
+    assert len(requests) == 2  # no fallback to ClinicAddon.config.url or a shared session
+
+
 def test_new_addon_can_be_created_and_priced(client, world, superadmin_auth_headers):
     r = client.post("/api/v1/platform/addons", headers=superadmin_auth_headers, json={
         "code": "lab_integration", "name": "Laboratorio", "monthly_price": 19, "pricing_model": "flat"})
@@ -449,5 +519,6 @@ def test_whatsapp_reminders_only_for_addon_clinics(world, db_session, monkeypatc
     monkeypatch.setattr(reminder, "send_whatsapp", lambda url, phone, text: sent.append((url, phone, text)) or True)
     assert reminder.send_reminder_24h(db) == 3
     assert [s[1] for s in sent] == ["600000001"]            # only clinic A has the add-on
+    assert sent[0][0] == world["a"].id                       # sender session is selected by clinic
     assert "Ana A" in sent[0][2]
     assert reminder.send_reminder_24h(db) == 0              # never double-sent

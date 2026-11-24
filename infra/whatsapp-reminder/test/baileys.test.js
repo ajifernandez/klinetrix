@@ -21,12 +21,14 @@ const cierre = (statusCode) => ({ connection: 'close', lastDisconnect: { error: 
 // Librería falsa: guarda los sockets creados para emitir eventos sobre el último.
 function libreriaFalsa() {
   const sockets = [];
+  const authDirs = [];
   return {
     sockets,
+    authDirs,
     DisconnectReason: { loggedOut: 401, connectionReplaced: 440, restartRequired: 515 },
     Browsers: { windows: () => ['Windows', 'Chrome', '10'] },
     fetchLatestBaileysVersion: async () => ({ version: [2, 3000, 1] }),
-    useMultiFileAuthState: async () => ({ state: {}, saveCreds() {} }),
+    useMultiFileAuthState: async (authDir) => { authDirs.push(authDir); return { state: {}, saveCreds() {} }; },
     makeWASocket(config) {
       const s = { ev: new EventEmitter(), terminado: false, logoutLlamado: false, enviados: [], ws: { isOpen: true }, pings: 0, pingColgado: false };
       s.query = (nodo) => { s.pings++; s.ultimoNodo = nodo; return s.pingColgado ? new Promise(() => {}) : Promise.resolve({}); };
@@ -190,6 +192,28 @@ const ok = (n) => console.log('OK  ' + n);
     assert.equal((await Baileys.diagnostico()).entrantesNoDescifrados, antes + 1);
   } finally { console.error = original; console.info = originalInfo; }
   ok('ruido de libsignal (Bad MAC, sesiones con claves) silenciado y contado; el resto se ve');
+
+  // 10. las rutas de autenticación son distintas por clínica
+  {
+    const authA = path.join(DIR, 'clinic-a-auth');
+    const authB = path.join(DIR, 'clinic-b-auth');
+    const libA = libreriaFalsa();
+    const libB = libreriaFalsa();
+    const motorA = Baileys.crear({ log: () => {}, libreria: libA, authDir: authA });
+    const motorB = Baileys.crear({ log: () => {}, libreria: libB, authDir: authB });
+    await Promise.all([motorA.iniciar(), motorB.iniciar()]);
+    assert.deepEqual(libA.authDirs, [authA]);
+    assert.deepEqual(libB.authDirs, [authB]);
+    fs.mkdirSync(authA, { recursive: true });
+    fs.mkdirSync(authB, { recursive: true });
+    fs.writeFileSync(path.join(authA, 'creds.json'), JSON.stringify({ me: { id: '34600000000@s.whatsapp.net' } }));
+    fs.writeFileSync(path.join(authB, 'creds.json'), JSON.stringify({ me: { id: '34600000001@s.whatsapp.net' } }));
+    assert.equal(Baileys.sesionGuardada(authA), true);
+    assert.equal(Baileys.sesionGuardada(authB), true);
+    motorA.descartar();
+    motorB.descartar();
+    ok('Baileys usa credenciales y directorios de autenticación independientes por clínica');
+  }
 
   fs.rmSync(DIR, { recursive: true, force: true });
   console.log('\nTODAS LAS PRUEBAS DEL MOTOR BAILEYS PASAN');
