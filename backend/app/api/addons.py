@@ -18,7 +18,6 @@ _manage = require_perm("settings.manage")
 
 
 class WhatsappConfig(BaseModel):
-    url: str | None = Field(None, description="Base URL of the clinic's whatsapp-reminder instance")
     template: str | None = Field(None, max_length=1000)
 
 
@@ -55,7 +54,7 @@ def get_whatsapp(user: User = Depends(require_addon(reminder.WHATSAPP_ADDON)), d
         "messages_this_month": addon_units_used(user.clinic_id, reminder.WHATSAPP_ADDON, _dt.utcnow().strftime("%Y-%m"), db),
         "included_messages": addon.included_units if addon else 0,
         "extra_message_price": float(addon.unit_price or 0) if addon else 0,
-        "url": cfg["url"], "template": cfg["template"], "reminders_sent_24h": upcoming,
+        "template": cfg["template"], "reminders_sent_24h": upcoming,
         "placeholders": ["{nombre}", "{especialidad}", "{cuando}", "{hora}", "{fecha}", "{enlace}"],
     }
 
@@ -67,6 +66,7 @@ def set_whatsapp(
 ):
     row = _row(db, user)
     cfg = json.loads(row.config) if row.config else {}
+    cfg.pop("url", None)  # discard legacy clinic URL; all traffic now uses the internal tenant manager
     for k, v in payload.model_dump(exclude_unset=True).items():
         cfg[k] = v
     row.config = json.dumps(cfg)
@@ -86,13 +86,13 @@ def send_now(
         raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Not authorized")
     if not (c.patient and c.patient.phone):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="El paciente no tiene teléfono")
-    cfg = reminder.whatsapp_config(db, user.clinic_id)
+    cfg = reminder.whatsapp_config(db, c.clinic_id)
     when = "hoy" if c.scheduled_at.date() == __import__("datetime").date.today() else f"el {c.scheduled_at:%d/%m}"
-    if not reminder.send_whatsapp(cfg["url"], c.patient.phone, reminder.render_message(cfg["template"], c, when)):
+    if not reminder.send_whatsapp(c.clinic_id, c.patient.phone, reminder.render_message(cfg["template"], c, when)):
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, detail="No se pudo enviar el WhatsApp")
     from app.services.billing import record_addon_usage
 
-    record_addon_usage(db, user.clinic_id, reminder.WHATSAPP_ADDON)
+    record_addon_usage(db, c.clinic_id, reminder.WHATSAPP_ADDON)
     return {"sent": True}
 
 
@@ -101,45 +101,42 @@ def test_whatsapp(
     payload: WhatsappTest, user: User = Depends(require_addon(reminder.WHATSAPP_ADDON)),
     _: User = Depends(_manage), db: Session = Depends(get_db),
 ):
-    cfg = reminder.whatsapp_config(db, user.clinic_id)
-    ok = reminder.send_whatsapp(cfg["url"], payload.phone, "✅ Mensaje de prueba de Telemed (recordatorios WhatsApp).")
+    if user.clinic_id is None:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, detail="El usuario no pertenece a una clínica")
+    ok = reminder.send_whatsapp(user.clinic_id, payload.phone, "✅ Mensaje de prueba de Telemed (recordatorios WhatsApp).")
     if not ok:
-        raise HTTPException(status.HTTP_502_BAD_GATEWAY, detail="No se pudo enviar: revisa la URL y que WhatsApp esté conectado")
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, detail="No se pudo enviar: comprueba que WhatsApp esté conectado")
     return {"sent": True}
 
 
-@router.get("/whatsapp/status")
-def whatsapp_status(user: User = Depends(require_addon(reminder.WHATSAPP_ADDON))):
-    """Check if the internal WhatsApp service is connected.
-
-    Calls the whatsapp-reminder container's /api/estado-auth endpoint
-    to get the current connection state.
-    """
-    import os
-    import urllib.request
-
-    api_key = os.getenv("WHATSAPP_API_KEY", "")
-    if not api_key:
-        return {"connected": False, "detail": "WhatsApp API key no configurada"}
-
-    internal_url = os.getenv("WHATSAPP_REMINDER_URL", "http://whatsapp-reminder:3000")
+def _whatsapp_request(user: User, operation: str, method: str | None = None):
+    if user.clinic_id is None:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, detail="El usuario no pertenece a una clínica")
     try:
-        req = urllib.request.Request(
-            internal_url.rstrip("/") + "/api/estado-auth",
-            headers={"X-API-Key": api_key},
-            method="GET",
-        )
-        resp = urllib.request.urlopen(req, timeout=5)
-        data = json.loads(resp.read().decode())
-        estado = data.get("estado", "desconectado")
-        return {
-            "connected": estado in ("conectado", "conectando"),
-            "estado": estado,
-            "salud": data.get("salud"),
-        }
-    except Exception as exc:
-        return {
-            "connected": False,
-            "estado": "indisponible",
-            "detail": f"No se puede conectar al servicio: {exc}",
-        }
+        return reminder.whatsapp_service_request(user.clinic_id, operation, method=method)
+    except reminder.WhatsAppServiceError as exc:
+        raise HTTPException(exc.status_code, detail=str(exc)) from exc
+
+
+@router.post("/whatsapp/connect")
+def connect_whatsapp(
+    user: User = Depends(require_addon(reminder.WHATSAPP_ADDON)), _: User = Depends(_manage),
+):
+    """Start or resume the WhatsApp session belonging to the authenticated clinic."""
+    return _whatsapp_request(user, "connect", "POST")
+
+
+@router.get("/whatsapp/status")
+def whatsapp_status(
+    user: User = Depends(require_addon(reminder.WHATSAPP_ADDON)), _: User = Depends(_manage),
+):
+    """Return only this clinic's current status and QR, if one is active."""
+    return _whatsapp_request(user, "status", "GET")
+
+
+@router.delete("/whatsapp/disconnect")
+def disconnect_whatsapp(
+    user: User = Depends(require_addon(reminder.WHATSAPP_ADDON)), _: User = Depends(_manage),
+):
+    """Disconnect and remove only the authenticated clinic's persisted session."""
+    return _whatsapp_request(user, "session", "DELETE")

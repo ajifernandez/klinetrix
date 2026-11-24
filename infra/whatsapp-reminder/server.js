@@ -4,9 +4,14 @@ const fs = require('fs');
 const QRCode = require('qrcode');
 const updater = require('./update.js');
 const { execFile, spawn } = require('child_process');
+const { createSessionManager } = require('./multi-session-manager');
 
 const PORT = process.env.PORT || 3000;
 const DATA_DIR = path.join(__dirname, 'data');
+const TENANT_SESSION_MODE = process.env.WHATSAPP_TENANT_MODE === '1';
+const CLINIC_SESSIONS_DIR = process.env.WHATSAPP_SESSIONS_DIR || path.join(DATA_DIR, 'clinic-sessions');
+const MAX_CLINIC_SESSIONS = Number(process.env.WHATSAPP_MAX_SESSIONS) || 25;
+const MAX_CONCURRENT_SESSION_STARTS = Number(process.env.WHATSAPP_MAX_CONCURRENT_STARTS) || 2;
 const CITAS_PATH = path.join(DATA_DIR, 'citas.json');
 const CONFIG_PATH = path.join(DATA_DIR, 'config.json');
 const LOG_PATH = path.join(DATA_DIR, 'app.log');
@@ -20,6 +25,7 @@ if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
 
 let client = null;
 let clientReady = false;
+let sessionManager = null;
 const sseClients = new Set(); // conexiones del navegador para eventos en vivo
 
 // ---------- Registro persistente ----------
@@ -776,7 +782,12 @@ app.post('/api/remove-logo', (_req, res) => {
   res.json({ ok: true });
 });
 
-app.get('/api/estado', (_req, res) => res.json({ estado: estadoActual(), ultimoError, version: updater.versionEnEjecucion(), versionEnDisco: updater.versionLocal(), fijada: updater.versionFijada(), motor: Motor.nombre, salud: datosSalud() }));
+function legacySessionOnly(_req, res, next) {
+  if (TENANT_SESSION_MODE) return res.status(410).json({ error: 'Este servicio requiere operaciones WhatsApp asociadas a una clínica.' });
+  next();
+}
+
+app.get('/api/estado', legacySessionOnly, (_req, res) => res.json({ estado: estadoActual(), ultimoError, version: updater.versionEnEjecucion(), versionEnDisco: updater.versionLocal(), fijada: updater.versionFijada(), motor: Motor.nombre, salud: datosSalud() }));
 
 // El log lleva nombres y telefonos de pacientes: se quitan antes de sacarlo del equipo.
 function anonimizar(linea) {
@@ -997,12 +1008,12 @@ app.post('/api/enviar-diagnostico', async (_req, res) => {
   }
 });
 
-app.post('/api/conectar', (_req, res) => { iniciarSesion(); res.json({ ok: true }); });
+app.post('/api/conectar', legacySessionOnly, (_req, res) => { iniciarSesion(); res.json({ ok: true }); });
 
 
 // Cierre controlado desde la página (el mismo que Ctrl+C). Solo desde la propia
 // página: cualquier web abierta en el PC podría mandar este POST a localhost.
-app.post('/api/apagar', (req, res) => {
+app.post('/api/apagar', legacySessionOnly, (req, res) => {
   const origen = req.headers.origin;
   let propio = true;
   try { propio = !origen || new URL(origen).host === req.headers.host; } catch (_) { propio = false; }
@@ -1011,9 +1022,9 @@ app.post('/api/apagar', (req, res) => {
   setTimeout(() => apagar('botón Apagar de la página'), 100); // que la respuesta llegue antes
 });
 
-app.post('/api/cerrar', async (_req, res) => { await cerrarSesion(); res.json({ ok: true }); });
+app.post('/api/cerrar', legacySessionOnly, async (_req, res) => { await cerrarSesion(); res.json({ ok: true }); });
 
-app.post('/api/enviar', async (req, res) => {
+app.post('/api/enviar', legacySessionOnly, async (req, res) => {
   try {
     const resultado = await enviarRecordatorios(req.body);
     res.json(resultado);
@@ -1027,6 +1038,7 @@ app.post('/api/enviar', async (req, res) => {
 // Uso: curl -X POST localhost:3000/api/mensaje -H 'Content-Type: application/json' -d '{"telefono":"6xxxxxxxx","texto":"..."}'
 const ES_LOCAL = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
 app.post('/api/mensaje', async (req, res) => {
+  if (TENANT_SESSION_MODE) return res.status(410).json({ error: 'Este servicio requiere operaciones WhatsApp asociadas a una clínica.' });
   if (!ES_LOCAL.has(req.socket.remoteAddress) || req.headers.origin || !req.is('application/json')) {
     return res.status(403).json({ error: 'Solo para scripts en este mismo equipo' });
   }
@@ -1064,8 +1076,29 @@ function checkApiKey(req, res, next) {
   next();
 }
 
+function tenantSessionOnly(_req, res, next) {
+  if (!TENANT_SESSION_MODE) return res.status(404).json({ error: 'Operaciones por clínica no habilitadas' });
+  if (!sessionManager) return res.status(503).json({ error: 'Manager de WhatsApp no disponible' });
+  next();
+}
+
+function tenantOperation(operation) {
+  return async (req, res) => {
+    try {
+      res.json(await operation(req.params.clinicId, req));
+    } catch (error) {
+      res.status(error.statusCode || 500).json({ error: error.message || 'Error del servicio WhatsApp' });
+    }
+  };
+}
+
+app.post('/api/clinics/:clinicId/connect', checkApiKey, tenantSessionOnly, tenantOperation((clinicId) => sessionManager.connect(clinicId)));
+app.get('/api/clinics/:clinicId/status', checkApiKey, tenantSessionOnly, tenantOperation((clinicId) => sessionManager.getStatus(clinicId)));
+app.delete('/api/clinics/:clinicId/session', checkApiKey, tenantSessionOnly, tenantOperation((clinicId) => sessionManager.disconnect(clinicId)));
+app.post('/api/clinics/:clinicId/send', checkApiKey, tenantSessionOnly, tenantOperation((clinicId, req) => sessionManager.send(clinicId, req.body)));
+
 // Endpoint para enviar mensaje autenticado
-app.post('/api/mensaje-auth', checkApiKey, async (req, res) => {
+app.post('/api/mensaje-auth', checkApiKey, legacySessionOnly, async (req, res) => {
   const numero = normalizarTelefono((req.body || {}).telefono || '');
   const texto = typeof (req.body || {}).texto === 'string' ? req.body.texto.trim() : '';
   if (numero.length < 10 || !texto || texto.length > 4000) {
@@ -1086,7 +1119,7 @@ app.post('/api/mensaje-auth', checkApiKey, async (req, res) => {
 });
 
 // Endpoint para enviar recordatorios de citas autenticado
-app.post('/api/enviar-auth', checkApiKey, async (req, res) => {
+app.post('/api/enviar-auth', checkApiKey, legacySessionOnly, async (req, res) => {
   try {
     const resultado = await enviarRecordatorios(req.body);
     res.json(resultado);
@@ -1096,7 +1129,7 @@ app.post('/api/enviar-auth', checkApiKey, async (req, res) => {
 });
 
 // Endpoint de estado autenticado (para verificar si WhatsApp está conectado)
-app.get('/api/estado-auth', checkApiKey, (_req, res) => {
+app.get('/api/estado-auth', checkApiKey, legacySessionOnly, (_req, res) => {
   res.json({
     estado: estadoActual(),
     ultimoError,
@@ -1205,6 +1238,16 @@ async function arrancar() {
   // Asegurar que config.json existe antes de arrancar el servidor
   leerConfig();
   Motor = require(MOTOR_PATH);
+  if (TENANT_SESSION_MODE) {
+    sessionManager = createSessionManager({
+      motor: Motor,
+      sessionsDir: CLINIC_SESSIONS_DIR,
+      qrCode: QRCode,
+      maxSessions: MAX_CLINIC_SESSIONS,
+      maxConcurrentStarts: MAX_CONCURRENT_SESSION_STARTS,
+      logger: (clinicId, tipo, texto) => registrarLog(tipo, clinicId ? `[clínica ${clinicId}] ${texto}` : texto)
+    });
+  }
 
   server = app.listen(PORT, () => {
     console.log('==================================================');
@@ -1212,9 +1255,13 @@ async function arrancar() {
     console.log(`  Abre en tu navegador: http://localhost:${PORT}`);
     console.log('==================================================');
 
-    // Si ya había una sesión de WhatsApp vinculada antes, intenta reconectar
-    // sola al arrancar en vez de obligar a pulsar "Conectar" cada vez.
-    if (Motor.sesionGuardada()) {
+    if (TENANT_SESSION_MODE) {
+      registrarLog('info', 'Servicio multi-sesión activo; restaurando sesiones persistidas por clínica.');
+      sessionManager.restore().then((restored) => {
+        registrarLog('info', `Restauración de sesiones terminada (${restored} credenciales encontradas).`);
+      }).catch((error) => registrarLog('error', `No se pudieron restaurar las sesiones de clínica (${error.message}).`));
+    // En modo independiente se conserva el comportamiento del servicio original.
+    } else if (Motor.sesionGuardada()) {
       registrarLog('info', 'Sesión de WhatsApp encontrada, reconectando automáticamente...');
       iniciarSesion();
     } else {
@@ -1249,6 +1296,10 @@ async function apagar(motivo) {
   }
 
   if (server) await new Promise((resolve) => server.close(() => resolve()));
+
+  if (sessionManager) {
+    try { await sessionManager.close(); } catch (_) { /* conservar las credenciales para el próximo arranque */ }
+  }
 
   // cerrar el motor (con whatsapp-web.js, mata el Chromium de Puppeteer)
   if (client) {

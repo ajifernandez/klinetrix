@@ -50,10 +50,10 @@ const cargar = async () => {
 };
 
 // Vinculada = hay credenciales con la cuenta ('me'); solo un QR a medias no cuenta.
-function sesionGuardada() {
-  try { return !!JSON.parse(fs.readFileSync(path.join(AUTH_DIR, 'creds.json'), 'utf8')).me; } catch (_) { return false; }
+function sesionGuardada(authDir = AUTH_DIR) {
+  try { return !!JSON.parse(fs.readFileSync(path.join(authDir, 'creds.json'), 'utf8')).me; } catch (_) { return false; }
 }
-const borrarSesion = () => fs.rmSync(AUTH_DIR, { recursive: true, force: true });
+const borrarSesion = (authDir = AUTH_DIR) => fs.rmSync(authDir, { recursive: true, force: true });
 
 const prepararArranque = async () => 0; // sin navegador: nada que limpiar
 
@@ -68,7 +68,8 @@ async function diagnostico() {
 const silencio = { level: 'silent', trace() {}, debug() {}, info() {}, warn() {}, error() {}, fatal() {}, child() { return silencio; } };
 
 // libreria: solo para las pruebas (sustituye al bundle)
-function crear({ log, libreria = null, esperaIdMs = 20000, esperaPingMs = 15000 }) {
+function crear({ log, libreria = null, esperaIdMs = 20000, esperaPingMs = 15000, authDir = AUTH_DIR }) {
+  const authDirectory = path.resolve(authDir);
   const motor = new EventEmitter();
   let sock = null;
   const enviados = new Map(); // id del mensaje -> contenido, los ultimos MENSAJES_GUARDADOS
@@ -79,7 +80,7 @@ function crear({ log, libreria = null, esperaIdMs = 20000, esperaPingMs = 15000 
 
   async function conectar() {
     const { makeWASocket, useMultiFileAuthState, fetchLatestBaileysVersion, Browsers, DisconnectReason } = libreria || await cargar();
-    const { state, saveCreds } = await useMultiFileAuthState(AUTH_DIR);
+    const { state, saveCreds } = await useMultiFileAuthState(authDirectory);
     // version actual de WhatsApp Web; si no se puede consultar, la que trae Baileys
     let version;
     try { version = (await Promise.race([fetchLatestBaileysVersion(), pausa(5000)]))?.version; } catch (_) { /* por defecto */ }
@@ -121,7 +122,7 @@ function crear({ log, libreria = null, esperaIdMs = 20000, esperaPingMs = 15000 
       estadoDiag.ultimoCierre = `${codigo ?? '?'} ${texto}`.slice(0, 120);
       if (codigo === DisconnectReason.loggedOut) {
         // desvinculado desde el móvil: las credenciales ya no sirven, el próximo intento pide QR
-        borrarSesion();
+        borrarSesion(authDirectory);
         listo = false;
         return motor.emit('desconectado', 'Sesión cerrada desde el teléfono');
       }
@@ -176,7 +177,7 @@ function crear({ log, libreria = null, esperaIdMs = 20000, esperaPingMs = 15000 
   // Vincular sin cámara: el número del móvil, con prefijo de país, solo dígitos.
   motor.pedirCodigo = async (numero) => {
     if (!sock) throw new Error('Pulsa antes «Conectar WhatsApp»');
-    if (sesionGuardada()) throw new Error('Ya hay una sesión vinculada');
+    if (sesionGuardada(authDirectory)) throw new Error('Ya hay una sesión vinculada');
     return sock.requestPairingCode(String(numero).replace(/\D/g, ''));
   };
 
@@ -198,7 +199,7 @@ function crear({ log, libreria = null, esperaIdMs = 20000, esperaPingMs = 15000 
     soltar();
     try { await sock?.logout(); } catch (_) { /* sin sesión vinculada */ }
     try { sock?.end(undefined); } catch (_) { /* ya cerrado */ }
-    borrarSesion();
+    borrarSesion(authDirectory);
   };
 
   motor.apagar = async () => motor.descartar();

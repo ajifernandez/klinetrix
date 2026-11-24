@@ -110,7 +110,7 @@ def send_bulk(p: BulkSend, user: User = Depends(_perm), _=_addon, db: Session = 
         if c.whatsapp_last_sent_at and c.whatsapp_last_sent_at.date() == date.today() and not p.resend:
             skipped.append({"id": c.id, "patient": name, "reason": "Ya recibió un mensaje hoy"})
             continue
-        if reminder.send_whatsapp(cfg["url"], c.patient.phone, reminder.render_message(template, c, when)):
+        if reminder.send_whatsapp(c.clinic_id, c.patient.phone, reminder.render_message(template, c, when)):
             c.whatsapp_last_sent_at = datetime.utcnow()
             db.commit()
             record_addon_usage(db, user.clinic_id, reminder.WHATSAPP_ADDON)      # metered: bundle + overage

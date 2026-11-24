@@ -3,11 +3,25 @@
 // Uso: npm test
 const fs = require('fs');
 const assert = require('assert');
-const { sondaPagina, pulsarUsarAqui, cerrarPestanasDuplicadas } = require('../motores/wwebjs');
+const os = require('os');
+const path = require('path');
+const { sondaPagina, pulsarUsarAqui, cerrarPestanasDuplicadas, sesionGuardada } = require('../motores/wwebjs');
 
 const ok = (n) => console.log('OK  ' + n);
 
 (async () => {
+  const sesiones = fs.mkdtempSync(path.join(os.tmpdir(), 'wr-wwebjs-sessions-'));
+  try {
+    const authA = path.join(sesiones, 'clinic-a');
+    const authB = path.join(sesiones, 'clinic-b');
+    fs.mkdirSync(path.join(authA, 'session'), { recursive: true });
+    assert.equal(sesionGuardada(authA), true);
+    assert.equal(sesionGuardada(authB), false, 'la sesión de A no debe detectarse como sesión de B');
+    ok('sesionGuardada usa el directorio de autenticación indicado por clínica');
+  } finally {
+    fs.rmSync(sesiones, { recursive: true, force: true });
+  }
+
   let puppeteer, ruta;
   try { puppeteer = require('puppeteer'); ruta = puppeteer.executablePath(); } catch (_) { /* sin puppeteer */ }
   if (!ruta || !fs.existsSync(ruta)) {
