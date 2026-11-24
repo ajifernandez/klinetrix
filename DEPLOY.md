@@ -23,11 +23,31 @@ ssh root@192.168.1.136 "cd /mnt/pool/stacks/telemed && git fetch origin && git r
 
 ### 3. Reconstruir contenedores
 
+**Opción A — Deploy normal (recomendado, usa cache):**
+
+```bash
+ssh root@192.168.1.136 "cd /mnt/pool/stacks/telemed && docker compose build frontend backend && docker compose up -d frontend backend"
+```
+
+Sin `--no-cache`, Docker reutiliza las capas que no cambiaron. Si solo modificaste código Python o TypeScript, las capas de `pip install` / `npm ci` se reutilizan y el build es mucho más rápido.
+
+**Opción B — Solo cuando cambian dependencias:**
+
+Usa `--no-cache` **únicamente** cuando hayas modificado `pyproject.toml` (backend) o `package.json` (frontend):
+
 ```bash
 ssh root@192.168.1.136 "cd /mnt/pool/stacks/telemed && docker compose build --no-cache frontend backend && docker compose up -d frontend backend"
 ```
 
-**Siempre usar `--no-cache`** para frontend y backend. Sin esta bandera, Docker puede reutilizar capas cacheadas y no incluir los cambios recientes.
+**Opción C — Deploy granular (solo el servicio cambiado):**
+
+```bash
+# Solo backend
+ssh root@192.168.1.136 "cd /mnt/pool/stacks/telemed && docker compose build backend && docker compose up -d backend"
+
+# Solo frontend
+ssh root@192.168.1.136 "cd /mnt/pool/stacks/telemed && docker compose build frontend && docker compose up -d frontend"
+```
 
 ### 3.5. Reiniciar nginx (obligatorio después de rebuild)
 
@@ -60,13 +80,33 @@ Las rutas nuevas o modificadas deben responder HTTP 200.
 ## Reglas clave
 
 1. **Nunca modificar archivos directamente en el servidor.** Todos los cambios se hacen localmente, se commitean y se pushan.
-2. **Siempre `--no-cache` en frontend.** Next.js genera chunks con hashes y el navegador puede cachear versiones antiguas.
-3. **Siempre `--no-cache` en backend.** Python puede cachear bytecode (`.pyc`) y las dependencias pueden cambiar.
+2. **Usar cache por defecto.** Docker reutiliza las capas sin cambios. Solo usar `--no-cache` cuando cambien `pyproject.toml` o `package.json`.
+3. **Hard refresh del navegador.** El usuario debe hacer `Ctrl+Shift+R` para cargar la nueva versión del frontend.
 4. **Migraciones Alembic después de cambios en modelos.** Si se añaden/modifican modelos SQLAlchemy, hay que crear y aplicar la migración.
-5. **Hard refresh del navegador.** El usuario debe hacer `Ctrl+Shift+R` para cargar la nueva versión del frontend.
-6. **Contenedor DB no se reconstruye** salvo que cambie la imagen base o la configuración de PostgreSQL.
-7. **Contenedores Jitsi no se reconstruyen** salvo que cambie la configuración de video.
-8. **Nginx no se reconstruye** salvo que cambie `nginx.conf`.
+5. **Contenedor DB no se reconstruye** salvo que cambie la imagen base o la configuración de PostgreSQL.
+6. **Contenedores Jitsi no se reconstruyen** salvo que cambie la configuración de video.
+7. **Nginx no se reconstruye** salvo que cambie `nginx.conf`.
+8. **Reiniciar nginx después de rebuild.** Al recrear frontend/backend, Docker asigna nuevas IPs internas. Nginx mantiene las IPs antiguas en caché y devuelve 502 hasta que se reinicia.
+
+## Optimizaciones de build
+
+Los archivos `.dockerignore` en `backend/` y `frontend/` excluyen directorios innecesarios (`.venv/`, `node_modules/`, `.next/`, etc.) reduciendo el contexto de build de ~1 GB a ~100 MB.
+
+Los Dockerfile usan capas ordenadas para maximizar el cache:
+- **Backend:** `pyproject.toml` → `pip install` → código (cache de deps funciona si no cambian las dependencias).
+- **Frontend:** Multi-stage build con `npm ci` en el stage `builder` y solo el artefacto compilado en el stage `runner`.
+
+## Targets locales del Makefile
+
+Para desarrollo local con Docker (no aplican al deploy remoto por SSH):
+
+| Target | Qué hace | Cuándo usarlo |
+|--------|----------|---------------|
+| `make deploy` | Rebuild completo de todos los servicios | Deploy inicial o cambios en múltiples servicios |
+| `make deploy-backend` | Rebuild y deploy solo backend | Cambios solo en `backend/` |
+| `make deploy-frontend` | Rebuild y deploy solo frontend | Cambios solo en `frontend/` |
+| `make deploy-fast` | Deploy sin rebuild (usa imágenes cached) | Probar cambios en config o env vars |
+| `make multidebug` | Dev server con hot reload (sin Docker rebuild) | Desarrollo activo diario |
 
 ## Estructura de contenedores
 
