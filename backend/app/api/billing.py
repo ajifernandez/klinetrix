@@ -248,14 +248,14 @@ def get_clinic_detail(
 
     # Configuration status
     from app.models.addon import ClinicAddon
-    from app.models.saas import Subscription
+    from app.models.saas import ClinicBilling
     active_addons = [
         ca.addon_code for ca in
         db.query(ClinicAddon).filter(ClinicAddon.clinic_id == clinic.id, ClinicAddon.enabled.is_(True)).all()
     ]
-    subscription = db.query(Subscription).filter(Subscription.clinic_id == clinic.id).first()
-    has_card = bool(subscription and subscription.card_last4)
-    card_last4 = subscription.card_last4 if subscription else None
+    billing = db.query(ClinicBilling).filter(ClinicBilling.clinic_id == clinic.id).first()
+    has_card = bool(billing and billing.card_last4)
+    card_last4 = billing.card_last4 if billing else None
     email_configured = bool(clinic.email)
     email_invoices_enabled = bool(clinic.email_invoices)
 
