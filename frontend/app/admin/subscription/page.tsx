@@ -55,7 +55,7 @@ export default function SubscriptionPage() {
       : prorate < 0
         ? ` Se acreditarán ${money(-prorate)} por los días restantes del mes.`
         : ''
-    if (!confirm(`¿Cambiar al plan ${p.name}?${p.is_free ? '' : prorateMsg || ' Se cobrará con la tarjeta de la clínica.'}`)) return
+    if (!confirm(`¿Cambiar al plan ${p.name}?${prorateMsg || ' Se cobrará con la tarjeta de la clínica.'}`)) return
     await api('/clinic/billing/plan', { method: 'POST', json: { plan_id: p.id } })
     sessionStorage.removeItem('session_cache')
     window.location.reload()
@@ -114,19 +114,18 @@ export default function SubscriptionPage() {
               {(plans.data || []).map((p) => (
                 <div key={p.id} className={`border rounded-lg p-4 flex flex-col ${p.current ? 'border-brand-500 bg-brand-50' : 'border-surface-200'}`}>
                   <div className="font-semibold text-surface-900">{p.name}</div>
-                  <div className="text-2xl font-bold mt-1">{p.is_free ? 'Gratis' : money(p.monthly_price)}{!p.is_free && <span className="text-xs font-normal text-surface-500"> /mes</span>}</div>
+                  <div className="text-2xl font-bold mt-1">{money(p.monthly_price)}<span className="text-xs font-normal text-surface-500"> /mes</span></div>
                   <ul className="text-xs text-surface-600 mt-2 space-y-1 flex-1">
                     <li>{p.doctors_limit} facultativo(s) incluido(s)</li>
                     <li>{p.included_users} administrativos gratis</li>
-                    {!p.is_free && <li>{money(p.excess_doctor_price)} por facultativo extra</li>}
-                    {p.is_free && <li>Sin add-ons de pago</li>}
+                    <li>{money(p.excess_doctor_price)} por facultativo extra</li>
                   </ul>
                   {p.current ? (
                     <Badge variant="info">Tu plan</Badge>
                   ) : owner ? (
                     <div>
-                      <Button size="sm" className="mt-3 w-full" variant={p.is_free ? 'secondary' : 'primary'} disabled={act.busy || prorateLoading} onClick={() => { previewProrate(p); choosePlan(p) }}>
-                        {p.is_free ? 'Bajar a gratis' : 'Elegir'}
+                      <Button size="sm" className="mt-3 w-full" variant="primary" disabled={act.busy || prorateLoading} onClick={() => { previewProrate(p); choosePlan(p) }}>
+                        Elegir
                       </Button>
                       {proratePreview && proratePreview.old_price !== undefined && proratePreview.new_price === p.monthly_price && (
                         <p className={`text-xs mt-2 font-medium ${proratePreview.prorate > 0 ? 'text-warning-700' : proratePreview.prorate < 0 ? 'text-success-700' : 'text-surface-500'}`}>

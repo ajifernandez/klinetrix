@@ -1429,7 +1429,7 @@ def onboarding(user: User = Depends(require_perm("settings.manage")), db: Sessio
 
 @router.get("/plans")
 def available_plans(user: User = Depends(require_perm("subscription.view")), db: Session = Depends(get_db)):
-    """Plans the owner can choose from (for upgrading from Free or changing plan)."""
+    """Plans the owner can choose from (Starter, Professional, Business)."""
     from app.models.plan import Plan as PlanModel
 
     clinic = _my_clinic(db, user)
