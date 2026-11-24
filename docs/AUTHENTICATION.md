@@ -15,7 +15,7 @@ Telemed tiene **dos flujos de autenticación** distintos:
 
 ## 1. Registro SaaS de Clínicas (Público)
 
-**Endpoint:** `POST /api/v1/signup`
+**Endpoint:** `POST /api/v1/public/signup`
 
 Flujo público donde un gerente/médico crea una nueva clínica en la plataforma.
 
@@ -327,17 +327,19 @@ CREATE TABLE users (
 # 1. Registro SaaS de clínica (público)
 curl -X POST http://localhost:8000/api/v1/signup \
   -H "Content-Type: application/json" \
+  -H "X-Workstation-ID: demo-browser-profile-00000001" \
   -d '{
     "clinic_name": "Clínica Salud",
-    "owner_email": "gerente@clinica.com",
+    "email": "gerente@clinica.com",
     "owner_name": "Ana García",
-    "owner_password": "Contraseña123!",
+    "password": "Contraseña123!",
     "turnstile_token": "..."
   }'
 
 # 2. Login del owner
 curl -X POST http://localhost:8000/api/v1/auth/login \
   -H "Content-Type: application/json" \
+  -H "X-Workstation-ID: demo-browser-profile-00000001" \
   -d '{
     "email": "gerente@clinica.com",
     "password": "Contraseña123!"
@@ -357,6 +359,7 @@ curl -X POST http://localhost:8000/api/v1/auth/register-medical-professional \
 # 4. Primer login del médico (contraseña temporal)
 curl -X POST http://localhost:8000/api/v1/auth/login-temporary \
   -H "Content-Type: application/json" \
+  -H "X-Workstation-ID: demo-browser-profile-00000001" \
   -d '{
     "email": "dra.garcia@hospital.com",
     "temporary_password": "AbC123!@#xYz"
@@ -382,3 +385,16 @@ curl -X POST http://localhost:8000/api/v1/auth/change-password \
 4. **RGPD:** La aplicación contiene controles y herramientas relacionados con privacidad; la clínica debe validar contratos, configuración y obligaciones legales.
 5. **Auditoría:** Todos los login quedan registrados con timestamp.
 6. **Multi-replica:** RedisStore permite que rate limiting y tokens funcionen correctamente con múltiples réplicas del backend.
+
+## Puestos simultáneos por clínica
+
+El número contratado se aplica como límite de perfiles de navegador autenticados por clínica, usando `clinics.billable_workstations`:
+
+- Un perfil ocupa un puesto y sus pestañas comparten una concesión mediante el identificador aleatorio `telemed_workstation_id` guardado en `localStorage`.
+- PostgreSQL almacena la concesión y serializa nuevos accesos bloqueando la fila de la clínica; cada JWT de un usuario de clínica queda vinculado a esa concesión.
+- El navegador renueva el lease cada minuto mientras hay actividad. Tras cinco minutos sin actividad, la sesión expira y el puesto queda disponible; cerrar sesión lo libera inmediatamente.
+- El propietario y el administrador médico pueden consultar y cerrar puestos desde **Datos de la clínica → Puestos simultáneos**. Los cierres quedan registrados en el audit log.
+- La API expone `POST /api/v1/auth/workstations/heartbeat`, `GET /api/v1/auth/workstations`, `DELETE /api/v1/auth/workstations/{id}` y `POST /api/v1/auth/logout`.
+- El cliente manda `X-Workstation-ID` al iniciar sesión y registrarse. Los usuarios de clínica que mantengan tokens de una versión anterior tendrán que iniciar sesión de nuevo tras desplegar esta función.
+
+Es un límite de concurrencia práctico por perfil, no una identidad de hardware: un usuario con acceso a herramientas del navegador puede copiar o cambiar el identificador local. No se usa IP como identidad, porque varias personas pueden compartirla y puede cambiar.

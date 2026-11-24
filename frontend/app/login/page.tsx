@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { clearSession, getApiBase } from '@/lib/api'
+import { clearSession, getApiBase, getWorkstationId } from '@/lib/api'
 
 export default function UnifiedLoginPage() {
   const router = useRouter()
@@ -22,23 +22,26 @@ export default function UnifiedLoginPage() {
     try {
       const res = await fetch(`${apiBase}/auth/login`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'X-Workstation-ID': getWorkstationId() },
         body: JSON.stringify({ email, password }),
       })
 
       if (!res.ok) {
         const j = await res.json().catch(() => null)
-        throw new Error(res.status === 401 ? 'Email o contraseña incorrectos' : j?.detail || 'No se pudo iniciar sesión')
+        const detail = j?.detail
+        throw new Error(res.status === 401 ? 'Email o contraseña incorrectos' : (typeof detail === 'string' ? detail : detail?.message) || 'No se pudo iniciar sesión')
       }
 
       const data = await res.json()
-      const { access_token, dashboard_url, requires_password_change } = data
+      const { access_token, refresh_token, dashboard_url, requires_password_change } = data
 
       const target = requires_password_change ? '/change-password' : dashboard_url || '/'
 
       // New session replaces any previous one (including leftover impersonation state)
       clearSession()
       localStorage.setItem('access_token', access_token)
+      localStorage.setItem('refresh_token', refresh_token)
+      localStorage.setItem('auth_email', data.user?.email || email)
 
       // Full reload so every page starts with a clean session cache
       window.location.href = target

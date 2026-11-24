@@ -19,6 +19,7 @@ from app.models.consultation import Consultation, ConsultationStatus
 from app.models.plan import Plan
 from app.models.user import Patient, User
 from app.services.plan_history import log_change
+from app.services.workstation_sessions import reserve_workstation_session
 
 router = APIRouter()
 
@@ -130,6 +131,7 @@ def signup(body: SignupIn, request: Request, db: Session = Depends(get_db)):
         name=body.clinic_name,
         slug=_slug(db, body.clinic_name),
         plan_id=professional.id,
+        billable_workstations=max(1, professional.included_workstations or 1),
         status="trial",
         trial_ends_at=datetime.utcnow() + timedelta(days=TRIAL_DAYS),
     )
@@ -140,11 +142,15 @@ def signup(body: SignupIn, request: Request, db: Session = Depends(get_db)):
     db.add(owner)
     if body.demo_data:
         seed_demo(db, clinic)
+    workstation_session = reserve_workstation_session(db, owner, request.headers.get("x-workstation-id"))
     db.commit()
     log_change(db, clinic.id, owner, "clinic_created", f"Alta autoservicio · trial {TRIAL_DAYS} días · plan {professional.name}")
+    token_data = {"sub": str(owner.id)}
+    if workstation_session:
+        token_data["workstation_session"] = workstation_session.session_key
     return {
-        "access_token": create_access_token({"sub": str(owner.id)}),
-        "refresh_token": create_refresh_token({"sub": str(owner.id)}),
+        "access_token": create_access_token(token_data),
+        "refresh_token": create_refresh_token(token_data),
         "token_type": "bearer", "dashboard_url": "/admin",
     }
 

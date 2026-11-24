@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { Alert, Button, Card, Input } from '@/components/ui/components'
 import { IconCheck, IconStethoscope } from '@/components/ui/icons'
-import { clearSession, getApiBase } from '@/lib/api'
+import { clearSession, getApiBase, getWorkstationId } from '@/lib/api'
 
 const PERKS = ['Sin tarjeta y sin permanencia', 'Agenda semanal, historia clínica, recetas y documentos', 'Datos de ejemplo para explorar desde el primer minuto', '2 facultativos y 2 usuarios administrativos incluidos']
 
@@ -58,11 +58,13 @@ export default function SignupPage() {
         }))
         body = { ...body, turnstile_token: token }
       }
-      const r = await fetch(`${getApiBase()}/public/signup`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      const r = await fetch(`${getApiBase()}/public/signup`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Workstation-ID': getWorkstationId() }, body: JSON.stringify(body) })
       const d = await r.json().catch(() => ({}))
       if (!r.ok) throw new Error(typeof d.detail === 'string' ? d.detail : 'Revisa los datos (la contraseña necesita 8 caracteres)')
       clearSession()
       localStorage.setItem('access_token', d.access_token)
+      localStorage.setItem('refresh_token', d.refresh_token)
+      localStorage.setItem('auth_email', f.email)
       window.location.href = d.dashboard_url || '/admin'
     } catch (e: any) { setErr(e.message); setBusy(false) }
   }
