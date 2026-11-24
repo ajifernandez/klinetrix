@@ -9,7 +9,7 @@ from sqlalchemy import engine_from_config, pool
 # Add the backend directory to the path so we can import app modules
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
-from app.db.session import Base
+from app.db.session import Base, _get_database_url
 
 # Import all models so Alembic can detect them
 from app.models.user import User, Patient  # noqa: F401
@@ -27,11 +27,8 @@ from app.models.impersonation import ImpersonationSession  # noqa: F401
 # Alembic Config object
 config = context.config
 
-# Override sqlalchemy.url from environment
-database_url = os.getenv(
-    "DATABASE_URL",
-    "postgresql://telemed_user:b4e8991c53e21f145e64890c9605733b@localhost:5432/telemed_db"
-)
+# Reuse the application's URL normalization so Alembic selects the installed PostgreSQL driver.
+database_url = _get_database_url()
 config.set_main_option("sqlalchemy.url", database_url)
 
 # Setup logging
