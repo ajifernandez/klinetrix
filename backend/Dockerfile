@@ -10,9 +10,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libpango-1.0-0 libpangocairo-1.0-0 libgdk-pixbuf-xlib-2.0-0 libffi-dev libcairo2 \
     && rm -rf /var/lib/apt/lists/*
 
-# Python dependencies — only changes when pyproject.toml changes (better cache than requirements.txt)
-COPY pyproject.toml README.md .
-RUN pip install --no-cache-dir .
+# Python dependencies — requirements.txt is more reliable than pyproject.toml for Docker builds
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
 
 # Application code — changes frequently, goes last for best cache hits
 COPY . .
