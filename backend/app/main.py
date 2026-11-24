@@ -179,19 +179,8 @@ def _seed_clinic_defaults():
 
 
 def _ensure_free_plan():
-    """The Free plan always exists: lets a prospect explore the product (hard caps, no invoices, no card)."""
-    from decimal import Decimal
-
-    db = SessionLocal()
-    try:
-        if not db.query(Plan).filter(Plan.is_free.is_(True)).first():
-            db.add(Plan(name="Free", description="Prueba el producto sin coste: 2 facultativos, 2 usuarios administrativos, sin add-ons de pago",
-                        monthly_price=Decimal("0"), currency="EUR", consultations_limit=0, doctors_limit=2, rooms_limit=0,
-                        storage_limit_gb=1, included_users=2, excess_user_price=Decimal("0"), excess_doctor_price=Decimal("0"),
-                        excess_consultation_price=Decimal("0"), excess_room_price=Decimal("0"), is_free=True))
-            db.commit()
-    finally:
-        db.close()
+    """No-op: Free plan removed — replaced by 14-day trial on Professional plan."""
+    pass
 
 
 def _seed_default_plan():
