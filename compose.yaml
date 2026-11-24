@@ -30,6 +30,8 @@ services:
       - IT_ADMIN_EMAIL=${IT_ADMIN_EMAIL}
       - IT_ADMIN_PASSWORD=${IT_ADMIN_PASSWORD}
       - IT_ADMIN_FULL_NAME=${IT_ADMIN_FULL_NAME}
+      - WHATSAPP_API_KEY=${WHATSAPP_API_KEY}
+      - WHATSAPP_REMINDER_URL=http://whatsapp-reminder:3000
       - FRONTEND_BASE_URL=${FRONTEND_BASE_URL}
       - CORS_ORIGINS=${CORS_ORIGINS:-http://localhost,http://localhost:3000,http://localhost:8080,http://192.168.1.136:8080,http://192.168.1.136,https://yourdomain.com}
     depends_on:
@@ -205,10 +207,35 @@ services:
     networks:
       - telemed_net
 
+  # WhatsApp Reminder - servicio multi-sesión interno, una sesión por clínica.
+  # No publicar el puerto: el backend es el único consumidor mediante API key.
+  whatsapp-reminder:
+    build:
+      context: ./infra/whatsapp-reminder
+      dockerfile: Dockerfile
+    container_name: telemed_whatsapp
+    restart: unless-stopped
+    environment:
+      - WHATSAPP_API_KEY=${WHATSAPP_API_KEY}
+      - WHATSAPP_TENANT_MODE=1
+      - WHATSAPP_SESSIONS_DIR=/app/data/clinic-sessions
+      - WHATSAPP_MAX_SESSIONS=${WHATSAPP_MAX_SESSIONS:-25}
+      - WHATSAPP_MAX_CONCURRENT_STARTS=${WHATSAPP_MAX_CONCURRENT_STARTS:-2}
+      - LATIDO_URL=
+      - DIAG_URL=
+      - WR_SIN_ACTUALIZAR=1
+    volumes:
+      - whatsapp_data:/app/data
+      - whatsapp_clinic_sessions:/app/data/clinic-sessions
+    networks:
+      - telemed_net
+
 volumes:
   postgres_data:
   prosody_config:
   prosody_plugins:
+  whatsapp_data:
+  whatsapp_clinic_sessions:
 
 networks:
   telemed_net:
