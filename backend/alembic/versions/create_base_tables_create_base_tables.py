@@ -14,6 +14,13 @@ import sqlalchemy as sa
 from sqlalchemy import inspect
 
 
+# revision identifiers, used by Alembic.
+revision = 'create_base_tables'
+down_revision = None
+branch_labels = None
+depends_on = None
+
+
 def _table_exists(table_name):
     """Check if a table exists."""
     inspector = inspect(op.get_bind())
