@@ -2,9 +2,9 @@ import './globals.css'
 import CookieBanner from '@/components/CookieBanner'
 import { ThemeProvider } from '@/lib/useTheme'
 import type { Metadata } from 'next'
-import { Inter } from 'next/font/google'
 
-const inter = Inter({ subsets: ['latin'] })
+// Use system fonts instead of Google Fonts to work offline
+const fontClass = 'font-sans'
 
 export const metadata: Metadata = {
   title: 'Telemed — Plataforma de Telemedicina',
@@ -21,7 +21,7 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <body className={`${inter.className} bg-surface-50 text-surface-900 dark:bg-surface-900 dark:text-surface-100 transition-colors`}>
+      <body className={`${fontClass} bg-surface-50 text-surface-900 dark:bg-surface-900 dark:text-surface-100 transition-colors`}>
         <ThemeProvider>
           <main className="min-h-screen">
             {children}
