@@ -74,8 +74,10 @@ class ClinicPlanOverride(Base):
     clinic_id = Column(Integer, ForeignKey("clinics.id"), nullable=False, index=True)
     monthly_price = Column(Numeric(10, 2), nullable=True)
     doctors_limit = Column(Integer, nullable=True)          # facultativos included in the price
+    included_workstations = Column(Integer, nullable=True)
     included_users = Column(Integer, nullable=True)         # free administrative users
     excess_doctor_price = Column(Numeric(10, 2), nullable=True)
+    excess_workstation_price = Column(Numeric(10, 2), nullable=True)
     excess_user_price = Column(Numeric(10, 2), nullable=True)
     notes = Column(Text, nullable=True)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)

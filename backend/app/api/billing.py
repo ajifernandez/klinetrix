@@ -266,6 +266,7 @@ def get_clinic_detail(
         status=clinic.status,
         plan_name=plan.name if plan else None,
         plan_id=plan.id if plan else None,
+        billable_workstations=clinic.billable_workstations or 1,
         trial_ends_at=clinic.trial_ends_at,
         suspended_at=clinic.suspended_at,
         suspension_reason=clinic.suspension_reason,

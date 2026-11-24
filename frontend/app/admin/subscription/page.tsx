@@ -40,16 +40,16 @@ export default function SubscriptionPage() {
   const saveInfo = () => act.run(async () => { await api('/clinic/billing/info', { method: 'PUT', json: Object.fromEntries(FIELDS.map(([k]) => [k, form[k] || null])) }); setMsg('Datos de facturación guardados.') })
   const addCard = () => act.run(async () => { const r = await api<any>(`/clinic/billing/card/setup?return_url=${encodeURIComponent(window.location.origin + '/admin/subscription')}`, { method: 'POST' }); window.location.href = r.url })
   const demoAddCard = () => act.run(async () => { await api('/clinic/billing/card/demo-setup', { method: 'POST' }); setMsg('Tarjeta de prueba guardada (Visa 4242).'); info.reload(); sessionStorage.removeItem('session_cache') })
-  const previewProrate = (p: any) => {
-    if (p.current) return
-    setProrateLoading(true)
-    setProratePreview(null)
-    api(`/clinic/billing/prorate?plan_id=${p.id}`).then((r) => {
-      setProratePreview(r)
-    }).catch(() => {}).finally(() => setProrateLoading(false))
-  }
   const choosePlan = (p: any) => act.run(async () => {
-    const prorate = proratePreview?.prorate ?? 0
+    setProrateLoading(true)
+    let preview: any
+    try {
+      preview = await api<any>(`/clinic/billing/prorate?plan_id=${p.id}`)
+      setProratePreview(preview)
+    } finally {
+      setProrateLoading(false)
+    }
+    const prorate = preview.prorate ?? 0
     const prorateMsg = prorate > 0
       ? ` Se cobrará un prorrateo de ${money(prorate)} por los días restantes del mes.`
       : prorate < 0
@@ -74,11 +74,12 @@ export default function SubscriptionPage() {
           {!isImpersonating && owner && !info.data?.card && <Alert variant="warning"><strong>Falta la tarjeta de la clínica.</strong> Es el único método de pago: la usamos para cobrar la suscripción cada mes. Añádela abajo (el formulario seguro lo gestiona Stripe; nosotros no vemos el número).</Alert>}
           {!isImpersonating && pending.length > 0 && <Alert variant="warning">Tienes {pending.length} factura(s) pendiente(s) de pago por {money(pending.reduce((t, i) => t + i.total_amount, 0))}.</Alert>}
 
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
             <StatCard label="Plan contratado" value={s.plan?.name || 'Sin plan'} />
             <StatCard label={`Estimación ${s.estimate.month} (sin IVA)`} value={money(s.estimate.total_amount)} color="warning" />
-            <StatCard label="Facultativos (licencias)" value={`${s.licenses.doctors} · ${s.plan?.doctors_limit ?? 0} incluidos`} />
-            <StatCard label="Administrativos (+ owner gratis)" value={`${s.licenses.admins} · ${s.plan?.included_users ?? 2} gratis`} />
+            <StatCard label="Puestos simultáneos" value={s.plan?.custom_terms ? `${s.billable_workstations} · tarifa pactada` : `${s.billable_workstations} · ${s.plan?.included_workstations ?? 0} incluidos`} />
+            <StatCard label="Profesionales nominativos" value={`${s.licenses.doctors} · ${s.plan?.doctors_limit ?? 0} incluidos`} />
+            <StatCard label="Administrativos (+ owner gratis)" value={`${s.licenses.admins} · ${s.plan?.included_users ?? 2} incluidos`} />
           </div>
 
           <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
@@ -109,25 +110,34 @@ export default function SubscriptionPage() {
 
           <Card>
             <h2 className="text-base font-semibold text-surface-900 mb-1">Planes</h2>
-            <p className="text-sm text-surface-500 mb-4">Pacientes y consultas ilimitados en todos. Se paga por licencia de facultativo; el propietario y 2 administrativos van incluidos.</p>
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+            <p className="text-sm text-surface-500 mb-4">Cuota híbrida: puestos de acceso simultáneo + profesionales con cuenta propia. Cada puesto adicional y cada profesional nominativo adicional tiene un precio mensual transparente; no se comparten cuentas.</p>
+            {s.plan?.custom_terms && <Alert variant="info" className="mb-4">Tu clínica conserva una tarifa anterior pactada. Para cambiar de plan o revisar puestos, contacta con soporte.</Alert>}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
               {(plans.data || []).map((p) => (
                 <div key={p.id} className={`border rounded-lg p-4 flex flex-col ${p.current ? 'border-brand-500 bg-brand-50' : 'border-surface-200'}`}>
                   <div className="font-semibold text-surface-900">{p.name}</div>
-                  <div className="text-2xl font-bold mt-1">{money(p.monthly_price)}<span className="text-xs font-normal text-surface-500"> /mes</span></div>
+                  <div className="text-2xl font-bold mt-1">{money(s.plan?.custom_terms && p.current ? s.plan.monthly_price : p.monthly_price)}<span className="text-xs font-normal text-surface-500"> /mes</span></div>
                   <ul className="text-xs text-surface-600 mt-2 space-y-1 flex-1">
-                    <li>{p.doctors_limit} facultativo(s) incluido(s)</li>
-                    <li>{p.included_users} administrativos gratis</li>
-                    <li>{money(p.excess_doctor_price)} por facultativo extra</li>
+                    {s.plan?.custom_terms && p.current ? (
+                      <li>Condiciones anteriores conservadas; solicita el desglose acordado a soporte.</li>
+                    ) : (
+                      <>
+                        <li>{p.included_workstations} puestos simultáneos incluidos</li>
+                        <li>{p.doctors_limit} profesionales nominativos incluidos</li>
+                        <li>{money(p.excess_workstation_price)} /mes por puesto extra</li>
+                        <li>{money(p.excess_doctor_price)} /mes por profesional extra</li>
+                        <li>{p.included_users} usuarios administrativos incluidos + propietario</li>
+                      </>
+                    )}
                   </ul>
                   {p.current ? (
                     <Badge variant="info">Tu plan</Badge>
-                  ) : owner ? (
+                  ) : owner && !s.plan?.custom_terms ? (
                     <div>
-                      <Button size="sm" className="mt-3 w-full" variant="primary" disabled={act.busy || prorateLoading} onClick={() => { previewProrate(p); choosePlan(p) }}>
+                      <Button size="sm" className="mt-3 w-full" variant="primary" disabled={act.busy || prorateLoading} onClick={() => choosePlan(p)}>
                         Elegir
                       </Button>
-                      {proratePreview && proratePreview.old_price !== undefined && proratePreview.new_price === p.monthly_price && (
+                      {proratePreview?.plan_id === p.id && (
                         <p className={`text-xs mt-2 font-medium ${proratePreview.prorate > 0 ? 'text-warning-700' : proratePreview.prorate < 0 ? 'text-success-700' : 'text-surface-500'}`}>
                           {proratePreview.prorate > 0
                             ? `+${money(proratePreview.prorate)} prorrateo este mes`
@@ -151,7 +161,7 @@ export default function SubscriptionPage() {
               ))}
               <Tr><Td className="font-bold">Total</Td><Td /><Td /><Td right className="font-bold">{money(s.estimate.total_amount)}</Td></Tr>
             </Table>
-            <p className="text-xs text-surface-500 mt-4">Pacientes y consultas <strong>ilimitados</strong>. Pagas por licencia de facultativo (médicos con acceso a historia clínica){s.plan ? `: ${money(s.plan.excess_doctor_price)}/mes por cada uno por encima de los ${s.plan.doctors_limit} incluidos` : ''}. El propietario y {s.plan?.included_users ?? 2} usuarios administrativos son gratis; los demás cuestan {money(s.plan?.excess_user_price)}/mes.</p>
+            <p className="text-xs text-surface-500 mt-4">Pacientes y consultas <strong>ilimitados</strong>. El puesto se factura según lo contratado con la clínica; cada profesional conserva su usuario individual. Puesto adicional: {money(s.plan?.excess_workstation_price)}/mes; profesional adicional: {money(s.plan?.excess_doctor_price)}/mes. El propietario y {s.plan?.included_users ?? 2} administrativos están incluidos.</p>
           </Card>
 
           <Card>

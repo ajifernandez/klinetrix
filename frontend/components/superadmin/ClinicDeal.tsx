@@ -5,7 +5,7 @@ import { Alert, Badge, Button, Card, Input, Select, Table, Td, Tr } from '@/comp
 import { api, fmtDate, money } from '@/lib/api'
 import { useAction, useLoad } from '@/lib/hooks'
 
-const FIELDS: [string, string][] = [['monthly_price', 'Precio mensual (€)'], ['doctors_limit', 'Facultativos incluidos'], ['included_users', 'Administrativos gratis'], ['excess_doctor_price', 'Precio facultativo extra (€)'], ['excess_user_price', 'Precio administrativo extra (€)']]
+const FIELDS: [string, string][] = [['monthly_price', 'Precio mensual (€)'], ['included_workstations', 'Puestos simultáneos'], ['doctors_limit', 'Profesionales nominativos'], ['included_users', 'Administrativos incluidos'], ['excess_workstation_price', 'Puesto extra/mes (€)'], ['excess_doctor_price', 'Profesional extra/mes (€)'], ['excess_user_price', 'Admin extra/mes (€)']]
 
 /** Superadmin: a special deal for ONE clinic — custom plan terms, discounts and goodwill credits. */
 export default function ClinicDeal({ clinicId, onChange }: { clinicId: number; onChange: () => void }) {
@@ -40,9 +40,9 @@ export default function ClinicDeal({ clinicId, onChange }: { clinicId: number; o
       {msg && <Alert variant="success" className="mb-3">{msg}</Alert>}
 
       <h3 className="text-sm font-semibold text-surface-800 mb-2">Plan a medida {deal.data?.override && <Badge variant="info">Activo</Badge>}</h3>
-      <p className="text-xs text-surface-500 mb-2">Deja en blanco lo que quieras que siga el plan estándar. Ej.: un «Pro» con 8 facultativos incluidos a 199 €.</p>
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
-        {FIELDS.map(([k, label]) => <Input key={k} label={label} type="number" step="0.01" value={ov[k] ?? ''} onChange={(e) => setOv({ ...ov, [k]: e.target.value })} />)}
+      <p className="text-xs text-surface-500 mb-2">Deja en blanco lo que quieras que siga el plan estándar. Ej.: ajustar puestos simultáneos, profesionales nominativos y sus tarifas adicionales.</p>
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        {FIELDS.map(([k, label]) => <Input key={k} label={label} type="number" step={['included_workstations', 'doctors_limit', 'included_users'].includes(k) ? '1' : '0.01'} value={ov[k] ?? ''} onChange={(e) => setOv({ ...ov, [k]: e.target.value })} />)}
       </div>
       <div className="mt-3 flex gap-3 items-end"><div className="flex-1"><Input label="Nota interna" value={notes} onChange={(e) => setNotes(e.target.value)} /></div><Button onClick={saveOverride} disabled={act.busy}>Guardar condiciones</Button></div>
 

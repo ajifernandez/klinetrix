@@ -1,7 +1,7 @@
 # MEJORAS DE LA LANDING PAGE
 
-**Fecha:** 23 de noviembre de 2026 (actualizado post-P2-28, 40 tareas completadas)
-**Estado:** ✅ IMPLEMENTADO — La landing page se rediseñó completamente siguiendo este documento. Secciones adicionales añadidas: soporte visible (P2-14), modo oscuro (P2-19), enlace a status page (P2-27).
+**Fecha:** 24 de noviembre de 2026 (tarifa híbrida v2, P2-29)
+**Estado:** ✅ ACTUALIZADO — La tabla de precios y el copy fueron alineados con el modelo híbrido. Se usan ejemplos de tarifas, no testimonios ficticios.
 
 ---
 
@@ -11,13 +11,13 @@
 
 | Elemento | Antes | Después (P0-1) |
 |----------|-------|----------------|
-| Hero section | Genérico | ✅ Orientado a dolor con métricas (no-shows -25%) |
+| Hero section | Genérico | ✅ Orientado al problema de gestión clínica, sin métricas no verificadas |
 | Features | 6 cards técnicas | ✅ 6 cards orientadas a beneficio |
-| Tabla de precios | ❌ Ausente | ✅ 3 planes + toggle mensual/anual |
-| Testimonios | ❌ Ausente | ✅ 3 testimonios con métricas |
+| Tabla de precios | ❌ Ausente | ✅ 3 planes híbridos (P2-29); sin opción anual ficticia |
+| Testimonios | ❌ Ausente | ✅ Sustituidos por ejemplos de precios; publicar testimonios solo con autorización real |
 | CTA principal | "Probar gratis" | ✅ CTA dual: "Probar 14 días gratis" + "Solicitar demo" |
 | FAQ | ❌ Ausente | ✅ 7 preguntas con objeciones de compra |
-| Seguridad/RGPD | Mencionado | ✅ Badge "Datos cifrados · RGPD" + banner cookies |
+| Seguridad/RGPD | Mencionado | ✅ Información de privacidad y banner de cookies; no equivale a certificación |
 | Footer | Básico | ✅ Con enlaces a Privacidad, Términos, badge RGPD |
 | Banner cookies | ❌ Ausente | ✅ Con localStorage persistence |
 | Schema.org | ❌ Ausente | ✅ JSON-LD SoftwareApplication |
@@ -27,8 +27,8 @@
 La landing ahora responde a las 4 preguntas clave:
 1. ✅ **Qué problema resuelve** — sección de pain points antes de features
 2. ✅ **Por qué elegir Telemed** — diferenciación en hero y features
-3. ✅ **Cuánto cuesta** — tabla de precios con 3 planes visibles
-4. ✅ **Si es confiable** — testimonios, FAQ, Schema.org, banner RGPD
+3. ✅ **Cuánto cuesta** — tabla de precios con puestos y profesionales nominativos separados
+4. ✅ **Si es confiable** — FAQ, datos de contacto y páginas legales; sustituir placeholders antes de publicar claims
 
 ---
 
@@ -53,9 +53,8 @@ cumpliendo con RGPD.
 Tu clínica, gestionada en la nube.
 Tus pacientes, más cerca que nunca.
 
-El software de gestión clínica que reduce los no-shows un 25%,
-elimina el papeleo y te permite atender pacientes por video —
-todo cumpliendo RGPD y sin costes ocultos.
+Organiza agenda, historias clínicas y cobros con cuentas individuales
+para cada profesional y módulos opcionales cuando los necesites.
 
 [Probar 14 días gratis]  [Solicitar demo]
 Sin tarjeta de crédito · Setup en 5 minutos · Soporte incluido
@@ -70,7 +69,7 @@ Sin tarjeta de crédito · Setup en 5 minutos · Soporte incluido
 
 ❌ Tus pacientes olvidan las citas y pierdes ingresos por no-shows
 ❌ Pasas horas cada semana con facturas, papeleo y seguimiento telefónico
-❌ Tu software actual no tiene videoconsulta — o la cobra como extra caro
+❌ Necesitas ajustar el coste a los puestos compartidos y a la identidad de cada profesional
 ❌ Tus médicos pierden tiempo reescribiendo lo mismo en cada historia clínica
 ❌ No tienes visibilidad real de cómo va la clínica: ingresos, gastos, rendimiento
 
@@ -85,72 +84,61 @@ Telemed resuelve todo esto en una sola plataforma.
 
 | Card | Título | Descripción |
 |------|--------|-------------|
-| 1 | **Agenda inteligente** | Reserva online 24/7, recordatorios automáticos por email y WhatsApp. Reduce los no-shows un 25% sin esfuerzo. |
-| 2 | **Historia clínica en segundos** | Templates reutilizables, recetas electrónicas y notas clínicas encriptadas. Tus médicos atienden un 30% más de pacientes. |
-| 3 | **Videoconsulta integrada** | Salas seguras con un clic. Sin software adicional para el paciente. Incluida en tu plan — sin coste por consulta. |
-| 4 | **Facturación automática** | Cobra con tarjeta, genera facturas con VeriFactu, gestiona seguros y copagos. Todo sin salir de la plataforma. |
-| 5 | **Portal del paciente** | Tus pacientes acceden a sus citas, recetas y documentos desde cualquier dispositivo. Menos llamadas, más satisfacción. |
-| 6 | **RGPD desde el día 1** | Datos encriptados AES-256, servidores en la UE, registro de auditoría y consentimiento explícito. Sin sorpresas legales. |
+| 1 | **Agenda inteligente** | Gestiona citas y añade reserva online o recordatorios por WhatsApp solo si los necesitas. |
+| 2 | **Historia clínica organizada** | Templates reutilizables, recetas electrónicas y notas clínicas para mantener la información organizada. |
+| 3 | **Videoconsulta opcional** | Activa el add-on de videoconsulta cuando aporte valor a tu clínica. |
+| 4 | **Facturación clínica** | Registra cobros, facturas, seguros y copagos desde la plataforma; consulta el alcance disponible antes de contratar. |
+| 5 | **Portal del paciente opcional** | Añádelo para ofrecer acceso a citas, recetas y documentos desde el navegador. |
+| 6 | **Controles de acceso y consentimiento** | Cuentas individuales, registro de acciones clínicas y herramientas de consentimiento; no sustituye una auditoría legal. |
 
 ### Tabla de Precios (NUEVA — agregar después de Features)
 
 ```markdown
 ## Planes diseñados para tu clínica
 
-[Botón toggle: Mensual / Anual (ahorra 20%)]
-
 ┌─────────────────┬──────────┬──────────────┬──────────┐
 │                 │ Starter  │ Professional │ Business │
-│                 │   29€    │    79€ ★     │   149€   │
+│                 │   29€    │    59€ ★     │   119€   │
 │                 │ /mes     │   /mes       │   /mes   │
 ├─────────────────┼──────────┼──────────────┼──────────┤
-│ Doctores        │    1     │      3       │    7     │
-│ Admins          │    2     │      3       │    5     │
+│ Puestos         │    1     │      3       │    6     │
+│ Profesionales   │    2     │      6       │   12     │
+│ Admins          │ 2 + owner│ 2 + owner    │ 2 + owner│
+│ Puesto extra    │   15€    │     14€      │   13€    │
+│ Profesional extra│   8€    │      6€      │    5€    │
 │ Consultaciones  │  ∞       │      ∞       │    ∞     │
-│ Storage         │   5 GB   │    25 GB     │  100 GB  │
-│ Videoconsulta   │   —      │   500 min    │    ∞     │
-│ Portal paciente │   —      │      ✓       │    ✓     │
-│ Recordatorios   │  Email   │  Email+WA    │  Email+WA│
-│ Facturación     │  Básica  │   Completa   │ Completa │
-│ Soporte         │  Email   │  Prioritario  │ Dedicado │
+│ Storage         │  10 GB   │    50 GB     │  200 GB  │
+│ Videoconsulta   │  Add-on  │   Add-on     │ Add-on   │
+│ Portal paciente │  Add-on  │   Add-on     │ Add-on   │
 │                 │          │              │          │
 │ [Probar gratis] │ [Probar] │  [Probar]    │ [Contact]│
 └─────────────────┴──────────┴──────────────┴──────────┘
 
-★ Plan más popular — recomendado para clínicas de 2-3 doctores
+★ Plan más popular — capacidad para hasta 6 profesionales y 3 puestos
 
-¿Necesitas más? Plan Enterprise custom para grupos médicos. [Contactar ventas]
+¿Necesitas más capacidad o varias sedes? [Contactar ventas para una propuesta personalizada]
+
+Precios mensuales en euros, antes de IVA. Cada profesional usa una cuenta individual; no se comparten credenciales. Los puestos se configuran contractualmente y no se limitan técnicamente todavía.
 
 Todos los planes incluyen:
 ✓ Historial clínico electrónico con templates
 ✓ Recetas electrónicas
 ✓ Agenda y gestión de citas
-✓ Cumplimiento RGPD completo
+✓ Herramientas de privacidad y consentimiento
 ✓ Actualizaciones incluidas
-✓ Sin costes de setup ni permanencia
+✓ Sin costes de setup ni permanencia (confirmar condiciones contractuales)
 ```
 
-### Social Proof (NUEVA — agregar después de Precios)
+### Ejemplos de tarifa (en lugar de testimonios ficticios)
 
 ```markdown
-## Lo que dicen nuestros clientes
+## Ejemplos de cuota mensual (antes de IVA)
 
-[Testimonio 1 — placeholder]
-"Desde que usamos Telemed, los no-shows bajaron un 30% y mis médicos
-están más contentos. La videoconsulta es un game-changer."
-— Dra. María García, Clínica Salud Integral (3 doctores)
+- 3 profesionales y 2 puestos: 52€/mes en Starter o 59€/mes en Professional.
+- 15 profesionales y 8 puestos: 160€/mes en Business.
+- Video, portal y otros add-ons se cobran aparte; no incluye administrativos extra.
 
-[Testimonio 2 — placeholder]
-"Migramos desde un software antiguo en un día. El equipo de Telemed
-nos ayudó con todo. Ahora facturo un 15% más con el mismo tiempo."
-— Dr. Carlos López, Medicina Familiar
-
-[Testimonio 3 — placeholder]
-"El portal del paciente redujo las llamadas a recepción un 40%.
-Mis administrativas pueden centrarse en lo importante."
-— Ana Martínez, Gerente Clínica Dental Sonríe
-
-[Nota: Reemplazar con testimonios reales cuando existan]
+No publicar testimonios ni métricas de resultados hasta contar con clientes reales y autorización expresa.
 ```
 
 ### FAQ (NUEVA — agregar antes del footer)
@@ -159,13 +147,13 @@ Mis administrativas pueden centrarse en lo importante."
 ## Preguntas frecuentes
 
 **¿Necesito tarjeta de crédito para probar?**
-No. Tienes 14 días gratis con todas las funciones de Professional. Sin tarjeta, sin compromiso.
+No. Tienes 14 días para probar Professional y los add-ons disponibles, sin tarjeta ni compromiso.
 
 **¿Puedo migrar mis datos desde otro software?**
-Sí. Importamos desde Excel, CSV y los principales software de gestión clínica. Te ayudamos gratis en la migración.
+La importación disponible cubre pacientes y consultas CSV. Revisamos el formato y el alcance antes de acordar una migración.
 
 **¿Mis datos están seguros?**
-Sí. Encriptación AES-256 en datos sensibles, servidores en la UE, cumplimiento RGPD total. Tus datos nunca salen de Europa.
+Telemed dispone de controles de acceso, funciones de consentimiento y exportación. Revisa la política de privacidad y el acuerdo de tratamiento para conocer los servicios y ubicaciones concretas.
 
 **¿Qué pasa con la videoconsulta? ¿Necesito instalar algo?**
 No. Las salas de video se generan automáticamente con un clic. Tus pacientes entran con un enlace — sin instalar nada.
@@ -174,10 +162,10 @@ No. Las salas de video se generan automáticamente con un clic. Tus pacientes en
 Sí. Sin permanencia, sin penalizaciones. Tus datos los puedes exportar cuando quieras.
 
 **¿Ofrecéis soporte en español?**
-Sí. Soporte por email en todos los planes, por teléfono en Business y dedicado en Enterprise.
+El soporte se ofrece mediante el sistema de tickets; consulta los canales y horarios vigentes antes de contratar.
 
 **¿Cumple con VeriFactu?**
-Sí. Las facturas generadas incluyen la cadena hash VeriFactu requerida por la AEAT.
+La plataforma incluye funciones de facturación clínica. Confirma con Telemed el alcance de VeriFactu aplicable antes de tomar una decisión basada en ese requisito.
 ```
 
 ### CTA Final (NUEVA — antes del footer)

@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Alert, Badge, Button, Card, Modal, Select, Spinner, Table, Td, Toggle, Tr } from '@/components/ui/components'
 import { IconSettings, IconClock } from '@/components/ui/icons'
 import { api, fmtDateTime, money } from '@/lib/api'
@@ -26,16 +26,23 @@ function trialBadge(expiresAt: string | null, enabled: boolean) {
 }
 
 /** Superadmin: plan assignment + which add-ons this clinic has (and at what negotiated price). */
-export default function ClinicCommercial({ clinicId, planId, onChange }: { clinicId: number; planId: number | null; onChange: () => void }) {
+export default function ClinicCommercial({ clinicId, planId, billableWorkstations, onChange }: { clinicId: number; planId: number | null; billableWorkstations: number; onChange: () => void }) {
   const addons = useLoad<any[]>(`/platform/clinics/${clinicId}/addons`)
   const plans = useLoad<any[]>('/billing/plans')
   const [plan, setPlan] = useState(planId ? String(planId) : '')
   const [prices, setPrices] = useState<Record<string, string>>({})
   const [qty, setQty] = useState<Record<string, string>>({})
   const [msg, setMsg] = useState('')
+  const [workstations, setWorkstations] = useState(String(billableWorkstations || 1))
   const [preview, setPreview] = useState<any>(null)
   const hist = useLoad<any[]>(`/platform/clinics/${clinicId}/history`)
   const act = useAction()
+  useEffect(() => setWorkstations(String(billableWorkstations || 1)), [billableWorkstations])
+  const saveWorkstations = () => act.run(async () => {
+    await api(`/platform/clinics/${clinicId}`, { method: 'PATCH', json: { billable_workstations: Number(workstations) } })
+    setMsg('Puestos simultáneos contratados actualizados')
+    onChange()
+  })
 
   const setAddon = (a: any, enabled: boolean, expiresAt?: string | null) => act.run(async () => {
     const custom = prices[a.code] ?? (a.custom_price ?? '')
@@ -97,9 +104,14 @@ export default function ClinicCommercial({ clinicId, planId, onChange }: { clini
       {act.error && <Alert variant="error" className="mb-3">{act.error}</Alert>}
       {msg && <Alert variant="success" className="mb-3">{msg}</Alert>}
       <div className="flex items-end gap-3 mb-6 max-w-lg">
-        <div className="flex-1"><Select label="Plan" value={plan} onChange={(e) => setPlan(e.target.value)} options={[{ value: '', label: 'Selecciona…' }, ...(plans.data || []).map((p) => ({ value: String(p.id), label: `${p.name} — ${money(p.monthly_price)} (${p.included_users} usuarios incl.)` }))]} /></div>
+        <div className="flex-1"><Select label="Plan" value={plan} onChange={(e) => setPlan(e.target.value)} options={[{ value: '', label: 'Selecciona…' }, ...(plans.data || []).map((p) => ({ value: String(p.id), label: `${p.name} — ${money(p.monthly_price)} (${p.included_workstations} puestos · ${p.doctors_limit} profesionales)` }))]} /></div>
         <Button onClick={assign} disabled={!plan || act.busy || Number(plan) === planId}>Asignar plan</Button>
         <Button variant="secondary" onClick={() => act.run(async () => setPreview(await api<any>(`/platform/clinics/${clinicId}/preview`)))}>Previsualizar factura</Button>
+      </div>
+      <div className="flex flex-wrap items-end gap-3 mb-6">
+        <div className="w-56"><input aria-label="Puestos simultáneos contratados" type="number" min={1} max={500} value={workstations} onChange={(e) => setWorkstations(e.target.value)} className="w-full px-3 py-2 border border-surface-300 rounded-md text-sm" /><p className="text-xs text-surface-500 mt-1">Puestos simultáneos contratados</p></div>
+        <Button size="sm" variant="secondary" onClick={saveWorkstations} disabled={act.busy || Number(workstations) < 1}>Guardar puestos</Button>
+        <p className="text-xs text-surface-500 max-w-xl">Se usa para el cálculo contractual y de facturas; no identifica ni bloquea equipos automáticamente. Cada médico debe acceder con su cuenta individual.</p>
       </div>
       {addons.loading ? <Spinner /> : (
         <div className="divide-y divide-surface-100">

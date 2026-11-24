@@ -378,7 +378,7 @@ curl -X POST http://localhost:8000/api/v1/auth/change-password \
 
 1. **Trial de 14 días:** El signup crea clínicas en trial con plan Professional. Sin tarjeta, la clínica se suspende 7 días después de expirar el trial.
 2. **Emails de recordatorio:** Se envían automáticamente a los días 10, 12 y 14 del trial.
-3. **Privacidad:** Los datos de pacientes están encriptados con AES-256 en la base de datos.
-4. **RGPD:** Cumplimiento con regulaciones de protección de datos.
+3. **Privacidad:** Algunos campos PII de pacientes se cifran con Fernet; esto no constituye por sí solo una certificación de cumplimiento.
+4. **RGPD:** La aplicación contiene controles y herramientas relacionados con privacidad; la clínica debe validar contratos, configuración y obligaciones legales.
 5. **Auditoría:** Todos los login quedan registrados con timestamp.
 6. **Multi-replica:** RedisStore permite que rate limiting y tokens funcionen correctamente con múltiples réplicas del backend.

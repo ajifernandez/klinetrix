@@ -215,6 +215,103 @@ def test_bill_prices_licences_not_consultations(world, db_session):
     assert calculate_monthly_bill(world["a"].id, month, db)["excess_doctors"] == 0
 
 
+def test_hybrid_professional_price_for_three_doctors_and_two_workstations(world, db_session):
+    db = db_session
+    clinic, plan = world["a"], world["plan"]
+    plan.monthly_price = Decimal("59")
+    plan.doctors_limit = 6
+    plan.included_workstations = 3
+    plan.excess_doctor_price = Decimal("6")
+    plan.excess_workstation_price = Decimal("14")
+    clinic.billable_workstations = 2
+    mk_user(db, "doc2@a.es", "specialist", clinic, is_medical_professional=True)
+    mk_user(db, "doc3@a.es", "specialist", clinic, is_medical_professional=True)
+
+    bill = calculate_monthly_bill(clinic.id, datetime.utcnow().strftime("%Y-%m"), db)
+
+    assert bill["doctors"] == 3
+    assert bill["workstations"] == 2
+    assert bill["total_amount"] == 59
+
+
+def test_hybrid_business_price_for_fifteen_doctors_and_eight_workstations(world, db_session):
+    db = db_session
+    clinic, plan = world["a"], world["plan"]
+    plan.monthly_price = Decimal("119")
+    plan.doctors_limit = 12
+    plan.included_workstations = 6
+    plan.excess_doctor_price = Decimal("5")
+    plan.excess_workstation_price = Decimal("13")
+    clinic.billable_workstations = 8
+    for i in range(2, 16):
+        mk_user(db, f"doc{i}@a.es", "specialist", clinic, is_medical_professional=True)
+
+    bill = calculate_monthly_bill(clinic.id, datetime.utcnow().strftime("%Y-%m"), db)
+
+    assert bill["doctors"] == 15
+    assert bill["excess_doctors"] == 3
+    assert bill["excess_workstations"] == 2
+    assert bill["total_amount"] == 119 + 3 * 5 + 2 * 13
+
+
+def test_plan_change_prorates_full_hybrid_monthly_charge(client, world, db_session):
+    db = db_session
+    clinic, starter = world["a"], world["plan"]
+    starter.monthly_price = Decimal("29")
+    starter.doctors_limit = 2
+    starter.included_workstations = 1
+    starter.excess_doctor_price = Decimal("8")
+    starter.excess_workstation_price = Decimal("15")
+    clinic.billable_workstations = 2
+    mk_user(db, "doc2@a.es", "specialist", clinic, is_medical_professional=True)
+    mk_user(db, "doc3@a.es", "specialist", clinic, is_medical_professional=True)
+    professional = Plan(
+        name="Professional", monthly_price=Decimal("59"), doctors_limit=6,
+        included_workstations=3, included_users=2, excess_doctor_price=Decimal("6"),
+        excess_workstation_price=Decimal("14"), excess_user_price=Decimal("5"),
+    )
+    db.add(professional)
+    db.commit()
+
+    response = client.get(
+        f"/api/v1/clinic/billing/prorate?plan_id={professional.id}",
+        headers=H(world["owner_a"]),
+    )
+
+    assert response.status_code == 200
+    assert response.json()["old_price"] == 52.0
+    assert response.json()["new_price"] == 59.0
+    assert response.json()["prorate"] > 0
+
+
+def test_pricing_catalog_migration_preserves_existing_clinic_terms(db_session):
+    from app.main import _seed_default_plan
+    from app.models.saas import ClinicPlanOverride
+
+    old_plan = Plan(
+        name="Starter", monthly_price=Decimal("39"), doctors_limit=1, included_users=2,
+        excess_doctor_price=Decimal("29"), excess_user_price=Decimal("5"), pricing_version=0,
+    )
+    db_session.add(old_plan)
+    db_session.flush()
+    clinic = Clinic(name="Legacy", plan_id=old_plan.id, status="active")
+    db_session.add(clinic)
+    db_session.commit()
+    clinic_id, plan_id = clinic.id, old_plan.id
+
+    _seed_default_plan(db_session)
+
+    db_session.expire_all()
+    migrated_plan = db_session.query(Plan).filter(Plan.id == plan_id).one()
+    deal = db_session.query(ClinicPlanOverride).filter(ClinicPlanOverride.clinic_id == clinic_id).one()
+    bill = calculate_monthly_bill(clinic_id, datetime.utcnow().strftime("%Y-%m"), db_session)
+    assert migrated_plan.monthly_price == Decimal("29.00")
+    assert deal.monthly_price == Decimal("39")
+    assert deal.included_workstations == 500
+    assert deal.excess_workstation_price == Decimal("0")
+    assert bill["total_amount"] == 39
+
+
 def test_addon_pricing_models(world, db_session):
     from app.models.addon import AddonUsage
 
@@ -252,6 +349,22 @@ def test_platform_overview_totals(client, world, superadmin_auth_headers, db_ses
     assert by["A"]["total"] == 129.0 and by["B"]["total"] == 100.0   # 100 plan + 29 add-on (1 doctor included, 1 free admin)
     assert ov["mrr"] == 229.0 and ov["addons_mrr"] == 29.0
     assert ov["addon_revenue"] == [{"addon": "WhatsApp", "amount": 29.0}]
+
+
+def test_superadmin_sets_billable_workstations(client, world, superadmin_auth_headers, db_session):
+    r = client.patch(
+        f"/api/v1/platform/clinics/{world['a'].id}",
+        headers=superadmin_auth_headers,
+        json={"billable_workstations": 4},
+    )
+    assert r.status_code == 200
+    db_session.refresh(world["a"])
+    assert world["a"].billable_workstations == 4
+    assert client.patch(
+        f"/api/v1/platform/clinics/{world['a'].id}",
+        headers=superadmin_auth_headers,
+        json={"billable_workstations": 0},
+    ).status_code == 422
 
 
 def test_superadmin_creates_clinic_with_owner(client, world, superadmin_auth_headers):

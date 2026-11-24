@@ -138,11 +138,40 @@ def effective_terms(clinic: Clinic, db: Session) -> dict:
     return {
         "monthly_price": Decimal(str(pick(ov.monthly_price if ov else None, plan.monthly_price) or 0)),
         "doctors_limit": pick(ov.doctors_limit if ov else None, plan.doctors_limit or 0) + max(0, extra_docs),
+        "included_workstations": pick(ov.included_workstations if ov else None, plan.included_workstations or 0),
         "included_users": pick(ov.included_users if ov else None, plan.included_users if plan.included_users is not None else 2),
         "excess_doctor_price": Decimal(str(pick(ov.excess_doctor_price if ov else None, plan.excess_doctor_price) or 0)),
+        "excess_workstation_price": Decimal(str(pick(ov.excess_workstation_price if ov else None, plan.excess_workstation_price) or 0)),
         "excess_user_price": Decimal(str(pick(ov.excess_user_price if ov else None, plan.excess_user_price) or 0)),
         "custom": bool(ov),
     }
+
+
+def monthly_plan_charge(clinic: Clinic, plan: Plan, db: Session, terms: dict | None = None) -> Decimal:
+    """Recurring plan and licence charge, excluding add-ons and VAT."""
+    if plan.is_free:
+        return Decimal("0")
+    if terms is None:
+        terms = {
+            "monthly_price": Decimal(str(plan.monthly_price or 0)),
+            "doctors_limit": plan.doctors_limit or 0,
+            "included_workstations": plan.included_workstations or 0,
+            "included_users": plan.included_users if plan.included_users is not None else 2,
+            "excess_doctor_price": Decimal(str(plan.excess_doctor_price or 0)),
+            "excess_workstation_price": Decimal(str(plan.excess_workstation_price or 0)),
+            "excess_user_price": Decimal(str(plan.excess_user_price or 0)),
+        }
+    licenses = clinic_licenses(clinic.id, db)
+    workstations = max(1, clinic.billable_workstations or 1)
+    doctor_overage = max(0, licenses["doctors"] - terms["doctors_limit"])
+    workstation_overage = max(0, workstations - terms["included_workstations"])
+    admin_overage = max(0, licenses["admins"] - terms["included_users"])
+    return (
+        Decimal(str(terms["monthly_price"]))
+        + doctor_overage * Decimal(str(terms["excess_doctor_price"]))
+        + workstation_overage * Decimal(str(terms["excess_workstation_price"]))
+        + admin_overage * Decimal(str(terms["excess_user_price"]))
+    )
 
 
 def active_discounts(clinic_id: int, db: Session) -> list:
@@ -165,8 +194,9 @@ def calculate_monthly_bill(clinic_id: int, month: str, db: Session) -> dict:
     clinic = db.query(Clinic).filter(Clinic.id == clinic_id).first()
     zero = {
         "plan_base_price": 0.0, "excess_consultations": 0, "excess_doctors": 0, "excess_users": 0,
-        "excess_charges": 0.0, "addons_charges": 0.0, "discount_total": 0.0, "discount_ids": [],
-        "total_amount": 0.0, "lines": [], "seats": 0, "doctors": 0, "admins": 0,
+        "excess_workstations": 0, "excess_charges": 0.0, "addons_charges": 0.0, "discount_total": 0.0,
+        "discount_ids": [], "total_amount": 0.0, "lines": [], "seats": 0, "doctors": 0, "admins": 0,
+        "workstations": 0,
     }
     if not clinic or not clinic.plan:
         return zero
@@ -179,13 +209,16 @@ def calculate_monthly_bill(clinic_id: int, month: str, db: Session) -> dict:
                 "lines": [{"concept": f"Plan {plan.name} (gratuito)", "qty": 1, "unit": 0.0, "amount": 0.0}]}
 
     t = effective_terms(clinic, db)
-    # Consultations/patients are unlimited: only licences and add-ons are priced.
+    # Consultations/patients are unlimited; the hybrid tariff prices parallel workstations and named users.
     excess_doctors = max(0, lic["doctors"] - t["doctors_limit"])
+    workstations = max(1, clinic.billable_workstations or 1)
+    excess_workstations = max(0, workstations - t["included_workstations"])
     excess_users = max(0, lic["admins"] - t["included_users"])
 
     d_ch = D(excess_doctors) * t["excess_doctor_price"]
+    w_ch = D(excess_workstations) * t["excess_workstation_price"]
     u_ch = D(excess_users) * t["excess_user_price"]
-    excess_charges = d_ch + u_ch
+    excess_charges = d_ch + w_ch + u_ch
     a_total, a_lines = addon_charges(clinic_id, lic["admins"], db, month)
 
     plan_label = f"Plan {plan.name}" + (" (condiciones personalizadas)" if t["custom"] else "")
@@ -193,6 +226,9 @@ def calculate_monthly_bill(clinic_id: int, month: str, db: Session) -> dict:
     if excess_doctors:
         lines.append({"concept": f"Licencias de facultativo extra (incluidas {t['doctors_limit']})", "qty": excess_doctors,
                       "unit": float(t["excess_doctor_price"]), "amount": float(d_ch)})
+    if excess_workstations:
+        lines.append({"concept": f"Puestos simultáneos extra (incluidos {t['included_workstations']})", "qty": excess_workstations,
+                      "unit": float(t["excess_workstation_price"]), "amount": float(w_ch)})
     if excess_users:
         lines.append({"concept": f"Usuarios administrativos extra (incluidos {t['included_users']})", "qty": excess_users,
                       "unit": float(t["excess_user_price"]), "amount": float(u_ch)})
@@ -223,6 +259,7 @@ def calculate_monthly_bill(clinic_id: int, month: str, db: Session) -> dict:
         "plan_base_price": float(t["monthly_price"]),
         "excess_consultations": 0,
         "excess_doctors": excess_doctors,
+        "excess_workstations": excess_workstations,
         "excess_users": excess_users,
         "excess_charges": float(excess_charges),
         "addons_charges": float(a_total),
@@ -233,6 +270,7 @@ def calculate_monthly_bill(clinic_id: int, month: str, db: Session) -> dict:
         "seats": lic["total"],
         "doctors": lic["doctors"],
         "admins": lic["admins"],
+        "workstations": workstations,
     }
 
 

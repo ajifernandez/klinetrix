@@ -110,10 +110,10 @@ export default function PrivacyPage() {
           <div className="prose prose-sm dark:prose-invert text-surface-700 dark:text-surface-300 space-y-2">
             <p>Aplicamos las siguientes medidas técnicas y organizativas (Art. 32 RGPD):</p>
             <ul className="list-disc pl-6 space-y-1">
-              <li><strong>Cifrado en reposo:</strong> AES-256 (Fernet) para nombres, emails y teléfonos de pacientes.</li>
+              <li><strong>Cifrado en reposo:</strong> algunos campos PII se cifran con Fernet; la configuración debe revisarse junto con la documentación técnica.</li>
               <li><strong>Cifrado en tránsito:</strong> TLS 1.2+ para todas las comunicaciones. DTLS-SRTP para video.</li>
               <li><strong>Control de acceso:</strong> Autenticación JWT con bcrypt. RBAC con roles granulares.</li>
-              <li><strong>Registro de auditoría:</strong> Todo acceso a datos clínicos queda registrado con timestamp, usuario y acción.</li>
+              <li><strong>Registro de auditoría:</strong> se registran acciones implementadas con timestamp, usuario y acción; no se garantiza que todo acceso a datos quede registrado.</li>
               <li><strong>Anonimización:</strong> Los datos se anonimizan al ejercer el derecho al olvido.</li>
               <li><strong>Rotación de claves:</strong> Las claves de cifrado se rotan periódicamente.</li>
             </ul>

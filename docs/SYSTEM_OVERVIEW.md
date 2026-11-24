@@ -1,6 +1,6 @@
 # Telemed — Descripción General del Sistema
 
-**Última actualización:** Noviembre 2026 (40 tareas implementadas)
+**Última actualización:** Noviembre 2026 (41 tareas documentadas)
 
 ---
 
@@ -20,7 +20,7 @@ El modelo de negocio es **suscripción mensual** con 3 planes (Starter, Professi
 |------|-----------|
 | **Frontend** | Next.js 14 (App Router) + TypeScript + Tailwind CSS |
 | **Backend** | FastAPI + Python 3.11+ |
-| **Base de datos** | PostgreSQL 15 con cifrado AES-256 (Fernet) en datos de pacientes |
+| **Base de datos** | PostgreSQL 15 con cifrado Fernet de datos seleccionados de pacientes |
 | **Video** | Jitsi Meet auto-hospedado (Prosody + Jicofo + JVB) |
 | **Pagos** | Stripe (SaaS + paciente→clínica) |
 | **Email** | Postmark/SMTP con templates profesionales |
@@ -184,7 +184,8 @@ frontend/app/
 
 ### Facturación SaaS (clínica → plataforma)
 
-- **3 planes:** Starter (29€), Professional (79€), Business (149€)
+- **3 planes híbridos:** Starter (29€/mes, 1 puesto + 2 profesionales), Professional (59€/mes, 3 puestos + 6 profesionales), Business (119€/mes, 6 puestos + 12 profesionales)
+- Cada profesional usa una cuenta nominativa. Los puestos se configuran contractualmente por superadmin y no están limitados técnicamente por concurrencia todavía; los extras cuestan 15/14/13€ por puesto y 8/6/5€ por profesional, según plan.
 - **Trial de 14 días** con plan Professional sin tarjeta
 - **Webhook Stripe** para eventos de pago (5 eventos)
 - **Scheduler automático** para generar facturas mensuales
@@ -199,9 +200,9 @@ frontend/app/
 
 ### Add-ons
 
-10+ add-ons disponibles con gating a nivel de router + endpoints:
-- WhatsApp reminders, portal del paciente, laboratorios, imágenes médicas
-- Calendar sync (iCal), FHIR export, online booking, firma biométrica, etc.
+Catálogo de add-ons con distinto nivel de disponibilidad y gating:
+- WhatsApp reminders, portal del paciente, laboratorios e imágenes médicas con gating
+- Calendar sync y FHIR export con gating; otros add-ons pueden estar en catálogo sin estar liberados
 - **Trial individual de 14 días** por add-on (desde superadmin)
 - **Add-ons gratuitos durante trial global** de la clínica
 
@@ -209,7 +210,7 @@ frontend/app/
 
 ## 🔐 Seguridad
 
-- **Cifrado AES-256** (Fernet) en nombre, email, teléfono de pacientes
+- **Cifrado Fernet** en campos PII seleccionados; no anunciar AES-256 como claim sin validar configuración
 - **bcrypt** para contraseñas
 - **JWT** con expiración de 30 minutos
 - **Rate limiting** por IP en login (10 intentos/hora)
@@ -222,15 +223,16 @@ frontend/app/
 
 ---
 
-## 🛡️ Cumplimiento RGPD
+## 🛡️ Herramientas relacionadas con privacidad
 
-- **Export ZIP** de datos del paciente (Art. 20 — portabilidad)
+- **Export ZIP** de datos disponibles del paciente (útil para atender solicitudes de portabilidad; revisar alcance)
 - **Borrado en dos pasos** con token seguro (Art. 17 — derecho al olvido)
 - **Consentimiento explícito** obligatorio antes de crear historia clínica
-- **Registro DPO** (Art. 30 — registro de procesamiento de datos)
+- **Registro de actividades** para apoyar documentación Art. 30; no sustituye evaluación legal
 - **Páginas legales públicas:** /privacidad (9 secciones), /terminos (14 secciones)
 - **Banner de cookies** con persistencia en localStorage
-- **Cifrado de datos** en reposo y en tránsito
+- **Cifrado de campos seleccionados** en reposo y transporte cifrado según configuración
+- Estos controles no constituyen una certificación ni una conclusión de cumplimiento legal.
 
 ---
 
@@ -275,7 +277,7 @@ frontend/app/
 
 ```
 users              # Usuarios (médicos, admins, IT, pacientes)
-patients           # Pacientes (datos cifrados AES-256)
+patients           # Pacientes (algunos campos cifrados con Fernet)
 clinics            # Clínicas (multi-tenant)
 consultations      # Consultas/citas
 clinical_records   # Historia clínica
@@ -348,9 +350,10 @@ NEXT_PUBLIC_TURNSTILE_SITE_KEY=...
 
 **Veredicto:** ✅ Listo para demos comerciales (9/10)
 
-**40 tareas implementadas:**
+**41 tareas documentadas:**
 - P0-1 a P0-5: Demo comercial viable (landing, Stripe, seed, email, video)
 - P1-1 a P1-6: Capacidad de cobrar (gating, webhook, scheduler, upgrade, trial, emails)
 - P2-1 a P2-28: Producto maduro (seguridad, RGPD, analytics, modo oscuro, soporte, etc.)
+- P2-29: Tarifa híbrida por puestos simultáneos y profesionales nominativos, con tarifas heredadas preservadas.
 
 **Documentación de auditoría:** Ver [`auditoria_producto/`](../auditoria_producto/) para el análisis detallado.

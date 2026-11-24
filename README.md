@@ -1,6 +1,6 @@
 # Telemed - Plataforma de Telemedicina
 
-Plataforma completa de telemedicina con consultas por video, historial clínico, pagos y panel de ganancias. Diseñada para ser auto-alojada, cumplir RGPD y soportar múltiples clínicas (multi-tenencia).
+Plataforma SaaS de gestión clínica y telemedicina con consultas por video, historia clínica, pagos y soporte multi-clínica. Incluye controles y herramientas de privacidad; no constituye por sí misma una certificación de cumplimiento.
 
 ## Características Principales
 
@@ -9,13 +9,25 @@ Plataforma completa de telemedicina con consultas por video, historial clínico,
 ✅ **Consultas por Video** - Jitsi Meet auto-alojado con salas efímeras  
 ✅ **Historial Clínico** - Registros médicos con plantillas reutilizables  
 ✅ **Panel de Ganancias** - Resumen financiero con filtros y exportación CSV  
-✅ **Cifrado RGPD** - Datos PII cifrados AES-256 en base de datos  
+✅ **Cifrado de datos** - Algunos campos PII se cifran con Fernet en base de datos
 ✅ **Multi-tenencia** - Modelo Clinic para servir múltiples clínicas  
 ✅ **Pagos con Stripe** - Checkout, webhooks y gestión de pagos  
-✅ **Emails con SendGrid** - Confirmaciones y notificaciones automáticas  
-✅ **Tests Automatizados** - 38 tests de seguridad, auth y negocio  
+✅ **Emails transaccionales** - Postmark/SMTP con modo de desarrollo
+✅ **Tests Automatizados** - Pruebas de seguridad, auth y negocio
 ✅ **Docker Compose** - Despliegue simple con un comando  
 ✅ **Auto-alojado** - Control total sobre datos e infraestructura
+
+## Planes y tarifas
+
+Precios mensuales en euros, antes de IVA. Cada paquete combina accesos simultáneos contratados con cuentas profesionales nominativas; cada persona debe usar sus propias credenciales.
+
+| Plan | Base | Puestos incluidos | Profesionales incluidos | Puesto extra | Profesional extra |
+|------|-----:|------------------:|-----------------------:|-------------:|------------------:|
+| Starter | 29€ | 1 | 2 | 15€/mes | 8€/mes |
+| Professional | 59€ | 3 | 6 | 14€/mes | 6€/mes |
+| Business | 119€ | 6 | 12 | 13€/mes | 5€/mes |
+
+El propietario y dos usuarios administrativos están incluidos; administrativo adicional: 5€/mes. Video, portal y otros add-ons se cobran aparte. Los puestos se configuran contractualmente por clínica y no se limitan técnicamente por concurrencia todavía. No hay descuento anual publicado.
 
 ## Stack Tecnológico
 
@@ -23,11 +35,11 @@ Plataforma completa de telemedicina con consultas por video, historial clínico,
 |------|------------|
 | **Backend** | FastAPI, Python 3.11+, SQLAlchemy, Alembic |
 | **Frontend** | Next.js 14 (App Router), TypeScript, Tailwind CSS |
-| **Base de datos** | PostgreSQL 15 con cifrado AES-256 (Fernet) |
+| **Base de datos** | PostgreSQL 15 con cifrado Fernet de campos PII seleccionados |
 | **Video** | Jitsi Meet auto-alojado (Prosody + Jicofo + JVB) |
 | **Proxy** | Nginx con TLS (Certbot) |
 | **Pagos** | Stripe (checkout + webhooks) |
-| **Email** | SendGrid |
+| **Email** | Postmark/SMTP |
 | **Tests** | pytest, httpx, factory-boy |
 | **Infra** | Docker Compose, Dockge compatible |
 
@@ -165,7 +177,7 @@ make multidebug      # Iniciar db + backend debug + frontend dev
 La aplicación **no inicia** sin `SECRET_KEY` y `ENCRYPTION_KEY` configuradas correctamente. Los valores por defecto o placeholder son rechazados.
 
 ### Cifrado en reposo
-- Campos PII de pacientes (`full_name`, `email`, `phone`) cifrados con AES-256 (Fernet)
+- Campos PII seleccionados de pacientes (`full_name`, `email`, `phone`) cifrados con Fernet
 - `EncryptedString` TypeDecorator para cifrado/descifrado transparente en SQLAlchemy
 - Clave de cifrado gestionada vía variable de entorno
 
@@ -217,8 +229,9 @@ La aplicación **no inicia** sin `SECRET_KEY` y `ENCRYPTION_KEY` configuradas co
 - **[Guía de Autenticación](docs/AUTHENTICATION.md)** - Flujo de autenticación de profesionales médicos
 - **[Guía de Mantenimiento](docs/MAINTENANCE.md)** - Backups, rotación de claves, actualizaciones
 - **[Cumplimiento RGPD](docs/LEGAL_RGPD.md)** - Resumen técnico RGPD
-- **[Arquitectura Separada](docs/ARCHITECTURE_SEPARATION.md)** - Separación landing page y aplicación
-- **[Integración](docs/INTEGRATION.md)** - Guía de integración de componentes
+- **[Integración Jitsi](docs/JITSI_INTEGRATION.md)** - Configuración de videoconsultas
+- **[Onboarding](docs/ONBOARDING.md)** - Guía para clínicas
+- **[Recordatorios WhatsApp](docs/WHATSAPP_REMINDER.md)** - Configuración del proyecto de recordatorios
 
 ## Configuración
 
@@ -296,7 +309,7 @@ Las variables **obligatorias** son:
 | Variable | Descripción |
 |----------|-------------|
 | `SECRET_KEY` | Clave secreta para JWT (genera con `python -c "import secrets; print(secrets.token_hex(32))"`) |
-| `ENCRYPTION_KEY` | Clave para cifrado AES-256 (genera con `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`) |
+| `ENCRYPTION_KEY` | Clave Fernet para campos PII (genera con `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`) |
 | `POSTGRES_PASSWORD` | Contraseña de la base de datos |
 | `STRIPE_SECRET_KEY` | API key de Stripe |
 | `STRIPE_PUBLISHABLE_KEY` | API key pública de Stripe |

@@ -1,9 +1,9 @@
 """Commercial demo seed: 5 star patients with complete, coherent histories.
 
 Idempotent: skips everything if the first star patient already exists.
-Runs after seed_full_demo() so it can reuse doctors created there.
+Uses a clinic's existing active medical professional; it does not create demo users.
 """
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 from decimal import Decimal
 
 from sqlalchemy.orm import Session
@@ -35,8 +35,14 @@ def seed_commercial_demo(db: Session, clinic: Clinic) -> dict:
 
     Consultations spread across statuses: COMPLETED, CONFIRMED, IN_PROGRESS, CANCELLED, NO_SHOW.
     """
-    # Idempotency check
-    if db.query(Patient).filter(Patient.email == _SENTINEL_EMAIL).first():
+    # Encrypted emails are non-deterministic; use their deterministic blind index.
+    from app.core.security import blind_index
+
+    clinic_sentinel = _SENTINEL_EMAIL.replace("@", f".clinic{clinic.id}@")
+    sentinel_hashes = [blind_index(clinic_sentinel), blind_index(_SENTINEL_EMAIL)]
+    if db.query(Patient).filter(
+        Patient.clinic_id == clinic.id, Patient.email_hash.in_(sentinel_hashes)
+    ).first():
         return {"skipped": True}
 
     # Find a family doctor for the star patients
@@ -69,9 +75,11 @@ def seed_commercial_demo(db: Session, clinic: Clinic) -> dict:
         db.flush()
 
     # ── Helper: create a patient ───────────────────────────────────────────
-    def mk_patient(name, email, phone, dob, tax_id, address):
+    def mk_patient(name, email, phone, tax_id, address):
+        local, domain = email.rsplit("@", 1)
+        email = f"{local}.clinic{clinic.id}@{domain}"
         p = Patient(
-            full_name=name, email=email, phone=phone, date_of_birth=dob,
+            full_name=name, email=email, phone=phone,
             tax_id=tax_id, address=address, clinic_id=clinic.id,
         )
         db.add(p)
@@ -176,7 +184,7 @@ def seed_commercial_demo(db: Session, clinic: Clinic) -> dict:
     # ═══════════════════════════════════════════════════════════════════════
     roberto = mk_patient(
         "Roberto García Méndez", _SENTINEL_EMAIL, "612345001",
-        date(1955, 3, 15), "12345678A", "Calle Gran Vía 45, 3ºB, Madrid"
+        "12345678A", "Calle Gran Vía 45, 3ºB, Madrid"
     )
     mk_consent(roberto, "data_processing", now - timedelta(days=180))
     mk_consent(roberto, "video_consultation", now - timedelta(days=180))
@@ -267,7 +275,7 @@ def seed_commercial_demo(db: Session, clinic: Clinic) -> dict:
     # ═══════════════════════════════════════════════════════════════════════
     laura = mk_patient(
         "Laura Fernández Ruiz", "laura.fernandez.ruiz@demo.telemed.es", "612345002",
-        date(1988, 7, 22), "23456789B", "Av. de la Constitución 12, 1ºA, Madrid"
+        "23456789B", "Av. de la Constitución 12, 1ºA, Madrid"
     )
     mk_consent(laura, "data_processing", now - timedelta(days=45))
 
@@ -308,7 +316,7 @@ def seed_commercial_demo(db: Session, clinic: Clinic) -> dict:
     # ═══════════════════════════════════════════════════════════════════════
     antonio = mk_patient(
         "Antonio López Serrano", "antonio.lopez.serrano@demo.telemed.es", "612345003",
-        date(1948, 11, 3), "34567890C", "Calle Princesa 78, 2ºC, Madrid"
+        "34567890C", "Calle Princesa 78, 2ºC, Madrid"
     )
     mk_consent(antonio, "data_processing", now - timedelta(days=90))
     mk_consent(antonio, "video_consultation", now - timedelta(days=90))
@@ -364,7 +372,7 @@ def seed_commercial_demo(db: Session, clinic: Clinic) -> dict:
     # ═══════════════════════════════════════════════════════════════════════
     carmen = mk_patient(
         "Carmen Martín Vega", "carmen.martin.vega@demo.telemed.es", "612345004",
-        date(1992, 5, 18), "45678901D", "Calle Alcalá 200, 4ºD, Madrid"
+        "45678901D", "Calle Alcalá 200, 4ºD, Madrid"
     )
     mk_consent(carmen, "data_processing", now - timedelta(days=2))
     mk_consent(carmen, "video_consultation", now - timedelta(days=2))
@@ -390,7 +398,7 @@ def seed_commercial_demo(db: Session, clinic: Clinic) -> dict:
     # ═══════════════════════════════════════════════════════════════════════
     miguel = mk_patient(
         "Miguel Sánchez Torres", "miguel.sanchez.torres@demo.telemed.es", "612345005",
-        date(1970, 9, 25), "56789012E", "Paseo de la Castellana 55, 6ºA, Madrid"
+        "56789012E", "Paseo de la Castellana 55, 6ºA, Madrid"
     )
     mk_consent(miguel, "data_processing", now - timedelta(days=120))
     mk_insurance(miguel, sanitas, "SAN-2024-789012", Decimal("80"))
@@ -468,7 +476,7 @@ def seed_commercial_demo(db: Session, clinic: Clinic) -> dict:
         2 +  # Miguel
         5    # varied statuses
     )
-    prescriptions_created = 7
+    prescriptions_created = 6
     invoices_created = 5
     consents_created = 7
     insurances_created = 1

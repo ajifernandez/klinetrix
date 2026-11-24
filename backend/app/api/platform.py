@@ -174,6 +174,7 @@ class ClinicPatch(BaseModel):
     name: str | None = None
     slug: str | None = Field(None, pattern=r"^[a-z0-9-]{2,40}$")
     plan_id: int | None = None
+    billable_workstations: int | None = Field(None, ge=1, le=500)
 
 
 @router.post("/clinics", status_code=201)
@@ -217,9 +218,15 @@ def patch_clinic(clinic_id: int, payload: ClinicPatch, db: Session = Depends(get
         Clinic.slug == data["slug"], Clinic.id != clinic_id
     ).first():
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Slug already in use")
+    if "billable_workstations" in data and data["billable_workstations"] is None:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, detail="billable_workstations must be between 1 and 500")
+    old_workstations = c.billable_workstations
     for k, v in data.items():
         setattr(c, k, v)
     db.commit()
+    if "billable_workstations" in data and data["billable_workstations"] != old_workstations:
+        log_change(db, clinic_id, _, "workstations_changed",
+                   f"Puestos simultáneos contratados: {old_workstations} → {data['billable_workstations']}")
     return {"detail": "updated"}
 
 
@@ -236,6 +243,7 @@ def overview(db: Session = Depends(get_db), _: User = Depends(_require_superadmi
         rows.append({
             "clinic_id": c.id, "name": c.name, "status": c.status,
             "plan": c.plan.name if c.plan else None, "seats": bill["seats"], "doctors": bill["doctors"], "admins": bill["admins"],
+            "workstations": bill["workstations"], "excess_workstations": bill["excess_workstations"],
             "plan_price": bill["plan_base_price"],
             "excess": bill["excess_charges"], "addons": bill["addons_charges"],
             "total": bill["total_amount"] if billable else 0.0,
@@ -407,7 +415,8 @@ def preview_bill(clinic_id: int, month: str | None = None, db: Session = Depends
     net = Decimal(str(bill["total_amount"]))
     vat = (net * rate / 100).quantize(Decimal("0.01"))
     return {"clinic": clinic.name, "month": month, "lines": bill["lines"], "net": float(net), "vat_rate": float(rate),
-            "vat": float(vat), "total": float(net + vat), "doctors": bill["doctors"], "admins": bill["admins"]}
+            "vat": float(vat), "total": float(net + vat), "doctors": bill["doctors"], "admins": bill["admins"],
+            "workstations": bill["workstations"], "excess_workstations": bill["excess_workstations"]}
 
 
 # ─── Special deals per clinic (custom plan terms, discounts, goodwill credits) ─────────────
@@ -415,16 +424,21 @@ def preview_bill(clinic_id: int, month: str | None = None, db: Session = Depends
 class OverrideIn(BaseModel):
     monthly_price: float | None = Field(None, ge=0)
     doctors_limit: int | None = Field(None, ge=0)
+    included_workstations: int | None = Field(None, ge=1, le=500)
     included_users: int | None = Field(None, ge=0)
     excess_doctor_price: float | None = Field(None, ge=0)
+    excess_workstation_price: float | None = Field(None, ge=0)
     excess_user_price: float | None = Field(None, ge=0)
     notes: str | None = None
 
 
 def _override_out(o) -> dict:
     f = lambda v: None if v is None else float(v)  # noqa: E731
-    return {"monthly_price": f(o.monthly_price), "doctors_limit": o.doctors_limit, "included_users": o.included_users,
-            "excess_doctor_price": f(o.excess_doctor_price), "excess_user_price": f(o.excess_user_price), "notes": o.notes} if o else None
+    return {"monthly_price": f(o.monthly_price), "doctors_limit": o.doctors_limit,
+            "included_workstations": o.included_workstations, "included_users": o.included_users,
+            "excess_doctor_price": f(o.excess_doctor_price),
+            "excess_workstation_price": f(o.excess_workstation_price),
+            "excess_user_price": f(o.excess_user_price), "notes": o.notes} if o else None
 
 
 @router.get("/clinics/{clinic_id}/deal")
@@ -504,13 +518,13 @@ def remove_discount(clinic_id: int, discount_id: int, db: Session = Depends(get_
 
 @router.post("/clinics/{clinic_id}/seed-demo")
 def seed_demo_data(clinic_id: int, db: Session = Depends(get_db), admin: User = Depends(_require_superadmin)):
-    """Load the full multi-specialty demo into a clinic (sales demos). Idempotent; logins <key>.demo<id>@telemed.es / Demo123!."""
-    from app.services.demo_seed import seed_full_demo
+    """Load the current commercial sample patients into a clinic. Idempotent; creates no users."""
+    from app.services.commercial_seed import seed_commercial_demo
 
     clinic = _clinic_or_404(db, clinic_id)
-    res = seed_full_demo(db, clinic)
+    res = seed_commercial_demo(db, clinic)
     if not res.get("skipped"):
-        log_change(db, clinic_id, admin, "demo_loaded", f"{res.get('doctors')} médicos, {res.get('consultations')} citas")
+        log_change(db, clinic_id, admin, "demo_loaded", f"{res.get('patients')} pacientes, {res.get('consultations')} citas")
     return res
 
 
