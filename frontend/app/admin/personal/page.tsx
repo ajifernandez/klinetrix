@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import SidebarLayout from '@/components/ui/layout'
 import { Alert, Badge, Button, Card, Input, Modal, Select, Spinner, Table, Td, Tr } from '@/components/ui/components'
-import { IconPlus } from '@/components/ui/icons'
+import { IconPlus, IconEye } from '@/components/ui/icons'
 import { api, fmtDateTime } from '@/lib/api'
 import { useAction, useLoad } from '@/lib/hooks'
 import { can, useSession } from '@/lib/session'
@@ -55,9 +55,25 @@ export default function StaffPage() {
               const me = u.id === session?.id
               return (
                 <Tr key={u.id}>
-                  <Td><div className="font-medium text-surface-900">{u.full_name || u.email}</div><div className="text-xs text-surface-500">{u.email}</div></Td>
                   <Td>
-                    <div className="w-40"><Select value={u.role || ''} disabled={me || (u.role === 'owner' && !isOwner)} onChange={(e) => patch(u, { role: e.target.value })}
+                    <div className="flex items-center gap-2">
+                      <div>
+                        <div className="font-medium text-surface-900">{u.full_name || u.email}</div>
+                        <div className="text-xs text-surface-500">{u.email}</div>
+                      </div>
+                      {u.is_demo && (
+                        <div className="relative group">
+                          <Badge variant="neutral" className="cursor-help">Demo</Badge>
+                          <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-3 py-2 bg-surface-900 text-white text-xs rounded-lg opacity-0 group-hover:opacity-100 pointer-events-none whitespace-nowrap z-50 shadow-lg">
+                            Contraseña: <span className="font-mono font-bold">{u.demo_password}</span>
+                            <div className="absolute top-full left-1/2 -translate-x-1/2 -mt-1 w-2 h-2 bg-surface-900 rotate-45"></div>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </Td>
+                  <Td>
+                    <div className="w-40"><Select value={u.role || ''} disabled={me || (u.role === 'owner' && !isOwner) || u.is_demo} onChange={(e) => patch(u, { role: e.target.value })}
                       options={ROLES.filter((r) => r.value !== 'owner' || isOwner)} /></div>
                   </Td>
                   <Td>{u.is_medical_professional ? u.specialty || <span className="text-surface-400">Sin especialidad</span> : '—'}</Td>
@@ -72,8 +88,8 @@ export default function StaffPage() {
                   <Td right>
                     <div className="flex gap-2 justify-end">
                       {u.is_medical_professional && <Button size="sm" variant="ghost" onClick={() => setFiscal({ ...u })}>Datos fiscales</Button>}
-                      <Button size="sm" variant="ghost" onClick={() => reset(u)}>Nueva contraseña</Button>
-                      {!me && <Button size="sm" variant={u.is_active ? 'ghost' : 'secondary'} onClick={() => patch(u, { is_active: !u.is_active })}>{u.is_active ? 'Desactivar' : 'Activar'}</Button>}
+                      {!u.is_demo && <Button size="sm" variant="ghost" onClick={() => reset(u)}>Nueva contraseña</Button>}
+                      {!me && !u.is_demo && <Button size="sm" variant={u.is_active ? 'ghost' : 'secondary'} onClick={() => patch(u, { is_active: !u.is_active })}>{u.is_active ? 'Desactivar' : 'Activar'}</Button>}
                     </div>
                   </Td>
                 </Tr>

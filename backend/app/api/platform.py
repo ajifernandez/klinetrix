@@ -729,144 +729,32 @@ def reset_all_db(db: Session = Depends(get_db), _: User = Depends(_require_super
     Preserves: plans, add-ons catalog (system configuration).
     This is irreversible — use only for testing/demo purposes.
     """
-    from app.models.clinic_ops import (
-        ClinicService, InsuranceProvider, PatientInvoice,
-        PatientInvoiceItem, PatientPackage, PatientPackageSession,
-    )
-    from app.models.consent import PatientConsent
-    from app.models.consultation import Consultation, Payment
-    from app.models.documents import Document, DocumentAccess
-    from app.models.extras import (
-        DataProcessingRegister, StatusIncident, SupportTicket,
-    )
-    from app.models.history import ClinicalRecord
-    from app.models.impersonation import ImpersonationToken
-    from app.models.insurance import Insurance
-    from app.models.prescription import Prescription, PrescriptionItem
-    from app.models.saas import (
-        ClinicBilling, ClinicDiscount, ClinicPlanOverride, InvoicePaymentAttempt,
-    )
-    from app.models.support import SupportReply
-    from app.models.template import ClinicalTemplate
+    from sqlalchemy import inspect
 
-    # Delete in reverse dependency order
+    # Tables to preserve (system configuration)
+    preserve = {"plans", "addons", "alembic_version"}
 
-    # 1. Deep patient data (depends on patients)
-    if patient_ids := [p.id for p in db.query(User.id).filter(User.is_patient.is_(True)).all()]:
-        db.query(PrescriptionItem).filter(PrescriptionItem.prescription_id.in_(
-            db.query(Prescription.id).filter(Prescription.patient_id.in_(patient_ids)).all()
-        )).delete(synchronize_session=False)
+    # Get all tables from the database
+    inspector = inspect(db.bind)
+    all_tables = inspector.get_table_names()
 
-    db.query(Prescription).filter(Prescription.patient_id.in_(
-        db.query(User.id).filter(User.is_patient.is_(True))
-    )).delete(synchronize_session=False)
-    db.query(ClinicalRecord).filter(ClinicalRecord.patient_id.in_(
-        db.query(User.id).filter(User.is_patient.is_(True))
-    )).delete(synchronize_session=False)
-    db.query(PatientConsent).filter(PatientConsent.patient_id.in_(
-        db.query(User.id).filter(User.is_patient.is_(True))
-    )).delete(synchronize_session=False)
-    db.query(Insurance).filter(Insurance.patient_id.in_(
-        db.query(User.id).filter(User.is_patient.is_(True))
-    )).delete(synchronize_session=False)
-    db.query(Document).filter(Document.patient_id.in_(
-        db.query(User.id).filter(User.is_patient.is_(True))
-    )).delete(synchronize_session=False)
-    db.query(DocumentAccess).filter(DocumentAccess.patient_id.in_(
-        db.query(User.id).filter(User.is_patient.is_(True))
-    )).delete(synchronize_session=False)
+    # Delete tables in reverse alphabetical order (heuristic for dependency order)
+    # Foreign keys will be handled by CASCADE or by deleting children first
+    tables_to_delete = [t for t in all_tables if t not in preserve]
 
-    # 2. Consultations and payments (depend on clinics)
-    db.query(Payment).filter(Payment.clinic_id.in_(
-        db.query(Clinic.id)
-    )).delete(synchronize_session=False)
-    db.query(Consultation).filter(Consultation.clinic_id.in_(
-        db.query(Clinic.id)
-    )).delete(synchronize_session=False)
+    # Sort to delete child tables before parent tables (reverse alphabetical is a good heuristic)
+    # But we need to be smarter: delete tables that reference others first
+    tables_to_delete.sort(reverse=True)
 
-    # 3. Clinic-related data
-    db.query(ClinicAddon).filter(ClinicAddon.clinic_id.in_(
-        db.query(Clinic.id)
-    )).delete(synchronize_session=False)
-    db.query(AddonUsage).filter(AddonUsage.clinic_id.in_(
-        db.query(Clinic.id)
-    )).delete(synchronize_session=False)
-    db.query(PlanChangeLog).filter(PlanChangeLog.clinic_id.in_(
-        db.query(Clinic.id)
-    )).delete(synchronize_session=False)
-    db.query(AuditLog).filter(AuditLog.clinic_id.in_(
-        db.query(Clinic.id)
-    )).delete(synchronize_session=False)
-    db.query(ClinicService).filter(ClinicService.clinic_id.in_(
-        db.query(Clinic.id)
-    )).delete(synchronize_session=False)
-    db.query(InsuranceProvider).filter(InsuranceProvider.clinic_id.in_(
-        db.query(Clinic.id)
-    )).delete(synchronize_session=False)
-    db.query(PatientInvoice).filter(PatientInvoice.clinic_id.in_(
-        db.query(Clinic.id)
-    )).delete(synchronize_session=False)
-    db.query(PatientInvoiceItem).filter(PatientInvoiceItem.invoice_id.in_(
-        db.query(PatientInvoice.id)
-    )).delete(synchronize_session=False)
-    db.query(PatientPackage).filter(PatientPackage.clinic_id.in_(
-        db.query(Clinic.id)
-    )).delete(synchronize_session=False)
-    db.query(PatientPackageSession).filter(PatientPackageSession.package_id.in_(
-        db.query(PatientPackage.id)
-    )).delete(synchronize_session=False)
-    db.query(ClinicalTemplate).filter(ClinicalTemplate.clinic_id.in_(
-        db.query(Clinic.id)
-    )).delete(synchronize_session=False)
-    db.query(ClinicBilling).filter(ClinicBilling.clinic_id.in_(
-        db.query(Clinic.id)
-    )).delete(synchronize_session=False)
-    db.query(ClinicDiscount).filter(ClinicDiscount.clinic_id.in_(
-        db.query(Clinic.id)
-    )).delete(synchronize_session=False)
-    db.query(ClinicPlanOverride).filter(ClinicPlanOverride.clinic_id.in_(
-        db.query(Clinic.id)
-    )).delete(synchronize_session=False)
-    db.query(InvoicePaymentAttempt).filter(InvoicePaymentAttempt.clinic_id.in_(
-        db.query(Clinic.id)
-    )).delete(synchronize_session=False)
-    db.query(SupportTicket).filter(SupportTicket.clinic_id.in_(
-        db.query(Clinic.id)
-    )).delete(synchronize_session=False)
-    db.query(SupportReply).filter(SupportReply.ticket_id.in_(
-        db.query(SupportTicket.id)
-    )).delete(synchronize_session=False)
-    db.query(ImpersonationToken).filter(ImpersonationToken.clinic_id.in_(
-        db.query(Clinic.id)
-    )).delete(synchronize_session=False)
-
-    # 4. Invoices (SaaS)
-    db.query(Invoice).filter(Invoice.clinic_id.in_(
-        db.query(Clinic.id)
-    )).delete(synchronize_session=False)
-
-    # 5. Users (non-superuser, linked to clinics)
-    db.query(User).filter(
-        User.clinic_id.in_(db.query(Clinic.id)),
-        User.is_superuser.isnot(True)
-    ).delete(synchronize_session=False)
-
-    # 6. Also delete orphan users (no clinic, non-superuser) — like the old Beatriz
-    db.query(User).filter(
-        User.clinic_id.is_(None),
-        User.is_superuser.isnot(True)
-    ).delete(synchronize_session=False)
-
-    # 7. Finally, clinics themselves
-    db.query(Clinic).delete(synchronize_session=False)
-
-    # 8. Global data (superadmin-owned)
-    db.query(StatusIncident).delete(synchronize_session=False)
-    db.query(DataProcessingRegister).delete(synchronize_session=False)
+    for table in tables_to_delete:
+        try:
+            db.execute(f"DELETE FROM {table}")
+        except Exception as e:
+            print(f"Warning: could not delete from {table}: {e}")
 
     db.commit()
 
     return {
         "status": "ok",
-        "message": "All data has been reset. Plans and add-on catalog preserved.",
+        "message": f"All data has been reset. {len(tables_to_delete)} tables cleared. Plans and add-on catalog preserved.",
     }

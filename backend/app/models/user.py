@@ -21,6 +21,7 @@ class User(Base):
     license_number = Column(String, unique=True, nullable=True)
     specialty = Column(String, nullable=True)
     is_first_login = Column(Boolean, default=True)
+    is_demo = Column(Boolean, default=False)  # demo/test accounts with visible password
     password_reset_token = Column(String, nullable=True)
     password_reset_expires = Column(DateTime, nullable=True)
     temporary_password = Column(String, nullable=True)
