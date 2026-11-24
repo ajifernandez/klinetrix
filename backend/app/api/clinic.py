@@ -1205,7 +1205,7 @@ class StaffUpdate(BaseModel):
 
 
 def _staff_out(u: User) -> dict:
-    return {
+    out = {
         "id": u.id, "email": u.email, "full_name": u.full_name, "role": u.role,
         "specialty": u.specialty, "license_number": u.license_number, "is_active": u.is_active,
         "is_medical_professional": u.is_medical_professional,
@@ -1213,7 +1213,12 @@ def _staff_out(u: User) -> dict:
         "tax_id": u.tax_id, "address": u.address,
         "irpf_pct": float(u.irpf_pct) if u.irpf_pct is not None else None,
         "last_login": u.last_login.isoformat() if u.last_login else None,
+        "is_demo": bool(getattr(u, "is_demo", False)),
     }
+    # For demo accounts, expose the plain-text password so testers can log in
+    if out["is_demo"]:
+        out["demo_password"] = "Demo123!"
+    return out
 
 
 @router.get("/staff")
@@ -1262,6 +1267,8 @@ def reset_staff_password(
     user_id: int, user: User = Depends(require_perm("staff.manage")), db: Session = Depends(get_db)
 ):
     target = ensure_same_clinic(db.query(User).filter(User.id == user_id).first(), user)
+    if getattr(target, "is_demo", False):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="No se puede cambiar la contraseña de un usuario demo")
     temp = generate_temporary_password()
     target.hashed_password = get_password_hash(temp)
     target.temporary_password = target.hashed_password
