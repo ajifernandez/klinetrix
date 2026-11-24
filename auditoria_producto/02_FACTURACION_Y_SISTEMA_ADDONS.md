@@ -1,6 +1,6 @@
 # FACTURACIÓN Y SISTEMA DE ADD-ONS
 
-**Fecha:** 23 de noviembre de 2026 (actualizado post-P2-28, 40 tareas completadas)
+**Fecha:** 24 de noviembre de 2026 (actualizado con modelo modular, 40 tareas completadas)
 
 ---
 
