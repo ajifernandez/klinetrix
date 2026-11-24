@@ -229,6 +229,13 @@ def upgrade():
         )
         op.create_index('ix_clinic_services_id', 'clinic_services', ['id'])
 
+    # --- alembic_version: widen version_num for long revision IDs ---
+    if _table_exists('alembic_version'):
+        try:
+            op.execute("ALTER TABLE alembic_version ALTER COLUMN version_num TYPE VARCHAR(255)")
+        except Exception:
+            pass  # Already wide enough or incompatible dialect
+
 
 def downgrade():
     # Drop in reverse order of creation

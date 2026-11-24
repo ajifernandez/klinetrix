@@ -3,13 +3,16 @@
 INFRA_DIR = infra
 COMPOSE_FILE = $(INFRA_DIR)/docker-compose.yml
 
-.PHONY: setup deploy down undeploy logs backup check help venv requirements requirements-frontend requirements-test lint unit-tests debug debug-frontend debug-db multidebug db-migrate db-migrate-current
+.PHONY: setup deploy down undeploy logs backup check help venv requirements requirements-frontend requirements-test lint unit-tests debug debug-frontend debug-db multidebug db-migrate db-migrate-current deploy-backend deploy-frontend deploy-fast
 
 help:
 	@echo "Available commands:"
 	@echo "  make setup           - Generate .env files and encryption keys"
 	@echo "  make check           - Check system requirements and configuration"
-	@echo "  make deploy          - Start the infrastructure using Docker Compose"
+	@echo "  make deploy          - Start the infrastructure (full rebuild)"
+	@echo "  make deploy-backend  - Rebuild and deploy backend only"
+	@echo "  make deploy-frontend - Rebuild and deploy frontend only"
+	@echo "  make deploy-fast     - Deploy without rebuild (use cached images)"
 	@echo "  make down            - Stop and remove containers"
 	@echo "  make undeploy        - Stop containers and remove volumes (complete cleanup)"
 	@echo "  make logs            - View logs from all services"
@@ -59,8 +62,20 @@ setup:
 	fi
 
 deploy:
-	@echo "Deploying infrastructure..."
+	@echo "Deploying infrastructure (full rebuild)..."
 	docker compose -f $(COMPOSE_FILE) --env-file .env up -d --build
+
+deploy-backend:
+	@echo "Deploying backend only (rebuild)..."
+	docker compose -f $(COMPOSE_FILE) --env-file .env up -d --build backend
+
+deploy-frontend:
+	@echo "Deploying frontend only (rebuild)..."
+	docker compose -f $(COMPOSE_FILE) --env-file .env up -d --build frontend
+
+deploy-fast:
+	@echo "Deploying without rebuild (use cached images)..."
+	docker compose -f $(COMPOSE_FILE) --env-file .env up -d
 
 down:
 	@echo "Stopping infrastructure..."
