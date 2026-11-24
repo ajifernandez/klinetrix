@@ -1,6 +1,6 @@
 # RESUMEN EJECUTIVO Y VIABILIDAD COMERCIAL
 
-**Fecha:** 23 de noviembre de 2026 (actualizado post-P2-28, 40 tareas completadas)
+**Fecha:** 24 de noviembre de 2026 (actualizado con modelo modular, 40 tareas completadas)
 **Producto:** Telemed — Plataforma SaaS de gestión clínica y telemedicina
 **Auditor:** IA (Senior PM + Auditor QA + Director Ventas B2B)
 
@@ -8,7 +8,7 @@
 
 ## VEREDICTO: SÍ — Listo para demos comerciales
 
-Tras implementar las 38 tareas del plan de acción (P0-1 a P2-27), el producto ha pasado de un **núcleo técnico sólido con bloqueos comerciales** a un **producto demo-ready con flujo end-to-end completo, infraestructura multi-replica, catálogo de add-ons completo, add-ons disponibles durante trial para maximizar la experiencia de prueba, trial individual por add-on (14 días) gestionable desde el superadmin, validación de datos fiscales obligatorios antes de upgrade a plan de pago, conversión de trial automatizada, transparencia total de consumo, soporte visible, panel de soporte integrado para tickets, audit log completo con filtros avanzados, consentimiento explícito antes de tratamiento, migración de datos, onboarding autónomo, experiencia de usuario completa con modo oscuro, emails profesionales con branding consistente y status page pública con transparencia operativa**.
+Tras implementar las 40 tareas del plan de acción (P0-1 a P2-28), el producto ha pasado de un **núcleo técnico sólido con bloqueos comerciales** a un **producto demo-ready con modelo modular (video y portal como add-ons opcionales), flujo end-to-end completo, infraestructura multi-replica, catálogo de add-ons completo, trial de 14 días con todos los add-ons disponibles, conversión de trial automatizada, soporte integrado, audit log completo, consentimiento explícito RGPD, migración de datos, onboarding autónomo, modo oscuro, emails profesionales y status page pública**.
 
 **Puntuación global: 9/10** — Viable técnicamente, comercialmente maduro para demos, listo para escalar a producción.
 
@@ -28,6 +28,7 @@ Tras implementar las 38 tareas del plan de acción (P0-1 a P2-27), el producto h
 - **Conversión de trial:** Emails automáticos a los días 10, 12 y 14 del trial para maximizar la conversión a pago.
 - **Add-ons en trial:** Durante los 14 días de trial, las clínicas tienen acceso a TODOS los add-ons sin gating — maximizan la experiencia de prueba.
 - **Trial individual por add-on:** El superadmin puede activar cualquier add-on durante 14 días desde `/superadmin/clinics/{id}` — útil para demos de add-ons específicos (ej. firma biométrica) sin activar el trial completo de la clínica.
+- **Modelo modular:** Videoconsulta y portal del paciente son add-ons opcionales. El plan base incluye solo lo esencial (historia clínica, agenda, recetas, facturación). La clínica que no usa video ni portal no los paga.
 - **Transparencia de consumo:** Barras de progreso y resumen de overage en la UI de add-ons del admin.
 - **Soporte visible:** Sección de contacto en la landing con email, teléfono y chat en vivo.
 - **Migración de datos:** Importación CSV de pacientes y consultas con plantillas descargables.

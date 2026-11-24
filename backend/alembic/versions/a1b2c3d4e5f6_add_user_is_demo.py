@@ -9,6 +9,11 @@ from alembic import op
 import sqlalchemy as sa
 from sqlalchemy import inspect
 
+revision = "a1b2c3d4e5f6"
+down_revision = "a1a25daba070"
+branch_labels = None
+depends_on = None
+
 
 def _column_exists(table_name, column_name):
     inspector = inspect(op.get_bind())
