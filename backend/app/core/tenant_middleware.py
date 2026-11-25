@@ -31,6 +31,7 @@ class TenantMiddleware(BaseHTTPMiddleware):
         public_paths = [
             "/api/health",
             "/api/v1/version",
+            "/api/v1/version/",
             "/api/docs",
             "/api/redoc",
             "/api/openapi.json",
