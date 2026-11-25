@@ -65,7 +65,10 @@ describe('07 · Redirección de rutas privadas', () => {
 
     cy.viewport(1280, 768)
     cy.intercept('GET', '**/api/v1/**', (request) => {
-      if (request.url.endsWith('/auth/me')) request.reply({ statusCode: 200, body: session })
+      if (request.url.endsWith('/auth/me')) {
+        request.alias = 'getSession'
+        request.reply({ statusCode: 200, body: session })
+      }
       else if (request.url.includes('/clinic/onboarding')) request.reply({ statusCode: 200, body: { complete: true, steps: [] } })
       else if (request.url.includes('/clinic/billing/summary')) request.reply({ statusCode: 200, body: { pending: 0, collected: 0 } })
       else if (request.url.includes('/billing/my-plan')) request.reply({ statusCode: 200, body: { plan_name: 'Professional' } })
@@ -77,6 +80,8 @@ describe('07 · Redirección de rutas privadas', () => {
       },
     })
 
+    cy.wait('@getSession')
+    cy.wait('@getSession')
     cy.contains('button[aria-controls]', 'Clínica').should('have.attr', 'aria-expanded', 'false')
     cy.contains('button[aria-controls]', 'Clínica').click()
     cy.contains('button[aria-controls]', 'Clínica').should('have.attr', 'aria-expanded', 'true')
