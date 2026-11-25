@@ -39,3 +39,4 @@ def test_startup_migration_adds_is_demo_to_existing_users_table():
     ensure_columns(engine)
 
     assert "ALTER TABLE users ADD COLUMN IF NOT EXISTS is_demo BOOLEAN DEFAULT FALSE" in engine.statements
+    assert "ALTER TABLE clinics ADD COLUMN IF NOT EXISTS read_only_until TIMESTAMP" in engine.statements

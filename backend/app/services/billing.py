@@ -337,12 +337,13 @@ def generate_invoice(clinic_id: int, month: str, db: Session) -> Optional[Invoic
 
 
 def check_overdue_invoices(db: Session, max_failures: int = 3) -> list[int]:
-    """Check for overdue invoices and suspend clinics if needed.
-    
-    Returns a list of clinic_ids that were suspended.
+    """Mark invoices overdue; retry and access restrictions are managed by SaaS billing.
+
+    `max_failures` is retained for API compatibility but no longer suspends tenants:
+    suspension is only allowed after three charge attempts plus the read-only grace.
     """
+    del max_failures
     now = datetime.utcnow()
-    suspended_clinics = []
 
     # Find all overdue invoices
     overdue_invoices = (
@@ -355,29 +356,12 @@ def check_overdue_invoices(db: Session, max_failures: int = 3) -> list[int]:
     )
 
     for invoice in overdue_invoices:
-        clinic = db.query(Clinic).filter(Clinic.id == invoice.clinic_id).first()
-        if not clinic:
-            continue
-
-        # Mark invoice as overdue
         invoice.status = "overdue"
-        clinic.payment_failures += 1
-
-        if clinic.payment_failures >= max_failures:
-            # Suspend the clinic
-            if clinic.status != "suspended":
-                clinic.status = "suspended"
-                clinic.suspended_at = now
-                clinic.suspension_reason = (
-                    f"Access suspended after {max_failures} failed payment attempts. "
-                    "Please contact support to resolve."
-                )
-                suspended_clinics.append(clinic.id)
 
     if overdue_invoices:
         db.commit()
 
-    return suspended_clinics
+    return []
 
 
 def send_usage_alert(clinic_id: int, warning_level: str, db: Session) -> Optional[UsageAlert]:
@@ -466,6 +450,9 @@ def mark_invoice_paid(invoice_id: int, db: Session) -> Optional[Invoice]:
         clinic.payment_failures = max(0, clinic.payment_failures - 1)
 
     db.commit()
+    from app.services.saas_billing import reactivate_if_clear
+
+    reactivate_if_clear(db, invoice.clinic_id)
     db.refresh(invoice)
     return invoice
 

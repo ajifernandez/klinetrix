@@ -34,6 +34,7 @@ NEW_COLUMNS = [
     ("plans", "excess_workstation_price", "NUMERIC(10,2) DEFAULT 0"),
     ("plans", "pricing_version", "INTEGER DEFAULT 0"),
     ("clinics", "billable_workstations", "INTEGER DEFAULT 1"),
+    ("clinics", "read_only_until", "TIMESTAMP"),
     ("clinic_plan_overrides", "included_workstations", "INTEGER"),
     ("clinic_plan_overrides", "excess_workstation_price", "NUMERIC(10,2)"),
     ("invoices", "excess_users", "INTEGER DEFAULT 0"),

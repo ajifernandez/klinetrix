@@ -524,15 +524,19 @@ def get_current_user_info(
     """Current user + permissions + clinic branding + enabled add-ons."""
     clinic = current_user.clinic
     billing = None
+    access_mode = None
     if clinic and "settings.manage" in perms_for(current_user):
         # only the owner sees (and is nagged about) the platform billing state
         from app.services.gateway import is_live
-        from app.services.saas_billing import get_billing
+        from app.services.saas_billing import billing_access_mode, get_billing
 
         b = get_billing(db, clinic.id)
+        access_mode = billing_access_mode(clinic)
         billing = {
             "has_card": bool(b.payment_method_id), "card_last4": b.card_last4, "status": clinic.status,
             "trial_ends_at": clinic.trial_ends_at.isoformat() if clinic.trial_ends_at else None,
+            "access_mode": access_mode,
+            "read_only_until": clinic.read_only_until.isoformat() if clinic.read_only_until else None,
             "gateway_live": is_live(),
             "is_free": bool(clinic.plan and clinic.plan.is_free),
             "suspension_reason": clinic.suspension_reason if clinic.status == "suspended" else None,
@@ -550,8 +554,16 @@ def get_current_user_info(
             "primary_color": clinic.primary_color,
             "status": clinic.status,
             "plan_name": clinic.plan.name if clinic.plan else None,
+            "access_mode": access_mode or _clinic_access_mode(clinic),
+            "read_only_until": clinic.read_only_until,
         } if clinic else None,
     }
+
+
+def _clinic_access_mode(clinic) -> str:
+    from app.services.saas_billing import billing_access_mode
+
+    return billing_access_mode(clinic)
 
 
 def _require_workstation_manager(user: User) -> None:

@@ -45,6 +45,8 @@ class ClinicBrief(BaseModel):
     primary_color: Optional[str] = None
     status: Optional[str] = None
     plan_name: Optional[str] = None
+    access_mode: Optional[str] = None
+    read_only_until: Optional[datetime] = None
 
 
 class UserMe(User):

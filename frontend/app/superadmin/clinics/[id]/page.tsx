@@ -38,6 +38,8 @@ interface ClinicDetail {
     trial_ends_at: string | null
     suspended_at: string | null
     suspension_reason: string | null
+    billing_access_mode: string
+    read_only_until: string | null
     payment_failures: number
     // Fiscal data
     legal_name: string | null
@@ -195,6 +197,7 @@ export default function ClinicDetailPage() {
     const getStatusBadge = (status: string) => {
         switch (status) {
             case 'active': return <Badge variant="success">Activa</Badge>
+            case 'read_only': return <Badge variant="warning">Solo lectura</Badge>
             case 'suspended': return <Badge variant="danger">Suspendida</Badge>
             case 'trial': return <Badge variant="warning">Trial</Badge>
             default: return <Badge variant="neutral">{status}</Badge>
@@ -242,7 +245,7 @@ export default function ClinicDetailPage() {
             onLogout={logout}
             rightActions={
                 <div className="flex items-center gap-3">
-                    {getStatusBadge(clinic.status)}
+                    {getStatusBadge(clinic.billing_access_mode || clinic.status)}
                     <Button
                         size="sm"
                         variant="primary"
@@ -260,6 +263,11 @@ export default function ClinicDetailPage() {
             )}
             {impersonateSuccess && (
                 <Alert variant="success" className="mb-6">{impersonateSuccess}</Alert>
+            )}
+            {clinic.billing_access_mode === 'read_only' && (
+                <Alert variant="warning" className="mb-6">
+                    Solo lectura por impago hasta {clinic.read_only_until ? new Date(`${clinic.read_only_until}Z`).toLocaleString('es-ES') : 'el fin del plazo de gracia'}. Después se suspenderá el acceso si la deuda continúa pendiente.
+                </Alert>
             )}
 
             {/* Info General */}
