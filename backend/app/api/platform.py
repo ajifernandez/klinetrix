@@ -237,6 +237,8 @@ def patch_clinic(clinic_id: int, payload: ClinicPatch, db: Session = Depends(get
 @router.get("/overview")
 def overview(db: Session = Depends(get_db), _: User = Depends(_require_superadmin)):
     """What every clinic owes us this month (plan + seats + add-ons) and invoiced history."""
+    from app.services.saas_billing import billing_access_mode
+
     month = datetime.utcnow().strftime("%Y-%m")
     rows, addon_rev = [], {}
     for c in db.query(Clinic).order_by(Clinic.name).all():
@@ -244,6 +246,7 @@ def overview(db: Session = Depends(get_db), _: User = Depends(_require_superadmi
         billable = c.status != "suspended" and c.plan is not None
         rows.append({
             "clinic_id": c.id, "name": c.name, "status": c.status,
+            "access_mode": billing_access_mode(c), "read_only_until": c.read_only_until,
             "plan": c.plan.name if c.plan else None, "seats": bill["seats"], "doctors": bill["doctors"], "admins": bill["admins"],
             "workstations": bill["workstations"], "excess_workstations": bill["excess_workstations"],
             "plan_price": bill["plan_base_price"],
@@ -269,7 +272,7 @@ def overview(db: Session = Depends(get_db), _: User = Depends(_require_superadmi
 
     unpaid = (
         db.query(func.coalesce(func.sum(Invoice.total_amount), 0))
-        .filter(Invoice.status.in_(["sent", "overdue"])).scalar()
+        .filter(Invoice.status.in_(["sent", "overdue", "lost"])).scalar()
     )
     return {
         "month": month,
@@ -356,12 +359,14 @@ def register_ep(invoice_id: int, db: Session = Depends(get_db), _: User = Depend
 
 @router.post("/invoices/{invoice_id}/charge")
 def charge_ep(invoice_id: int, db: Session = Depends(get_db), _: User = Depends(_require_superadmin)):
-    from app.services.saas_billing import charge_invoice
+    from app.services.saas_billing import charge_invoice, reactivate_if_clear
 
     inv = _inv(db, invoice_id)
     if inv.status == "paid" or inv.kind == "credit_note":
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Nothing to charge")
     att = charge_invoice(db, inv, manual=True)
+    if att.success:
+        reactivate_if_clear(db, inv.clinic_id)
     return {"success": att.success, "message": att.gateway_status, "status": inv.status}
 
 

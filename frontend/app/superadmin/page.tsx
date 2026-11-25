@@ -57,7 +57,7 @@ export default function SuperadminPage() {
                   <Td right>{money(r.excess)}</Td>
                   <Td right>{money(r.addons)}</Td>
                   <Td right className="font-semibold text-surface-900">{money(r.total)}</Td>
-                  <Td center><StatusBadge status={r.status} /></Td>
+                  <Td center>{r.access_mode === 'read_only' ? <Badge variant="warning">Solo lectura</Badge> : <StatusBadge status={r.access_mode || r.status} />}</Td>
                 </Tr>
               ))}
             </Table>

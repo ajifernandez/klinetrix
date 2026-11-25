@@ -215,13 +215,21 @@ def patient_invoice(clinic_name: str, full_name: str, invoice_number: str, total
     return _wrap(clinic_name, body, clinic_address)
 
 
-def dunning(clinic_name: str, full_name: str, invoice_number: str, amount: float, reason: str, attempts: int, locked: bool, subscription_url: str = BRAND_URL + "/admin/subscription", clinic_address: str = "") -> str:
+def dunning(clinic_name: str, full_name: str, invoice_number: str, amount: float, reason: str, attempts: int, locked: bool, subscription_url: str = BRAND_URL + "/admin/subscription", clinic_address: str = "", read_only: bool = False) -> str:
     """Dunning email for failed SaaS payments."""
     if locked:
         subject_prefix = "&#9888; Cuenta bloqueada"
         level = "danger"
         message = "Tu cuenta ha sido suspendida por impago. Actualiza tu método de pago para reactivarla."
         btn_label = "Actualizar método de pago"
+    elif read_only:
+        subject_prefix = "Acceso de solo lectura"
+        level = "warning"
+        message = (
+            "Han fallado los tres intentos de cobro. Durante las próximas 48 horas podrás consultar "
+            "la información, pero no crear ni modificar registros. Actualiza el método de pago y salda la factura."
+        )
+        btn_label = "Regularizar el pago"
     else:
         subject_prefix = "Cobro fallido"
         level = "warning"

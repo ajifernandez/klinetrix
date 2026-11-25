@@ -23,7 +23,7 @@ export default function PlatformBillingPage() {
   const charge = (i: any) => act.run(async () => { const r = await api<any>(`/platform/invoices/${i.id}/charge`, { method: 'POST' }); setMsg(r.success ? `${i.name}: cobrada.` : `${i.name}: no cobrada — ${r.message}`); refresh() })
   const register = (i: any) => act.run(async () => { await api(`/platform/invoices/${i.id}/register`, { method: 'POST' }); refresh() })
   const paid = (id: number) => act.run(async () => { await api(`/billing/invoices/${id}/mark-paid`, { method: 'POST' }); refresh() })
-  const overdue = () => act.run(async () => { const r = await api<any>('/billing/invoices/check-overdue', { method: 'POST' }); setMsg(`Revisión de vencidas hecha. Clínicas suspendidas: ${r.suspended_clinics.length}`); refresh() })
+  const overdue = () => act.run(async () => { const r = await api<any>('/billing/invoices/check-overdue', { method: 'POST' }); setMsg(r.detail); refresh() })
   const doCredit = () => act.run(async () => { const r = await api<any>(`/platform/invoices/${credit.inv.id}/credit-note`, { method: 'POST', json: { amount: credit.amount ? Number(credit.amount) : null, reason: credit.reason } }); setMsg(`Abono ${r.name} emitido y reembolsado.`); setCredit(null); refresh() })
   const showAttempts = (inv: any) => act.run(async () => setAttempts({ inv, rows: await api<any[]>(`/platform/invoices/${inv.id}/attempts`) }))
 
@@ -62,9 +62,9 @@ export default function PlatformBillingPage() {
         <div className="flex flex-wrap items-end gap-3">
           <div className="w-44"><Input label="Periodo a facturar" type="month" value={month} onChange={(e) => setMonth(e.target.value)} /></div>
           <Button onClick={run} disabled={act.busy}>Facturar y cobrar con tarjeta</Button>
-          <Button variant="secondary" onClick={overdue} disabled={act.busy}>Suspender morosas</Button>
+          <Button variant="secondary" onClick={overdue} disabled={act.busy}>Revisar facturas vencidas</Button>
         </div>
-        <p className="text-xs text-surface-500 mt-2">Genera la factura de cada clínica activa (número correlativo, IVA y datos congelados), envía el email y cobra la tarjeta guardada. Los pagos fallidos se reintentan cada día (3 intentos); sin pago en el plazo la factura vence.</p>
+        <p className="text-xs text-surface-500 mt-2">Genera facturas y procesa cobros off-session con Stripe. Telemed reintenta cada día hasta 3 veces; tras el tercer fallo hay 48 horas de solo lectura y después se suspende el acceso si la deuda sigue pendiente.</p>
       </Card>
 
       <Card padding={false}>

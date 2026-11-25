@@ -146,9 +146,16 @@ class EmailService:
         from app.services import email_templates as et
 
         locked = d["stage"] == "locked"
-        subject = ("Cuenta bloqueada por impago" if locked else "No hemos podido cobrar tu factura") + f" {d['invoice_number']}"
+        read_only = d["stage"] == "read_only"
+        subject_prefix = "Cuenta bloqueada por impago" if locked else (
+            "Acceso de solo lectura por impago" if read_only else "No hemos podido cobrar tu factura"
+        )
+        subject = f"{subject_prefix} {d['invoice_number']}"
         cn = d.get("clinic_name", self.from_name)
-        html = et.dunning(cn, full_name, d["invoice_number"], d["amount"], d["reason"], d["attempts"], locked)
+        html = et.dunning(
+            cn, full_name, d["invoice_number"], d["amount"], d["reason"], d["attempts"], locked,
+            read_only=read_only,
+        )
         self._send(to_email, subject, html)
 
     def send_portal_link(self, to_email: str, full_name: str, url: str, clinic_name: str):

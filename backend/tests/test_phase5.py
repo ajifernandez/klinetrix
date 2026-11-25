@@ -84,9 +84,10 @@ def test_waiting_room_and_online_booking_are_independent_addons(client, world):
 
 
 def test_whatsapp_and_video_are_metered(client, world, db_session, monkeypatch):
-    from app.models.addon import AddonUsage
+    from app.models.extras import WhatsappMessageJob
     from app.services import reminder
     from app.services.billing import addon_units_used
+    from app.services.whatsapp_queue import process_queue_once
 
     db = db_session
     db.add_all([Addon(code="whatsapp_reminders", name="WA", monthly_price=Decimal("29"), pricing_model="metered", included_units=1, unit_price=Decimal("0.5")),
@@ -96,13 +97,29 @@ def test_whatsapp_and_video_are_metered(client, world, db_session, monkeypatch):
                 ClinicAddon(clinic_id=world["a"].id, addon_code="video_consultation", enabled=True)])
     db.commit()
     month = datetime.utcnow().strftime("%Y-%m")
-    monkeypatch.setattr(reminder, "send_whatsapp", lambda *a, **k: True)
+    sent = []
+
+    def fake_send(clinic_id, phone, message):
+        sent.append((clinic_id, phone, message))
+        return {"ok": True, "sender": {"phone": "34612345678", "name": "Clínica Demo"}}
+
+    class QuietEmailService:
+        @staticmethod
+        def send_reminder_24h(**_kwargs):
+            return None
+
+    monkeypatch.setattr(reminder, "send_whatsapp_result", fake_send)
+    monkeypatch.setattr(reminder, "get_email_service", QuietEmailService)
     c = make_consultation(world)
     c.remind_whatsapp = True
     c.scheduled_at = datetime.utcnow() + timedelta(hours=5)
     c.created_at = datetime.utcnow() - timedelta(days=3)
     db.commit()
     assert reminder.send_reminder_24h(db) == 1
+    job = db.query(WhatsappMessageJob).filter_by(consultation_id=c.id).one()
+    assert job.status == "queued" and sent == []
+    assert process_queue_once(db, send_fn=fake_send) == 1
+    assert sent and sent[0][0] == world["a"].id
     assert addon_units_used(world["a"].id, "whatsapp_reminders", month, db) == 1
     # a 25 min video call is billed in whole minutes
     v = Consultation(patient_id=world["pat_a"].id, doctor_id=world["doc_a"].id, clinic_id=world["a"].id, specialty="G",
@@ -225,12 +242,15 @@ def test_card_charge_success_marks_paid_and_failure_retries(world, db_session, f
     # the same day no new attempt (retry window = 1 day); next day it retries
     assert run_billing(db, month)["failed"] == 0
     assert run_billing(db, month, now=datetime.utcnow() + timedelta(days=1, minutes=1))["failed"] == 1
-    # 3rd failed charge: the invoice is LOST and the clinic is locked (Plytix-style)
-    out = run_billing(db, month, now=datetime.utcnow() + timedelta(days=2, minutes=2))
+    # 3rd failed charge: the invoice is LOST and the clinic enters a 48-hour read-only grace
+    third_attempt_at = datetime.utcnow() + timedelta(days=2, minutes=2)
+    out = run_billing(db, month, now=third_attempt_at)
     db.refresh(b)
     db.refresh(world["b"])
     assert out["lost"] == 1 and b.status == "lost" and b.payment_attempts == 3
-    assert world["b"].status == "suspended" and "impagada" in world["b"].suspension_reason
+    assert world["b"].status == "active"
+    assert world["b"].read_only_until == third_attempt_at + timedelta(days=2)
+    assert "solo lectura" in world["b"].suspension_reason
 
 
 def test_credit_note_refunds_and_registers(world, db_session, fake_gw):

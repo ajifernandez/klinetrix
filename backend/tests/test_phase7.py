@@ -22,18 +22,24 @@ def fake_gw():
     gateway.set_gateway(None)
 
 
-def test_lost_invoice_locks_clinic_sends_dunning_and_payment_unlocks(world, db_session, fake_gw, capsys):
+def test_lost_invoice_starts_read_only_grace_sends_dunning_and_payment_restores_access(world, db_session, fake_gw, monkeypatch):
+    from app.services import saas_billing
+
     db = db_session
     month = datetime.utcnow().strftime("%Y-%m")
+    dunning_stages = []
+    monkeypatch.setattr(saas_billing, "_dunning", lambda _db, _invoice, stage: dunning_stages.append(stage))
+    db.add(ClinicBilling(clinic_id=world["a"].id, stripe_customer_id="cus_ok", payment_method_id="pm_4242", card_last4="4242"))
     db.add(ClinicBilling(clinic_id=world["b"].id, stripe_customer_id="c", payment_method_id="pm_0002", card_last4="0002", email="b@clinic.es"))
     db.commit()
     run_billing(db, month)                                                       # attempt 1 -> retry notice
     run_billing(db, month, now=datetime.utcnow() + timedelta(days=1, minutes=1))  # attempt 2
     out = run_billing(db, month, now=datetime.utcnow() + timedelta(days=2, minutes=2))  # attempt 3 -> lost
-    log = capsys.readouterr().out
-    assert out["lost"] == 1 and "dunning" in log and "retry" in log and "locked" in log
+    assert out["lost"] == 1 and dunning_stages == ["retry", "retry", "read_only"]
     inv = db.query(Invoice).filter(Invoice.clinic_id == world["b"].id).first()
     assert inv.status == "lost"
+    db.refresh(world["b"])
+    assert world["b"].status == "active" and world["b"].read_only_until is not None
     # a lost invoice is not retried forever
     assert run_billing(db, month, now=datetime.utcnow() + timedelta(days=5))["failed"] == 0
     # paying (new card) clears the debt and lifts the lock
@@ -58,6 +64,20 @@ def test_owner_sees_billing_state_and_onboarding_checklist(client, world, db_ses
     assert me["billing"]["has_card"] is True and me["billing"]["card_last4"] == "4242"
     assert {s["key"]: s["done"] for s in client.get("/api/v1/clinic/onboarding", headers=h).json()["steps"]}["card"] is True
     assert client.get("/api/v1/clinic/onboarding", headers=H(world["recep_a"])).status_code == 403
+
+
+def test_auth_me_exposes_read_only_mode_to_owner_and_staff(client, world, db_session):
+    world["a"].read_only_until = datetime.utcnow() + timedelta(hours=12)
+    db_session.commit()
+
+    owner = client.get("/api/v1/auth/me", headers=H(world["owner_a"])).json()
+    staff = client.get("/api/v1/auth/me", headers=H(world["recep_a"])).json()
+
+    assert owner["clinic"]["access_mode"] == "read_only"
+    assert owner["billing"]["access_mode"] == "read_only"
+    assert owner["clinic"]["read_only_until"]
+    assert staff["clinic"]["access_mode"] == "read_only"
+    assert staff["billing"] is None
 
 
 def test_locked_clinic_can_still_pay_to_unlock_itself(client, world, db_session, fake_gw, monkeypatch):
