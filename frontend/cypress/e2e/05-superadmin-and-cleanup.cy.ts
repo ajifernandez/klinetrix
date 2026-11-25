@@ -16,6 +16,8 @@ describe('05 · Super Admin y limpieza aislada', () => {
       cy.loginAsCredentials(superadminEmail, superadminPassword, 'superadmin')
       cy.visit('/superadmin')
       cy.contains('Resumen de la plataforma').should('be.visible')
+      cy.visit('/superadmin/dpo-register')
+      cy.get('aside').should('exist')
       cy.apiCall('GET', '/platform/overview').then(({ status, body }) => {
         expect(status).to.equal(200)
         expect(JSON.stringify(body)).to.contain(e2ePrefix)
