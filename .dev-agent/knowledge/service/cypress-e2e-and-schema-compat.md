@@ -25,3 +25,8 @@
 - Consultation and agenda-block database columns use naive `DateTime` values representing UTC. API timestamps may include offsets; normalize aware values to UTC-naive at the API boundary before conflict checks and persistence.
 - Apply the same normalization on appointment create, move, and block creation. Serialize stored naive timestamps with an explicit UTC offset for the frontend.
 - Keep a regression flow that creates a timezone-aware appointment, attempts an overlapping slot, and moves the appointment; this catches naive/aware comparison errors.
+
+## Appointment payment method
+
+- In the agenda appointment detail, selecting a payment method is a pending form change; do not register the payment until the user clicks `Guardar cambios`.
+- The selected method should remain visibly selected, enable the save button, and be included in the dirty-state comparison. E2E coverage should assert no payment request occurs before saving and exactly one request follows a successful save.

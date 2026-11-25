@@ -22,6 +22,11 @@ const PAYMENT_METHODS: [string, string, string][] = [
   ['insurance', 'Aseguradora', '🛡️'],
 ]
 
+const localDateTimeInput = (value: string) => {
+  const date = new Date(value)
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
+}
+
 /** Weekly/daily agenda shared by reception (all doctors) and doctors (own column). */
 export default function AgendaView({ title, subtitle, own }: { title: string; subtitle?: string; own?: boolean }) {
   const { session } = useSession()
@@ -31,7 +36,6 @@ export default function AgendaView({ title, subtitle, own }: { title: string; su
   const [doctor, setDoctor] = useState('')
   const [specialty, setSpecialty] = useState('')
   const [pq, setPq] = useState('')
-  const [results, setResults] = useState<any[] | null>(null)
   const weekStart = view === 'week' ? startOfWeek(cursor) : new Date(new Date(cursor).setHours(0, 0, 0, 0))
   const days = (view === 'week' ? 7 : 1)
   const to = new Date(weekStart); to.setDate(to.getDate() + days - 1)
@@ -65,21 +69,6 @@ export default function AgendaView({ title, subtitle, own }: { title: string; su
       return allItems
     }
   }, [data.data?.items, pq])
-
-  // patient / doctor / reason search across ALL dates (debounced); picking a result jumps to that week
-  useEffect(() => {
-    if (pq.trim().length < 2) { setResults(null); return }
-    const t = setTimeout(() => {
-      api<any>(`/agenda/search?q=${encodeURIComponent(pq.trim())}${own ? '&own=true' : ''}${specialty ? '&specialty=' + encodeURIComponent(specialty) : ''}${doctor ? '&doctor_id=' + doctor : ''}`)
-        .then((r) => setResults(r.results)).catch(() => setResults([]))
-    }, 300)
-    return () => clearTimeout(t)
-  }, [pq, specialty, doctor, own])
-  const [selId, setSelId] = useState<number | null>(null)
-  const jump = (r: any) => { setCursor(new Date(r.start)); setView('week'); setResults(null); setPq(''); setSelId(r.id) }
-  useEffect(() => { // open the picked appointment once its week has loaded
-    if (selId && data.data?.items) { const it = data.data.items.find((i: AgendaItem) => i.id === selId); if (it) { setSel(it); setSelId(null) } }
-  }, [selId, data.data])
 
   // refresh every minute: other users book while the agenda is open
   useEffect(() => { const t = setInterval(() => data.reload(), 60_000); return () => clearInterval(t) }, [data.reload])
@@ -159,18 +148,6 @@ export default function AgendaView({ title, subtitle, own }: { title: string; su
               )}
             </span>
             <input value={pq} onChange={(e) => setPq(e.target.value)} placeholder="Ej.: María, 655…, lunar" className="w-full px-3 py-2 border border-surface-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-brand-500" />
-            {results && (
-              <ul className="absolute z-40 mt-1 w-[26rem] max-w-[90vw] max-h-80 overflow-auto bg-white border border-surface-200 rounded-lg shadow-lg text-sm">
-                {results.length === 0 && <li className="px-3 py-2 text-surface-500">Sin coincidencias</li>}
-                {results.map((r) => (
-                  <li key={r.id} onClick={() => jump(r)} className="px-3 py-2 cursor-pointer hover:bg-brand-50 flex items-center justify-between gap-3">
-                    <div className="min-w-0"><div className="font-medium text-surface-900 truncate">{r.patient_name}</div>
-                      <div className="text-xs text-surface-500 truncate">{new Date(r.start).toLocaleString('es-ES', { dateStyle: 'medium', timeStyle: 'short' })} · {r.doctor_name}{r.specialty ? ` · ${r.specialty}` : ''}</div></div>
-                    <StatusBadge status={r.status} />
-                  </li>
-                ))}
-              </ul>
-            )}
           </div>
           <div className="w-full sm:w-48">
             <Combobox label="Especialidad" options={specialties.map((s) => ({ value: s, label: s }))} value={specialty} emptyLabel="Todas"
@@ -235,18 +212,36 @@ function Details({ item, doctors, addons, onClose, onChanged, onReload }: { item
   const act = useAction()
   const [msg, setMsg] = useState('')
   // Convert UTC start time to local for the datetime-local input
-  const [when, setWhen] = useState(() => {
-    const d = new Date(item.start)
-    return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
-  })
+  const [when, setWhen] = useState(() => localDateTimeInput(item.start))
   const [doc, setDoc] = useState(String(item.doctor_id))
   const [wa, setWa] = useState(item.remind_whatsapp)
   const [dur, setDur] = useState(String(item.duration))
+  const [paymentMethod, setPaymentMethod] = useState(item.payment_method || '')
   const [overlap, setOverlap] = useState(false)
   const manage = can(session, 'consultations.manage')
   const patch = (body: any) => act.run(async () => { await api(`/agenda/appointments/${item.id}`, { method: 'PATCH', json: body }); onChanged() })
 
-  const hasChanges = when !== item.start.slice(0, 16) || doc !== String(item.doctor_id) || dur !== String(item.duration)
+  const appointmentChanged = when !== localDateTimeInput(item.start) || doc !== String(item.doctor_id) || dur !== String(item.duration)
+  const paymentChanged = paymentMethod !== (item.payment_method || '')
+  const hasChanges = appointmentChanged || paymentChanged
+
+  const saveChanges = () => act.run(async () => {
+    if (appointmentChanged) {
+      const localMs = new Date(when.replace('T', ' ')).getTime()
+      const startUtc = new Date(localMs).toISOString().replace('.000Z', '+00:00')
+      await api(`/agenda/appointments/${item.id}`, {
+        method: 'PATCH',
+        json: { start: startUtc, doctor_id: Number(doc), duration: Number(dur), overlap },
+      })
+    }
+    if (paymentChanged && paymentMethod) {
+      await api(`/payments/consultations/${item.id}/register-payment`, {
+        method: 'POST',
+        json: { method: paymentMethod, amount: item.price || undefined },
+      })
+    }
+    onChanged()
+  })
 
   return (
     <Modal open onClose={onClose} title={item.patient_name || 'Cita'}>
@@ -296,7 +291,7 @@ function Details({ item, doctors, addons, onClose, onChanged, onReload }: { item
             </div>
             <div className="flex items-center gap-3">
               <Button size="sm" variant="ghost" disabled={!item.patient_phone || act.busy}
-                onClick={() => act.run(async () => { await api(`/addons/whatsapp/send/${item.id}`, { method: 'POST' }); setMsg('WhatsApp enviado.') })}>Enviar ahora</Button>
+                onClick={() => act.run(async () => { await api(`/addons/whatsapp/send/${item.id}`, { method: 'POST' }); setMsg('WhatsApp añadido a la cola; se enviará desde el servidor.') })}>Enviar ahora</Button>
               <Toggle checked={wa} onChange={(v) => { setWa(v); patch({ remind_whatsapp: v }) }} label="WhatsApp" />
             </div>
           </div>
@@ -310,19 +305,17 @@ function Details({ item, doctors, addons, onClose, onChanged, onReload }: { item
               <Button
                 key={m}
                 size="sm"
-                variant={item.payment_method === m ? 'primary' : 'ghost'}
+                variant={paymentMethod === m ? 'primary' : 'ghost'}
                 disabled={act.busy}
-                onClick={() => act.run(async () => {
-                  await api(`/payments/consultations/${item.id}/register-payment`, { method: 'POST', json: { method: m, amount: item.price || undefined } })
-                  setMsg(`Pago registrado: ${label}`)
-                  onReload()
-                })}
+                aria-pressed={paymentMethod === m}
+                onClick={() => setPaymentMethod(m)}
               >{emoji} {label}</Button>
             ))}
           </div>
-          {item.payment_method && (
+          {paymentMethod && (
             <div className="mt-1 text-xs text-surface-500">
-              Pagado con: {PAYMENT_METHODS.find(([m]) => m === item.payment_method)?.[1] || item.payment_method}
+              {paymentChanged ? 'Pendiente de guardar: ' : 'Pagado con: '}
+              {PAYMENT_METHODS.find(([m]) => m === paymentMethod)?.[1] || paymentMethod}
             </div>
           )}
         </div>
@@ -352,12 +345,7 @@ function Details({ item, doctors, addons, onClose, onChanged, onReload }: { item
           </div>
           <div className="flex gap-2">
             <Button variant="secondary" onClick={onClose}>Cerrar</Button>
-            <Button disabled={act.busy || !hasChanges}
-              onClick={() => {
-                const localMs = new Date(when.replace('T', ' ')).getTime()
-                const startUtc = new Date(localMs).toISOString().replace('.000Z', '+00:00')
-                patch({ start: startUtc, doctor_id: Number(doc), duration: Number(dur), overlap })
-              }}>Guardar cambios</Button>
+            <Button disabled={act.busy || !hasChanges} onClick={saveChanges}>Guardar cambios</Button>
           </div>
         </div>
       </div>
