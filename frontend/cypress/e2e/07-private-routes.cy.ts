@@ -77,11 +77,14 @@ describe('07 · Redirección de rutas privadas', () => {
       },
     })
 
-    cy.contains('button[aria-expanded="false"]', 'Clínica').should('be.visible').click()
+    cy.contains('button[aria-controls]', 'Clínica').should('have.attr', 'aria-expanded', 'false')
+    cy.contains('button[aria-controls]', 'Clínica').click()
+    cy.contains('button[aria-controls]', 'Clínica').should('have.attr', 'aria-expanded', 'true')
     cy.contains('a[href="/admin/settings"]', 'Datos de la clínica').should('be.visible')
 
-    cy.contains('button[aria-expanded="false"]', 'Datos y herramientas').should('be.visible').click()
-    cy.contains('button[aria-expanded="false"]', 'Clínica').should('be.visible')
+    cy.contains('button[aria-controls]', 'Datos y herramientas').should('have.attr', 'aria-expanded', 'false')
+    cy.contains('button[aria-controls]', 'Datos y herramientas').click()
+    cy.contains('button[aria-controls]', 'Clínica').should('have.attr', 'aria-expanded', 'false')
     cy.contains('a[href="/admin/import"]', 'Importar datos (CSV)').should('be.visible')
     cy.get('aside nav').should(($nav) => {
       expect($nav[0].scrollHeight).to.be.at.most($nav[0].clientHeight)
