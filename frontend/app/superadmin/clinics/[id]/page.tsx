@@ -278,6 +278,14 @@ export default function ClinicDetailPage() {
                     </div>
                     <div>
                         <div className="flex items-center gap-1.5 text-xs text-surface-500 mb-1">
+                            <IconSettings className="w-3.5 h-3.5" />
+                            Puestos contratados
+                        </div>
+                        <div className="text-sm font-medium text-surface-900">{clinic.billable_workstations}</div>
+                        <div className="text-xs text-surface-500">simultáneos · configurable en condiciones comerciales</div>
+                    </div>
+                    <div>
+                        <div className="flex items-center gap-1.5 text-xs text-surface-500 mb-1">
                             <IconShield className="w-3.5 h-3.5" />
                             Nivel
                         </div>

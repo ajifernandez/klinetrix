@@ -100,7 +100,7 @@ export default function ClinicCommercial({ clinicId, planId, billableWorkstation
 
   return (
     <Card className="mb-6">
-      <div className="flex items-center gap-2 mb-4"><IconSettings className="w-5 h-5 text-surface-400" /><h2 className="text-base font-semibold text-surface-900">Plan y add-ons</h2></div>
+      <div className="flex items-center gap-2 mb-4"><IconSettings className="w-5 h-5 text-surface-400" /><h2 className="text-base font-semibold text-surface-900">Plan, puestos contratados y add-ons</h2></div>
       {act.error && <Alert variant="error" className="mb-3">{act.error}</Alert>}
       {msg && <Alert variant="success" className="mb-3">{msg}</Alert>}
       <div className="flex items-end gap-3 mb-6 max-w-lg">
