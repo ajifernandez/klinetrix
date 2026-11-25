@@ -105,7 +105,7 @@ def get_current_user(
     (not the impersonator). The impersonation info is attached to the request
     state for downstream middleware to use.
     """
-    from jose import JWTError, jwt
+    import jwt
 
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
@@ -121,7 +121,7 @@ def get_current_user(
             raise credentials_exception
         if token_type != "access":
             raise credentials_exception
-    except JWTError:
+    except jwt.InvalidTokenError:
         raise credentials_exception
 
     user = db.query(User).filter(User.id == user_id).first()
@@ -151,7 +151,7 @@ def get_impersonation_info(token: str):
     Returns a dict with impersonated_by and impersonation_session keys if present,
     or an empty dict otherwise.
     """
-    from jose import JWTError, jwt
+    import jwt
 
     try:
         payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
@@ -162,14 +162,14 @@ def get_impersonation_info(token: str):
                 "impersonated_by": int(impersonated_by),
                 "impersonation_session": impersonation_session,
             }
-    except (JWTError, ValueError, TypeError):
+    except (jwt.InvalidTokenError, ValueError, TypeError):
         pass
     return {}
 
 
 def get_current_user_from_refresh(token: str, db: Session):
     """Validate a refresh token and return the user with its workstation lease key."""
-    from jose import JWTError, jwt
+    import jwt
 
     try:
         payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
@@ -177,7 +177,7 @@ def get_current_user_from_refresh(token: str, db: Session):
         token_type = payload.get("type", "access")
         if user_id is None or token_type != "refresh":
             return None
-    except JWTError:
+    except jwt.InvalidTokenError:
         return None
 
     user = db.query(User).filter(User.id == user_id).first()

@@ -17,7 +17,7 @@ WORKDIR /app
 
 # Copiar dependencias primero (mejor caché de Docker)
 COPY package.json package-lock.json* ./
-RUN npm install --production
+RUN npm ci --omit=dev
 
 # Copiar el resto del código
 COPY . .
