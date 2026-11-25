@@ -52,9 +52,13 @@ export default function SidebarLayout({ children, title, subtitle, rightActions 
   const brand = session?.clinic?.name || 'Telemed'
   const b = session?.billing
   const locked = !!session && !session.is_superuser && session.clinic?.status === 'suspended'
+  const readOnly = !session?.is_superuser && session?.clinic?.access_mode === 'read_only'
   const onBilling = pathname.startsWith('/admin/subscription')
   const trialDays = b?.trial_ends_at ? Math.ceil((new Date(b.trial_ends_at).getTime() - Date.now()) / 86400000) : null
-  const needCard = !!b && !b.has_card && !locked && !b.is_free
+  const needCard = !!b && !b.has_card && !locked && !readOnly && !b.is_free
+  const readOnlyUntil = session?.clinic?.read_only_until
+    ? new Date(session.clinic.read_only_until.endsWith('Z') ? session.clinic.read_only_until : `${session.clinic.read_only_until}Z`).toLocaleString('es-ES')
+    : null
 
   return (
     <div className="h-screen overflow-hidden bg-surface-50 dark:bg-surface-950 flex">
@@ -190,6 +194,15 @@ export default function SidebarLayout({ children, title, subtitle, rightActions 
               <strong>Añade la tarjeta de la clínica</strong> para activar la suscripción: es la que usaremos para cobrar el servicio.
             </span>
             <Link href="/admin/subscription"><Button size="sm">Añadir tarjeta</Button></Link>
+          </div>
+        )}
+        {readOnly && (
+          <div className="border-b border-warning-300 dark:border-warning-800 bg-warning-50 dark:bg-warning-900/30 text-warning-900 dark:text-warning-100 px-4 sm:px-6 py-3 flex items-center justify-between gap-3 text-sm">
+            <span>
+              <strong>Acceso de solo lectura por impago.</strong> Puedes consultar los datos, pero no crear ni modificar registros.
+              {readOnlyUntil ? ` Regulariza el pago antes del ${readOnlyUntil}; después se suspenderá el acceso.` : ' Regulariza el pago dentro del plazo de gracia para evitar la suspensión.'}
+            </span>
+            {b && <Link href="/admin/subscription"><Button size="sm">Pagar factura</Button></Link>}
           </div>
         )}
         <main className="flex-1 min-h-0 p-4 sm:p-6 overflow-y-auto">

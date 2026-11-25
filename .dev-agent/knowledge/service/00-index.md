@@ -1,4 +1,7 @@
 # Service knowledge index
 
+Last validated: 2026-11-25
+
 - `../branch_and_MR_name_generation.md` — Numeric, timestamp-based branch IDs and pull request naming.
 - `cypress-e2e-and-schema-compat.md` — Local Cypress safety, isolated fixtures/cleanup, FakeGateway, and compatibility guidance for existing PostgreSQL schemas and appointment timestamps.
+- `payment-failure-access.md` — SaaS billing retries, the 48-hour read-only grace period, suspension, recovery, and user-facing notices.

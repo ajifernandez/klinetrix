@@ -212,6 +212,8 @@ class BillingClinicDetail(BaseModel):
     trial_ends_at: Optional[datetime] = None
     suspended_at: Optional[datetime] = None
     suspension_reason: Optional[str] = None
+    billing_access_mode: str = "active"
+    read_only_until: Optional[datetime] = None
     payment_failures: int = 0
     billable_workstations: int = 1
 

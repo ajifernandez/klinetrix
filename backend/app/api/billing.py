@@ -4,6 +4,7 @@ from decimal import Decimal
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from app.api.auth import get_current_user
@@ -259,6 +260,8 @@ def get_clinic_detail(
     email_configured = bool(clinic.email)
     email_invoices_enabled = bool(clinic.email_invoices)
 
+    from app.services.saas_billing import billing_access_mode
+
     return BillingClinicDetail(
         clinic_id=clinic.id,
         name=clinic.name,
@@ -270,6 +273,8 @@ def get_clinic_detail(
         trial_ends_at=clinic.trial_ends_at,
         suspended_at=clinic.suspended_at,
         suspension_reason=clinic.suspension_reason,
+        billing_access_mode=billing_access_mode(clinic),
+        read_only_until=clinic.read_only_until,
         payment_failures=clinic.payment_failures,
         legal_name=clinic.legal_name,
         tax_id=clinic.tax_id,
@@ -329,10 +334,22 @@ def reactivate_clinic(
     if not clinic:
         raise HTTPException(status_code=404, detail="Clinic not found")
 
+    unpaid_count = db.query(Invoice).filter(
+        Invoice.clinic_id == clinic_id,
+        Invoice.status.in_(["sent", "overdue", "lost"]),
+        or_(Invoice.kind != "credit_note", Invoice.kind.is_(None)),
+    ).count()
+    if unpaid_count:
+        raise HTTPException(
+            status_code=409,
+            detail="No se puede reactivar: primero hay que saldar todas las facturas pendientes.",
+        )
+
     clinic.status = "active"
     clinic.suspended_at = None
     clinic.suspension_reason = None
     clinic.payment_failures = 0
+    clinic.read_only_until = None
     db.commit()
     log_change(db, clinic_id, user, "clinic_reactivated", "")
 
@@ -501,10 +518,10 @@ def check_overdue(
     db: Session = Depends(get_db),
     user: User = Depends(_require_superadmin),
 ):
-    """Check for overdue invoices and suspend non-paying clinics (superadmin only)."""
+    """Mark overdue invoices without bypassing the automatic retry and grace policy."""
     suspended = check_overdue_invoices(db, max_failures)
     return {
-        "detail": "Overdue check completed",
+        "detail": "Overdue invoices marked; automated retries and the 48-hour read-only grace control access.",
         "suspended_clinics": suspended,
     }
 

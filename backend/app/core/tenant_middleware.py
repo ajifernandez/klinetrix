@@ -1,4 +1,6 @@
 """Tenant middleware for multi-tenancy detection and filtering."""
+from datetime import datetime
+
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import Response, JSONResponse
@@ -78,13 +80,45 @@ class TenantMiddleware(BaseHTTPMiddleware):
                     clinic = db.query(Clinic).filter(Clinic.id == clinic_id_int).first()
 
                     if clinic:
-                        # Check if clinic is suspended
+                        # The grace deadline is enforced on every request, even if the scheduler is delayed.
+                        if (
+                            clinic.status != "suspended"
+                            and clinic.read_only_until
+                            and clinic.read_only_until <= datetime.utcnow()
+                        ):
+                            clinic.status = "suspended"
+                            clinic.suspended_at = datetime.utcnow()
+                            clinic.suspension_reason = (
+                                "El plazo de 48 horas de solo lectura por facturas impagadas ha finalizado. "
+                                "Actualiza el método de pago y salda las facturas pendientes."
+                            )
+                            db.commit()
+
+                        is_read_only = (
+                            clinic.status != "suspended"
+                            and clinic.read_only_until is not None
+                            and clinic.read_only_until > datetime.utcnow()
+                        )
+                        if is_read_only:
+                            request.state.billing_access_mode = "read_only"
+                            if request.method not in {"GET", "HEAD", "OPTIONS"} and not request.url.path.startswith(SUSPENDED_ALLOWED):
+                                return JSONResponse(
+                                    status_code=HTTP_403_FORBIDDEN,
+                                    content={
+                                        "detail": "La clínica está en modo solo lectura por facturas pendientes.",
+                                        "access_mode": "read_only",
+                                        "read_only_until": clinic.read_only_until.isoformat(),
+                                    },
+                                )
+
+                        # Suspended tenants can still authenticate and settle their balance.
                         if clinic.status == "suspended" and not request.url.path.startswith(SUSPENDED_ALLOWED):
                             return JSONResponse(
                                 status_code=HTTP_403_FORBIDDEN,
                                 content={
                                     "detail": "Clinic access suspended. Please contact support.",
                                     "suspension_reason": clinic.suspension_reason,
+                                    "access_mode": "suspended",
                                 },
                             )
                         request.state.clinic_id = clinic_id_int

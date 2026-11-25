@@ -14,7 +14,6 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
-from app.models.clinic import Clinic
 from app.models.clinic_ops import PatientInvoice
 from app.models.plan import Invoice
 from app.models.saas import ClinicBilling
@@ -154,8 +153,8 @@ async def stripe_saas_webhook(
 
     This endpoint is public (no JWT auth) but protected by Stripe signature verification.
     Handles:
-      - invoice.payment_failed  → mark invoice lost, suspend clinic
-      - invoice.payment_succeeded → mark invoice paid, reactivate clinic
+      - invoice.payment_failed  → record the provider error; local retry policy remains authoritative
+      - invoice.payment_succeeded → mark the matching invoice paid and restore access if clear
       - checkout.session.completed → confirm card saved for setup sessions
       - payment_intent.payment_failed → record failed charge attempt
       - payment_intent.succeeded → record successful charge attempt
@@ -210,62 +209,56 @@ async def stripe_saas_webhook(
 
 
 def _handle_invoice_payment_failed(db: Session, invoice_data: dict) -> None:
-    """invoice.payment_failed → mark SaaS invoice as lost and suspend clinic."""
-    # Stripe Invoice metadata may contain our clinic_id
+    """Record an invoice failure without bypassing Telemed's three-attempt policy."""
     metadata = invoice_data.get("metadata", {})
+    invoice_id_str = metadata.get("invoice_id")
     clinic_id_str = metadata.get("clinic_id")
-    if not clinic_id_str:
-        logger.warning("invoice.payment_failed without clinic_id metadata")
+    if not invoice_id_str:
+        logger.info("invoice.payment_failed without a Telemed invoice_id; retry policy is unchanged")
         return
     try:
-        clinic_id = int(clinic_id_str)
+        clinic_id = int(clinic_id_str) if clinic_id_str else None
+        invoice_id = int(invoice_id_str)
     except (ValueError, TypeError):
-        logger.warning("Invalid clinic_id in invoice metadata: %s", clinic_id_str)
+        logger.warning("Invalid local invoice metadata in invoice.payment_failed")
         return
 
-    inv = db.execute(
-        select(Invoice).where(Invoice.clinic_id == clinic_id, Invoice.status.in_(["sent", "overdue"]))
-    ).scalar_one_or_none()
+    query = select(Invoice).where(Invoice.id == invoice_id, Invoice.status.in_(["sent", "overdue"]))
+    if clinic_id is not None:
+        query = query.where(Invoice.clinic_id == clinic_id)
+    inv = db.execute(query).scalar_one_or_none()
 
     if not inv:
-        logger.info("invoice.payment_failed: no pending invoice for clinic %s", clinic_id)
+        logger.info("invoice.payment_failed: no matching pending Telemed invoice %s", invoice_id)
         return
 
-    inv.status = "lost"
-    inv.gateway_status = invoice_data.get("payment_attempt", "payment_failed")
+    error = invoice_data.get("last_finalization_error") or {}
+    inv.gateway_status = error.get("message") or "Stripe notificó un intento fallido; se aplicarán los reintentos de Telemed."
     db.commit()
-
-    clinic = db.execute(
-        select(Clinic).where(Clinic.id == clinic_id)
-    ).scalar_one_or_none()
-    if clinic and clinic.status != "suspended":
-        clinic.status = "suspended"
-        clinic.suspended_at = datetime.utcnow()
-        clinic.suspension_reason = (
-            f"Factura {inv.name or inv.id} impagada (Stripe invoice.payment_failed)."
-        )
-        clinic.payment_failures = (clinic.payment_failures or 0) + 1
-        db.commit()
-        logger.warning(
-            "Clinic %s suspended after invoice %s payment failed", clinic_id, inv.name or inv.id
-        )
+    logger.info("Stripe invoice failure recorded for Telemed invoice %s; scheduled retries remain active", inv.id)
 
 
 def _handle_invoice_payment_succeeded(db: Session, invoice_data: dict) -> None:
-    """invoice.payment_succeeded → mark SaaS invoice as paid and reactivate clinic."""
+    """Mark the matching local invoice paid and restore access when all debt is cleared."""
     metadata = invoice_data.get("metadata", {})
+    invoice_id_str = metadata.get("invoice_id")
     clinic_id_str = metadata.get("clinic_id")
-    if not clinic_id_str:
-        logger.warning("invoice.payment_succeeded without clinic_id metadata")
+    if not invoice_id_str:
+        logger.info("invoice.payment_succeeded without a Telemed invoice_id; ignoring unrelated Stripe invoice")
         return
     try:
         clinic_id = int(clinic_id_str)
+        invoice_id = int(invoice_id_str)
     except (ValueError, TypeError):
-        logger.warning("Invalid clinic_id in invoice metadata: %s", clinic_id_str)
+        logger.warning("Invalid local invoice metadata in invoice.payment_succeeded")
         return
 
     inv = db.execute(
-        select(Invoice).where(Invoice.clinic_id == clinic_id, Invoice.status.in_(["sent", "overdue", "lost"]))
+        select(Invoice).where(
+            Invoice.id == invoice_id,
+            Invoice.clinic_id == clinic_id,
+            Invoice.status.in_(["sent", "overdue", "lost"]),
+        )
     ).scalar_one_or_none()
 
     if not inv:
@@ -279,26 +272,10 @@ def _handle_invoice_payment_succeeded(db: Session, invoice_data: dict) -> None:
         inv.gateway_id = invoice_data["payment_intent"]
     db.commit()
 
-    # Reactivate clinic if suspended
-    clinic = db.execute(
-        select(Clinic).where(Clinic.id == clinic_id)
-    ).scalar_one_or_none()
-    if clinic and clinic.status == "suspended":
-        # Check no other unpaid invoices remain
-        unpaid = db.execute(
-            select(Invoice).where(
-                Invoice.clinic_id == clinic_id,
-                Invoice.kind != "credit_note",
-                Invoice.status.in_(["sent", "overdue", "lost"]),
-            )
-        ).all()
-        if not unpaid:
-            clinic.status = "active"
-            clinic.suspended_at = None
-            clinic.suspension_reason = None
-            clinic.payment_failures = 0
-            db.commit()
-            logger.info("Clinic %s reactivated after invoice %s paid", clinic_id, inv.name or inv.id)
+    from app.services.saas_billing import reactivate_if_clear
+
+    if reactivate_if_clear(db, clinic_id):
+        logger.info("Clinic %s reactivated after invoice %s paid", clinic_id, inv.name or inv.id)
 
 
 def _handle_checkout_session_completed(db: Session, session_data: dict) -> None:
@@ -378,22 +355,7 @@ def _handle_payment_intent_succeeded(db: Session, pi_data: dict) -> None:
         db.commit()
         logger.info("PaymentIntent %s succeeded → invoice %s marked paid", gateway_id, inv.name or inv.id)
 
-        # Try to reactivate clinic
-        clinic = db.execute(
-            select(Clinic).where(Clinic.id == inv.clinic_id)
-        ).scalar_one_or_none()
-        if clinic and clinic.status == "suspended":
-            unpaid = db.execute(
-                select(Invoice).where(
-                    Invoice.clinic_id == inv.clinic_id,
-                    Invoice.kind != "credit_note",
-                    Invoice.status.in_(["sent", "overdue", "lost"]),
-                )
-            ).all()
-            if not unpaid:
-                clinic.status = "active"
-                clinic.suspended_at = None
-                clinic.suspension_reason = None
-                clinic.payment_failures = 0
-                db.commit()
-                logger.info("Clinic %s reactivated after payment_intent %s", inv.clinic_id, gateway_id)
+        from app.services.saas_billing import reactivate_if_clear
+
+        if reactivate_if_clear(db, inv.clinic_id):
+            logger.info("Clinic %s reactivated after payment_intent %s", inv.clinic_id, gateway_id)

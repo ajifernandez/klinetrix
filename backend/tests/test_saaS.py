@@ -350,7 +350,12 @@ class TestBillingService:
         db.commit()
 
         suspended = check_overdue_invoices(db, max_failures=3)
-        assert clinic_with_plan.id in suspended
+        db.refresh(clinic_with_plan)
+        db.refresh(invoice)
+        assert suspended == []
+        assert invoice.status == "overdue"
+        assert clinic_with_plan.status == "active"
+        assert clinic_with_plan.read_only_until is None
 
 
 # ─── Alert Tests ────────────────────────────────────────────────────────────

@@ -4,14 +4,15 @@ Lifecycle of an Invoice row (status values reuse the existing enum):
   draft   = generated, not registered (no number yet)
   sent    = registered (numbered, party snapshots frozen) and awaiting payment   (Plytix PENDING / KO while retrying)
   paid    = Stripe confirmed the charge                                          (Plytix OK)
-  overdue = grace period expired / retries exhausted
+  overdue = invoice due date passed while scheduled charge attempts continue
+  lost    = three failed attempts; clinic enters two days of read-only access
 Credit notes are separate rows (kind='credit_note', negative amounts, refund_of_id).
 """
 import json
 from datetime import datetime, timedelta
 from decimal import Decimal
 
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from app.models.clinic import Clinic
@@ -20,8 +21,9 @@ from app.models.saas import ClinicBilling, InvoiceIssuer, InvoicePaymentAttempt
 from app.services.billing import calculate_monthly_bill, generate_invoice
 from app.services.gateway import get_gateway
 
-MAX_AUTO_ATTEMPTS = 3  # after the 3rd failed charge the invoice is LOST and the clinic is locked (Plytix-style)
+MAX_AUTO_ATTEMPTS = 3  # three daily off-session attempts precede the read-only grace
 RETRY_EVERY = timedelta(days=1)
+READ_ONLY_GRACE = timedelta(days=2)
 TRIAL_GRACE_DAYS = 7
 D = lambda v: Decimal(str(v or 0))  # noqa: E731
 CENT = Decimal("0.01")
@@ -105,7 +107,7 @@ def _notify(db: Session, inv: Invoice) -> None:
 
 
 def _dunning(db: Session, inv: Invoice, stage: str) -> None:
-    """E-mail the clinic about a failed payment: 'retry' (we will try again) or 'locked' (account suspended)."""
+    """E-mail the clinic about retrying, read-only grace, or suspension."""
     from app.services.email import get_email_service
 
     billing = get_billing(db, inv.clinic_id)
@@ -122,28 +124,66 @@ def _dunning(db: Session, inv: Invoice, stage: str) -> None:
         print(f"Dunning email failed for {inv.name}: {exc}")
 
 
-def mark_lost(db: Session, inv: Invoice) -> None:
-    """Retries exhausted: invoice LOST, clinic locked until it pays (paying reactivates it)."""
+def billing_access_mode(clinic: Clinic, now: datetime | None = None) -> str:
+    """Return the effective access mode without changing the clinic's persisted status."""
+    now = now or datetime.utcnow()
+    if clinic.status == "suspended":
+        return "suspended"
+    if clinic.read_only_until:
+        return "read_only" if clinic.read_only_until > now else "suspended"
+    return clinic.status
+
+
+def expire_read_only_clinics(db: Session, now: datetime | None = None) -> list[int]:
+    """Fully suspend clinics whose 48-hour read-only payment grace has elapsed."""
+    now = now or datetime.utcnow()
+    clinics = db.query(Clinic).filter(
+        Clinic.status != "suspended",
+        Clinic.read_only_until.isnot(None),
+        Clinic.read_only_until <= now,
+    ).all()
+    for clinic in clinics:
+        clinic.status = "suspended"
+        clinic.suspended_at = now
+        clinic.suspension_reason = (
+            "El plazo de 48 horas de solo lectura por facturas impagadas ha finalizado. "
+            "Actualiza el método de pago y salda las facturas pendientes."
+        )
+    if clinics:
+        db.commit()
+    return [clinic.id for clinic in clinics]
+
+
+def mark_lost(db: Session, inv: Invoice, now: datetime | None = None) -> None:
+    """Exhaust retries, mark the invoice lost, and start a two-day read-only grace."""
+    now = now or datetime.utcnow()
     inv.status = "lost"
     clinic = db.query(Clinic).filter(Clinic.id == inv.clinic_id).first()
     if clinic and clinic.status != "suspended":
-        clinic.status = "suspended"
-        clinic.suspended_at = datetime.utcnow()
-        clinic.suspension_reason = f"Factura {inv.name} impagada tras {inv.payment_attempts} intentos de cobro."
+        if not clinic.read_only_until or clinic.read_only_until <= now:
+            clinic.read_only_until = now + READ_ONLY_GRACE
+        clinic.suspension_reason = (
+            f"Factura {inv.name} impagada tras {inv.payment_attempts} intentos. "
+            "La clínica dispone de un periodo de solo lectura para regularizar el pago."
+        )
         clinic.payment_failures = (clinic.payment_failures or 0) + 1
     db.commit()
-    _dunning(db, inv, "locked")
+    _dunning(db, inv, "read_only")
 
 
 def reactivate_if_clear(db: Session, clinic_id: int) -> bool:
-    """Lift the lock when the clinic has no unpaid invoice left."""
+    """Restore full access when a clinic has no unpaid SaaS invoice remaining."""
     clinic = db.query(Clinic).filter(Clinic.id == clinic_id).first()
-    if not clinic or clinic.status != "suspended":
+    if not clinic or (clinic.status != "suspended" and not clinic.read_only_until):
         return False
-    if db.query(Invoice).filter(Invoice.clinic_id == clinic_id, Invoice.kind != "credit_note",
-                                Invoice.status.in_(["sent", "overdue", "lost"])).count():
+    if db.query(Invoice).filter(
+        Invoice.clinic_id == clinic_id,
+        Invoice.status.in_(["sent", "overdue", "lost"]),
+        or_(Invoice.kind != "credit_note", Invoice.kind.is_(None)),
+    ).count():
         return False
     clinic.status, clinic.suspended_at, clinic.suspension_reason, clinic.payment_failures = "active", None, None, 0
+    clinic.read_only_until = None
     db.commit()
     return True
 
@@ -231,9 +271,10 @@ def credit_note(db: Session, inv: Invoice, amount: float | None = None, reason: 
 
 def run_billing(db: Session, month: str, now: datetime | None = None) -> dict:
     """Idempotent daily job. 1) invoice the month for every billable clinic that has none, 2) register,
-    3) charge sent invoices whose retry window opened, 4) flag overdue ones (feeds auto-suspension)."""
+    3) charge sent invoices whose retry window opened, 4) flag invoices past their due date."""
     now = now or datetime.utcnow()
     out = {"generated": 0, "paid": 0, "failed": 0, "overdue": 0}
+    expire_read_only_clinics(db, now)
     # Trials: when they end the clinic goes active if it has a card; without one it gets 7 days of grace, then is locked.
     for clinic in db.query(Clinic).filter(Clinic.status == "trial", Clinic.trial_ends_at.isnot(None), Clinic.trial_ends_at < now).all():
         if get_billing(db, clinic.id).payment_method_id:
@@ -258,17 +299,16 @@ def run_billing(db: Session, month: str, now: datetime | None = None) -> dict:
             db.query(func.max(InvoicePaymentAttempt.created_at)).filter(InvoicePaymentAttempt.invoice_id == inv.id).scalar()
         )
         if (inv.payment_attempts or 0) < MAX_AUTO_ATTEMPTS and (not last or now - last >= RETRY_EVERY):
-            if get_billing(db, inv.clinic_id).payment_method_id:
-                att = charge_invoice(db, inv)
-                out["paid" if att.success else "failed"] += 1
-                if att.success:
-                    reactivate_if_clear(db, inv.clinic_id)
-                elif (inv.payment_attempts or 0) >= MAX_AUTO_ATTEMPTS:
-                    mark_lost(db, inv)
-                    out["lost"] = out.get("lost", 0) + 1
-                    continue
-                else:
-                    _dunning(db, inv, "retry")
+            att = charge_invoice(db, inv)
+            out["paid" if att.success else "failed"] += 1
+            if att.success:
+                reactivate_if_clear(db, inv.clinic_id)
+            elif (inv.payment_attempts or 0) >= MAX_AUTO_ATTEMPTS:
+                mark_lost(db, inv, now)
+                out["lost"] = out.get("lost", 0) + 1
+                continue
+            else:
+                _dunning(db, inv, "retry")
         if inv.status == "sent" and inv.due_date and inv.due_date < now:
             inv.status = "overdue"
             clinic = db.query(Clinic).filter(Clinic.id == inv.clinic_id).first()

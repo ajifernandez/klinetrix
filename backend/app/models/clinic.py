@@ -68,6 +68,7 @@ class Clinic(Base):
     suspended_at = Column(DateTime, nullable=True)
     suspension_reason = Column(Text, nullable=True)
     payment_failures = Column(Integer, default=0)
+    read_only_until = Column(DateTime, nullable=True)
 
     # Relationships
     users = relationship("User", back_populates="clinic")
