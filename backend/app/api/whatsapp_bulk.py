@@ -12,7 +12,7 @@ from app.models.consultation import Consultation, ConsultationStatus
 from app.models.extras import WhatsappBroadcast
 from app.models.user import User
 from app.services import reminder
-from app.services.billing import record_addon_usage
+from app.services.whatsapp_queue import broadcast_status, enqueue_message, sender_snapshot
 
 router = APIRouter()
 _perm = require_perm("consultations.manage")
@@ -88,7 +88,7 @@ class BulkSend(BaseModel):
     resend: bool = False   # also message those who already got a bulk message for this day
 
 
-@router.post("/whatsapp/bulk/send")
+@router.post("/whatsapp/bulk/send", status_code=status.HTTP_202_ACCEPTED)
 def send_bulk(p: BulkSend, user: User = Depends(_perm), _=_addon, db: Session = Depends(get_db)):
     rows = _query(db, user, p.day, p.shift, p.specialty, p.doctor_id)       # re-resolved server-side: the client cannot widen the audience
     if p.consultation_ids is not None:
@@ -101,7 +101,8 @@ def send_bulk(p: BulkSend, user: User = Depends(_perm), _=_addon, db: Session = 
     cfg = reminder.whatsapp_config(db, user.clinic_id)
     template = (p.template or cfg["template"]).strip()
     when = _when(p.day)
-    sent, failed, skipped = [], [], []
+    skipped = []
+    eligible = []
     for c in rows:
         name = c.patient.full_name if c.patient else "?"
         if not (c.patient and c.patient.phone):
@@ -110,22 +111,61 @@ def send_bulk(p: BulkSend, user: User = Depends(_perm), _=_addon, db: Session = 
         if c.whatsapp_last_sent_at and c.whatsapp_last_sent_at.date() == date.today() and not p.resend:
             skipped.append({"id": c.id, "patient": name, "reason": "Ya recibió un mensaje hoy"})
             continue
-        if reminder.send_whatsapp(c.clinic_id, c.patient.phone, reminder.render_message(template, c, when)):
-            c.whatsapp_last_sent_at = datetime.utcnow()
-            db.commit()
-            record_addon_usage(db, user.clinic_id, reminder.WHATSAPP_ADDON)      # metered: bundle + overage
-            sent.append({"id": c.id, "patient": name})
-        else:
-            failed.append({"id": c.id, "patient": name, "reason": "No se pudo enviar (WhatsApp desconectado o número sin WhatsApp)"})
-    parts = [x for x in (db.query(User).filter(User.id == p.doctor_id).first().full_name if p.doctor_id else None, p.specialty, SHIFT_LABEL[p.shift]) if x]
-    db.add(WhatsappBroadcast(clinic_id=user.clinic_id, user_id=user.id, user_name=user.full_name, day=p.day.isoformat(),
-                             filters=" · ".join(parts), total=len(rows), sent=len(sent), failed=len(failed), message=template))
+        eligible.append(c)
+    doctor_name = next((c.doctor.full_name for c in eligible if c.doctor), None) if p.doctor_id else None
+    parts = [x for x in (doctor_name, p.specialty, SHIFT_LABEL[p.shift]) if x]
+    broadcast = WhatsappBroadcast(
+        clinic_id=user.clinic_id,
+        user_id=user.id,
+        user_name=user.full_name,
+        day=p.day.isoformat(),
+        filters=" · ".join(parts),
+        total=len(rows),
+        queued=len(eligible),
+        skipped=len(skipped),
+        status="queued" if eligible else "completed",
+        sender_account=sender_snapshot(db, user.clinic_id),
+    )
+    db.add(broadcast)
+    db.flush()
+    for c in eligible:
+        enqueue_message(
+            db,
+            clinic_id=user.clinic_id,
+            phone=c.patient.phone,
+            message=reminder.render_message(template, c, when),
+            message_type="bulk",
+            requested_by_user_id=user.id,
+            consultation_id=c.id,
+            broadcast_id=broadcast.id,
+            dedupe_key=f"bulk:{broadcast.id}:{c.id}",
+        )
     db.commit()
-    return {"total": len(rows), "sent": len(sent), "failed": failed, "skipped": skipped}
+    return {
+        "id": broadcast.id,
+        "status": broadcast.status,
+        "total": len(rows),
+        "queued": len(eligible),
+        "sent": 0,
+        "failed_count": 0,
+        "failed": [],
+        "skipped_count": len(skipped),
+        "skipped": skipped,
+        "sender_account": broadcast.sender_account,
+    }
+
+
+@router.get("/whatsapp/bulk/jobs/{broadcast_id}")
+def get_bulk_job(broadcast_id: int, user: User = Depends(_perm), _=_addon, db: Session = Depends(get_db)):
+    result = broadcast_status(db, user.clinic_id, broadcast_id)
+    if not result:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Envío no encontrado")
+    return result
 
 
 @router.get("/whatsapp/bulk/history")
 def history(user: User = Depends(_perm), _=_addon, db: Session = Depends(get_db)):
     rows = clinic_scoped(db.query(WhatsappBroadcast), WhatsappBroadcast, user).order_by(WhatsappBroadcast.id.desc()).limit(30).all()
     return [{"id": r.id, "at": r.created_at.isoformat(), "by": r.user_name, "day": r.day, "filters": r.filters,
-             "total": r.total, "sent": r.sent, "failed": r.failed} for r in rows]
+             "total": r.total, "sent": r.sent, "failed": r.failed, "queued": r.queued, "skipped": r.skipped,
+             "status": r.status, "sender_account": r.sender_account} for r in rows]

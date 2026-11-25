@@ -1,4 +1,5 @@
 import os
+import asyncio
 from contextlib import asynccontextmanager
 from datetime import datetime
 
@@ -18,7 +19,9 @@ from app.models.consent import PatientConsent  # noqa: F401
 from app.models.plan import Plan, ClinicUsage, ClinicLimitOverride, Invoice  # noqa: F401
 from app.models.addon import Addon, ClinicAddon, AddonUsage, PlanChangeLog  # noqa: F401
 from app.models.clinic_ops import ClinicService, InsuranceCollection, InsuranceProvider, PatientInvoice, PatientInvoiceLine, PatientPackage, PrivateConsultationRate  # noqa: F401
-from app.models.extras import AgendaBlock, ImagingStudy, LabResult, WhatsappBroadcast  # noqa: F401
+from app.models.extras import (  # noqa: F401
+    AgendaBlock, ImagingStudy, LabResult, WhatsappBroadcast, WhatsappClinicAccount, WhatsappMessageJob,
+)
 from app.models.saas import ClinicBilling, ClinicDiscount, ClinicPlanOverride, InvoiceIssuer, InvoicePaymentAttempt  # noqa: F401
 from app.models.documents import ClinicalDocument, DocumentTemplate, SelfInvoice  # noqa: F401
 from app.db.migrate import ensure_columns
@@ -310,17 +313,23 @@ async def lifespan(app: FastAPI):
     _seed_clinic_defaults()
     _seed_commercial_demo()
     reminder_task = None
+    whatsapp_queue_task = None
     if os.getenv("REMINDERS_ENABLED", "1") == "1":
-        import asyncio
-
         from app.services.reminder_scheduler import loop as reminder_loop
 
         reminder_task = asyncio.create_task(reminder_loop())
+    if os.getenv("WHATSAPP_QUEUE_ENABLED", "1") == "1":
+        from app.services.whatsapp_queue import loop as whatsapp_queue_loop
+
+        whatsapp_queue_task = asyncio.create_task(whatsapp_queue_loop())
     print("Telemed backend started successfully")
     yield
     # Shutdown
-    if reminder_task:
-        reminder_task.cancel()
+    tasks = [task for task in (reminder_task, whatsapp_queue_task) if task]
+    for task in tasks:
+        task.cancel()
+    if tasks:
+        await asyncio.gather(*tasks, return_exceptions=True)
     print("Telemed backend shutting down")
 
 

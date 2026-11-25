@@ -60,6 +60,7 @@ class Consultation(Base):
     # Reminder bookkeeping (so the scheduler never double-sends)
     whatsapp_last_sent_at = Column(DateTime, nullable=True)  # last manual/bulk WhatsApp sent for this appointment
     remind_whatsapp = Column(Boolean, default=False)  # patient marked for WhatsApp reminders (add-on)
+    email_reminder_24h_sent_at = Column(DateTime, nullable=True)
     reminder_24h_sent_at = Column(DateTime, nullable=True)
     reminder_1h_sent_at = Column(DateTime, nullable=True)
 

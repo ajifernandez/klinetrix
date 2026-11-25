@@ -9,18 +9,21 @@ import BulkReminders from '@/components/whatsapp/BulkReminders'
 import { can, useSession } from '@/lib/session'
 
 type WhatsappConnection = {
-  state: 'not_linked' | 'connecting' | 'connected' | 'disconnected' | 'error'
+  state: 'not_linked' | 'connecting' | 'connected' | 'sleeping' | 'disconnected' | 'error'
   qr: string | null
   qrExpiresAt: string | null
   qrExpired: boolean
   error?: string | null
   connectedAt?: string | null
+  sender_name?: string | null
+  sender_phone_masked?: string | null
 }
 
 const CONNECTION_LABELS: Record<WhatsappConnection['state'], string> = {
   not_linked: 'Sin vincular',
   connecting: 'Vinculando',
   connected: 'Conectado',
+  sleeping: 'Vinculado (en pausa)',
   disconnected: 'Desconectado',
   error: 'Error de conexión',
 }
@@ -29,6 +32,7 @@ const CONNECTION_STYLES: Record<WhatsappConnection['state'], string> = {
   not_linked: 'bg-surface-100 text-surface-700',
   connecting: 'bg-warning-100 text-warning-800',
   connected: 'bg-success-100 text-success-800',
+  sleeping: 'bg-brand-100 text-brand-800',
   disconnected: 'bg-surface-100 text-surface-700',
   error: 'bg-danger-100 text-danger-800',
 }
@@ -77,10 +81,11 @@ export default function WhatsappAddonPage() {
     setMsg('Mensaje de prueba enviado.')
   })
   const connect = () => act.run(async () => {
+    const resuming = connection?.state === 'sleeping'
     const current = await api<WhatsappConnection>('/addons/whatsapp/connect', { method: 'POST' })
     setConnection(current)
     setConnectionError('')
-    setMsg('Solicitud de conexión enviada. Escanea el código QR con WhatsApp.')
+    setMsg(resuming ? 'Reanudando la sesión guardada en el servidor…' : 'Solicitud de conexión enviada. Escanea el código QR con WhatsApp.')
     await refreshConnection()
   })
   const disconnect = () => {
@@ -99,7 +104,7 @@ export default function WhatsappAddonPage() {
   const connectionStyle = connectionError
     ? CONNECTION_STYLES.error
     : connection ? CONNECTION_STYLES[connection.state] : CONNECTION_STYLES.connecting
-  const canConnect = !connection || ['not_linked', 'disconnected', 'error'].includes(connection.state) || connection.qrExpired
+  const canConnect = !connection || ['not_linked', 'sleeping', 'disconnected', 'error'].includes(connection.state) || connection.qrExpired
 
   return (
     <SidebarLayout title="Recordatorios por WhatsApp" subtitle="Add-on activo en tu clínica">
@@ -112,7 +117,7 @@ export default function WhatsappAddonPage() {
             <div className="flex flex-wrap items-start justify-between gap-4 mb-5">
               <div>
                 <h2 className="text-base font-semibold text-surface-900">WhatsApp de la clínica</h2>
-                <p className="text-sm text-surface-600 mt-1">Vincula el número que usará la clínica como remitente. El QR y la sesión son privados de esta clínica.</p>
+                <p className="text-sm text-surface-600 mt-1">Vincula el número que usará la clínica como remitente. El QR se puede escanear desde cualquier dispositivo; el envío y la sesión se gestionan en el servidor, sin depender del PC de recepción.</p>
               </div>
               <span className={`inline-flex items-center rounded-full px-3 py-1 text-sm font-medium ${connectionStyle}`}>
                 {connectionLabel}
@@ -124,7 +129,7 @@ export default function WhatsappAddonPage() {
 
             <div className="flex flex-wrap gap-3 mb-5">
               <Button onClick={connect} disabled={act.busy || !canConnect}>
-                {connection?.qrExpired ? 'Generar nuevo QR' : connection?.state === 'disconnected' ? 'Reconectar WhatsApp' : 'Vincular WhatsApp'}
+                {connection?.qrExpired ? 'Generar nuevo QR' : connection?.state === 'sleeping' ? 'Reanudar WhatsApp' : connection?.state === 'disconnected' ? 'Reconectar WhatsApp' : 'Vincular WhatsApp'}
               </Button>
               {connection && connection.state !== 'not_linked' && (
                 <Button variant="secondary" onClick={disconnect} disabled={act.busy}>Desconectar</Button>
@@ -150,7 +155,14 @@ export default function WhatsappAddonPage() {
             {connection?.state === 'connected' && (
               <Alert variant="success">
                 WhatsApp está conectado. Los mensajes de esta clínica se enviarán desde su número vinculado.
+                {(connection.sender_name || connection.sender_phone_masked) && <span className="block mt-1">Remitente: {[connection.sender_name, connection.sender_phone_masked].filter(Boolean).join(' · ')}</span>}
                 {connection.connectedAt && <span className="block text-xs mt-1">Conectado desde {new Date(connection.connectedAt).toLocaleString('es-ES')}.</span>}
+              </Alert>
+            )}
+            {connection?.state === 'sleeping' && (
+              <Alert variant="info">
+                La sesión está vinculada y guardada en el servidor; se reanudará al procesar un envío.
+                {(connection.sender_name || connection.sender_phone_masked) && <span className="block mt-1">Remitente: {[connection.sender_name, connection.sender_phone_masked].filter(Boolean).join(' · ')}</span>}
               </Alert>
             )}
           </Card>}

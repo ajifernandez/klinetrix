@@ -288,6 +288,14 @@ function crear({ log, timeoutMs, esperaIdMs = 30000, esperaPingMs = 15000, authD
     return id ? id._serialized : null;
   };
   motor.enviar = (id, texto) => c.sendMessage(id, texto);
+  motor.identidad = () => {
+    const info = c.info || {};
+    return {
+      phone: info.wid && info.wid.user ? String(info.wid.user) : '',
+      id: info.wid && info.wid._serialized ? String(info.wid._serialized) : '',
+      name: info.pushname ? String(info.pushname).slice(0, 100) : ''
+    };
+  };
 
   // Salud: getState() se evalua DENTRO de la pagina, asi que si esta colgada (el fallo de la
   // clinica: 'conectado' con la pagina muerta) no contesta y vence.

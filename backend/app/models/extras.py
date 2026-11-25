@@ -1,7 +1,7 @@
 """Add-on data: lab results, medical imaging, agenda blocks, and DPO processing register."""
 from datetime import datetime
 
-from sqlalchemy import Boolean, Column, DateTime, Float, ForeignKey, Integer, LargeBinary, String, Text
+from sqlalchemy import Boolean, Column, DateTime, Float, ForeignKey, Index, Integer, LargeBinary, String, Text, UniqueConstraint
 
 from app.db.session import Base
 
@@ -69,8 +69,58 @@ class WhatsappBroadcast(Base):
     total = Column(Integer, default=0)
     sent = Column(Integer, default=0)
     failed = Column(Integer, default=0)
+    queued = Column(Integer, default=0)
+    skipped = Column(Integer, default=0)
+    status = Column(String(20), nullable=False, default="completed")
+    sender_account = Column(String(80), nullable=True)
     message = Column(Text, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow, index=True)
+
+
+class WhatsappClinicAccount(Base):
+    """Current WhatsApp sender identity and a short lease for the clinic queue worker."""
+    __tablename__ = "whatsapp_clinic_accounts"
+    __table_args__ = (UniqueConstraint("clinic_id", name="uq_whatsapp_clinic_account"),)
+
+    id = Column(Integer, primary_key=True)
+    clinic_id = Column(Integer, ForeignKey("clinics.id", ondelete="CASCADE"), nullable=False, index=True)
+    sender_number_encrypted = Column(Text, nullable=True)
+    sender_name_encrypted = Column(Text, nullable=True)
+    state = Column(String(20), nullable=False, default="not_linked")
+    connected_at = Column(DateTime, nullable=True)
+    last_seen_at = Column(DateTime, nullable=True)
+    worker_lease_until = Column(DateTime, nullable=True, index=True)
+    worker_lease_token = Column(String(64), nullable=True)
+    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+    updated_at = Column(DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class WhatsappMessageJob(Base):
+    """Encrypted, durable outbound reminder; delivery is at-least-once across worker crashes."""
+    __tablename__ = "whatsapp_message_jobs"
+    __table_args__ = (
+        Index("ix_whatsapp_jobs_due", "status", "available_at"),
+        Index("ix_whatsapp_jobs_clinic_status", "clinic_id", "status"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    clinic_id = Column(Integer, ForeignKey("clinics.id", ondelete="CASCADE"), nullable=False, index=True)
+    broadcast_id = Column(Integer, ForeignKey("whatsapp_broadcasts.id", ondelete="SET NULL"), nullable=True, index=True)
+    consultation_id = Column(Integer, ForeignKey("consultations.id", ondelete="SET NULL"), nullable=True, index=True)
+    requested_by_user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    message_type = Column(String(24), nullable=False)
+    dedupe_key = Column(String(160), nullable=True, unique=True)
+    recipient_encrypted = Column(Text, nullable=True)
+    message_encrypted = Column(Text, nullable=True)
+    status = Column(String(20), nullable=False, default="queued", index=True)
+    attempts = Column(Integer, nullable=False, default=0)
+    max_attempts = Column(Integer, nullable=False, default=5)
+    available_at = Column(DateTime, nullable=False, default=datetime.utcnow, index=True)
+    locked_at = Column(DateTime, nullable=True)
+    sent_at = Column(DateTime, nullable=True)
+    last_error = Column(String(240), nullable=True)
+    created_at = Column(DateTime, nullable=False, default=datetime.utcnow, index=True)
+    updated_at = Column(DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
 
 
 class StatusIncident(Base):

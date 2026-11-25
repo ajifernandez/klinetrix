@@ -25,6 +25,7 @@ export default function BulkReminders() {
   const qs = new URLSearchParams({ day, shift, ...(specialty && { specialty }), ...(doctor && { doctor_id: doctor }) }).toString()
   const prev = useLoad<any>(`/addons/whatsapp/bulk/preview?${qs}`)
   const history = useLoad<any[]>('/addons/whatsapp/bulk/history')
+  const queueActivity = useLoad<any>('/addons/whatsapp/jobs?limit=20')
   const rows: any[] = prev.data?.recipients || []
   const doctors: any[] = prev.data?.doctors || []
   const visibleDoctors = specialty ? doctors.filter((d) => d.specialty === specialty) : doctors
@@ -34,6 +35,27 @@ export default function BulkReminders() {
     setPicked(new Set(rows.filter((r) => r.has_phone && !(r.last_sent && r.last_sent.slice(0, 10) === new Date().toISOString().slice(0, 10))).map((r) => r.id)))
     setResult(null)
   }, [prev.data]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!result?.id || result.status === 'completed') return
+    let active = true
+    const timer = setInterval(async () => {
+      try {
+        const status = await api<any>(`/addons/whatsapp/bulk/jobs/${result.id}`)
+        if (!active) return
+        setResult((current: any) => ({ ...current, ...status, skipped: current?.skipped || [] }))
+        history.reload()
+      } catch {
+        // Keep showing the last known state; the next poll can recover from a temporary API error.
+      }
+    }, 2000)
+    return () => { active = false; clearInterval(timer) }
+  }, [result?.id, result?.status])
+
+  useEffect(() => {
+    const timer = setInterval(() => { void queueActivity.reload() }, 5000)
+    return () => clearInterval(timer)
+  }, [queueActivity.reload])
 
   const text = template ?? prev.data?.template ?? ''
   const example = useMemo(() => {
@@ -58,7 +80,7 @@ export default function BulkReminders() {
   return (
     <Card>
       <h2 className="text-base font-semibold text-surface-900">Enviar recordatorio a un turno</h2>
-      <p className="text-sm text-surface-500 mb-4">Elige el día y el turno, y filtra por especialidad o por médico. Revisa quién lo recibirá y envía a todos de una vez.</p>
+      <p className="text-sm text-surface-500 mb-4">Elige el día y el turno, filtra por especialidad o médico y revisa destinatarios. Los envíos se procesan en el servidor aunque cierres esta página.</p>
 
       <div className="grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
         <Input label="Día de las citas" type="date" value={day} onChange={(e) => setDay(e.target.value)} />
@@ -110,7 +132,7 @@ export default function BulkReminders() {
           )}
 
           <div className="mt-4 flex flex-wrap items-center gap-4">
-            <Button onClick={send} disabled={act.busy || picked.size === 0}>{act.busy ? 'Enviando…' : `Enviar WhatsApp a ${picked.size} paciente${picked.size === 1 ? '' : 's'}`}</Button>
+            <Button onClick={send} disabled={act.busy || picked.size === 0}>{act.busy ? 'Encolando…' : `Encolar WhatsApp para ${picked.size} paciente${picked.size === 1 ? '' : 's'}`}</Button>
             <label className="flex items-center gap-2 text-xs text-surface-500"><input type="checkbox" checked={resend} onChange={(e) => setResend(e.target.checked)} />Reenviar también a quien ya recibió un mensaje hoy</label>
           </div>
           {act.error && <Alert variant="error" className="mt-3">{act.error}</Alert>}
@@ -119,22 +141,51 @@ export default function BulkReminders() {
 
       {result && (
         <div className="mt-4 space-y-2">
-          <Alert variant={result.sent === result.total ? 'success' : 'warning'}>
-            Enviados: <strong>{result.sent}</strong> de {result.total}.{result.failed.length > 0 && ` Fallidos: ${result.failed.length}.`}{result.skipped.length > 0 && ` Omitidos: ${result.skipped.length}.`}
+          <Alert variant={result.status === 'completed' && !result.failed_count ? 'success' : result.status === 'completed' ? 'warning' : 'info'}>
+            {result.status === 'completed' ? 'Envío terminado.' : `Estado: ${result.status === 'processing' ? 'enviando' : 'en cola'}.`}
+            {' '}Entregados: <strong>{result.sent}</strong> de {result.total - (result.skipped_count ?? result.skipped?.length ?? 0)}.
+            {result.queued > 0 && ` En cola: ${result.queued}.`}
+            {result.failed_count > 0 && ` Fallidos: ${result.failed_count}.`}
+            {(result.skipped_count ?? result.skipped?.length ?? 0) > 0 && ` Omitidos: ${result.skipped_count ?? result.skipped.length}.`}
           </Alert>
-          {[...result.failed, ...result.skipped].map((x: any) => <div key={x.id} className="text-xs text-surface-600">· {x.patient}: {x.reason}</div>)}
+          {[...(result.failed || []), ...(result.skipped || [])].map((x: any, i: number) => <div key={`${x.id}-${i}`} className="text-xs text-surface-600">· {x.patient}: {x.reason}</div>)}
+          {result.sender_account && <p className="text-xs text-surface-500">Remitente: {result.sender_account}</p>}
         </div>
       )}
 
       <div className="mt-8 pt-5 border-t border-surface-200">
         <h3 className="text-sm font-semibold text-surface-900 mb-2">Últimos envíos</h3>
-        <Table head={['Cuándo', 'Quién', 'Citas del día', 'Filtro', { label: 'Enviados', right: true }, { label: 'Fallidos', right: true }]}
+        <Table head={['Cuándo', 'Quién', 'Citas del día', 'Filtro', 'Estado', 'Remitente', { label: 'Entregados', right: true }, { label: 'En cola', right: true }, { label: 'Fallidos', right: true }]}
           empty={<p className="text-sm text-surface-500">Aún no has enviado ningún recordatorio por turno.</p>}>
           {(history.data || []).map((h) => (
             <Tr key={h.id}><Td className="whitespace-nowrap text-xs">{fmtDateTime(h.at)}</Td><Td>{h.by}</Td><Td>{h.day.split('-').reverse().join('/')}</Td><Td className="text-xs">{h.filters}</Td>
-              <Td right>{h.sent}/{h.total}</Td><Td right>{h.failed || '—'}</Td></Tr>
+              <Td>{h.status === 'completed' ? 'Terminado' : h.status === 'processing' ? 'Enviando' : 'En cola'}</Td><Td className="text-xs">{h.sender_account || '—'}</Td>
+              <Td right>{h.sent}/{Math.max(0, h.total - (h.skipped || 0))}</Td><Td right>{h.queued || '—'}</Td><Td right>{h.failed || '—'}</Td></Tr>
           ))}
         </Table>
+      </div>
+
+      <div className="mt-8 pt-5 border-t border-surface-200">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+          <h3 className="text-sm font-semibold text-surface-900">Actividad reciente del servidor</h3>
+          <span className="text-xs text-surface-500">En cola: {queueActivity.data?.counts?.queued ?? 0} · Enviando: {queueActivity.data?.counts?.processing ?? 0} · Fallidos históricos: {queueActivity.data?.counts?.failed ?? 0}</span>
+        </div>
+        {queueActivity.error ? <Alert variant="warning">No se pudo cargar la actividad de la cola.</Alert> : (
+          <Table head={['Fecha', 'Paciente', 'Tipo', 'Solicitó', 'Estado', { label: 'Intentos', right: true }, 'Detalle']} empty={<p className="text-sm text-surface-500">Aún no hay trabajos de WhatsApp.</p>}>
+            {(queueActivity.data?.jobs || []).map((job: any) => (
+              <Tr key={job.id}>
+                <Td className="whitespace-nowrap text-xs">{fmtDateTime(job.created_at)}</Td>
+                <Td>{job.patient}<div className="text-xs text-surface-500">{job.appointment_at ? fmtDateTime(job.appointment_at) : ''}</div></Td>
+                <Td className="text-xs">{job.type === 'auto_24h' ? 'Automático · 24 h' : job.type === 'auto_1h' ? 'Automático · 1 h' : job.type === 'bulk' ? 'Por turno' : 'Individual'}</Td>
+                <Td>{job.requested_by}</Td>
+                <Td>{job.status === 'sent' ? 'Entregado' : job.status === 'failed' ? 'Fallido' : job.status === 'processing' ? 'Enviando' : 'En cola'}</Td>
+                <Td right>{job.attempts}/{job.max_attempts}</Td>
+                <Td className="text-xs text-danger-700">{job.last_error || (job.sent_at ? `Entregado ${fmtDateTime(job.sent_at)}` : '—')}</Td>
+              </Tr>
+            ))}
+          </Table>
+        )}
+        {queueActivity.data?.sender_account && <p className="mt-2 text-xs text-surface-500">Remitente activo: {queueActivity.data.sender_account}</p>}
       </div>
     </Card>
   )
