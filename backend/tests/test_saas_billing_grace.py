@@ -125,6 +125,27 @@ def test_read_only_middleware_blocks_mutations_and_expires_to_suspension(client,
     assert clinic.status == "suspended"
 
 
+def test_read_only_middleware_ignores_path_in_host_header(client, db_session):
+    clinic = Clinic(
+        name="Host Header Test",
+        status="active",
+        read_only_until=datetime.utcnow() + timedelta(hours=12),
+    )
+    db_session.add(clinic)
+    db_session.commit()
+
+    response = client.post(
+        "/api/v1/not-a-real-clinical-write",
+        headers={
+            "X-Clinic-Id": str(clinic.id),
+            "Host": "example.test/api/v1/clinic/subscription",
+        },
+    )
+
+    assert response.status_code == 403
+    assert response.json()["access_mode"] == "read_only"
+
+
 def test_read_only_grace_can_be_cleared_after_all_invoices_are_paid(db_session):
     clinic = Clinic(
         name="Recovered Clinic",

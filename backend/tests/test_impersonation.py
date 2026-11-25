@@ -356,6 +356,7 @@ class TestImpersonationAPI:
 
     def test_successful_impersonation_returns_token(self, client, db_session, superadmin_auth_headers):
         """Successful impersonation returns an access token and metadata."""
+        db_session.add(Clinic(id=1, name="Test Clinic", is_active=True))
         target = User(
             email="doctor@test.com",
             hashed_password="hashed",
@@ -373,9 +374,9 @@ class TestImpersonationAPI:
                 "target_user_id": target.id,
                 "reason": "Debug issue",
             },
-            headers=superadmin_auth_headers,
+            headers={**superadmin_auth_headers, "X-Workstation-ID": "impersonation-test-workstation-0001"},
         )
-        assert resp.status_code == 200
+        assert resp.status_code == 200, resp.text
         data = resp.json()
         assert "access_token" in data
         assert data["target_user_id"] == target.id
@@ -645,9 +646,9 @@ class TestClinicImpersonationAPI:
                 "clinic_id": clinic.id,
                 "reason": "Customer support",
             },
-            headers=superadmin_auth_headers,
+            headers={**superadmin_auth_headers, "X-Workstation-ID": "impersonation-test-workstation-0001"},
         )
-        assert resp.status_code == 200
+        assert resp.status_code == 200, resp.text
         data = resp.json()
         assert "access_token" in data
         assert data["target_user_email"] == "admin@testclinic.com"
@@ -671,9 +672,9 @@ class TestClinicImpersonationAPI:
         resp = client.post(
             "/api/v1/impersonation/impersonate-clinic",
             json={"clinic_id": clinic.id},
-            headers=superadmin_auth_headers,
+            headers={**superadmin_auth_headers, "X-Workstation-ID": "impersonation-test-workstation-0001"},
         )
-        assert resp.status_code == 200
+        assert resp.status_code == 200, resp.text
         data = resp.json()
         assert data["target_user_email"] == "doctor@testclinic.com"
 

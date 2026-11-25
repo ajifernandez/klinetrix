@@ -260,7 +260,7 @@ def stop_impersonation(
     """Stop the current impersonation session. Must be called while impersonating."""
     # Check if the current user is being impersonated
     # We need to get the impersonation session from the token
-    from jose import JWTError, jwt
+    import jwt
     from app.core.config import get_settings
 
     settings = get_settings()
@@ -305,7 +305,7 @@ def stop_impersonation(
 
         return {"message": "Impersonation stopped", "target_user_email": current_user.email}
 
-    except JWTError:
+    except jwt.InvalidTokenError:
         raise HTTPException(status_code=401, detail="Invalid token")
 
 

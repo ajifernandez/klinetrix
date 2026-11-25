@@ -3,7 +3,7 @@ import os
 from datetime import datetime, timedelta
 
 import pytest
-from jose import jwt
+import jwt
 
 from app.core.security import (
     create_access_token,

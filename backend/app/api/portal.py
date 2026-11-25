@@ -3,9 +3,9 @@ patient's own appointments, prescriptions, documents and invoices, plus cancelli
 import os
 from datetime import datetime, timedelta
 
+import jwt
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from fastapi.security import OAuth2PasswordBearer
-from jose import JWTError, jwt
 from pydantic import BaseModel, EmailStr
 from sqlalchemy.orm import Session
 
@@ -38,7 +38,7 @@ def _token(sub: int, kind: str, minutes: int) -> str:
 def current_patient(token: str = Depends(bearer), db: Session = Depends(get_db)) -> Patient:
     try:
         payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
-    except JWTError:
+    except jwt.InvalidTokenError:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail="Invalid session")
     if payload.get("type") != "patient":
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail="Invalid session")
@@ -78,7 +78,7 @@ class VerifyBody(BaseModel):
 def verify(body: VerifyBody, db: Session = Depends(get_db)):
     try:
         payload = jwt.decode(body.token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
-    except JWTError:
+    except jwt.InvalidTokenError:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Enlace caducado o no válido")
     if payload.get("type") != "portal_link":
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Enlace caducado o no válido")
