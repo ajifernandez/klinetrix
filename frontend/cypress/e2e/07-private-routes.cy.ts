@@ -74,6 +74,7 @@ describe('07 · Redirección de rutas privadas', () => {
       else if (request.url.includes('/billing/my-plan')) request.reply({ statusCode: 200, body: { plan_name: 'Professional' } })
       else request.reply({ statusCode: 200, body: [] })
     })
+    cy.intercept('POST', '**/api/v1/auth/workstations/heartbeat', { statusCode: 200, body: { ok: true } })
     cy.visit('/admin', {
       onBeforeLoad(win) {
         win.localStorage.setItem('access_token', 'cypress-session-token')
@@ -83,12 +84,12 @@ describe('07 · Redirección de rutas privadas', () => {
     cy.wait('@getSession')
     cy.wait('@getSession')
     cy.contains('button[aria-controls]', 'Clínica').should('have.attr', 'aria-expanded', 'false')
-    cy.contains('button[aria-controls]', 'Clínica').click({ force: true })
+    cy.contains('button[aria-controls]', 'Clínica').click()
     cy.contains('button[aria-controls]', 'Clínica').should('have.attr', 'aria-expanded', 'true')
     cy.contains('a[href="/admin/settings"]', 'Datos de la clínica').should('be.visible')
 
     cy.contains('button[aria-controls]', 'Datos y herramientas').should('have.attr', 'aria-expanded', 'false')
-    cy.contains('button[aria-controls]', 'Datos y herramientas').click({ force: true })
+    cy.contains('button[aria-controls]', 'Datos y herramientas').click()
     cy.contains('button[aria-controls]', 'Clínica').should('have.attr', 'aria-expanded', 'false')
     cy.contains('a[href="/admin/import"]', 'Importar datos (CSV)').should('be.visible')
     cy.get('aside nav').should(($nav) => {
