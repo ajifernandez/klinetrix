@@ -10,10 +10,10 @@ import os
 import urllib.request
 from datetime import datetime, timedelta
 
+from sqlalchemy import and_, or_
 from sqlalchemy.orm import Session
 
 from app.core.permissions import clinic_has_addon
-from app.services.billing import record_addon_usage
 from app.models.addon import ClinicAddon
 from app.models.consultation import Consultation, ConsultationStatus
 from app.services.email import get_email_service
@@ -118,26 +118,34 @@ def whatsapp_service_request(
         raise WhatsAppServiceError("Respuesta inválida del servicio de WhatsApp", 502) from exc
 
 
-def send_whatsapp(clinic_id: int, phone: str, text: str) -> bool:
-    """Send via the clinic's internal session only; no legacy URL fallback."""
+def send_whatsapp_result(clinic_id: int, phone: str, text: str) -> dict:
+    """Send through the internal tenant manager and preserve delivery diagnostics."""
     if not phone:
-        return False
+        return {"ok": False, "error": "El paciente no tiene teléfono.", "status_code": 422}
     digits = "".join(ch for ch in phone if ch.isdigit())
     if len(digits) == 9:  # Spanish national number -> international
         digits = "34" + digits
     try:
-        return whatsapp_service_request(
+        response = whatsapp_service_request(
             clinic_id,
             "send",
             payload={"telefono": digits, "texto": text},
-            timeout=8,
-        ).get("ok") is True
-    except WhatsAppServiceError:
-        return False  # WhatsApp is best-effort; never break the reminder loop
+            timeout=120,
+        )
+        if response.get("ok") is True:
+            return {"ok": True, "sender": response.get("sender")}
+        return {"ok": False, "error": "WhatsApp no confirmó el envío.", "status_code": 502}
+    except WhatsAppServiceError as exc:
+        return {"ok": False, "error": str(exc), "status_code": exc.status_code}
+
+
+def send_whatsapp(clinic_id: int, phone: str, text: str) -> bool:
+    """Compatibility wrapper for callers that only need a success flag."""
+    return send_whatsapp_result(clinic_id, phone, text).get("ok") is True
 
 
 def send_reminder_24h(db: Session) -> int:
-    """Email (all clinics) + WhatsApp (add-on clinics) for consultations in the next 24h."""
+    """Send email once and enqueue opted-in WhatsApp reminders for the next 24h."""
     now = datetime.utcnow()
     rows = (
         db.query(Consultation)
@@ -145,7 +153,10 @@ def send_reminder_24h(db: Session) -> int:
             Consultation.scheduled_at > now,
             Consultation.scheduled_at <= now + timedelta(hours=24),
             Consultation.status.in_(ACTIVE),
-            Consultation.reminder_24h_sent_at.is_(None),
+            or_(
+                Consultation.email_reminder_24h_sent_at.is_(None),
+                and_(Consultation.remind_whatsapp.is_(True), Consultation.reminder_24h_sent_at.is_(None)),
+            ),
         )
         .all()
     )
@@ -155,27 +166,50 @@ def send_reminder_24h(db: Session) -> int:
         patient = c.patient
         if not patient:
             continue
-        # booked less than 24h ahead: the 1h reminder is enough
-        if c.created_at and (c.scheduled_at - c.created_at) < timedelta(hours=24):
+        did_work = False
+        # A booking made less than 24h ahead gets the 1h WhatsApp reminder only.
+        booked_late = bool(c.created_at and (c.scheduled_at - c.created_at) < timedelta(hours=24))
+        if c.email_reminder_24h_sent_at is None and booked_late:
+            c.email_reminder_24h_sent_at = now
             c.reminder_24h_sent_at = now
+            count += 1
             continue
-        if patient.email and hasattr(email_service, "send_reminder_24h"):
+        if c.email_reminder_24h_sent_at is None and patient.email and hasattr(email_service, "send_reminder_24h"):
             try:
                 email_service.send_reminder_24h(to_email=patient.email, full_name=patient.full_name, consultation=c)
             except Exception as exc:  # noqa: BLE001
                 print(f"Reminder email failed for consultation {c.id}: {exc}")
+        if c.email_reminder_24h_sent_at is None:
+            c.email_reminder_24h_sent_at = now
+            did_work = True
         if c.remind_whatsapp and clinic_has_addon(db, c.clinic_id, WHATSAPP_ADDON):
-            cfg = whatsapp_config(db, c.clinic_id)
-            if send_whatsapp(c.clinic_id, patient.phone, render_message(cfg["template"], c, "mañana")):
-                record_addon_usage(db, c.clinic_id, WHATSAPP_ADDON)  # metered: bundle + overage
-        c.reminder_24h_sent_at = now
-        count += 1
+            if patient.phone:
+                from app.services.whatsapp_queue import enqueue_message
+
+                cfg = whatsapp_config(db, c.clinic_id)
+                _, created = enqueue_message(
+                    db,
+                    clinic_id=c.clinic_id,
+                    phone=patient.phone,
+                    message=render_message(cfg["template"], c, "mañana"),
+                    message_type="auto_24h",
+                    consultation_id=c.id,
+                    dedupe_key=f"auto24:{c.id}",
+                )
+                did_work = did_work or created
+            else:
+                c.reminder_24h_sent_at = now
+                did_work = True
+        else:
+            c.reminder_24h_sent_at = now
+            did_work = True
+        count += int(did_work)
     db.commit()
     return count
 
 
 def send_reminder_1h(db: Session) -> int:
-    """WhatsApp-only urgent reminder (add-on clinics)."""
+    """Queue the urgent WhatsApp reminder; the sent timestamp is set on delivery."""
     now = datetime.utcnow()
     rows = (
         db.query(Consultation)
@@ -189,13 +223,25 @@ def send_reminder_1h(db: Session) -> int:
     )
     count = 0
     for c in rows:
-        if not (c.patient and c.remind_whatsapp and clinic_has_addon(db, c.clinic_id, WHATSAPP_ADDON)):
+        if not c.patient or not c.remind_whatsapp or not clinic_has_addon(db, c.clinic_id, WHATSAPP_ADDON):
+            c.reminder_1h_sent_at = now
+            continue
+        if not c.patient.phone:
+            c.reminder_1h_sent_at = now
             continue
         cfg = whatsapp_config(db, c.clinic_id)
-        if send_whatsapp(c.clinic_id, c.patient.phone, "⚠️ " + render_message(cfg["template"], c, "en 1 hora")):
-            record_addon_usage(db, c.clinic_id, WHATSAPP_ADDON)
-            c.reminder_1h_sent_at = now
-            count += 1
+        from app.services.whatsapp_queue import enqueue_message
+
+        _, created = enqueue_message(
+            db,
+            clinic_id=c.clinic_id,
+            phone=c.patient.phone,
+            message="⚠️ " + render_message(cfg["template"], c, "en 1 hora"),
+            message_type="auto_1h",
+            consultation_id=c.id,
+            dedupe_key=f"auto1h:{c.id}",
+        )
+        count += int(created)
     db.commit()
     return count
 

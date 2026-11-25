@@ -1,9 +1,11 @@
 """Multi-tenant isolation, role permissions, add-ons, SaaS billing and clinic invoicing."""
 import json
+import secrets
 from datetime import datetime, timedelta
 from decimal import Decimal
 
 import pytest
+from sqlalchemy.orm import object_session
 
 from app.core.security import create_access_token
 from app.models.addon import Addon, ClinicAddon
@@ -29,7 +31,15 @@ def mk_user(db, email, role, clinic, **kw):
 
 
 def H(u):
-    return {"Authorization": f"Bearer {create_access_token({'sub': str(u.id)})}"}
+    claims = {"sub": str(u.id)}
+    db = object_session(u)
+    if u.clinic_id and db:
+        from app.services.workstation_sessions import reserve_workstation_session
+
+        workstation = reserve_workstation_session(db, u, secrets.token_hex(16))
+        claims["workstation_session"] = workstation.session_key
+        db.commit()
+    return {"Authorization": f"Bearer {create_access_token(claims)}"}
 
 
 @pytest.fixture()
@@ -41,6 +51,8 @@ def world(db_session):
     db.flush()
     a = Clinic(name="A", slug="a", plan_id=plan.id, status="active", invoice_prefix="A")
     b = Clinic(name="B", slug="b", plan_id=plan.id, status="active")
+    a.billable_workstations = 1000
+    b.billable_workstations = 1000
     db.add_all([a, b])
     db.commit()
     w = {"db": db, "plan": plan, "a": a, "b": b}
@@ -138,7 +150,7 @@ def test_public_booking_dedupes_patient_and_sets_clinic(client, world):
 
 def test_role_permissions(client, world):
     g = lambda path, u: client.get("/api/v1" + path, headers=H(u)).status_code  # noqa: E731
-    assert g("/clinic/invoices", world["recep_a"]) == 200
+    assert g("/clinic/invoices", world["recep_a"]) == 403
     assert g("/clinic/settlements", world["recep_a"]) == 403
     assert g("/clinic/settlements", world["owner_a"]) == 200
     assert g("/clinic/invoices", world["doc_a"]) == 403
@@ -193,7 +205,12 @@ def test_whatsapp_session_management_uses_only_the_authenticated_clinic(client, 
 
     monkeypatch.setattr(reminder, "whatsapp_service_request", call_service, raising=False)
     sent = []
-    monkeypatch.setattr(reminder, "send_whatsapp", lambda clinic_id, phone, text: sent.append((clinic_id, phone, text)) or True)
+
+    def fake_send(clinic_id, phone, text):
+        sent.append((clinic_id, phone, text))
+        return {"ok": True, "sender": {"phone": "34612345678", "name": "Clínica Demo"}}
+
+    monkeypatch.setattr(reminder, "send_whatsapp_result", fake_send)
     r = client.post(f"{base}/connect?clinic_id={world['b'].id}", headers=H(world["owner_a"]))
     assert r.status_code == 200 and r.json()["clinicId"] == world["a"].id
     status_a = client.get(f"{base}/status?clinic_id={world['b'].id}", headers=H(world["owner_a"]))
@@ -207,7 +224,11 @@ def test_whatsapp_session_management_uses_only_the_authenticated_clinic(client, 
 
     consultation = make_consultation(world)
     manual = client.post(f"{base}/send/{consultation.id}", headers=H(world["owner_a"]))
-    assert manual.status_code == 200 and sent[0][0] == world["a"].id
+    assert manual.status_code == 202 and sent == []
+    from app.services.whatsapp_queue import process_queue_once
+
+    assert process_queue_once(db, send_fn=fake_send) == 1
+    assert sent[0][0] == world["a"].id
     assert sent[0][1] == world["pat_a"].phone
     assert client.post(f"{base}/send/{consultation.id}", headers=H(world["owner_b"])).status_code == 404
 
@@ -228,7 +249,7 @@ def test_whatsapp_sender_uses_only_the_internal_tenant_endpoint(monkeypatch):
 
     def successful_request(request, timeout):
         requests.append(request)
-        assert timeout == 8
+        assert timeout == 120
         return Response()
 
     monkeypatch.setattr(reminder.urllib.request, "urlopen", successful_request)
@@ -458,17 +479,17 @@ def test_invoice_split_between_insurer_and_patient_and_settlement(client, world,
     db.commit()
     c = make_consultation(world, "60")
 
-    r = client.post(f"/api/v1/clinic/invoices/from-consultation/{c.id}", headers=H(world["recep_a"]))
+    r = client.post(f"/api/v1/clinic/invoices/from-consultation/{c.id}", headers=H(world["owner_a"]))
     assert r.status_code == 201, r.text
     invs = {i["payer_type"]: i for i in r.json()}
     assert invs["insurer"]["total"] == 48.0 and invs["patient"]["total"] == 12.0
     assert invs["patient"]["number"].startswith("A-") and invs["patient"]["number"].endswith("0002")
     # cannot double-invoice
-    assert client.post(f"/api/v1/clinic/invoices/from-consultation/{c.id}", headers=H(world["recep_a"])).status_code == 409
+    assert client.post(f"/api/v1/clinic/invoices/from-consultation/{c.id}", headers=H(world["owner_a"])).status_code == 409
 
     # collect the patient's copay in cash -> feeds the doctor's earnings
     pay = client.post(f"/api/v1/clinic/invoices/{invs['patient']['id']}/pay", json={"method": "cash"},
-                      headers=H(world["recep_a"]))
+                      headers=H(world["owner_a"]))
     assert pay.json()["status"] == "paid"
     p = db.query(Payment).filter(Payment.consultation_id == c.id).first()
     assert p.status == "completed" and float(p.amount) == 12.0 and p.method == "cash"
@@ -516,8 +537,18 @@ def test_whatsapp_reminders_only_for_addon_clinics(world, db_session, monkeypatc
                         remind_whatsapp=False, created_at=datetime.utcnow() - timedelta(days=3)))
     db.commit()
     sent = []
-    monkeypatch.setattr(reminder, "send_whatsapp", lambda url, phone, text: sent.append((url, phone, text)) or True)
+
+    def fake_send(clinic_id, phone, text):
+        sent.append((clinic_id, phone, text))
+        return {"ok": True, "sender": {"phone": "34612345678", "name": "Clínica Demo"}}
+
+    monkeypatch.setattr(reminder, "send_whatsapp_result", fake_send)
     assert reminder.send_reminder_24h(db) == 3
+    assert sent == []  # scheduler only enqueues; the worker performs network requests
+    from app.models.extras import WhatsappMessageJob
+    assert db.query(WhatsappMessageJob).count() == 1
+    from app.services.whatsapp_queue import process_queue_once
+    assert process_queue_once(db, send_fn=fake_send) == 1
     assert [s[1] for s in sent] == ["600000001"]            # only clinic A has the add-on
     assert sent[0][0] == world["a"].id                       # sender session is selected by clinic
     assert "Ana A" in sent[0][2]

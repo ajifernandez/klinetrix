@@ -70,7 +70,9 @@ def addon_units_used(clinic_id: int, code: str, month: str, db: Session) -> int:
     return row.units if row else 0
 
 
-def record_addon_usage(db: Session, clinic_id: int | None, code: str, units: int = 1) -> None:
+def record_addon_usage(
+    db: Session, clinic_id: int | None, code: str, units: int = 1, *, commit: bool = True
+) -> None:
     """Meter consumption of a usage-priced add-on (WhatsApp messages, video minutes...)."""
     from app.models.addon import AddonUsage
 
@@ -83,7 +85,8 @@ def record_addon_usage(db: Session, clinic_id: int | None, code: str, units: int
         row = AddonUsage(clinic_id=clinic_id, addon_code=code, month=month, units=0)
         db.add(row)
     row.units = (row.units or 0) + units
-    db.commit()
+    if commit:
+        db.commit()
 
 
 def addon_charges(clinic_id: int, admins: int, db: Session, month: str | None = None) -> tuple[Decimal, list[dict]]:

@@ -2,16 +2,21 @@
 clinics the superadmin enabled can use them."""
 import json
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
+from sqlalchemy import and_, func
 from sqlalchemy.orm import Session
 
 from app.core.permissions import require_addon, require_perm
 from app.db.session import get_db
 from app.models.addon import ClinicAddon
 from app.models.consultation import Consultation
-from app.models.user import User
+from app.models.extras import WhatsappBroadcast, WhatsappClinicAccount, WhatsappMessageJob
+from app.models.user import Patient, User
 from app.services import reminder
+from app.services.whatsapp_queue import (
+    enqueue_message, sender_account_payload, sender_snapshot, sync_sender_account,
+)
 
 router = APIRouter()
 _manage = require_perm("settings.manage")
@@ -50,12 +55,14 @@ def get_whatsapp(user: User = Depends(require_addon(reminder.WHATSAPP_ADDON)), d
     from app.services.billing import addon_units_used
 
     addon = db.query(Addon).filter(Addon.code == reminder.WHATSAPP_ADDON).first()
+    account = db.query(WhatsappClinicAccount).filter_by(clinic_id=user.clinic_id).first()
     return {
         "messages_this_month": addon_units_used(user.clinic_id, reminder.WHATSAPP_ADDON, _dt.utcnow().strftime("%Y-%m"), db),
         "included_messages": addon.included_units if addon else 0,
         "extra_message_price": float(addon.unit_price or 0) if addon else 0,
         "template": cfg["template"], "reminders_sent_24h": upcoming,
         "placeholders": ["{nombre}", "{especialidad}", "{cuando}", "{hora}", "{fecha}", "{enlace}"],
+        "whatsapp_account": sender_account_payload(account),
     }
 
 
@@ -74,7 +81,7 @@ def set_whatsapp(
     return {"detail": "saved"}
 
 
-@router.post("/whatsapp/send/{consultation_id}")
+@router.post("/whatsapp/send/{consultation_id}", status_code=status.HTTP_202_ACCEPTED)
 def send_now(
     consultation_id: int, user: User = Depends(require_addon(reminder.WHATSAPP_ADDON)), db: Session = Depends(get_db),
 ):
@@ -86,14 +93,36 @@ def send_now(
         raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Not authorized")
     if not (c.patient and c.patient.phone):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="El paciente no tiene teléfono")
-    cfg = reminder.whatsapp_config(db, c.clinic_id)
-    when = "hoy" if c.scheduled_at.date() == __import__("datetime").date.today() else f"el {c.scheduled_at:%d/%m}"
-    if not reminder.send_whatsapp(c.clinic_id, c.patient.phone, reminder.render_message(cfg["template"], c, when)):
-        raise HTTPException(status.HTTP_502_BAD_GATEWAY, detail="No se pudo enviar el WhatsApp")
-    from app.services.billing import record_addon_usage
+    from datetime import date
 
-    record_addon_usage(db, c.clinic_id, reminder.WHATSAPP_ADDON)
-    return {"sent": True}
+    cfg = reminder.whatsapp_config(db, c.clinic_id)
+    when = "hoy" if c.scheduled_at.date() == date.today() else f"el {c.scheduled_at:%d/%m}"
+    broadcast = WhatsappBroadcast(
+        clinic_id=c.clinic_id,
+        user_id=user.id,
+        user_name=user.full_name,
+        day=c.scheduled_at.date().isoformat(),
+        filters="Envío individual",
+        total=1,
+        queued=1,
+        status="queued",
+        sender_account=sender_snapshot(db, c.clinic_id),
+    )
+    db.add(broadcast)
+    db.flush()
+    job, _ = enqueue_message(
+        db,
+        clinic_id=c.clinic_id,
+        phone=c.patient.phone,
+        message=reminder.render_message(cfg["template"], c, when),
+        message_type="manual",
+        requested_by_user_id=user.id,
+        consultation_id=c.id,
+        broadcast_id=broadcast.id,
+        dedupe_key=f"manual:{broadcast.id}:{c.id}",
+    )
+    db.commit()
+    return {"queued": True, "broadcast_id": broadcast.id, "message_id": job.id}
 
 
 @router.post("/whatsapp/test")
@@ -103,10 +132,67 @@ def test_whatsapp(
 ):
     if user.clinic_id is None:
         raise HTTPException(status.HTTP_403_FORBIDDEN, detail="El usuario no pertenece a una clínica")
-    ok = reminder.send_whatsapp(user.clinic_id, payload.phone, "✅ Mensaje de prueba de Telemed (recordatorios WhatsApp).")
-    if not ok:
-        raise HTTPException(status.HTTP_502_BAD_GATEWAY, detail="No se pudo enviar: comprueba que WhatsApp esté conectado")
+    result = reminder.send_whatsapp_result(user.clinic_id, payload.phone, "✅ Mensaje de prueba de Telemed (recordatorios WhatsApp).")
+    if not result.get("ok"):
+        raise HTTPException(result.get("status_code", status.HTTP_502_BAD_GATEWAY), detail=result.get("error"))
+    sync_sender_account(db, user.clinic_id, "connected", result.get("sender"))
+    db.commit()
     return {"sent": True}
+
+
+@router.get("/whatsapp/jobs")
+def whatsapp_jobs(
+    limit: int = Query(20, ge=1, le=100),
+    user: User = Depends(require_addon(reminder.WHATSAPP_ADDON)),
+    _: User = Depends(require_perm("consultations.manage")),
+    db: Session = Depends(get_db),
+):
+    """Recent tenant-scoped job status without returning recipient numbers or message content."""
+    counts = dict(
+        db.query(WhatsappMessageJob.status, func.count(WhatsappMessageJob.id))
+        .filter(WhatsappMessageJob.clinic_id == user.clinic_id)
+        .group_by(WhatsappMessageJob.status)
+        .all()
+    )
+    rows = (
+        db.query(WhatsappMessageJob, Consultation, Patient, User)
+        .outerjoin(Consultation, and_(
+            Consultation.id == WhatsappMessageJob.consultation_id,
+            Consultation.clinic_id == WhatsappMessageJob.clinic_id,
+        ))
+        .outerjoin(Patient, and_(
+            Patient.id == Consultation.patient_id,
+            Patient.clinic_id == WhatsappMessageJob.clinic_id,
+        ))
+        .outerjoin(User, and_(
+            User.id == WhatsappMessageJob.requested_by_user_id,
+            User.clinic_id == WhatsappMessageJob.clinic_id,
+        ))
+        .filter(WhatsappMessageJob.clinic_id == user.clinic_id)
+        .order_by(WhatsappMessageJob.created_at.desc(), WhatsappMessageJob.id.desc())
+        .limit(limit)
+        .all()
+    )
+    return {
+        "counts": {"queued": counts.get("queued", 0), "processing": counts.get("processing", 0), "sent": counts.get("sent", 0), "failed": counts.get("failed", 0)},
+        "sender_account": sender_snapshot(db, user.clinic_id),
+        "jobs": [
+            {
+                "id": job.id,
+                "type": job.message_type,
+                "status": job.status,
+                "patient": patient.full_name if patient else "Paciente",
+                "appointment_at": consultation.scheduled_at.isoformat() if consultation and consultation.scheduled_at else None,
+                "requested_by": requester.full_name if requester else "Sistema",
+                "attempts": job.attempts,
+                "max_attempts": job.max_attempts,
+                "sent_at": job.sent_at.isoformat() if job.sent_at else None,
+                "last_error": job.last_error,
+                "created_at": job.created_at.isoformat() if job.created_at else None,
+            }
+            for job, consultation, patient, requester in rows
+        ],
+    }
 
 
 def _whatsapp_request(user: User, operation: str, method: str | None = None):
@@ -120,23 +206,57 @@ def _whatsapp_request(user: User, operation: str, method: str | None = None):
 
 @router.post("/whatsapp/connect")
 def connect_whatsapp(
-    user: User = Depends(require_addon(reminder.WHATSAPP_ADDON)), _: User = Depends(_manage),
+    user: User = Depends(require_addon(reminder.WHATSAPP_ADDON)), _: User = Depends(_manage), db: Session = Depends(get_db),
 ):
     """Start or resume the WhatsApp session belonging to the authenticated clinic."""
-    return _whatsapp_request(user, "connect", "POST")
+    result = _whatsapp_request(user, "connect", "POST")
+    account = sync_sender_account(
+        db, user.clinic_id, result.get("state", "connecting"), result.get("sender"), result.get("connectedAt")
+    )
+    db.commit()
+    result.pop("sender", None)
+    result.update(sender_account_payload(account))
+    return result
 
 
 @router.get("/whatsapp/status")
 def whatsapp_status(
-    user: User = Depends(require_addon(reminder.WHATSAPP_ADDON)), _: User = Depends(_manage),
+    user: User = Depends(require_addon(reminder.WHATSAPP_ADDON)), _: User = Depends(_manage), db: Session = Depends(get_db),
 ):
     """Return only this clinic's current status and QR, if one is active."""
-    return _whatsapp_request(user, "status", "GET")
+    result = _whatsapp_request(user, "status", "GET")
+    account = sync_sender_account(
+        db, user.clinic_id, result.get("state", "not_linked"), result.get("sender"), result.get("connectedAt")
+    )
+    db.commit()
+    result.pop("sender", None)  # raw WhatsApp identifiers stay server-side
+    result.update(sender_account_payload(account))
+    return result
 
 
 @router.delete("/whatsapp/disconnect")
 def disconnect_whatsapp(
-    user: User = Depends(require_addon(reminder.WHATSAPP_ADDON)), _: User = Depends(_manage),
+    user: User = Depends(require_addon(reminder.WHATSAPP_ADDON)), _: User = Depends(_manage), db: Session = Depends(get_db),
 ):
     """Disconnect and remove only the authenticated clinic's persisted session."""
-    return _whatsapp_request(user, "session", "DELETE")
+    result = _whatsapp_request(user, "session", "DELETE")
+    account = db.query(WhatsappClinicAccount).filter_by(clinic_id=user.clinic_id).first()
+    if account:
+        account.sender_number_encrypted = None
+        account.sender_name_encrypted = None
+        account.connected_at = None
+        account.state = "not_linked"
+    pending = db.query(WhatsappMessageJob).filter(
+        WhatsappMessageJob.clinic_id == user.clinic_id,
+        WhatsappMessageJob.status == "queued",
+    ).all()
+    broadcast_ids = {job.broadcast_id for job in pending if job.broadcast_id}
+    for job in pending:
+        job.status = "failed"
+        job.last_error = "Envío cancelado al desvincular WhatsApp."
+    from app.services.whatsapp_queue import _refresh_broadcast
+
+    for broadcast_id in broadcast_ids:
+        _refresh_broadcast(db, broadcast_id)
+    db.commit()
+    return result

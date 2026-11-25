@@ -73,6 +73,11 @@ NEW_COLUMNS = [
     ("users", "ical_token", "VARCHAR"),
     ("plans", "is_free", "BOOLEAN DEFAULT FALSE"),
     ("consultations", "whatsapp_last_sent_at", "TIMESTAMP"),
+    ("consultations", "email_reminder_24h_sent_at", "TIMESTAMP"),
+    ("whatsapp_broadcasts", "queued", "INTEGER DEFAULT 0"),
+    ("whatsapp_broadcasts", "skipped", "INTEGER DEFAULT 0"),
+    ("whatsapp_broadcasts", "status", "VARCHAR(20) DEFAULT 'completed'"),
+    ("whatsapp_broadcasts", "sender_account", "VARCHAR(80)"),
     ("clinical_records", "author_id", "INTEGER"),
     ("clinical_records", "amends_id", "INTEGER"),
     ("clinical_records", "record_hash", "VARCHAR(64)"),
@@ -94,3 +99,7 @@ def ensure_columns(engine) -> None:
     with engine.begin() as conn:
         for table, col, ddl in NEW_COLUMNS:
             conn.execute(text(f'ALTER TABLE {table} ADD COLUMN IF NOT EXISTS {col} {ddl}'))
+        conn.execute(text(
+            "UPDATE consultations SET email_reminder_24h_sent_at = reminder_24h_sent_at "
+            "WHERE email_reminder_24h_sent_at IS NULL AND reminder_24h_sent_at IS NOT NULL"
+        ))
