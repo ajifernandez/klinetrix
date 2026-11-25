@@ -57,10 +57,10 @@ export default function SidebarLayout({ children, title, subtitle, rightActions 
   const needCard = !!b && !b.has_card && !locked && !b.is_free
 
   return (
-    <div className="min-h-screen bg-surface-50 dark:bg-surface-950 flex">
+    <div className="h-screen overflow-hidden bg-surface-50 dark:bg-surface-950 flex">
       {mobile && <div className="fixed inset-0 bg-surface-900/50 z-30 lg:hidden" onClick={() => setMobile(false)} />}
       <aside
-        className={`${open ? 'w-64' : 'lg:w-20'} ${mobile ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'} fixed lg:static inset-y-0 left-0 z-40 w-64 bg-surface-900 text-white flex flex-col transition-all duration-200 flex-shrink-0`}
+        className={`${open ? 'w-64' : 'lg:w-20'} ${mobile ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'} fixed lg:static inset-y-0 left-0 z-40 w-64 min-h-0 overflow-hidden bg-surface-900 text-white flex flex-col transition-all duration-200 flex-shrink-0`}
       >
         <div className="h-16 flex items-center px-4 border-b border-surface-700">
           <Link href={session?.home || '/'} className="flex items-center gap-3 flex-1 min-w-0">
@@ -81,7 +81,7 @@ export default function SidebarLayout({ children, title, subtitle, rightActions 
           </Link>
         </div>
 
-        <nav className="flex-1 py-3 overflow-y-auto">
+        <nav className="flex-1 min-h-0 py-3 overflow-hidden">
           {loading && !session && <div className="px-5 py-3 text-xs text-surface-400">Cargando…</div>}
           {sections.map((sec) => (
             <div key={sec.title || 'home'} className="mb-2">
@@ -131,7 +131,7 @@ export default function SidebarLayout({ children, title, subtitle, rightActions 
         </div>
       </aside>
 
-      <div className="flex-1 flex flex-col min-w-0">
+      <div className="h-screen min-h-0 overflow-hidden flex-1 flex flex-col min-w-0">
         <header className="h-16 bg-white dark:bg-surface-900 border-b border-surface-200 dark:border-surface-700 flex items-center justify-between px-4 sm:px-6 flex-shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             <button className="lg:hidden p-2 -ml-2 text-surface-600 dark:text-surface-300" onClick={() => setMobile(true)} aria-label="Menú">
@@ -192,7 +192,7 @@ export default function SidebarLayout({ children, title, subtitle, rightActions 
             <Link href="/admin/subscription"><Button size="sm">Añadir tarjeta</Button></Link>
           </div>
         )}
-        <main className="flex-1 p-4 sm:p-6 overflow-y-auto">
+        <main className="flex-1 min-h-0 p-4 sm:p-6 overflow-y-auto">
           {locked && !onBilling ? (
             <div className="max-w-lg mx-auto mt-16 text-center">
               <IconAlertTriangle className="w-10 h-10 text-danger-500 mx-auto" />
