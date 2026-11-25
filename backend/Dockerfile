@@ -17,4 +17,11 @@ RUN pip install --no-cache-dir -r requirements.txt
 # Application code — changes frequently, goes last for best cache hits
 COPY . .
 
+ARG APP_VERSION=unknown
+ARG APP_COMMIT=unknown
+ARG APP_BUILD_DATE=
+ENV APP_VERSION=${APP_VERSION} \
+    APP_COMMIT=${APP_COMMIT} \
+    APP_BUILD_DATE=${APP_BUILD_DATE}
+
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

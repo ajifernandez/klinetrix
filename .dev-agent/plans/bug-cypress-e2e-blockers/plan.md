@@ -3,7 +3,7 @@
 **Status**: DONE
 **Started**: 2026-11-25
 **Last updated**: 2026-11-25
-**Branch**: bug/PLTX-XXXXX/cypress-e2e-blockers
+**Branch**: bug/PLTX-20261125052702/cypress-e2e-blockers
 
 ## Symptom
 Cypress cannot complete the public navigation and authenticated workflows: `/contact` returns 404, `/status` calls an unreachable hard-coded API host, signup/authentication can fail against a database schema missing `users.is_demo`, and later workflow fixtures exposed timezone, synthetic email, Stripe setup and Super Admin credential assumptions.

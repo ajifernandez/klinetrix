@@ -30,11 +30,13 @@ from app.api.calendar_sync import router as calendar_sync_router
 from app.api.fhir_export import router as fhir_export_router
 from app.api.webhooks import router as webhooks_router
 from app.api.support import router as support_router
+from app.api.version import router as version_router
 from app.core.permissions import require_addon
 from fastapi import Depends
 
 api_router = APIRouter()
 
+api_router.include_router(version_router, tags=["version"])
 api_router.include_router(auth_router, prefix="/auth", tags=["authentication"])
 api_router.include_router(admin_router, prefix="/admin", tags=["admin"])
 api_router.include_router(billing_router, prefix="/billing", tags=["billing"])

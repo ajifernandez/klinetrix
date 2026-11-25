@@ -3,7 +3,7 @@
 **Status**: DONE
 **Started**: 2026-11-25
 **Last updated**: 2026-11-25
-**Branch**: bug/PLTX-XXXXX/cypress-e2e-blockers
+**Branch**: bug/PLTX-20261125052702/cypress-e2e-blockers
 
 ## Symptom
 Cypress' billing flow fails when `POST /clinic/billing/card/demo-setup` returns HTTP 400 while saving the demo Visa card.

@@ -43,6 +43,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -56,7 +58,7 @@ jobs:
         run: npm ci
 
       - name: Start isolated application stack
-        run: docker compose -f compose.yaml up --build -d db backend frontend nginx
+        run: sh scripts/compose-versioned.sh -f compose.yaml up --build -d db backend frontend nginx
 
       - name: Wait for application
         run: curl --fail --silent --show-error --retry 60 --retry-delay 5 --retry-connrefused --retry-max-time 300 http://localhost:8080/api/health

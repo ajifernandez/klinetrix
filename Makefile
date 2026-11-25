@@ -63,15 +63,15 @@ setup:
 
 deploy:
 	@echo "Deploying infrastructure (full rebuild)..."
-	docker compose -f $(COMPOSE_FILE) --env-file .env up -d --build
+	sh ./scripts/compose-versioned.sh -f $(COMPOSE_FILE) --env-file .env up -d --build
 
 deploy-backend:
 	@echo "Deploying backend only (rebuild)..."
-	docker compose -f $(COMPOSE_FILE) --env-file .env up -d --build backend
+	sh ./scripts/compose-versioned.sh -f $(COMPOSE_FILE) --env-file .env up -d --build backend
 
 deploy-frontend:
 	@echo "Deploying frontend only (rebuild)..."
-	docker compose -f $(COMPOSE_FILE) --env-file .env up -d --build frontend
+	sh ./scripts/compose-versioned.sh -f $(COMPOSE_FILE) --env-file .env up -d --build frontend
 
 deploy-fast:
 	@echo "Deploying without rebuild (use cached images)..."
