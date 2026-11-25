@@ -28,7 +28,4 @@ describe('05 · Super Admin y limpieza aislada', () => {
     })
   })
 
-  after(() => {
-    cy.task('cleanupE2E')
-  })
 })
