@@ -10,6 +10,8 @@ from sqlalchemy.orm import Session, sessionmaker
 # Set required env vars BEFORE importing any app modules
 # Only set defaults if not already set (e.g., from .env loaded by uv)
 os.environ.setdefault("SECRET_KEY", "test-secret-key-for-testing-only-12345678901234567890")
+os.environ["REMINDERS_ENABLED"] = "0"
+os.environ["WHATSAPP_QUEUE_ENABLED"] = "0"
 if "ENCRYPTION_KEY" not in os.environ:
     from cryptography.fernet import Fernet
     os.environ["ENCRYPTION_KEY"] = Fernet.generate_key().decode()

@@ -7,7 +7,7 @@ const { createSessionManager } = require('../multi-session-manager');
 
 const pausa = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-function crearMotorFalso() {
+function crearMotorFalso(readyOnStart = false) {
   const clients = [];
   return {
     clients,
@@ -18,9 +18,10 @@ function crearMotorFalso() {
       const client = new EventEmitter();
       client.options = options;
       client.enviados = [];
-      client.iniciar = async () => {};
+      client.iniciar = async () => { if (readyOnStart) setImmediate(() => client.emit('listo')); };
       client.idDe = async (numero) => `${numero}@s.whatsapp.net`;
       client.enviar = async (id, texto) => client.enviados.push({ id, texto });
+      client.identidad = () => ({ phone: '34612345678', id: '34612345678@c.us', name: 'Clínica Demo' });
       client.cerrarSesion = async () => { client.cerrado = true; };
       client.descartar = () => { client.descartado = true; };
       client.apagar = async () => {};
@@ -151,26 +152,37 @@ const ok = (mensaje) => console.log('OK  ' + mensaje);
     fs.writeFileSync(path.join(root, '22', 'falso', 'linked'), '1');
     fs.mkdirSync(path.join(root, '66', 'falso'), { recursive: true });
     fs.writeFileSync(path.join(root, '66', 'falso', 'linked'), '1');
-    const motorRestaurado = crearMotorFalso();
+    const motorRestaurado = crearMotorFalso(true);
     const restaurado = createSessionManager({
       motor: motorRestaurado,
       sessionsDir: root,
       qrCode: { toDataURL: async (qr) => `data:image/png;base64,${Buffer.from(qr).toString('base64')}` },
       maxSessions: 1,
       connectCooldownMs: 0,
+      idleTimeoutMs: 300,
       logger: () => {}
     });
-    await restaurado.restore();
-    await esperar(() => motorRestaurado.clients.length === 1);
+    assert.equal(await restaurado.restore(), 2);
+    assert.equal(motorRestaurado.clients.length, 0, 'las sesiones guardadas no arrancan al iniciar el servicio');
+    assert.equal((await restaurado.getStatus('22')).state, 'sleeping');
+    await restaurado.send('22', { telefono: '612345678', texto: 'reanudar y enviar' });
+    assert.equal(motorRestaurado.clients.length, 1);
     assert.equal(motorRestaurado.clients[0].options.authDir, path.join(root, '22', 'falso'));
-    motorRestaurado.clients[0].emit('listo');
-    assert.equal((await restaurado.getStatus('22')).state, 'connected');
-    ok('la restauración vuelve a asociar credenciales con el ID de clínica persistido');
+    assert.deepEqual(motorRestaurado.clients[0].enviados, [{ id: '34612345678@s.whatsapp.net', texto: 'reanudar y enviar' }]);
+    assert.equal((await restaurado.getStatus('22')).sender.name, 'Clínica Demo');
+    ok('la sesión persistida se reanuda automáticamente al procesar un envío');
+
+    await pausa(400);
+    assert.equal((await restaurado.getStatus('22')).state, 'sleeping');
+    assert.equal(fs.existsSync(path.join(root, '22', 'falso', 'linked')), true, 'pausar el navegador no elimina credenciales');
+    ok('la sesión se duerme tras inactividad y conserva credenciales');
 
     const pendienteDeCapacidad = await restaurado.getStatus('66');
-    assert.equal(pendienteDeCapacidad.state, 'disconnected');
-    assert.match(pendienteDeCapacidad.error, /Sesión guardada/);
-    ok('las credenciales persistidas que exceden el límite no se muestran como no vinculadas');
+    assert.equal(pendienteDeCapacidad.state, 'sleeping');
+    assert.equal(pendienteDeCapacidad.sessionSaved, true);
+    await restaurado.close();
+    await limitado.close();
+    ok('las credenciales persistidas que exceden la capacidad no se muestran como no vinculadas');
   } finally {
     await manager.close();
     fs.rmSync(root, { recursive: true, force: true });

@@ -1,9 +1,22 @@
-# Guía de configuración — WhatsApp Reminder
+# WhatsApp en Telemed y aplicación independiente
 
-Recordatorios de citas por WhatsApp para la clínica. La aplicación funciona de dos formas:
+## Integración de Telemed (uso recomendado)
 
-- **Local**: en el ordenador de recepción (Windows/Linux/macOS).
-- **VPS / Docker**: en un servidor remoto sin necesidad de un PC encendido en la clínica.
+En Telemed, la sesión de WhatsApp se ejecuta en el servidor Docker. La clínica **no configura una IP ni una URL**, no instala software en recepción y no necesita dejar un ordenador encendido.
+
+1. En Telemed, abre **Recordatorios por WhatsApp → Vincular WhatsApp**.
+2. Escanea el QR desde el teléfono que tiene la cuenta remitente: **WhatsApp → Ajustes → Dispositivos vinculados → Vincular un dispositivo**. Se puede hacer desde cualquier equipo con sesión en Telemed.
+3. La vinculación queda guardada en el volumen privado del servidor. El nombre y número remitente se guardan cifrados en la base de datos; la interfaz solo muestra el número enmascarado.
+4. Los envíos manuales, por turno y automáticos se guardan cifrados en PostgreSQL y los procesa el worker del servidor. Se pueden consultar en **Últimos envíos**; los recordatorios automáticos se marcan como enviados solo tras una respuesta de éxito.
+5. Tras 10 minutos sin trabajo, Chromium se cierra, pero no se cierra la sesión de WhatsApp ni se borran sus credenciales. El próximo envío reanuda el navegador automáticamente.
+
+Los envíos fallidos recuperables se reintentan hasta cinco intentos con pausas crecientes. Los fallos finales se conservan para revisión. Como cualquier integración con WhatsApp Web, un corte del proceso justo después de que WhatsApp acepte un mensaje y antes de guardar la confirmación puede provocar un reintento duplicado; no se promete entrega exactamente una vez.
+
+**Despliegue:** `WHATSAPP_REMINDER_URL` es una dirección interna de Docker, no un dato que deba pedir la clínica. No publiques el puerto 3000. Conserva el volumen `whatsapp_data` y la misma `ENCRYPTION_KEY` para que sobrevivan las sesiones y se puedan descifrar trabajos pendientes. Revisa `infra/whatsapp-reminder/README.md` para los detalles operativos del servicio interno.
+
+## Aplicación independiente (no es el modo integrado de Telemed)
+
+Las instrucciones locales y VPS que siguen corresponden a la aplicación independiente `whatsapp-reminder`. No las uses para configurar el add-on de Telemed ni solicites a una clínica la IP del PC de recepción.
 
 ---
 

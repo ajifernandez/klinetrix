@@ -1256,10 +1256,10 @@ async function arrancar() {
     console.log('==================================================');
 
     if (TENANT_SESSION_MODE) {
-      registrarLog('info', 'Servicio multi-sesión activo; restaurando sesiones persistidas por clínica.');
+      registrarLog('info', 'Servicio multi-sesión activo; las sesiones guardadas se reanudarán solo cuando haya trabajo.');
       sessionManager.restore().then((restored) => {
-        registrarLog('info', `Restauración de sesiones terminada (${restored} credenciales encontradas).`);
-      }).catch((error) => registrarLog('error', `No se pudieron restaurar las sesiones de clínica (${error.message}).`));
+        registrarLog('info', `Credenciales persistidas disponibles para ${restored} clínicas; navegadores aún dormidos.`);
+      }).catch((error) => registrarLog('error', `No se pudieron comprobar las sesiones de clínica (${error.message}).`));
     // En modo independiente se conserva el comportamiento del servicio original.
     } else if (Motor.sesionGuardada()) {
       registrarLog('info', 'Sesión de WhatsApp encontrada, reconectando automáticamente...');

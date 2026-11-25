@@ -6,10 +6,21 @@ import pytest
 
 from app.models.addon import Addon
 from app.models.consultation import Consultation
+from app.models.extras import WhatsappMessageJob
 from app.models.user import Patient
 from app.services import reminder
 from app.services.billing import addon_units_used
+from app.services.whatsapp_queue import process_queue_once
 from tests.test_clinic_ops import H, enable, mk_user, world  # noqa: F401
+
+
+def drain_queue(db_session, send_fn=None):
+    processed = 0
+    while True:
+        batch = process_queue_once(db_session, send_fn=send_fn)
+        processed += batch
+        if not batch:
+            return processed
 
 
 @pytest.fixture()
@@ -36,7 +47,12 @@ def clinic_day(world, db_session, monkeypatch):
         cons.append(c)
     db.commit()
     sent = []
-    monkeypatch.setattr(reminder, "send_whatsapp", lambda url, phone, text: sent.append((phone, text)) or True)
+
+    def fake_send(clinic_id, phone, text):
+        sent.append((phone, text))
+        return {"ok": True, "sender": {"phone": "34612345678", "name": "Clínica Demo"}}
+
+    monkeypatch.setattr(reminder, "send_whatsapp_result", fake_send)
     return {"day": day.date().isoformat(), "cons": cons, "ped": ped, "sent": sent}
 
 
@@ -63,8 +79,14 @@ def test_preview_filters_by_shift_specialty_and_doctor(client, world, clinic_day
 def test_bulk_send_to_a_shift_meters_usage_and_never_double_sends(client, world, db_session, clinic_day):
     h, day = H(world["recep_a"]), clinic_day["day"]
     body = {"day": day, "specialty": "Cardiología", "shift": "morning"}
-    r = client.post("/api/v1/addons/whatsapp/bulk/send", json=body, headers=h).json()
-    assert r["total"] == 2 and r["sent"] == 2 and r["failed"] == [] and r["skipped"] == []
+    response = client.post("/api/v1/addons/whatsapp/bulk/send", json=body, headers=h)
+    assert response.status_code == 202
+    r = response.json()
+    assert r["total"] == 2 and r["queued"] == 2 and r["sent"] == 0 and r["skipped"] == []
+    assert clinic_day["sent"] == []  # the API only persists work; it does not send synchronously
+    drain_queue(db_session)
+    r = client.get(f"/api/v1/addons/whatsapp/bulk/jobs/{r['id']}", headers=h).json()
+    assert r["status"] == "completed" and r["sent"] == 2 and r["failed_count"] == 0
     assert [p for p, _ in clinic_day["sent"]] == ["600000001", "600000002"]
     assert all("Paciente" in t and "mañana" in t for _, t in clinic_day["sent"])
     month = datetime.utcnow().strftime("%Y-%m")
@@ -72,23 +94,33 @@ def test_bulk_send_to_a_shift_meters_usage_and_never_double_sends(client, world,
     again = client.post("/api/v1/addons/whatsapp/bulk/send", json=body, headers=h).json()
     assert again["sent"] == 0 and {s["reason"] for s in again["skipped"]} == {"Ya recibió un mensaje hoy"}
     forced = client.post("/api/v1/addons/whatsapp/bulk/send", json={**body, "resend": True}, headers=h).json()
-    assert forced["sent"] == 2
+    assert forced["queued"] == 2
+    drain_queue(db_session)
     # patient without phone is skipped, not an error; custom one-off text is used
     clinic_day["sent"].clear()
     r3 = client.post("/api/v1/addons/whatsapp/bulk/send", headers=h, json={"day": day, "shift": "afternoon", "template": "Aviso: {nombre}, cambio de hora. Llama a la clínica."}).json()
-    assert r3["sent"] == 0 and r3["skipped"] == [{"id": clinic_day["cons"][2].id, "patient": "Paciente 3", "reason": "Sin teléfono"}]
+    assert r3["sent"] == 0 and r3["queued"] == 0 and r3["skipped"] == [{"id": clinic_day["cons"][2].id, "patient": "Paciente 3", "reason": "Sin teléfono"}]
     r4 = client.post("/api/v1/addons/whatsapp/bulk/send", headers=h, json={"day": day, "specialty": "Pediatría", "template": "Aviso: {nombre}, cambio de hora."}).json()
-    assert r4["sent"] == 1 and r4["total"] == 1 and clinic_day["sent"][-1] == ("600000004", "Aviso: Paciente 4, cambio de hora.")
+    assert r4["queued"] == 1 and r4["total"] == 1
+    drain_queue(db_session)
+    assert clinic_day["sent"][-1] == ("600000004", "Aviso: Paciente 4, cambio de hora.")
     ids = [c.id for c in clinic_day["cons"][:2]]
     r5 = client.post("/api/v1/addons/whatsapp/bulk/send", headers=h, json={"day": day, "consultation_ids": ids[:1], "template": "Hola {nombre}, tu cita se retrasa 15 min.", "resend": True}).json()
-    assert r5["sent"] == 1 and clinic_day["sent"][-1][1] == "Hola Paciente 1, tu cita se retrasa 15 min."
+    assert r5["queued"] == 1
+    drain_queue(db_session)
+    assert clinic_day["sent"][-1][1] == "Hola Paciente 1, tu cita se retrasa 15 min."
 
 
 def test_bulk_send_audit_failures_and_permissions(client, world, db_session, clinic_day, monkeypatch):
     h, day = H(world["recep_a"]), clinic_day["day"]
-    monkeypatch.setattr(reminder, "send_whatsapp", lambda *a, **k: False)                       # WhatsApp disconnected
-    r = client.post("/api/v1/addons/whatsapp/bulk/send", json={"day": day, "specialty": "Cardiología"}, headers=h).json()
-    assert r["sent"] == 0 and len(r["failed"]) == 2 and "desconectado" in r["failed"][0]["reason"]
+    monkeypatch.setattr(reminder, "send_whatsapp_result", lambda *a, **k: {"ok": False, "error": "WhatsApp desconectado", "status_code": 422})
+    response = client.post("/api/v1/addons/whatsapp/bulk/send", json={"day": day, "specialty": "Cardiología"}, headers=h)
+    assert response.status_code == 202
+    queued = response.json()
+    assert queued["sent"] == 0 and queued["queued"] == 2
+    drain_queue(db_session)
+    r = client.get(f"/api/v1/addons/whatsapp/bulk/jobs/{queued['id']}", headers=h).json()
+    assert r["status"] == "completed" and r["failed_count"] == 2 and "desconectado" in r["failed"][0]["reason"]
     hist = client.get("/api/v1/addons/whatsapp/bulk/history", headers=h).json()
     assert hist[0]["filters"] == "Cardiología · todo el día" and hist[0]["total"] == 3 and hist[0]["failed"] == 2 and hist[0]["by"]
     assert client.post("/api/v1/addons/whatsapp/bulk/send", json={"day": day, "specialty": "Neurología"}, headers=h).status_code == 400   # nobody matches
@@ -96,6 +128,84 @@ def test_bulk_send_audit_failures_and_permissions(client, world, db_session, cli
     assert client.post("/api/v1/addons/whatsapp/bulk/send", json={"day": day}, headers=H(world["doc_a"])).status_code == 403
     assert client.post("/api/v1/addons/whatsapp/bulk/send", json={"day": day, "consultation_ids": [c.id for c in clinic_day["cons"]]}, headers=H(world["owner_b"])).status_code == 402
     assert client.get("/api/v1/addons/whatsapp/bulk/preview", params={"day": day, "shift": "bad"}, headers=h).status_code == 422
+
+
+def test_bulk_queue_retries_and_keeps_message_payload_encrypted(client, world, db_session, clinic_day):
+    from datetime import datetime, timedelta
+
+    h, day = H(world["recep_a"]), clinic_day["day"]
+    response = client.post("/api/v1/addons/whatsapp/bulk/send", json={
+        "day": day,
+        "consultation_ids": [clinic_day["cons"][0].id],
+    }, headers=h)
+    assert response.status_code == 202
+    broadcast_id = response.json()["id"]
+    job = db_session.query(WhatsappMessageJob).filter_by(broadcast_id=broadcast_id).one()
+    assert "600000001" not in job.recipient_encrypted
+    assert "Paciente 1" not in job.message_encrypted
+
+    assert process_queue_once(db_session, send_fn=lambda *args: {
+        "ok": False, "error": "Servicio temporalmente no disponible", "status_code": 503,
+    }) == 1
+    db_session.refresh(job)
+    assert job.status == "queued" and job.attempts == 1
+
+    job.available_at = datetime.utcnow() - timedelta(seconds=1)
+    db_session.commit()
+    assert drain_queue(db_session, send_fn=lambda *args: {
+        "ok": True, "sender": {"phone": "34612345678", "name": "Clínica Demo"},
+    }) == 1
+    db_session.refresh(job)
+    assert job.status == "sent" and job.attempts == 2
+    status_result = client.get(f"/api/v1/addons/whatsapp/bulk/jobs/{broadcast_id}", headers=h).json()
+    assert status_result["status"] == "completed" and status_result["sent"] == 1
+    activity = client.get("/api/v1/addons/whatsapp/jobs", headers=h).json()
+    assert activity["counts"]["sent"] == 1 and activity["jobs"][0]["patient"] == "Paciente 1"
+    assert "recipient" not in activity["jobs"][0] and "message" not in activity["jobs"][0]
+    assert activity["sender_account"] == "Clínica Demo · •••• 5678"
+    enable(db_session, world["b"], "whatsapp_reminders")
+    assert client.get(f"/api/v1/addons/whatsapp/bulk/jobs/{broadcast_id}", headers=H(world["owner_b"])).status_code == 404
+    assert client.get("/api/v1/addons/whatsapp/jobs", headers=H(world["owner_b"])).json()["jobs"] == []
+
+
+def test_individual_appointment_send_is_queued(client, world, db_session, clinic_day):
+    consultation = clinic_day["cons"][0]
+    response = client.post(f"/api/v1/addons/whatsapp/send/{consultation.id}", headers=H(world["recep_a"]))
+    assert response.status_code == 202
+    result = response.json()
+    assert result["queued"] is True
+    assert clinic_day["sent"] == []
+
+    drain_queue(db_session)
+    status_result = client.get(
+        f"/api/v1/addons/whatsapp/bulk/jobs/{result['broadcast_id']}",
+        headers=H(world["recep_a"]),
+    ).json()
+    assert status_result["status"] == "completed" and status_result["sent"] == 1
+    assert status_result["requested_by"] == world["recep_a"].full_name
+    assert status_result["sender_account"] == "Clínica Demo · •••• 5678"
+
+
+def test_one_hour_reminder_is_queued_and_marked_only_after_delivery(world, db_session, clinic_day):
+    consultation = clinic_day["cons"][0]
+    consultation.scheduled_at = datetime.utcnow() + timedelta(minutes=30)
+    consultation.remind_whatsapp = True
+    db_session.commit()
+
+    assert reminder.send_reminder_1h(db_session) == 1
+    assert consultation.reminder_1h_sent_at is None
+    assert process_queue_once(db_session, send_fn=lambda *args: {
+        "ok": False, "error": "WhatsApp temporalmente desconectado", "status_code": 503,
+    }) == 1
+    db_session.refresh(consultation)
+    assert consultation.reminder_1h_sent_at is None
+
+    job = db_session.query(WhatsappMessageJob).one()
+    job.available_at = datetime.utcnow() - timedelta(seconds=1)
+    db_session.commit()
+    assert drain_queue(db_session, send_fn=lambda *args: {"ok": True}) == 1
+    db_session.refresh(consultation)
+    assert consultation.reminder_1h_sent_at is not None
 
 
 def test_overlap_and_custom_duration(client, world, db_session):

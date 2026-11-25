@@ -33,6 +33,7 @@ function createSessionManager({
   qrTtlMs = DEFAULT_QR_TTL_MS,
   connectTimeoutMs = DEFAULT_CONNECT_TIMEOUT_MS,
   connectCooldownMs = DEFAULT_CONNECT_COOLDOWN_MS,
+  idleTimeoutMs = Number(process.env.WHATSAPP_SESSION_IDLE_MS) || 10 * 60 * 1000,
   now = Date.now,
   logger = () => {}
 }) {
@@ -64,6 +65,29 @@ function createSessionManager({
     entry.timeout = null;
   }
 
+  function limpiarTemporizadorInactividad(entry) {
+    if (entry.idleTimer) clearTimeout(entry.idleTimer);
+    entry.idleTimer = null;
+  }
+
+  function programarPausa(entry) {
+    limpiarTemporizadorInactividad(entry);
+    if (!idleTimeoutMs || idleTimeoutMs < 1) return;
+    entry.idleTimer = setTimeout(async () => {
+      if (!estaActiva(entry) || entry.state !== 'connected' || !entry.client) return;
+      const client = entry.client;
+      entry.client = null;
+      entry.state = 'sleeping';
+      entry.qr = null;
+      entry.qrExpiresAtMs = null;
+      entry.suspending = true;
+      await apagarCliente(client);
+      entry.suspending = false;
+      logger(entry.clinicId, 'info', 'Sesión WhatsApp pausada por inactividad; las credenciales se conservan.');
+    }, idleTimeoutMs);
+    if (entry.idleTimer.unref) entry.idleTimer.unref();
+  }
+
   function status(entry) {
     let qrExpired = false;
     if (entry.qr && now() >= entry.qrExpiresAtMs) {
@@ -72,6 +96,10 @@ function createSessionManager({
     } else if (entry.qrExpiresAtMs && now() >= entry.qrExpiresAtMs) {
       qrExpired = true;
     }
+    let sender = null;
+    try {
+      sender = entry.client && typeof entry.client.identidad === 'function' ? entry.client.identidad() : null;
+    } catch (_) { /* identity is optional diagnostic metadata */ }
     return {
       clinicId: entry.clinicId,
       state: entry.state,
@@ -79,7 +107,9 @@ function createSessionManager({
       qrExpiresAt: entry.qrExpiresAtMs ? new Date(entry.qrExpiresAtMs).toISOString() : null,
       qrExpired,
       error: entry.error,
-      connectedAt: entry.connectedAt ? new Date(entry.connectedAt).toISOString() : null
+      connectedAt: entry.connectedAt ? new Date(entry.connectedAt).toISOString() : null,
+      sessionSaved: entry.state === 'connected' || entry.state === 'sleeping',
+      sender
     };
   }
 
@@ -97,6 +127,8 @@ function createSessionManager({
       connectedAt: null,
       client: null,
       timeout: null,
+      idleTimer: null,
+      suspending: false,
       lastAttemptAt: null,
       generation: 0
     };
@@ -191,6 +223,7 @@ function createSessionManager({
         entry.qrExpiresAtMs = null;
         entry.error = null;
         entry.connectedAt = now();
+        programarPausa(entry);
       });
       client.on('fallo_auth', (message) => {
         if (!estaActiva(entry) || entry.generation !== generation) return;
@@ -205,7 +238,9 @@ function createSessionManager({
       });
       client.on('desconectado', (reason) => {
         if (!estaActiva(entry) || entry.generation !== generation) return;
+        if (entry.suspending) return;
         limpiarTemporizador(entry);
+        limpiarTemporizadorInactividad(entry);
         entry.state = 'disconnected';
         entry.qr = null;
         entry.qrExpiresAtMs = null;
@@ -275,7 +310,7 @@ function createSessionManager({
     try {
       if (typeof motor.sesionGuardada !== 'function') return estadoSinSesion(clinicId);
       if (await motor.sesionGuardada(rutas(clinicId).authDir)) {
-        return { ...estadoSinSesion(clinicId), state: 'disconnected', error: 'Sesión guardada; solicita conectar para reanudarla.' };
+        return { ...estadoSinSesion(clinicId), state: 'sleeping', sessionSaved: true };
       }
     } catch (_) { /* una sesión ilegible se muestra como no vinculada */ }
     return estadoSinSesion(clinicId);
@@ -292,6 +327,7 @@ function createSessionManager({
     }
     entry.generation++;
     limpiarTemporizador(entry);
+    limpiarTemporizadorInactividad(entry);
     const client = entry.client;
     entry.client = null;
     await apagarCliente(client, true);
@@ -301,8 +337,22 @@ function createSessionManager({
 
   async function send(value, payload = {}) {
     const clinicId = clinicIdNormalizado(value);
-    const entry = sesiones.get(clinicId);
-    if (!entry || entry.state !== 'connected' || !entry.client) throw managerError('WhatsApp no está conectado para esta clínica', 409);
+    let entry = sesiones.get(clinicId);
+    if (!entry || !['connected', 'connecting'].includes(entry.state)) {
+      let saved = false;
+      try { saved = await motor.sesionGuardada(rutas(clinicId).authDir); } catch (_) { /* no saved credentials */ }
+      if (!saved) throw managerError('WhatsApp no está vinculado para esta clínica; vincúlalo desde Telemed.', 409);
+      await connect(clinicId, { restoring: true });
+      entry = sesiones.get(clinicId);
+    }
+    const deadline = Date.now() + connectTimeoutMs + 5000;
+    while (entry && entry.state === 'connecting' && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    if (!entry || entry.state !== 'connected' || !entry.client) {
+      throw managerError('No se pudo reanudar la sesión de WhatsApp; revisa su estado en Telemed.', 409);
+    }
+    limpiarTemporizadorInactividad(entry);
     const telefono = normalizarTelefono(payload.telefono);
     const texto = typeof payload.texto === 'string' ? payload.texto.trim() : '';
     if (!texto || texto.length > 4000) throw managerError('Falta el texto del mensaje (máx. 4000 caracteres)', 400);
@@ -311,8 +361,11 @@ function createSessionManager({
       const id = await entry.client.idDe(telefono);
       if (!id) throw managerError('Ese número no tiene WhatsApp', 404);
       await entry.client.enviar(id, texto);
-      return { ok: true };
+      const sender = typeof entry.client.identidad === 'function' ? entry.client.identidad() : null;
+      programarPausa(entry);
+      return { ok: true, sender };
     } catch (error) {
+      programarPausa(entry);
       if (error.statusCode) throw error;
       throw managerError(error && error.sinRespuesta ? 'WhatsApp no responde' : 'No se pudo enviar el mensaje', 502);
     }
@@ -332,8 +385,7 @@ function createSessionManager({
         if (await motor.sesionGuardada(rutas(clinicId).authDir)) saved.push(clinicId);
       } catch (_) { /* una sesión dañada no bloquea la recuperación de las demás */ }
     }
-    if (saved.length > capacidad) logger(null, 'aviso', `Hay ${saved.length} sesiones guardadas; se restauran hasta ${capacidad} por el límite configurado.`);
-    await Promise.all(saved.slice(0, capacidad).map((clinicId) => connect(clinicId, { restoring: true })));
+    if (saved.length > capacidad) logger(null, 'aviso', `Hay ${saved.length} sesiones guardadas; solo se podrán usar hasta ${capacidad} simultáneamente.`);
     return saved.length;
   }
 
@@ -344,6 +396,7 @@ function createSessionManager({
     await Promise.all(entries.map(async (entry) => {
       entry.generation++;
       limpiarTemporizador(entry);
+      limpiarTemporizadorInactividad(entry);
       await apagarCliente(entry.client);
     }));
   }

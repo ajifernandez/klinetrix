@@ -23,6 +23,7 @@ from app.models.consent import PatientConsent  # noqa: F401
 from app.models.prescription import Prescription, PrescriptionItem  # noqa: F401
 from app.models.insurance import Insurance  # noqa: F401
 from app.models.impersonation import ImpersonationSession  # noqa: F401
+from app.models.extras import WhatsappBroadcast, WhatsappClinicAccount, WhatsappMessageJob  # noqa: F401
 
 # Alembic Config object
 config = context.config
