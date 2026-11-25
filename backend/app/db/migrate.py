@@ -18,6 +18,7 @@ NEW_COLUMNS = [
     ("clinics", "invoice_prefix", "VARCHAR DEFAULT 'F'"),
     ("clinics", "default_tax_pct", "NUMERIC(5,2) DEFAULT 0"),
     ("users", "commission_pct", "NUMERIC(5,2)"),  # NULL = not set yet; demo seed fills it once
+    ("users", "is_demo", "BOOLEAN DEFAULT FALSE"),
     ("patients", "tax_id", "VARCHAR"),
     ("patients", "address", "VARCHAR"),
     ("patients", "email_hash", "VARCHAR(64)"),

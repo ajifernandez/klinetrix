@@ -1,0 +1,81 @@
+name: Cypress E2E
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  cypress:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      COMPOSE_PROJECT_NAME: telemed-ci
+      POSTGRES_USER: telemed_ci
+      POSTGRES_PASSWORD: telemed_ci_password
+      POSTGRES_DB: telemed_ci
+      SECRET_KEY: ci-only-secret-key-not-for-production
+      ENCRYPTION_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      STRIPE_SECRET_KEY: ''
+      STRIPE_WEBHOOK_SECRET: ''
+      STRIPE_PUBLISHABLE_KEY: ''
+      SENDGRID_API_KEY: ''
+      SENDGRID_FROM_EMAIL: ci@example.invalid
+      JITSI_DOMAIN: localhost:8888
+      DEFAULT_DOCTOR_EMAIL: ci-doctor@example.invalid
+      DEFAULT_DOCTOR_FULL_NAME: CI Doctor
+      DEFAULT_DOCTOR_SPECIALTY: Medicina general
+      DEFAULT_DOCTOR_PASSWORD: ci-only-password
+      IT_ADMIN_EMAIL: ''
+      IT_ADMIN_PASSWORD: ''
+      IT_ADMIN_FULL_NAME: ''
+      WHATSAPP_API_KEY: ''
+      FRONTEND_BASE_URL: http://localhost:8080
+      CORS_ORIGINS: http://localhost,http://localhost:3000,http://localhost:8080
+      NGINX_PORT: '8080'
+      JICOFO_COMPONENT_SECRET: ci-only-secret
+      JICOFO_AUTH_PASSWORD: ci-only-password
+      JVB_AUTH_PASSWORD: ci-only-password
+      JIBRI_RECORDER_PASSWORD: ci-only-password
+      JIBRI_XMPP_PASSWORD: ci-only-password
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Start isolated application stack
+        run: docker compose -f compose.yaml up --build -d db backend frontend nginx
+
+      - name: Wait for application
+        run: curl --fail --silent --show-error --retry 60 --retry-delay 5 --retry-connrefused --retry-max-time 300 http://localhost:8080/api/health
+
+      - name: Run Cypress
+        uses: cypress-io/github-action@v7
+        with:
+          working-directory: frontend
+          install: false
+          record: ${{ secrets.CYPRESS_RECORD_KEY != '' }}
+        env:
+          CYPRESS_BASE_URL: http://localhost:8080
+          CYPRESS_RECORD_KEY: ${{ secrets.CYPRESS_RECORD_KEY }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Show application logs on failure
+        if: failure()
+        run: docker compose -f compose.yaml logs --no-color backend db frontend nginx
+
+      - name: Stop isolated application stack
+        if: always()
+        run: docker compose -f compose.yaml down --volumes --remove-orphans

@@ -1,5 +1,5 @@
 """Weekly agenda: range query for the calendar grid, conflict-free create/move, free slots."""
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
@@ -33,9 +33,17 @@ def _end(c: Consultation) -> datetime:
     return c.scheduled_at + timedelta(minutes=c.duration_minutes or 30)
 
 
+def _naive_utc(value: datetime) -> datetime:
+    """Normalize API datetimes to UTC-naive values used by the database columns."""
+    if value.tzinfo is None:
+        return value
+    return value.astimezone(timezone.utc).replace(tzinfo=None)
+
+
 def assert_free(db: Session, doctor_id: int, start: datetime, minutes: int, ignore_id: int | None = None, allow_overlap: bool = False) -> None:
     """409 if the doctor already has an active appointment overlapping [start, start+minutes).
     allow_overlap = deliberate double-booking ("encaje"); blocked time (holidays, lunch) still refuses."""
+    start = _naive_utc(start)
     end = start + timedelta(minutes=minutes)
     doc = db.query(User).filter(User.id == doctor_id).first()
     blk = _blocked(db, doc.clinic_id if doc else None, doctor_id, start, end)
@@ -251,7 +259,7 @@ def create(p: NewAppointment, user: User = Depends(_agenda), db: Session = Depen
 
     c = Consultation(
         patient_id=patient.id, doctor_id=doctor.id, clinic_id=doctor.clinic_id, consultation_type=p.type,
-        specialty=doctor.specialty or "Medicina general", reason_for_visit=p.reason, scheduled_at=p.start,
+        specialty=doctor.specialty or "Medicina general", reason_for_visit=p.reason, scheduled_at=_naive_utc(p.start),
         duration_minutes=minutes, status=ConsultationStatus.CONFIRMED.value, service_id=svc.id if svc else None,
         price=svc.price if svc else None, remind_whatsapp=p.remind_whatsapp,
     )
@@ -291,6 +299,8 @@ def move(cid: int, p: MoveAppointment, user: User = Depends(_agenda), db: Sessio
     if not manage and c.doctor_id != user.id:
         raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Not authorized")
     data = p.model_dump(exclude_unset=True)
+    if data.get("start") is not None:
+        data["start"] = _naive_utc(data["start"])
     if "status" in data and data["status"] not in {s.value for s in ConsultationStatus}:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Invalid status")
     if "remind_whatsapp" in data:
@@ -373,7 +383,8 @@ def create_block(p: BlockIn, user: User = Depends(_agenda), db: Session = Depend
     doctor_id = p.doctor_id if manage else user.id
     if doctor_id and not clinic_scoped(db.query(User), User, user).filter(User.id == doctor_id).first():
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Doctor not found")
-    b = AgendaBlock(clinic_id=user.clinic_id, doctor_id=doctor_id, start=p.start, end=p.end, reason=p.reason, created_by_id=user.id)
+    b = AgendaBlock(clinic_id=user.clinic_id, doctor_id=doctor_id, start=_naive_utc(p.start),
+                    end=_naive_utc(p.end), reason=p.reason, created_by_id=user.id)
     db.add(b)
     db.commit()
     return {"id": b.id}

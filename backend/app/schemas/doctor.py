@@ -9,7 +9,7 @@ from app.schemas.history import ClinicalRecord
 class DoctorPatient(BaseModel):
     id: int
     full_name: Optional[str] = None
-    email: EmailStr
+    email: Optional[EmailStr] = None
     phone: Optional[str] = None
     created_at: datetime
     latest_record: Optional[ClinicalRecord] = None

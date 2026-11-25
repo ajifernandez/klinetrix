@@ -1654,34 +1654,39 @@ def card_demo_setup(
     b = get_billing(db, clinic.id)
     gw = get_gateway()
 
-    # Ensure Stripe customer exists
-    b.stripe_customer_id = gw.ensure_customer(
-        b.stripe_customer_id, name=b.company_name or clinic.name, email=b.email, clinic_id=clinic.id
-    )
-
     # Simulate a card setup session result (Visa 4242)
     if isinstance(gw, FakeGateway):
+        b.stripe_customer_id = gw.ensure_customer(
+            b.stripe_customer_id, name=b.company_name or clinic.name, email=b.email, clinic_id=clinic.id
+        )
         card = gw.card_from_session("cs_fake")
         mode = "simulated"
-    elif not stripe_key:
+    elif not stripe_key.startswith("sk_test_"):
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST,
-            detail="Stripe no está configurado. Añade STRIPE_SECRET_KEY=sk_test_... en .env o usa el modo simulado."
+            detail="La tarjeta demo solo está disponible con FakeGateway o una clave Stripe sk_test_."
         )
     else:
-        # Real Stripe test mode — create and confirm a SetupIntent with test card 4242
+        # Stripe test mode — attach a tokenized test card through a confirmed SetupIntent.
         import stripe
 
+        b.stripe_customer_id = gw.ensure_customer(
+            b.stripe_customer_id, name=b.company_name or clinic.name, email=b.email, clinic_id=clinic.id
+        )
         stripe.api_key = stripe_key
         try:
+            pm = stripe.PaymentMethod.create(
+                type="card",
+                card={"token": "tok_visa"},
+            )
             si = stripe.SetupIntent.create(
                 customer=b.stripe_customer_id,
-                payment_method_type="card",
+                payment_method=pm.id,
                 usage="off_session",
+                confirm=True,
             )
-            si = stripe.SetupIntent.confirm(si.id, payment_method={
-                "card": {"number": "4242424242424242", "exp_month": 12, "exp_year": 2030, "cvc": "123"},
-            })
+            if si.status != "succeeded":
+                raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Stripe no pudo confirmar la tarjeta demo.")
             pm = stripe.PaymentMethod.retrieve(si.payment_method)
             c = pm.card
             card = type("CardInfo", (), {
