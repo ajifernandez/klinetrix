@@ -2,8 +2,15 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import Link from 'next/link'
+import { getApiBase } from '@/lib/api'
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://192.168.1.136:8000/api/v1'
+const API_BASE = getApiBase()
+
+type BuildInfo = {
+  version: string
+  commit: string
+  built_at: string | null
+}
 
 const STATUS_LABEL: Record<string, string> = {
   operational: 'Operativo',
@@ -73,14 +80,16 @@ function timeAgo(iso: string): string {
 export default function StatusPage() {
   const [status, setStatus] = useState<any>(null)
   const [incidents, setIncidents] = useState<any[]>([])
+  const [buildInfo, setBuildInfo] = useState<BuildInfo | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
   const fetchStatus = useCallback(async () => {
     try {
-      const [statusRes, incidentsRes] = await Promise.all([
+      const [statusRes, incidentsRes, versionRes] = await Promise.all([
         fetch(`${API_BASE}/monitoring/status`),
         fetch(`${API_BASE}/monitoring/status/incidents?limit=20`),
+        fetch(`${API_BASE}/version`).catch(() => null),
       ])
       if (statusRes.ok) {
         const data = await statusRes.json()
@@ -90,6 +99,7 @@ export default function StatusPage() {
         const data = await incidentsRes.json()
         setIncidents(data)
       }
+      if (versionRes?.ok) setBuildInfo(await versionRes.json())
     } catch (e) {
       if (!error) setError('No se pudo cargar el estado de los servicios')
     } finally {
@@ -269,6 +279,12 @@ export default function StatusPage() {
             <Link href="/contact" className="hover:underline">Contacto</Link>
           </p>
         </div>
+        {buildInfo && (
+          <p className="max-w-5xl mx-auto px-6 pb-5 text-center text-xs text-surface-400 dark:text-surface-500">
+            Versión {buildInfo.version} · commit {buildInfo.commit}
+            {buildInfo.built_at && ` · compilado ${new Date(buildInfo.built_at).toLocaleString('es-ES', { timeZone: 'UTC' })} UTC`}
+          </p>
+        )}
       </footer>
     </div>
   )

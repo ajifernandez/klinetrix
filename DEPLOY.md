@@ -26,27 +26,28 @@ ssh root@192.168.1.136 "cd /mnt/pool/stacks/telemed && git fetch origin && git r
 **Opción A — Deploy normal (recomendado, usa cache):**
 
 ```bash
-ssh root@192.168.1.136 "cd /mnt/pool/stacks/telemed && docker compose build frontend backend && docker compose up -d frontend backend"
+ssh root@192.168.1.136 "cd /mnt/pool/stacks/telemed && sh scripts/compose-versioned.sh build frontend backend && sh scripts/compose-versioned.sh up -d frontend backend"
 ```
 
 Sin `--no-cache`, Docker reutiliza las capas que no cambiaron. Si solo modificaste código Python o TypeScript, las capas de `pip install` / `npm ci` se reutilizan y el build es mucho más rápido.
+El wrapper toma el tag exacto de Git si el checkout está limpio y etiquetado; de lo contrario, inyecta `dev-<commit-corto>` (y `-dirty` si hay cambios locales), el hash y la fecha UTC.
 
 **Opción B — Solo cuando cambian dependencias:**
 
 Usa `--no-cache` **únicamente** cuando hayas modificado `pyproject.toml` (backend) o `package.json` (frontend):
 
 ```bash
-ssh root@192.168.1.136 "cd /mnt/pool/stacks/telemed && docker compose build --no-cache frontend backend && docker compose up -d frontend backend"
+ssh root@192.168.1.136 "cd /mnt/pool/stacks/telemed && sh scripts/compose-versioned.sh build --no-cache frontend backend && sh scripts/compose-versioned.sh up -d frontend backend"
 ```
 
 **Opción C — Deploy granular (solo el servicio cambiado):**
 
 ```bash
 # Solo backend
-ssh root@192.168.1.136 "cd /mnt/pool/stacks/telemed && docker compose build backend && docker compose up -d backend"
+ssh root@192.168.1.136 "cd /mnt/pool/stacks/telemed && sh scripts/compose-versioned.sh build backend && sh scripts/compose-versioned.sh up -d backend"
 
 # Solo frontend
-ssh root@192.168.1.136 "cd /mnt/pool/stacks/telemed && docker compose build frontend && docker compose up -d frontend"
+ssh root@192.168.1.136 "cd /mnt/pool/stacks/telemed && sh scripts/compose-versioned.sh build frontend && sh scripts/compose-versioned.sh up -d frontend"
 ```
 
 ### 3.5. Reiniciar nginx (obligatorio después de rebuild)
@@ -73,9 +74,10 @@ ssh root@192.168.1.136 "cd /mnt/pool/stacks/telemed && docker compose exec backe
 ```bash
 curl -s -o /dev/null -w "%{http_code}" http://192.168.1.136:8080/login
 curl -s -o /dev/null -w "%{http_code}" http://192.168.1.136:8080/api/v1/monitoring/health
+curl -s http://192.168.1.136:8080/api/v1/version
 ```
 
-Las rutas nuevas o modificadas deben responder HTTP 200.
+Las rutas nuevas o modificadas deben responder HTTP 200. `/api/v1/version` devuelve el tag (si se construyó desde un tag) o `dev-<commit>`, junto con el commit y la fecha UTC; también se muestra en el pie de `/status`. `/api/health` permanece sin cambios para Docker y CI.
 
 ## Reglas clave
 

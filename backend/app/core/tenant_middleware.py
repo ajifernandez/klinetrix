@@ -28,6 +28,7 @@ class TenantMiddleware(BaseHTTPMiddleware):
         # Skip tenant check for public endpoints
         public_paths = [
             "/api/health",
+            "/api/v1/version",
             "/api/docs",
             "/api/redoc",
             "/api/openapi.json",

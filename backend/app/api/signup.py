@@ -98,7 +98,7 @@ def seed_demo(db: Session, clinic: Clinic) -> None:
     start = (datetime.utcnow() + timedelta(days=1)).replace(hour=9, minute=0, second=0, microsecond=0)
     for i, (n, reason) in enumerate((("Ana Martín (ejemplo)", "Revisión anual"), ("Luis Gómez (ejemplo)", "Dolor lumbar"),
                                       ("Marta Ruiz (ejemplo)", "Control de tensión"), ("Pablo Serra (ejemplo)", "Primera visita"))):
-        p = Patient(full_name=n, email=f"paciente{i}.{clinic.id}@demo.invalid", phone=f"60000000{i}", clinic_id=clinic.id)
+        p = Patient(full_name=n, email=f"paciente{i}.{clinic.id}@example.com", phone=f"60000000{i}", clinic_id=clinic.id)
         db.add(p)
         db.flush()
         db.add(Consultation(patient_id=p.id, doctor_id=doctor.id, clinic_id=clinic.id, consultation_type="in_person",
