@@ -1,6 +1,6 @@
 from datetime import datetime, timedelta
 
-from jose import jwt
+import jwt
 
 from app.core.config import get_settings
 from app.core.security import create_access_token, get_password_hash

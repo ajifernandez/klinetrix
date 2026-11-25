@@ -1,8 +1,8 @@
 from datetime import datetime, timedelta
 from typing import Union
 
+import jwt
 from cryptography.fernet import Fernet
-from jose import jwt
 from passlib.context import CryptContext
 
 from app.core.config import get_settings

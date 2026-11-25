@@ -27,6 +27,8 @@ class TenantMiddleware(BaseHTTPMiddleware):
     """
 
     async def dispatch(self, request: Request, call_next) -> Response:
+        request_path = request.scope["path"]
+
         # Skip tenant check for public endpoints
         public_paths = [
             "/api/health",
@@ -36,11 +38,11 @@ class TenantMiddleware(BaseHTTPMiddleware):
             "/api/redoc",
             "/api/openapi.json",
         ]
-        if request.url.path in public_paths:
+        if request_path in public_paths:
             return await call_next(request)
 
         # Skip for static files
-        if request.url.path.startswith("/static/"):
+        if request_path.startswith("/static/"):
             return await call_next(request)
 
         from app.db.session import SessionLocal as CurrentSessionLocal
@@ -102,7 +104,7 @@ class TenantMiddleware(BaseHTTPMiddleware):
                         )
                         if is_read_only:
                             request.state.billing_access_mode = "read_only"
-                            if request.method not in {"GET", "HEAD", "OPTIONS"} and not request.url.path.startswith(SUSPENDED_ALLOWED):
+                            if request.method not in {"GET", "HEAD", "OPTIONS"} and not request_path.startswith(SUSPENDED_ALLOWED):
                                 return JSONResponse(
                                     status_code=HTTP_403_FORBIDDEN,
                                     content={
@@ -113,7 +115,7 @@ class TenantMiddleware(BaseHTTPMiddleware):
                                 )
 
                         # Suspended tenants can still authenticate and settle their balance.
-                        if clinic.status == "suspended" and not request.url.path.startswith(SUSPENDED_ALLOWED):
+                        if clinic.status == "suspended" and not request_path.startswith(SUSPENDED_ALLOWED):
                             return JSONResponse(
                                 status_code=HTTP_403_FORBIDDEN,
                                 content={
@@ -139,7 +141,7 @@ class TenantMiddleware(BaseHTTPMiddleware):
     def _get_user_from_token(self, token: str, db) -> User:
         """Decode JWT token and return user."""
         try:
-            from jose import JWTError, jwt
+            import jwt
             from app.core.config import get_settings
 
             settings = get_settings()
@@ -152,5 +154,5 @@ class TenantMiddleware(BaseHTTPMiddleware):
 
             user = db.query(User).filter(User.id == int(user_id)).first()
             return user
-        except (JWTError, ValueError, TypeError):
+        except (jwt.InvalidTokenError, ValueError, TypeError):
             return None
