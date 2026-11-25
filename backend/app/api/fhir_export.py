@@ -22,7 +22,7 @@ ADDON = "fhir_export"
 
 def _log_access(db: Session, action: str, resource: str, resource_id: int, *, user_id: int | None = None, patient_id: int | None = None, clinic_id: int | None = None, request: Request | None = None):
     """Minimal audit log — mirrors the pattern in rgpd.py."""
-    from app.models.clinic_ops import AuditLog
+    from app.models.audit import AuditLog
 
     db.add(AuditLog(
         clinic_id=clinic_id,
