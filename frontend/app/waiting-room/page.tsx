@@ -1,13 +1,13 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { Suspense, useEffect, useState } from 'react'
 import { useSearchParams, useRouter } from 'next/navigation'
 
 import { getApiBase, getToken } from '@/lib/api'
 
 const API_BASE = getApiBase()
 
-export default function WaitingRoomPage() {
+function WaitingRoomContent() {
   const searchParams = useSearchParams()
   const router = useRouter()
   const consultationId = searchParams.get('id')
@@ -177,5 +177,13 @@ export default function WaitingRoomPage() {
         </p>
       </div>
     </div>
+  )
+}
+
+export default function WaitingRoomPage() {
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-surface-50" />}>
+      <WaitingRoomContent />
+    </Suspense>
   )
 }
