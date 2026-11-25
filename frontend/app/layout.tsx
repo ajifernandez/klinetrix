@@ -1,5 +1,6 @@
 import './globals.css'
 import CookieBanner from '@/components/CookieBanner'
+import RouteAuthGuard from '@/components/auth/RouteAuthGuard'
 import { ThemeProvider } from '@/lib/useTheme'
 import type { Metadata } from 'next'
 
@@ -24,7 +25,7 @@ export default function RootLayout({
       <body className={`${fontClass} bg-surface-50 text-surface-900 dark:bg-surface-900 dark:text-surface-100 transition-colors`}>
         <ThemeProvider>
           <main className="min-h-screen">
-            {children}
+            <RouteAuthGuard>{children}</RouteAuthGuard>
           </main>
           <CookieBanner />
         </ThemeProvider>
