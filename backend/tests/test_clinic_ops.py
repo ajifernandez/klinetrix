@@ -150,7 +150,7 @@ def test_public_booking_dedupes_patient_and_sets_clinic(client, world):
 
 def test_role_permissions(client, world):
     g = lambda path, u: client.get("/api/v1" + path, headers=H(u)).status_code  # noqa: E731
-    assert g("/clinic/invoices", world["recep_a"]) == 200
+    assert g("/clinic/invoices", world["recep_a"]) == 403
     assert g("/clinic/settlements", world["recep_a"]) == 403
     assert g("/clinic/settlements", world["owner_a"]) == 200
     assert g("/clinic/invoices", world["doc_a"]) == 403
@@ -479,17 +479,17 @@ def test_invoice_split_between_insurer_and_patient_and_settlement(client, world,
     db.commit()
     c = make_consultation(world, "60")
 
-    r = client.post(f"/api/v1/clinic/invoices/from-consultation/{c.id}", headers=H(world["recep_a"]))
+    r = client.post(f"/api/v1/clinic/invoices/from-consultation/{c.id}", headers=H(world["owner_a"]))
     assert r.status_code == 201, r.text
     invs = {i["payer_type"]: i for i in r.json()}
     assert invs["insurer"]["total"] == 48.0 and invs["patient"]["total"] == 12.0
     assert invs["patient"]["number"].startswith("A-") and invs["patient"]["number"].endswith("0002")
     # cannot double-invoice
-    assert client.post(f"/api/v1/clinic/invoices/from-consultation/{c.id}", headers=H(world["recep_a"])).status_code == 409
+    assert client.post(f"/api/v1/clinic/invoices/from-consultation/{c.id}", headers=H(world["owner_a"])).status_code == 409
 
     # collect the patient's copay in cash -> feeds the doctor's earnings
     pay = client.post(f"/api/v1/clinic/invoices/{invs['patient']['id']}/pay", json={"method": "cash"},
-                      headers=H(world["recep_a"]))
+                      headers=H(world["owner_a"]))
     assert pay.json()["status"] == "paid"
     p = db.query(Payment).filter(Payment.consultation_id == c.id).first()
     assert p.status == "completed" and float(p.amount) == 12.0 and p.method == "cash"
