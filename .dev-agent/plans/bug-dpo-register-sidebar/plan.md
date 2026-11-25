@@ -1,6 +1,6 @@
 # Bug: DPO register omits the Super Admin sidebar
 
-**Status**: IN PROGRESS
+**Status**: DONE
 **Started**: 2026-11-25
 **Last updated**: 2026-11-25
 **Branch**: bug/PLTX-20261125114005/dpo-register-sidebar
@@ -20,8 +20,8 @@
 - [x] Confirm the regression against the current UI (Cypress failed because `aside` was absent).
 - [x] Wrap loading and loaded page states in `SidebarLayout` and use its title/subtitle/actions.
 - [x] Run frontend typecheck/build.
-- [ ] Pass the focused E2E test and required GitHub Actions checks.
-- [ ] Push the branch, wait for required CI checks, and merge into `main`.
+- [x] Pass the focused E2E test and required GitHub Actions checks (14/14 Cypress tests passed).
+- [x] Push the branch, wait for required CI checks, and merge into `main`.
 
 ## Regression Test
 - File: `frontend/cypress/e2e/05-superadmin-and-cleanup.cy.ts`
@@ -30,4 +30,4 @@
 ## Notes
 - The existing Cypress harness creates a uniquely prefixed tenant and restricts cleanup to that prefix. Avoid using the public deployment as the test target.
 - The pre-existing worktree contains unrelated dirty changes; this fix is isolated in a fresh worktree based on `origin/main`.
-- The active local Compose stack has fixed container names; run post-fix Cypress in the isolated GitHub Actions runner rather than competing with the local services.
+- The active local Compose stack has fixed container names; post-fix Cypress passed on the isolated GitHub Actions runner instead.
