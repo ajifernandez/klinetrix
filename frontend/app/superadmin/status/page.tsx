@@ -1,5 +1,6 @@
 'use client'
 
+import SidebarLayout from '@/components/ui/layout'
 import { useState, useEffect, useCallback } from 'react'
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://192.168.1.136:8000/api/v1'
@@ -162,25 +163,24 @@ export default function SuperadminStatusPage() {
   const resolvedIncidents = incidents.filter((i) => i.status === 'resolved')
 
   return (
-    <div className="space-y-8">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-surface-900 dark:text-white">Estado del sistema</h1>
-          <p className="text-surface-500 dark:text-surface-400 mt-1">
-            Gestiona el estado de los servicios y las incidencias públicas.
-            <a href="/status" target="_blank" rel="noopener noreferrer" className="ml-2 text-brand-600 hover:underline text-sm">
-              Ver página pública →
-            </a>
-          </p>
-        </div>
-        <button
-          onClick={() => setShowForm(!showForm)}
-          className="px-4 py-2 bg-brand-600 text-white text-sm font-medium rounded-lg hover:bg-brand-700 transition-colors"
-        >
-          {showForm ? 'Cancelar' : '+ Nuevo incidente'}
-        </button>
-      </div>
+    <SidebarLayout
+      title="Estado del sistema"
+      subtitle="Gestiona el estado de los servicios y las incidencias públicas."
+      rightActions={(
+        <>
+          <a href="/status" target="_blank" rel="noopener noreferrer" className="text-sm text-brand-600 hover:underline dark:text-brand-400">
+            Ver página pública →
+          </a>
+          <button
+            onClick={() => setShowForm(!showForm)}
+            className="px-4 py-2 bg-brand-600 text-white text-sm font-medium rounded-lg hover:bg-brand-700 transition-colors"
+          >
+            {showForm ? 'Cancelar' : '+ Nuevo incidente'}
+          </button>
+        </>
+      )}
+    >
+      <div className="space-y-8">
 
       {/* Overall Status */}
       {status && (
@@ -386,6 +386,7 @@ export default function SuperadminStatusPage() {
           </p>
         </div>
       )}
-    </div>
+      </div>
+    </SidebarLayout>
   )
 }
