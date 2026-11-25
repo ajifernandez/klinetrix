@@ -134,29 +134,30 @@ def test_agenda_blocks_prevent_booking_and_hide_slots(client, world):
 
 def test_ical_feed_is_private_and_addon_gated(client, world, db_session):
     h = H(world["doc_a"])
-    assert client.get("/api/v1/agenda/ical-link", headers=h).status_code == 402
+    assert client.get("/api/v1/calendar-sync/ical-link", headers=h).status_code == 402
     enable(db_session, world["a"], "calendar_sync")
     c = make_consultation(world)
-    path = client.get("/api/v1/agenda/ical-link", headers=h).json()["path"]
+    path = client.get("/api/v1/calendar-sync/ical-link", headers=h).json()["path"]
     ics = client.get(path)
     assert ics.status_code == 200 and ics.headers["content-type"].startswith("text/calendar")
     assert "BEGIN:VEVENT" in ics.text and f"consulta-{c.id}@telemed" in ics.text and "Ana A" in ics.text
-    assert client.get("/api/v1/agenda/ical/not-a-real-token-at-all-xxxx.ics").status_code == 404
-    new = client.post("/api/v1/agenda/ical-link/reset", headers=h).json()["path"]
+    assert client.get("/api/v1/calendar-sync/ical/not-a-real-token-at-all-xxxx.ics").status_code == 404
+    new = client.post("/api/v1/calendar-sync/ical-link/reset", headers=h).json()["path"]
     assert new != path and client.get(path).status_code == 404 and client.get(new).status_code == 200
 
 
 def test_fhir_bundle_needs_addon(client, world, db_session):
     h = H(world["doc_a"])
     pid = world["pat_a"].id
-    assert client.get(f"/api/v1/rgpd/export/{pid}/fhir", headers=h).status_code == 402
+    assert client.get(f"/api/v1/fhir-export/export/{pid}/fhir", headers=h).status_code == 402
     enable(db_session, world["a"], "fhir_export")
     make_consultation(world)
     client.post("/api/v1/prescriptions/", headers=h, json={"patient_id": pid, "diagnosis": "x", "items": [{"medication_name": "Paracetamol", "dosage": "1g", "frequency": "8h"}]})
-    b = client.get(f"/api/v1/rgpd/export/{pid}/fhir", headers=h).json()
+    b = client.get(f"/api/v1/fhir-export/export/{pid}/fhir", headers=h).json()
     kinds = [e["resource"]["resourceType"] for e in b["entry"]]
     assert b["resourceType"] == "Bundle" and kinds[0] == "Patient" and "Encounter" in kinds and "MedicationRequest" in kinds
-    assert client.get(f"/api/v1/rgpd/export/{pid}/fhir", headers=H(world["doc_b"])).status_code == 404
+    enable(db_session, world["b"], "fhir_export")
+    assert client.get(f"/api/v1/fhir-export/export/{pid}/fhir", headers=H(world["doc_b"])).status_code == 404
 
 
 def test_lab_results_manual_and_laboratory_push(client, world, db_session):
