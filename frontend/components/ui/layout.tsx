@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { IconStethoscope, IconLogOut, IconMenu, IconMask, IconAlertTriangle, IconSun, IconMoon } from './icons'
@@ -44,8 +44,13 @@ export default function SidebarLayout({ children, title, subtitle, rightActions 
   const { theme, toggle: toggleTheme } = useTheme()
   const [open, setOpen] = useState(true)
   const [mobile, setMobile] = useState(false)
+  const [collapsedSections, setCollapsedSections] = useState<Set<string>>(() => new Set())
+  const [shortViewport, setShortViewport] = useState(false)
   const sections = buildNav(session)
   const flat = sections.flatMap((s) => s.items)
+  const sectionTitles = sections.flatMap((section) => section.title ? [section.title] : [])
+  const sectionKey = sections.filter((section) => section.title).map((section) => section.title).join('|')
+  const activeSection = sections.find((section) => section.title && section.items.some((item) => isActive(pathname, item, flat)))?.title
   const imp = readImpersonation()
   const guard = guardFor(pathname)
   const allowed = !session || (can(session, guard?.perm) && (!guard?.addon || session.addons.includes(guard.addon) || session.is_superuser))
@@ -59,6 +64,19 @@ export default function SidebarLayout({ children, title, subtitle, rightActions 
   const readOnlyUntil = session?.clinic?.read_only_until
     ? new Date(session.clinic.read_only_until.endsWith('Z') ? session.clinic.read_only_until : `${session.clinic.read_only_until}Z`).toLocaleString('es-ES')
     : null
+
+  useEffect(() => {
+    const updateViewport = () => setShortViewport(window.innerHeight < 1300)
+    updateViewport()
+    window.addEventListener('resize', updateViewport)
+    return () => window.removeEventListener('resize', updateViewport)
+  }, [])
+
+  useEffect(() => {
+    if (loading || !session) return
+    const titles = sectionKey ? sectionKey.split('|').filter((title) => title !== activeSection) : []
+    setCollapsedSections(shortViewport ? new Set(titles) : new Set())
+  }, [loading, session?.id, session?.role, session?.is_superuser, shortViewport, sectionKey, activeSection])
 
   return (
     <div className="h-screen overflow-hidden bg-surface-50 dark:bg-surface-950 flex">
@@ -87,33 +105,54 @@ export default function SidebarLayout({ children, title, subtitle, rightActions 
 
         <nav className="flex-1 min-h-0 py-3 overflow-hidden">
           {loading && !session && <div className="px-5 py-3 text-xs text-surface-400">Cargando…</div>}
-          {sections.map((sec) => (
-            <div key={sec.title || 'home'} className="mb-2">
-              {sec.title && (open || mobile) && (
-                <div className="px-5 pt-3 pb-1 text-[10px] uppercase tracking-wider text-surface-500">{sec.title}</div>
-              )}
-              <ul className="space-y-0.5 px-2">
-                {sec.items.map((item) => {
-                  const active = isActive(pathname, item, flat)
-                  return (
-                    <li key={item.href}>
-                      <Link
-                        href={item.href}
-                        onClick={() => setMobile(false)}
-                        title={!open ? item.label : undefined}
-                        className={`flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors group ${
-                          active ? 'bg-brand-600 text-white' : 'text-surface-300 hover:bg-surface-800 hover:text-white'
-                        }`}
-                      >
-                        <item.icon className={`w-5 h-5 flex-shrink-0 ${active ? 'text-white' : 'text-surface-400 group-hover:text-white'}`} />
-                        {(open || mobile) && <span className="flex-1 truncate">{item.label}</span>}
-                      </Link>
-                    </li>
-                  )
-                })}
-              </ul>
-            </div>
-          ))}
+          {sections.map((sec, sectionIndex) => {
+            const sectionId = `sidebar-section-${sectionIndex}`
+            const collapsed = !!sec.title && (open || mobile) && collapsedSections.has(sec.title)
+            return (
+              <div key={sec.title || 'home'} className="mb-2">
+                {sec.title && (open || mobile) && (
+                  <button
+                    type="button"
+                    aria-expanded={!collapsed}
+                    aria-controls={sectionId}
+                    onClick={() => setCollapsedSections((current) => {
+                      if (shortViewport) {
+                        return new Set(current.has(sec.title) ? sectionTitles.filter((title) => title !== sec.title) : sectionTitles)
+                      }
+                      const next = new Set(current)
+                      if (next.has(sec.title)) next.delete(sec.title)
+                      else next.add(sec.title)
+                      return next
+                    })}
+                    className="flex w-full items-center justify-between px-5 pt-3 pb-1 text-left text-[10px] uppercase tracking-wider text-surface-500 hover:text-surface-300"
+                  >
+                    <span>{sec.title}</span>
+                    <span aria-hidden="true" className={`text-sm transition-transform ${collapsed ? 'rotate-180' : ''}`}>⌄</span>
+                  </button>
+                )}
+                <ul id={sectionId} className={`${collapsed ? 'hidden' : ''} space-y-0.5 px-2`}>
+                  {sec.items.map((item) => {
+                    const active = isActive(pathname, item, flat)
+                    return (
+                      <li key={item.href}>
+                        <Link
+                          href={item.href}
+                          onClick={() => setMobile(false)}
+                          title={!open ? item.label : undefined}
+                          className={`flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors group ${
+                            active ? 'bg-brand-600 text-white' : 'text-surface-300 hover:bg-surface-800 hover:text-white'
+                          }`}
+                        >
+                          <item.icon className={`w-5 h-5 flex-shrink-0 ${active ? 'text-white' : 'text-surface-400 group-hover:text-white'}`} />
+                          {(open || mobile) && <span className="flex-1 truncate">{item.label}</span>}
+                        </Link>
+                      </li>
+                    )
+                  })}
+                </ul>
+              </div>
+            )
+          })}
         </nav>
 
         <div className="border-t border-surface-700 p-3">

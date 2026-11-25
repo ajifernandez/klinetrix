@@ -57,11 +57,21 @@ const CLINIC: NavSection[] = [
       { label: 'Equipo', href: '/admin/personal', icon: IconUsers, perm: 'staff.manage' },
       { label: 'Datos de la clínica', href: '/admin/settings', icon: IconBuilding, perm: 'settings.manage' },
       { label: 'Facturación y tarjeta', href: '/admin/subscription', icon: IconSettings, perm: 'subscription.view' },
+    ],
+  },
+  {
+    title: 'Datos y herramientas',
+    items: [
       { label: 'Importar datos (CSV)', href: '/admin/import', icon: IconSettings, perm: 'settings.manage' },
       { label: 'Guía de onboarding', href: '/docs/ONBOARDING.md', icon: IconClipboard, perm: 'subscription.view' },
       { label: 'Emails pendientes (demo)', href: '/admin/pending-emails', icon: IconMail, perm: 'subscription.view' },
       { label: 'Recordatorios WhatsApp', href: '/admin/whatsapp', icon: IconMail, perm: ['settings.manage', 'consultations.manage'], addon: 'whatsapp_reminders' },
       { label: 'Perfiles por especialidad', href: '/admin/specialty-profiles', icon: IconStethoscope, perm: 'settings.manage' },
+    ],
+  },
+  {
+    title: 'Control y soporte',
+    items: [
       { label: 'Auditoría RGPD', href: '/admin/audit-logs', icon: IconShield, perm: 'audit.view' },
       { label: 'Monitorización', href: '/admin/monitoring', icon: IconActivity, perm: 'monitoring.view' },
       { label: 'Soporte', href: '/admin/support', icon: IconMail },

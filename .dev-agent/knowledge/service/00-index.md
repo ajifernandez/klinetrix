@@ -6,4 +6,5 @@ Last validated: 2026-11-25
 - `api-routing.md` — Trailing-slash compatibility for API endpoints behind Nginx and public-path middleware.
 - `cypress-e2e-and-schema-compat.md` — Local Cypress safety, isolated fixtures/cleanup, FakeGateway, and compatibility guidance for existing PostgreSQL schemas and appointment timestamps.
 - `payment-failure-access.md` — SaaS billing retries, the 48-hour read-only grace period, suspension, recovery, and user-facing notices.
+- `frontend-route-auth.md` — Root-level frontend route guard, explicit public routes, patient portal exception, and regression coverage.
 - `superadmin-layout.md` — Shared sidebar shell requirements and regression coverage for Super Admin pages.
