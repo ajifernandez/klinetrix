@@ -1,5 +1,6 @@
 'use client'
 
+import SidebarLayout from '@/components/ui/layout'
 import { useState, useEffect, useCallback } from 'react'
 import { getToken } from '@/lib/api'
 
@@ -145,29 +146,28 @@ export default function DPORegisterPage() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center py-20">
-        <div className="w-8 h-8 border-2 border-brand-600 border-t-transparent rounded-full animate-spin" />
-      </div>
+      <SidebarLayout title="Registro de Procesamiento de Datos" subtitle="Art. 30 RGPD — Registro de actividades de tratamiento">
+        <div className="flex items-center justify-center py-20">
+          <div className="w-8 h-8 border-2 border-brand-600 border-t-transparent rounded-full animate-spin" />
+        </div>
+      </SidebarLayout>
     )
   }
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-surface-900 dark:text-white">Registro de Procesamiento de Datos</h1>
-          <p className="text-sm text-surface-500 dark:text-surface-400 mt-1">
-            Art. 30 RGPD — Registro de actividades de tratamiento
-          </p>
-        </div>
+    <SidebarLayout
+      title="Registro de Procesamiento de Datos"
+      subtitle="Art. 30 RGPD — Registro de actividades de tratamiento"
+      rightActions={(
         <button
           onClick={() => setShowForm(true)}
           className="px-4 py-2 bg-brand-600 text-white text-sm font-medium rounded-lg hover:bg-brand-700 transition-colors"
         >
           + Nueva entrada
         </button>
-      </div>
+      )}
+    >
+      <div className="space-y-6">
 
       {/* Summary Stats */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -503,6 +503,7 @@ export default function DPORegisterPage() {
           </div>
         </div>
       </div>
-    </div>
+      </div>
+    </SidebarLayout>
   )
 }
