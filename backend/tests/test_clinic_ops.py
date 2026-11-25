@@ -7,7 +7,7 @@ import pytest
 
 from app.core.security import create_access_token
 from app.models.addon import Addon, ClinicAddon
-from app.models.clinic import Clinic
+from app.models.clinic import Clinic, ClinicWorkstationSession
 from app.models.consultation import Consultation, Payment
 from app.models.insurance import Insurance
 from app.models.clinic_ops import InsuranceProvider
@@ -522,3 +522,124 @@ def test_whatsapp_reminders_only_for_addon_clinics(world, db_session, monkeypatc
     assert sent[0][0] == world["a"].id                       # sender session is selected by clinic
     assert "Ana A" in sent[0][2]
     assert reminder.send_reminder_24h(db) == 0              # never double-sent
+
+
+def test_demo_card_setup_uses_tokenized_test_payment_method(client, world, monkeypatch):
+    import sys
+    from types import ModuleType, SimpleNamespace
+
+    from app.services import gateway
+
+    calls = {}
+
+    class StripeError(Exception):
+        pass
+
+    class PaymentMethod:
+        @staticmethod
+        def create(**kwargs):
+            calls["payment_method"] = kwargs
+            return SimpleNamespace(id="pm_test_4242")
+
+        @staticmethod
+        def retrieve(payment_method_id):
+            assert payment_method_id == "pm_test_4242"
+            return SimpleNamespace(
+                id=payment_method_id,
+                card=SimpleNamespace(brand="visa", last4="4242", exp_month=12, exp_year=2030),
+            )
+
+    class SetupIntent:
+        @staticmethod
+        def create(**kwargs):
+            calls["setup_intent"] = kwargs
+            if kwargs.get("confirm"):
+                return SimpleNamespace(
+                    id="seti_test_4242", status="succeeded", payment_method=kwargs["payment_method"],
+                )
+            return SimpleNamespace(id="seti_test_4242")
+
+        @staticmethod
+        def confirm(_setup_intent_id, **kwargs):
+            calls["setup_intent_confirm"] = kwargs
+            if not isinstance(kwargs.get("payment_method"), str):
+                raise StripeError("payment_method must be a PaymentMethod ID")
+            return SimpleNamespace(payment_method=kwargs["payment_method"])
+
+    stripe_stub = ModuleType("stripe")
+    stripe_stub.error = SimpleNamespace(StripeError=StripeError)
+    stripe_stub.PaymentMethod = PaymentMethod
+    stripe_stub.SetupIntent = SetupIntent
+    monkeypatch.setitem(sys.modules, "stripe", stripe_stub)
+    monkeypatch.setenv("STRIPE_SECRET_KEY", "sk_test_cypress_stub")
+
+    class TestGateway:
+        @staticmethod
+        def ensure_customer(existing_id, *, name, email, clinic_id):
+            return existing_id or f"cus_test_{clinic_id}"
+
+    monkeypatch.setattr(gateway, "get_gateway", lambda: TestGateway())
+    workstation_session = ClinicWorkstationSession(
+        clinic_id=world["a"].id,
+        user_id=world["owner_a"].id,
+        device_key="a" * 64,
+        session_key="test-card-setup-session",
+        created_at=datetime.utcnow(),
+        last_seen_at=datetime.utcnow(),
+        expires_at=datetime.utcnow() + timedelta(minutes=5),
+    )
+    world["db"].add(workstation_session)
+    world["db"].commit()
+    token = create_access_token(data={
+        "sub": str(world["owner_a"].id),
+        "workstation_session": workstation_session.session_key,
+    })
+    headers = {"Authorization": f"Bearer {token}"}
+
+    response = client.post(
+        "/api/v1/clinic/billing/card/demo-setup",
+        headers=headers,
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["card"]["last4"] == "4242"
+    assert calls["payment_method"] == {"type": "card", "card": {"token": "tok_visa"}}
+    assert calls["setup_intent"] == {
+        "customer": f"cus_test_{world['a'].id}",
+        "payment_method": "pm_test_4242",
+        "usage": "off_session",
+        "confirm": True,
+    }
+
+
+def test_demo_card_setup_rejects_live_key_before_creating_customer(monkeypatch):
+    from types import SimpleNamespace
+
+    from fastapi import HTTPException
+
+    from app.api import clinic as clinic_api
+    from app.services import gateway, saas_billing
+
+    class LiveGateway:
+        customer_created = False
+
+        def ensure_customer(self, *_args, **_kwargs):
+            self.customer_created = True
+
+    live_gateway = LiveGateway()
+    monkeypatch.setenv("STRIPE_SECRET_KEY", "sk_live_must_not_be_used")
+    monkeypatch.setattr(gateway, "get_gateway", lambda: live_gateway)
+    monkeypatch.setattr(
+        clinic_api, "_my_clinic", lambda _db, _user: SimpleNamespace(id=1, name="Demo")
+    )
+    monkeypatch.setattr(
+        saas_billing,
+        "get_billing",
+        lambda _db, _clinic_id: SimpleNamespace(company_name=None, email=None),
+    )
+
+    with pytest.raises(HTTPException) as exc_info:
+        clinic_api.card_demo_setup(user=SimpleNamespace(), db=SimpleNamespace())
+
+    assert exc_info.value.status_code == 400
+    assert live_gateway.customer_created is False

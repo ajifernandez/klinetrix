@@ -26,6 +26,7 @@ yarn-error.log*
 *.log
 
 # Backups
+backups/
 backups/*.enc
 backups/*.sql
 backups/*.gz
