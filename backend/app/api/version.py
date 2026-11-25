@@ -40,6 +40,7 @@ def _git_metadata() -> dict[str, str]:
 
 
 @router.get("/version")
+@router.get("/version/", include_in_schema=False)
 def get_version():
     """Return non-sensitive build metadata for support and deployment checks."""
     git_info = _git_metadata()
