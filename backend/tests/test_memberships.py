@@ -109,6 +109,48 @@ def test_token_cannot_select_an_unowned_clinic(client: TestClient, test_doctor: 
     assert response.status_code == 401
 
 
+def test_new_user_accepts_invitation_without_duplicate_membership(
+    client: TestClient, db_session: Session
+):
+    clinic = _clinic("Invited Clinic", "invited-clinic")
+    db_session.add(clinic)
+    db_session.flush()
+    raw_token = secrets.token_urlsafe(48)
+    invitation = ClinicInvitation(
+        clinic_id=clinic.id,
+        email="new.invitee@test.com",
+        role="specialist",
+        token_hash=hashlib.sha256(raw_token.encode()).hexdigest(),
+        status="pending",
+        expires_at=datetime.utcnow() + timedelta(days=7),
+    )
+    db_session.add(invitation)
+    db_session.commit()
+
+    response = client.post(
+        "/api/v1/clinic/invitations/accept",
+        json={
+            "token": raw_token,
+            "full_name": "New Invitee",
+            "password": "new-password-123",
+        },
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["accepted"] is True
+    user = db_session.query(User).filter_by(email="new.invitee@test.com").one()
+    membership = db_session.query(ClinicMembership).filter_by(
+        user_id=user.id, clinic_id=clinic.id
+    ).one()
+    assert membership.role == "specialist"
+    assert membership.status == "active"
+    assert membership.is_medical_professional is True
+    membership_count = db_session.query(ClinicMembership).filter_by(
+        user_id=user.id, clinic_id=clinic.id
+    ).count()
+    assert membership_count == 1
+
+
 def test_existing_user_accepts_invitation_without_recreating_identity(client: TestClient, db_session: Session):
     clinic_a, clinic_b = _clinic("Clínica A", "clinic-a"), _clinic("Clínica B", "clinic-b")
     db_session.add_all([clinic_a, clinic_b])
