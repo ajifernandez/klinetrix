@@ -97,6 +97,10 @@ def test_consent_and_document_signatures_and_document_list(client, world):
 def test_plan_history_and_bill_preview(client, world, superadmin_auth_headers):
     s = superadmin_auth_headers
     cid = world["a"].id
+    world["a"].legal_name = "Clínica A S.L."
+    world["a"].tax_id = "B12345678"
+    world["a"].address = "Calle Test 1"
+    world["db"].commit()
     client.put(f"/api/v1/platform/clinics/{cid}/addons/video_consultation", headers=s, json={"enabled": True}) \
         if False else None
     enable(world["db"], world["b"], "tmp")  # catalog row exists for 'tmp'

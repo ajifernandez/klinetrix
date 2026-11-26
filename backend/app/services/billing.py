@@ -22,21 +22,28 @@ def clinic_licenses(clinic_id: int, db: Session) -> dict:
                  -> the plan includes N free (default 2), extra ones are charged
     * the FIRST owner is always free and counted in neither bucket.
     """
+    from app.models.membership import ClinicMembership
     from app.models.user import User
 
     users = (
-        db.query(User)
-        .filter(User.clinic_id == clinic_id, User.is_active.is_(True), User.is_superuser.isnot(True))
-        .order_by(User.id)
+        db.query(ClinicMembership)
+        .join(User, User.id == ClinicMembership.user_id)
+        .filter(
+            ClinicMembership.clinic_id == clinic_id,
+            ClinicMembership.status == "active",
+            User.is_active.is_(True),
+            User.is_superuser.isnot(True),
+        )
+        .order_by(ClinicMembership.id)
         .all()
     )
     doctors = admins = 0
     owner_free = False
-    for u in users:
-        if u.role == "owner" and not owner_free:
+    for membership in users:
+        if membership.role == "owner" and not owner_free:
             owner_free = True
             continue
-        if u.role in ("specialist", "medical_admin") or u.is_medical_professional:
+        if membership.role in ("specialist", "medical_admin") or membership.is_medical_professional:
             doctors += 1
         else:
             admins += 1
@@ -406,12 +413,16 @@ def send_usage_alert(clinic_id: int, warning_level: str, db: Session) -> Optiona
     email_service = get_email_service()
     try:
         # Find clinic admins to notify
+        from app.models.membership import ClinicMembership
         from app.models.user import User
         admins = (
             db.query(User)
+            .join(ClinicMembership, ClinicMembership.user_id == User.id)
             .filter(
-                User.clinic_id == clinic_id,
-                User.is_active == True,
+                ClinicMembership.clinic_id == clinic_id,
+                ClinicMembership.status == "active",
+                ClinicMembership.role.in_(["owner", "medical_admin"]),
+                User.is_active.is_(True),
             )
             .all()
         )

@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { IconStethoscope, IconLogOut, IconMenu, IconMask, IconAlertTriangle, IconSun, IconMoon } from './icons'
 import { Button } from './components'
-import { useSession, can, logout } from '@/lib/session'
+import { useSession, can, logout, changeActiveClinic } from '@/lib/session'
 import { useTheme } from '@/lib/useTheme'
 import { buildNav, guardFor, isActive } from '@/lib/nav'
 
@@ -46,6 +46,7 @@ export default function SidebarLayout({ children, title, subtitle, rightActions 
   const [mobile, setMobile] = useState(false)
   const [collapsedSections, setCollapsedSections] = useState<Set<string>>(() => new Set())
   const [shortViewport, setShortViewport] = useState(false)
+  const [switchingClinic, setSwitchingClinic] = useState(false)
   const sections = buildNav(session)
   const flat = sections.flatMap((s) => s.items)
   const sectionTitles = sections.flatMap((section) => section.title ? [section.title] : [])
@@ -186,6 +187,27 @@ export default function SidebarLayout({ children, title, subtitle, rightActions 
             </div>
           </div>
           <div className="flex items-center gap-2">
+            {(session?.memberships?.length || 0) > 1 && (
+              <select
+                aria-label="Cambiar clínica"
+                className="max-w-40 rounded-lg border border-surface-300 dark:border-surface-700 bg-white dark:bg-surface-800 px-2 py-2 text-xs text-surface-700 dark:text-surface-200"
+                value={session?.membership_id || ''}
+                disabled={switchingClinic}
+                onChange={(event) => {
+                  const membershipId = Number(event.target.value)
+                  if (!membershipId || membershipId === session?.membership_id) return
+                  setSwitchingClinic(true)
+                  changeActiveClinic(membershipId).catch((error) => {
+                    window.alert(error?.message || 'No se pudo cambiar de clínica')
+                    setSwitchingClinic(false)
+                  })
+                }}
+              >
+                {session?.memberships.map((membership) => (
+                  <option key={membership.membership_id} value={membership.membership_id}>{membership.clinic_name}</option>
+                ))}
+              </select>
+            )}
             {rightActions}
             <button
               onClick={toggleTheme}

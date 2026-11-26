@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Optional
 
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel, EmailStr, Field
 
 
 class UserBase(BaseModel):
@@ -26,6 +26,7 @@ class UserUpdate(BaseModel):
 class User(UserBase):
     id: int
     clinic_id: Optional[int] = None
+    membership_id: Optional[int] = None
     commission_pct: Optional[float] = None
     is_active: bool
     is_superuser: bool
@@ -56,6 +57,7 @@ class UserMe(User):
     clinic: Optional[ClinicBrief] = None
     home: str = "/"
     billing: Optional[dict] = None
+    memberships: list[dict] = Field(default_factory=list)
 
 
 class UserLogin(BaseModel):

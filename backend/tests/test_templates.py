@@ -20,6 +20,7 @@ class TestListTemplates:
             chief_complaint="Motivo",
             created_at=datetime.utcnow(),
             created_by_id=test_doctor.id,
+            clinic_id=test_doctor.clinic_id,
         )
         db_session.add(t)
         db_session.commit()
@@ -38,6 +39,7 @@ class TestListTemplates:
             chief_complaint="Motivo",
             created_at=datetime.utcnow(),
             created_by_id=test_doctor.id,
+            clinic_id=test_doctor.clinic_id,
         )
         t2 = ClinicalTemplateModel(
             name="Cardio Template",
@@ -45,6 +47,7 @@ class TestListTemplates:
             chief_complaint="Motivo",
             created_at=datetime.utcnow(),
             created_by_id=test_doctor.id,
+            clinic_id=test_doctor.clinic_id,
         )
         db_session.add_all([t1, t2])
         db_session.commit()
@@ -92,6 +95,7 @@ class TestGetTemplate:
             chief_complaint="Test",
             created_at=datetime.utcnow(),
             created_by_id=test_doctor.id,
+            clinic_id=test_doctor.clinic_id,
         )
         db_session.add(t)
         db_session.commit()
@@ -113,6 +117,7 @@ class TestUpdateTemplate:
             chief_complaint="Test",
             created_at=datetime.utcnow(),
             created_by_id=test_doctor.id,
+            clinic_id=test_doctor.clinic_id,
         )
         db_session.add(t)
         db_session.commit()
@@ -134,6 +139,7 @@ class TestDeleteTemplate:
             chief_complaint="Test",
             created_at=datetime.utcnow(),
             created_by_id=test_doctor.id,
+            clinic_id=test_doctor.clinic_id,
         )
         db_session.add(t)
         db_session.commit()

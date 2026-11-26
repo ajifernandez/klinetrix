@@ -12,7 +12,7 @@ type Doctor = { id: number; full_name: string; specialty?: string | null }
 function Booking() {
   const clinicParam = useSearchParams().get('clinic') || ''
   const q = clinicParam ? `?clinic=${encodeURIComponent(clinicParam)}` : ''
-  const [clinic, setClinic] = useState<{ name: string; primary_color?: string | null } | null>(null)
+  const [clinic, setClinic] = useState<{ id: number; name: string; primary_color?: string | null } | null>(null)
   const [doctors, setDoctors] = useState<Doctor[] | null>(null)
   const [step, setStep] = useState(1)
   const [doctor, setDoctor] = useState<Doctor | null>(null)
@@ -37,7 +37,7 @@ function Booking() {
     if (!doctor || !day) return
     setSlots(null)
     setSlot('')
-    fetch(`${getApiBase()}/consultations/public/availability?doctor_id=${doctor.id}&day=${day}`)
+    fetch(`${getApiBase()}/consultations/public/availability?doctor_id=${doctor.id}&day=${day}${clinic ? `&clinic_id=${clinic.id}` : ''}`)
       .then((r) => (r.ok ? r.json() : { slots: [] })).then((d) => setSlots(d.slots)).catch(() => setSlots([]))
   }, [doctor, day])
 
@@ -48,7 +48,7 @@ function Booking() {
       const res = await fetch(`${getApiBase()}/consultations/public/book`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          doctor_id: doctor!.id, patient: { full_name: f.name, email: f.email, phone: f.phone || null },
+          doctor_id: doctor!.id, clinic_id: clinic?.id, patient: { full_name: f.name, email: f.email, phone: f.phone || null },
           specialty: doctor!.specialty || 'Medicina general', reason_for_visit: f.reason || null,
           scheduled_at: new Date(when).toISOString(), duration_minutes: 30, accept_privacy: privacy,
         }),

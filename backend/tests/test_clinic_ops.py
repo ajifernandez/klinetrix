@@ -128,7 +128,17 @@ def test_patient_search_works_on_encrypted_fields(client, world):
     assert client.get("/api/v1/admin/patients?q=zzz", headers=H(world["owner_a"])).json() == []
 
 
-def test_public_booking_dedupes_patient_and_sets_clinic(client, world):
+def test_public_booking_dedupes_patient_and_sets_clinic(client, world, monkeypatch):
+    class FakeEmailService:
+        @staticmethod
+        def send_consultation_confirmation(*args, **kwargs):
+            return {"success": True}
+
+        @staticmethod
+        def send_doctor_notification(*args, **kwargs):
+            return {"success": True}
+
+    monkeypatch.setattr("app.api.consultations.get_email_service", lambda: FakeEmailService())
     enable(world["db"], world["a"], "online_booking")
     enable(world["db"], world["b"], "online_booking")
     body = {

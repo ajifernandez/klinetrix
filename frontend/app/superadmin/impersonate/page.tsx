@@ -32,10 +32,12 @@ interface ClinicForImpersonation {
 
 interface UserForImpersonation {
     id: number
+    membership_id: number | null
     email: string
     full_name: string | null
     role: string | null
     clinic_id: number | null
+    clinic_name: string | null
     is_active: boolean
     is_medical_professional: boolean
 }
@@ -203,7 +205,7 @@ export default function ImpersonatePage() {
         loadUsers(userSearch || undefined)
     }
 
-    const handleImpersonateUser = async (userId: number) => {
+    const handleImpersonateUser = async (userId: number, membershipId: number | null) => {
         setError('')
         setSuccess('')
         setImpersonating(true)
@@ -220,6 +222,7 @@ export default function ImpersonatePage() {
                 },
                 body: JSON.stringify({
                     target_user_id: userId,
+                    membership_id: membershipId || undefined,
                     reason: reason || undefined,
                 }),
             })
@@ -467,8 +470,8 @@ export default function ImpersonatePage() {
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-surface-100">
-                                    {users.map(user => (
-                                        <tr key={user.id} className="hover:bg-surface-50 transition-colors">
+                                    {users.map((user, index) => (
+                                        <tr key={`${user.id}-${user.membership_id || 'platform'}-${index}`} className="hover:bg-surface-50 transition-colors">
                                             <td className="px-6 py-4">
                                                 <div className="flex items-center gap-3">
                                                     <div className="w-8 h-8 rounded-full bg-brand-50 flex items-center justify-center">
@@ -486,13 +489,13 @@ export default function ImpersonatePage() {
                                                     )}
                                                 </div>
                                             </td>
-                                            <td className="px-6 py-4 text-sm text-surface-500">{user.clinic_id || 'Sin clínica'}</td>
+                                            <td className="px-6 py-4 text-sm text-surface-500">{user.clinic_name || (user.clinic_id ? `Clínica ${user.clinic_id}` : 'Sin clínica')}</td>
                                             <td className="px-6 py-4">
                                                 <Button
                                                     size="sm"
                                                     variant="primary"
-                                                    onClick={() => handleImpersonateUser(user.id)}
-                                                    disabled={impersonating}
+                                                    onClick={() => handleImpersonateUser(user.id, user.membership_id)}
+                                                    disabled={impersonating || (!user.membership_id && !user.is_active)}
                                                 >
                                                     <IconMask className="w-3.5 h-3.5" />
                                                     {impersonating ? 'Emulando...' : 'Emular'}

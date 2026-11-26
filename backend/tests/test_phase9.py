@@ -166,12 +166,21 @@ def test_agenda_search_by_patient_and_specialty_filter(client, world, db_session
 
 # ─── patient invoice PDF + e-mail ──────────────────────────────────────────
 
-def test_patient_invoice_pdf_and_email(client, world, db_session, capsys):
+def test_patient_invoice_pdf_and_email(client, world, db_session, capsys, monkeypatch):
+    def fake_send_invoice_email(**kwargs):
+        print("patient invoice")
+        return "fake-postmark-message-id"
+
+    monkeypatch.setattr("app.services.postmark.send_invoice_email", fake_send_invoice_email)
     h = H(world["recep_a"])
     inv = client.post("/api/v1/clinic/invoices", headers=h, json={"patient_id": world["pat_a"].id, "lines": [{"description": "Consulta", "unit_price": 40}]}).json()
     assert client.get(f"/api/v1/clinic/invoices/{inv['id']}/pdf", headers=h).content[:4] == b"%PDF"
     assert client.get(f"/api/v1/clinic/invoices/{inv['id']}/pdf", headers=H(world["owner_b"])).status_code == 404
-    assert client.post(f"/api/v1/clinic/invoices/{inv['id']}/send", headers=h).json() == {"sent": True, "to": "ana@a.es"}
+    assert client.post(
+        f"/api/v1/clinic/invoices/{inv['id']}/send",
+        headers=h,
+        json={"emails": ["ana@a.es"]},
+    ).json() == {"sent": True, "to": ["ana@a.es"]}
     assert "patient invoice" in capsys.readouterr().out
     # with the clinic setting on, every invoice is e-mailed automatically
     assert client.patch("/api/v1/clinic/settings", headers=H(world["owner_a"]), json={"email_invoices": True}).json()["email_invoices"] is True

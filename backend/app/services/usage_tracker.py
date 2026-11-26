@@ -72,12 +72,16 @@ def update_active_doctors(clinic_id: int, db: Session) -> int:
     first_of_month = now.replace(day=1, hour=0, minute=0, second=0)
 
     # Count doctors who have been active this month
+    from app.models.membership import ClinicMembership
+
     active_doctors = (
-        db.query(User)
+        db.query(ClinicMembership.id)
+        .join(User, User.id == ClinicMembership.user_id)
         .filter(
-            User.clinic_id == clinic_id,
-            User.is_medical_professional == True,
-            User.is_active == True,
+            ClinicMembership.clinic_id == clinic_id,
+            ClinicMembership.status == "active",
+            ClinicMembership.role.in_(["specialist", "medical_admin"]) | ClinicMembership.is_medical_professional.is_(True),
+            User.is_active.is_(True),
         )
         .count()
     )

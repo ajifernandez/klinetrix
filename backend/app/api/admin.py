@@ -1,3 +1,5 @@
+from datetime import datetime
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
@@ -8,6 +10,8 @@ from app.core.permissions import clinic_scoped, ensure_same_clinic, has_perm, re
 from app.db.session import get_db
 from app.services import patients as patient_svc
 from app.models.consultation import Consultation, ConsultationStatus
+from app.models.membership import ClinicMembership
+from app.services.membership_service import clinical_membership_filter
 from app.models.user import Patient, User
 
 router = APIRouter()
@@ -54,12 +58,34 @@ def list_medical_professionals(
 ):
     _require_admin_clinic(current_user)
 
-    return (
-        clinic_scoped(db.query(User), User, current_user)
-        .filter(User.is_medical_professional.is_(True))
+    memberships = (
+        db.query(ClinicMembership)
+        .join(User, User.id == ClinicMembership.user_id)
+        .filter(
+            ClinicMembership.clinic_id == current_user.clinic_id,
+            ClinicMembership.status == "active",
+            clinical_membership_filter(),
+            User.is_active.is_(True),
+        )
         .order_by(User.full_name.asc())
         .all()
     )
+    return [_medical_professional_out(membership) for membership in memberships]
+
+
+def _medical_professional_out(membership: ClinicMembership) -> dict:
+    user = membership.user
+    return {
+        "id": user.id,
+        "email": user.email,
+        "full_name": user.full_name,
+        "specialty": user.specialty,
+        "license_number": user.license_number,
+        "role": membership.role,
+        "is_active": user.is_active and membership.status == "active",
+        "is_medical_professional": membership.is_medical_professional or membership.role in {"specialist", "medical_admin"},
+        "commission_pct": float(membership.commission_pct or 0),
+    }
 
 
 @router.patch("/medical-professionals/{user_id}", response_model=MedicalProfessionalOut)
@@ -72,21 +98,69 @@ def update_medical_professional(
     if not has_perm(current_user, "staff.manage"):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized")
 
-    user = ensure_same_clinic(db.query(User).filter(User.id == user_id).first(), current_user)
-    if user.is_superuser:
+    membership = db.query(ClinicMembership).filter(
+        ClinicMembership.user_id == user_id,
+        ClinicMembership.clinic_id == current_user.clinic_id,
+    ).first()
+    user = db.query(User).filter(User.id == user_id).first()
+    if not membership or not user or user.is_superuser:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
-    if payload.role == "owner" and current_user.role != "owner" and not current_user.is_superuser:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only an owner can grant owner")
+    if payload.role is not None and payload.role not in {"owner", "medical_admin", "administration", "reception", "specialist"}:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid clinic role")
+    if payload.role in {"owner", "medical_admin"} and current_user.role != "owner" and not current_user.is_superuser:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only an owner can grant this role")
+    if user_id == current_user.id:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="No puedes modificar tu propia membresía")
 
     data = payload.model_dump(exclude_unset=True)
+    next_role = data.get("role", membership.role)
+    next_clinical = next_role in {"specialist", "medical_admin"} or data.get(
+        "is_medical_professional", membership.is_medical_professional
+    )
+    if (data.get("is_active") is True and membership.status != "active") or (
+        membership.status == "active" and next_clinical and membership.role not in {"specialist", "medical_admin"}
+    ):
+        from app.services.billing import free_plan_cap_error
+
+        cap = free_plan_cap_error(db, current_user.clinic_id, next_role, next_clinical)
+        if cap:
+            raise HTTPException(status_code=status.HTTP_402_PAYMENT_REQUIRED, detail=cap)
+    removing_owner = membership.role == "owner" and (
+        data.get("role", "owner") != "owner" or data.get("is_active", membership.status == "active") is False
+    )
+    if removing_owner:
+        other_owners = db.query(ClinicMembership.id).filter(
+            ClinicMembership.clinic_id == current_user.clinic_id,
+            ClinicMembership.role == "owner",
+            ClinicMembership.status == "active",
+            ClinicMembership.id != membership.id,
+        ).count()
+        if not other_owners:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="La clínica debe conservar al menos un propietario activo")
     for k, v in data.items():
-        setattr(user, k, v)
-    if "role" in data and data["role"] is not None and "is_medical_professional" not in data:
-        user.is_medical_professional = data["role"] == "specialist" or user.is_medical_professional
+        if k == "role" and v is not None:
+            membership.role = v
+        elif k == "commission_pct" and v is not None:
+            membership.commission_pct = v
+        elif k == "is_medical_professional" and v is not None:
+            membership.is_medical_professional = v
+        elif k == "is_active" and v is not None:
+            membership.status = "active" if v else "inactive"
+        elif k in {"specialty", "full_name"}:
+            setattr(user, k, v)
+    membership.updated_at = datetime.utcnow()
+    if membership.status != "active":
+        from app.models.clinic import ClinicWorkstationSession
+
+        db.query(ClinicWorkstationSession).filter(
+            ClinicWorkstationSession.clinic_id == membership.clinic_id,
+            ClinicWorkstationSession.user_id == membership.user_id,
+        ).delete(synchronize_session=False)
 
     db.commit()
     db.refresh(user)
-    return user
+    db.refresh(membership)
+    return _medical_professional_out(membership)
 
 
 class PatientOut(BaseModel):
@@ -261,8 +335,13 @@ def update_consultation(
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid status")
 
     if "doctor_id" in data and data["doctor_id"] is not None:
-        doctor = clinic_scoped(db.query(User), User, current_user).filter(User.id == data["doctor_id"]).first()
-        if not doctor or not doctor.is_medical_professional:
+        doctor = db.query(ClinicMembership).filter(
+            ClinicMembership.user_id == data["doctor_id"],
+            ClinicMembership.clinic_id == current_user.clinic_id,
+            ClinicMembership.status == "active",
+            clinical_membership_filter(),
+        ).first()
+        if not doctor:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Doctor not found")
 
     for k, v in data.items():

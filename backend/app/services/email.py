@@ -142,6 +142,12 @@ class EmailService:
         html = et.patient_invoice(clinic_name, full_name, number, total)
         self._send(to_email, f"Factura {number} de {clinic_name}", html, pdf)
 
+    def send_clinic_invitation(self, to_email: str, clinic_name: str, inviter_name: str, role: str, invite_url: str):
+        from app.services import email_templates as et
+
+        html = et.clinic_invitation(clinic_name, inviter_name, role, invite_url)
+        self._send(to_email, f"Invitación para unirte a {clinic_name}", html)
+
     def send_dunning_email(self, to_email: str, full_name: str, d: dict):
         from app.services import email_templates as et
 
@@ -274,6 +280,15 @@ class DevEmailService:
     @staticmethod
     def send_welcome_email(to_email: str, full_name: str):
         DevEmailService._print_dev(to_email, "Bienvenido", "")
+        return {"success": True}
+
+    @staticmethod
+    def send_clinic_invitation(to_email: str, clinic_name: str, inviter_name: str, role: str, invite_url: str):
+        DevEmailService._print_dev(
+            to_email,
+            f"Invitación para unirte a {clinic_name}",
+            f"{inviter_name} · {role} · {invite_url}",
+        )
         return {"success": True}
 
     @staticmethod

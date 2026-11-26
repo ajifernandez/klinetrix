@@ -184,7 +184,7 @@ def record_consent(
     # Log the consent
     log_access(
         db, "CREATE_CONSENT", "PatientConsent", consent.id,
-        user_id=current_user.id if isinstance(current_user, User) else None,
+        user_id=current_user.id if current_user else None,
         patient_id=patient_id,
         clinic_id=patient.clinic_id,
         details=f"Consent type: {consent_type}, version: {version}",
@@ -225,7 +225,7 @@ def revoke_consent(
 
     log_access(
         db, "REVOKE_CONSENT", "PatientConsent", consent.id,
-        user_id=current_user.id if isinstance(current_user, User) else None,
+        user_id=current_user.id if current_user else None,
         patient_id=patient_id,
         details=f"Consent type: {consent_type} revoked",
         request=request
@@ -365,7 +365,7 @@ def export_patient_data(
 
     log_access(
         db, "EXPORT_DATA", "Patient", patient_id,
-        user_id=current_user.id if isinstance(current_user, User) else None,
+        user_id=current_user.id if current_user else None,
         patient_id=patient_id,
         details="Full data export requested",
         request=request
@@ -650,7 +650,7 @@ def export_patient_data_zip(
     # Log the export
     log_access(
         db, "EXPORT_DATA_ZIP", "Patient", patient_id,
-        user_id=current_user.id if isinstance(current_user, User) else None,
+        user_id=current_user.id if current_user else None,
         patient_id=patient_id,
         details=f"ZIP export with {len(pdf_files)} PDFs and JSON data",
         request=request
@@ -716,7 +716,7 @@ def _anonymize_patient(
 
     log_access(
         db, "RIGHT_TO_FORGET", "Patient", patient_id,
-        user_id=current_user.id if isinstance(current_user, User) else None,
+        user_id=current_user.id if current_user else None,
         patient_id=patient_id,
         details="Patient data anonymized per RGPD right to be forgotten",
         request=request
@@ -762,7 +762,7 @@ def request_patient_deletion(
 
     log_access(
         db, "REQUEST_DELETE", "Patient", patient_id,
-        user_id=current_user.id if isinstance(current_user, User) else None,
+        user_id=current_user.id if current_user else None,
         patient_id=patient_id,
         details=f"Deletion requested, token expires at {expires_at.isoformat()}",
         request=request
@@ -824,7 +824,7 @@ def confirm_patient_deletion(
 
     log_access(
         db, "CONFIRM_DELETE", "Patient", patient_id,
-        user_id=current_user.id if isinstance(current_user, User) else None,
+        user_id=current_user.id if current_user else None,
         patient_id=patient_id,
         details="Deletion confirmed with token",
         request=request

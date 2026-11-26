@@ -17,6 +17,8 @@ from app.models.clinic import Clinic
 from app.models.clinic_ops import ClinicService
 from app.models.consultation import Consultation, ConsultationStatus
 from app.models.plan import Plan
+from app.models.membership import ClinicMembership
+from app.services.membership_service import clinical_membership_filter
 from app.models.user import Patient, User
 from app.services.plan_history import log_change
 from app.services.workstation_sessions import reserve_workstation_session
@@ -140,12 +142,23 @@ def signup(body: SignupIn, request: Request, db: Session = Depends(get_db)):
     owner = User(email=body.email, full_name=body.owner_name, role="owner", clinic_id=clinic.id, is_active=True,
                  is_first_login=False, hashed_password=get_password_hash(body.password))
     db.add(owner)
+    db.flush()
+    membership = db.query(ClinicMembership).filter(
+        ClinicMembership.user_id == owner.id,
+        ClinicMembership.clinic_id == clinic.id,
+        ClinicMembership.status == "active",
+    ).first()
     if body.demo_data:
         seed_demo(db, clinic)
-    workstation_session = reserve_workstation_session(db, owner, request.headers.get("x-workstation-id"))
+    from app.core.user_context import AuthenticatedUser
+
+    context_user = AuthenticatedUser(owner, membership, clinic)
+    workstation_session = reserve_workstation_session(db, context_user, request.headers.get("x-workstation-id"))
     db.commit()
     log_change(db, clinic.id, owner, "clinic_created", f"Alta autoservicio · trial {TRIAL_DAYS} días · plan {professional.name}")
     token_data = {"sub": str(owner.id)}
+    if membership:
+        token_data.update({"membership_id": membership.id, "clinic_id": clinic.id})
     if workstation_session:
         token_data["workstation_session"] = workstation_session.session_key
     return {
@@ -164,7 +177,18 @@ def public_clinic_page(slug: str, db: Session = Depends(get_db)):
     if not c or (c.plan and c.plan.is_free and False):
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not found")
     services = db.query(ClinicService).filter(ClinicService.clinic_id == c.id, ClinicService.is_active.is_(True)).order_by(ClinicService.name).all()
-    team = db.query(User).filter(User.clinic_id == c.id, User.is_active.is_(True), User.is_medical_professional.is_(True)).order_by(User.full_name).all()
+    team = (
+        db.query(User)
+        .join(ClinicMembership, ClinicMembership.user_id == User.id)
+        .filter(
+            ClinicMembership.clinic_id == c.id,
+            ClinicMembership.status == "active",
+            clinical_membership_filter(),
+            User.is_active.is_(True),
+        )
+        .order_by(User.full_name)
+        .all()
+    )
     return {
         "name": c.name, "legal_name": c.legal_name, "logo_url": c.logo_url, "address": c.address, "phone": c.phone, "email": c.email,
         "hours": f"{c.agenda_start_hour or 8}:00 – {c.agenda_end_hour or 21}:00",

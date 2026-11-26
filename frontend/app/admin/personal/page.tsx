@@ -9,7 +9,8 @@ import { useAction, useLoad } from '@/lib/hooks'
 import { can, useSession } from '@/lib/session'
 
 const ROLES = [
-  { value: 'owner', label: 'Propietario' }, { value: 'medical_admin', label: 'Admin médico' },
+  { value: 'owner', label: 'Propietario' },
+  { value: 'medical_admin', label: 'Admin médico' },
   { value: 'administration', label: 'Administración' }, { value: 'reception', label: 'Recepción' },
   { value: 'specialist', label: 'Médico' },
 ]
@@ -24,20 +25,22 @@ const ROLE_HELP: Record<string, string> = {
 export default function StaffPage() {
   const { session } = useSession()
   const { data, loading, reload } = useLoad<any[]>('/clinic/staff')
+  const { data: membershipData, reload: reloadMemberships } = useLoad<any>('/clinic/memberships')
   const [creating, setCreating] = useState(false)
-  const [form, setForm] = useState({ email: '', full_name: '', role: 'specialist', specialty: '', license_number: '' })
+  const [form, setForm] = useState({ email: '', role: 'specialist' })
   const [temp, setTemp] = useState<{ email: string; password: string } | null>(null)
   const [fiscal, setFiscal] = useState<any>(null)
+  const [invitationSent, setInvitationSent] = useState('')
   const act = useAction()
   const isOwner = session?.role === 'owner' || session?.is_superuser
 
   const patch = (u: any, body: any) => act.run(async () => { await api(`/clinic/staff/${u.id}`, { method: 'PATCH', json: body }); reload() })
   const create = () => act.run(async () => {
-    const r = await api<any>('/auth/register-medical-professional', { method: 'POST', json: { ...form, specialty: form.specialty || null, license_number: form.license_number || null } })
-    setTemp({ email: form.email, password: r.temporary_password })
+    await api('/clinic/memberships/invitations', { method: 'POST', json: form })
+    setInvitationSent(form.email)
     setCreating(false)
-    setForm({ email: '', full_name: '', role: 'specialist', specialty: '', license_number: '' })
-    reload()
+    setForm({ email: '', role: 'specialist' })
+    reloadMemberships()
   })
   const reset = (u: any) => confirm(`¿Generar nueva contraseña temporal para ${u.email}?`) && act.run(async () => {
     const r = await api<any>(`/clinic/staff/${u.id}/reset-password`, { method: 'POST' })
@@ -46,8 +49,9 @@ export default function StaffPage() {
 
   return (
     <SidebarLayout title="Equipo" subtitle="Usuarios, roles y comisiones de tu clínica"
-      rightActions={can(session, 'staff.manage') && <Button size="sm" onClick={() => setCreating(true)}><IconPlus className="w-4 h-4" />Nuevo usuario</Button>}>
+      rightActions={can(session, 'staff.manage') && <Button size="sm" onClick={() => { setInvitationSent(''); setCreating(true) }}><IconPlus className="w-4 h-4" />Invitar usuario</Button>}>
       {act.error && !creating && <Alert variant="error" className="mb-4">{act.error}</Alert>}
+      {invitationSent && <Alert variant="success" className="mb-4">Invitación enviada a {invitationSent}. Caduca en 7 días.</Alert>}
       <Card padding={false}>
         {loading ? <Spinner /> : (
           <Table head={['Usuario', 'Rol', 'Especialidad', { label: '% comisión', right: true }, 'Último acceso', { label: 'Estado', center: true }, '']}>
@@ -76,7 +80,18 @@ export default function StaffPage() {
                     <div className="w-40"><Select value={u.role || ''} disabled={me || (u.role === 'owner' && !isOwner) || u.is_demo} onChange={(e) => patch(u, { role: e.target.value })}
                       options={ROLES.filter((r) => r.value !== 'owner' || isOwner)} /></div>
                   </Td>
-                  <Td>{u.is_medical_professional ? u.specialty || <span className="text-surface-400">Sin especialidad</span> : '—'}</Td>
+                  <Td>
+                    <div className="space-y-1">
+                      {u.is_medical_professional ? u.specialty || <span className="text-surface-400">Sin especialidad</span> : '—'}
+                      {!['specialist', 'medical_admin'].includes(u.role) && (
+                        <label className="flex items-center gap-1 text-xs text-surface-500">
+                          <input type="checkbox" checked={!!u.is_medical_professional} disabled={me || u.is_demo}
+                            onChange={(e) => patch(u, { is_medical_professional: e.target.checked })} />
+                          También atiende pacientes
+                        </label>
+                      )}
+                    </div>
+                  </Td>
                   <Td right>
                     {u.is_medical_professional
                       ? <input type="number" min={0} max={100} defaultValue={u.commission_pct} className="w-20 px-2 py-1 border border-surface-300 rounded-md text-sm text-right"
@@ -100,22 +115,30 @@ export default function StaffPage() {
       </Card>
       <p className="text-xs text-surface-500 mt-3">Cada usuario activo cuenta como un asiento en tu suscripción. Desactiva a quien ya no use la plataforma.</p>
 
-      <Modal open={creating} onClose={() => setCreating(false)} title="Nuevo usuario">
+      {(membershipData?.invitations || []).length > 0 && (
+        <Card className="mt-5">
+          <h2 className="text-base font-semibold text-surface-900 dark:text-surface-100 mb-3">Invitaciones pendientes</h2>
+          <div className="divide-y divide-surface-200 dark:divide-surface-700">
+            {membershipData.invitations.map((invite: any) => (
+              <div key={invite.id} className="py-3 flex items-center justify-between gap-3">
+                <div><div className="text-sm font-medium">{invite.email}</div><div className="text-xs text-surface-500">{ROLE_HELP[invite.role] || invite.role} · Caduca {fmtDateTime(invite.expires_at)}</div></div>
+                <Button size="sm" variant="secondary" onClick={() => act.run(async () => { await api(`/clinic/memberships/invitations/${invite.id}`, { method: 'DELETE' }); reloadMemberships() })}>Revocar</Button>
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
+
+      <Modal open={creating} onClose={() => setCreating(false)} title="Invitar usuario">
         <div className="space-y-4">
           {act.error && <Alert variant="error">{act.error}</Alert>}
-          <Input label="Nombre completo" value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} />
           <Input label="Email" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
           <div>
-            <Select label="Rol" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })} options={ROLES.filter((r) => r.value !== 'owner' || isOwner)} />
+            <Select label="Rol en esta clínica" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })} options={ROLES.filter((r) => r.value !== 'medical_admin' || isOwner)} />
             <p className="text-xs text-surface-500 mt-1">{ROLE_HELP[form.role]}</p>
           </div>
-          {form.role === 'specialist' && (
-            <div className="grid grid-cols-2 gap-3">
-              <Input label="Especialidad" value={form.specialty} onChange={(e) => setForm({ ...form, specialty: e.target.value })} />
-              <Input label="Nº colegiado" value={form.license_number} onChange={(e) => setForm({ ...form, license_number: e.target.value })} />
-            </div>
-          )}
-          <div className="flex justify-end gap-2"><Button variant="secondary" onClick={() => setCreating(false)}>Cancelar</Button><Button onClick={create} disabled={act.busy || !form.email || !form.full_name}>Crear usuario</Button></div>
+          <p className="text-xs text-surface-500">Si ya tiene cuenta, conservará sus credenciales y se añadirá esta clínica a su perfil. Si es nuevo, podrá crear una cuenta desde el enlace enviado.</p>
+          <div className="flex justify-end gap-2"><Button variant="secondary" onClick={() => setCreating(false)}>Cancelar</Button><Button onClick={create} disabled={act.busy || !form.email}>Enviar invitación</Button></div>
         </div>
       </Modal>
 

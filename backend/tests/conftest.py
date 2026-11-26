@@ -24,6 +24,7 @@ from app.main import app  # noqa: E402
 from app.db.session import Base, get_db  # noqa: E402
 from app.models.user import User, Patient  # noqa: E402
 from app.models.consultation import Consultation, Payment  # noqa: E402
+from app.models.clinic import Clinic  # noqa: E402
 from app.core.security import get_password_hash  # noqa: E402
 
 SQLALCHEMY_DATABASE_URL = "sqlite:///./test_telemed.db"
@@ -82,7 +83,16 @@ def client() -> TestClient:
 
 
 @pytest.fixture()
-def test_doctor(db_session: Session) -> User:
+def test_clinic(db_session: Session) -> Clinic:
+    clinic = Clinic(name="Test Clinic", slug="test-clinic", status="active", billable_workstations=2)
+    db_session.add(clinic)
+    db_session.commit()
+    db_session.refresh(clinic)
+    return clinic
+
+
+@pytest.fixture()
+def test_doctor(db_session: Session, test_clinic: Clinic) -> User:
     """Create a test doctor user."""
     doctor = User(
         email="doctor@test.com",
@@ -93,6 +103,7 @@ def test_doctor(db_session: Session) -> User:
         role="specialist",
         specialty="Medicina de familia",
         is_first_login=False,
+        clinic_id=test_clinic.id,
     )
     db_session.add(doctor)
     db_session.commit()
@@ -119,12 +130,13 @@ def test_admin(db_session: Session) -> User:
 
 
 @pytest.fixture()
-def test_patient(db_session: Session) -> Patient:
+def test_patient(db_session: Session, test_clinic: Clinic) -> Patient:
     """Create a test patient."""
     patient = Patient(
         full_name="Paciente Test",
         email="paciente@test.com",
         phone="612345678",
+        clinic_id=test_clinic.id,
     )
     db_session.add(patient)
     db_session.commit()
@@ -138,6 +150,7 @@ def test_consultation(db_session: Session, test_doctor: User, test_patient: Pati
     consultation = Consultation(
         patient_id=test_patient.id,
         doctor_id=test_doctor.id,
+        clinic_id=test_doctor.clinic_id,
         specialty="Medicina de familia",
         reason_for_visit="Consulta general",
         scheduled_at=datetime.utcnow(),
@@ -167,10 +180,44 @@ def test_payment(db_session: Session, test_consultation: Consultation) -> Paymen
 
 
 @pytest.fixture()
-def doctor_access_token(test_doctor: User) -> str:
+def doctor_access_token(test_doctor: User, db_session: Session) -> str:
     """Generate an access token for the test doctor."""
+    from app.api.auth import _token_data
     from app.core.security import create_access_token
-    return create_access_token(data={"sub": str(test_doctor.id)})
+    from app.core.user_context import AuthenticatedUser
+    from app.models.membership import ClinicMembership
+    from app.services.workstation_sessions import reserve_workstation_session
+
+    membership = db_session.query(ClinicMembership).filter_by(
+        user_id=test_doctor.id,
+        clinic_id=test_doctor.clinic_id,
+        status="active",
+    ).one()
+    clinic = db_session.get(Clinic, membership.clinic_id)
+    user_context = AuthenticatedUser(test_doctor, membership, clinic)
+    workstation = reserve_workstation_session(db_session, user_context, "test-browser-profile")
+    db_session.commit()
+    return create_access_token(data=_token_data(user_context, workstation))
+
+
+@pytest.fixture()
+def doctor_refresh_token(test_doctor: User, db_session: Session) -> str:
+    """Generate a refresh token bound to the doctor's membership and workstation."""
+    from app.api.auth import _token_data
+    from app.core.security import create_refresh_token
+    from app.core.user_context import AuthenticatedUser
+    from app.models.membership import ClinicMembership
+    from app.services.workstation_sessions import reserve_workstation_session
+
+    membership = db_session.query(ClinicMembership).filter_by(
+        user_id=test_doctor.id,
+        clinic_id=test_doctor.clinic_id,
+        status="active",
+    ).one()
+    user_context = AuthenticatedUser(test_doctor, membership, db_session.get(Clinic, membership.clinic_id))
+    workstation = reserve_workstation_session(db_session, user_context, "test-browser-profile")
+    db_session.commit()
+    return create_refresh_token(data=_token_data(user_context, workstation))
 
 
 @pytest.fixture()

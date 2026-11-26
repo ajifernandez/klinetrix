@@ -16,8 +16,11 @@ from app.core.security import (
 )
 from app.core.config import get_settings
 from app.core.permissions import ROLES, enabled_addons, home_for, perms_for
+from app.core.user_context import AuthenticatedUser
 from app.db.session import get_db
 from app.models.clinic import ClinicWorkstationSession
+from app.models.clinic import Clinic
+from app.models.membership import ClinicMembership
 from app.models.user import User
 from app.schemas.user import (
     MedicalProfessionalRegister,
@@ -33,6 +36,7 @@ from app.schemas.user import (
     UserMe,
 )
 from app.services.email import get_email_service
+from app.services.membership_service import active_memberships, resolve_active_membership
 from app.services.workstation_sessions import (
     WORKSTATION_LEASE_MINUTES,
     get_active_workstation_session,
@@ -89,11 +93,45 @@ def generate_reset_token():
     return secrets.token_urlsafe(32)
 
 
-def _token_data(user: User, workstation_session=None) -> dict:
+def _token_data(user, workstation_session=None) -> dict:
     data = {"sub": str(user.id)}
+    membership = getattr(user, "membership", None)
+    if membership:
+        data["membership_id"] = membership.id
+        data["clinic_id"] = membership.clinic_id
     if workstation_session:
         data["workstation_session"] = workstation_session.session_key
     return data
+
+
+def _user_context(
+    db: Session,
+    user: User,
+    payload: dict | None = None,
+    allow_fallback: bool = False,
+) -> AuthenticatedUser:
+    payload = payload or {}
+    has_membership_claim = "membership_id" in payload or "clinic_id" in payload
+    membership_id = payload.get("membership_id")
+    clinic_id = payload.get("clinic_id")
+    if has_membership_claim:
+        try:
+            membership_id = int(membership_id) if membership_id is not None else None
+            clinic_id = int(clinic_id) if clinic_id is not None else None
+        except (TypeError, ValueError):
+            raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail="Invalid clinic context")
+        membership = resolve_active_membership(db, user, membership_id, clinic_id)
+    else:
+        memberships = active_memberships(db, user.id)
+        membership = next((item for item in memberships if item.clinic_id == user.clinic_id), None)
+        if membership is None and (allow_fallback or user.clinic_id is None) and memberships:
+            membership = memberships[0]
+    if has_membership_claim and membership is None:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail="Invalid or inactive clinic membership")
+    if membership is None and user.clinic_id is not None and not user.is_superuser:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail="No active clinic membership")
+    clinic = db.get(Clinic, membership.clinic_id) if membership else None
+    return AuthenticatedUser(user, membership, clinic)
 
 
 def get_current_user(
@@ -125,12 +163,13 @@ def get_current_user(
         raise credentials_exception
 
     user = db.query(User).filter(User.id == user_id).first()
-    if user is None:
+    if user is None or not user.is_active:
         raise credentials_exception
 
+    context_user = _user_context(db, user, payload)
     workstation_session_key = payload.get("workstation_session")
-    if user.clinic_id and not get_active_workstation_session(
-        db, user.clinic_id, user.id, workstation_session_key
+    if context_user.clinic_id and not get_active_workstation_session(
+        db, context_user.clinic_id, user.id, workstation_session_key
     ):
         raise HTTPException(
             status.HTTP_401_UNAUTHORIZED,
@@ -141,8 +180,10 @@ def get_current_user(
             headers={"WWW-Authenticate": "Bearer"},
         )
     request.state.workstation_session_key = workstation_session_key
+    request.state.membership_id = context_user.membership_id
+    request.state.clinic_id = context_user.clinic_id
 
-    return user
+    return context_user
 
 
 def get_impersonation_info(token: str):
@@ -183,7 +224,11 @@ def get_current_user_from_refresh(token: str, db: Session):
     user = db.query(User).filter(User.id == user_id).first()
     if not user or not user.is_active:
         return None
-    return user, payload.get("workstation_session")
+    try:
+        context_user = _user_context(db, user, payload)
+    except HTTPException:
+        return None
+    return context_user, payload.get("workstation_session")
 
 
 @router.post("/login", response_model=UserLoginResponse)
@@ -211,8 +256,9 @@ def login(user_credentials: UserLogin, request: Request, db: Session = Depends(g
             status_code=status.HTTP_400_BAD_REQUEST, detail="Inactive user"
         )
 
+    context_user = _user_context(db, user, allow_fallback=True)
     workstation_session = reserve_workstation_session(
-        db, user, request.headers.get("x-workstation-id")
+        db, context_user, request.headers.get("x-workstation-id")
     )
 
     # Update last login
@@ -221,17 +267,17 @@ def login(user_credentials: UserLogin, request: Request, db: Session = Depends(g
 
     access_token_expires = timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
     access_token = create_access_token(
-        data=_token_data(user, workstation_session), expires_delta=access_token_expires
+        data=_token_data(context_user, workstation_session), expires_delta=access_token_expires
     )
-    refresh_token = create_refresh_token(data=_token_data(user, workstation_session))
+    refresh_token = create_refresh_token(data=_token_data(context_user, workstation_session))
 
-    dashboard_url = home_for(user)
+    dashboard_url = home_for(context_user)
 
     return {
         "access_token": access_token,
         "refresh_token": refresh_token,
         "token_type": "bearer",
-        "user": user,
+        "user": context_user,
         "requires_password_change": user.is_first_login,
         "dashboard_url": dashboard_url,
     }
@@ -276,21 +322,22 @@ def login_with_temporary_password(
             detail="Invalid temporary password",
         )
 
+    context_user = _user_context(db, user, allow_fallback=True)
     workstation_session = reserve_workstation_session(
-        db, user, request.headers.get("x-workstation-id")
+        db, context_user, request.headers.get("x-workstation-id")
     )
     db.commit()
     access_token_expires = timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
     access_token = create_access_token(
-        data=_token_data(user, workstation_session), expires_delta=access_token_expires
+        data=_token_data(context_user, workstation_session), expires_delta=access_token_expires
     )
-    refresh_token = create_refresh_token(data=_token_data(user, workstation_session))
+    refresh_token = create_refresh_token(data=_token_data(context_user, workstation_session))
 
     return {
         "access_token": access_token,
         "refresh_token": refresh_token,
         "token_type": "bearer",
-        "user": user,
+        "user": context_user,
         "requires_password_change": True,
     }
 
@@ -410,7 +457,8 @@ def register_medical_professional(
             status_code=status.HTTP_400_BAD_REQUEST, detail="Email already registered"
         )
 
-    if registration_data.role not in ROLES:
+    clinic_roles = {"owner", "medical_admin", "administration", "reception", "specialist"}
+    if registration_data.role not in clinic_roles:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid role")
     if registration_data.role == "owner" and not (
         current_user.is_superuser or current_user.role == "owner"
@@ -517,6 +565,76 @@ def refresh_access_token(request: UserLogin, db: Session = Depends(get_db)):
     }
 
 
+@router.get("/clinics")
+def get_my_clinics(current_user=Depends(get_current_user), db: Session = Depends(get_db)):
+    memberships = active_memberships(db, current_user.id)
+    return [
+        {
+            "membership_id": membership.id,
+            "clinic_id": membership.clinic_id,
+            "clinic_name": membership.clinic.name,
+            "role": membership.role,
+            "is_current": membership.id == current_user.membership_id,
+        }
+        for membership in memberships
+    ]
+
+
+@router.post("/active-clinic")
+def change_active_clinic(
+    payload: dict,
+    request: Request,
+    current_user=Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Change tenant by exchanging the JWT for a verified membership context."""
+    try:
+        target_membership_id = int(payload.get("membership_id"))
+    except (TypeError, ValueError):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, detail="membership_id is required")
+
+    target_membership = (
+        db.query(ClinicMembership)
+        .join(Clinic, Clinic.id == ClinicMembership.clinic_id)
+        .filter(
+            ClinicMembership.id == target_membership_id,
+            ClinicMembership.user_id == current_user.id,
+            ClinicMembership.status == "active",
+            Clinic.is_active.is_(True),
+            Clinic.status != "suspended",
+        )
+        .first()
+    )
+    if not target_membership:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, detail="No tienes una membresía activa en esa clínica")
+
+    target_clinic = target_membership.clinic
+    workstation_session = reserve_workstation_session(
+        db, AuthenticatedUser(current_user._identity, target_membership, target_clinic),
+        request.headers.get("x-workstation-id"),
+    )
+    old_session_key = getattr(request.state, "workstation_session_key", None)
+    if current_user.clinic_id and current_user.clinic_id != target_clinic.id:
+        release_workstation_session(db, current_user.clinic_id, current_user.id, old_session_key)
+    db.commit()
+
+    context_user = AuthenticatedUser(current_user._identity, target_membership, target_clinic)
+    access_token = create_access_token(
+        data=_token_data(context_user, workstation_session),
+        expires_delta=timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES),
+    )
+    refresh_token = create_refresh_token(data=_token_data(context_user, workstation_session))
+    return {
+        "access_token": access_token,
+        "refresh_token": refresh_token,
+        "token_type": "bearer",
+        "membership_id": target_membership.id,
+        "clinic_id": target_clinic.id,
+        "clinic_name": target_clinic.name,
+        "dashboard_url": home_for(context_user),
+    }
+
+
 @router.get("/me", response_model=UserMe)
 def get_current_user_info(
     current_user: User = Depends(get_current_user), db: Session = Depends(get_db)
@@ -547,6 +665,17 @@ def get_current_user_info(
         "permissions": sorted(perms_for(current_user)),
         "addons": enabled_addons(db, current_user.clinic_id),
         "home": home_for(current_user),
+        "membership_id": current_user.membership_id,
+        "memberships": [
+            {
+                "membership_id": membership.id,
+                "clinic_id": membership.clinic_id,
+                "clinic_name": membership.clinic.name,
+                "role": membership.role,
+                "is_current": membership.id == current_user.membership_id,
+            }
+            for membership in active_memberships(db, current_user.id)
+        ],
         "clinic": {
             "id": clinic.id,
             "name": clinic.name,
