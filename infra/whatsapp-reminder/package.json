@@ -23,6 +23,13 @@
     "whatsapp-web.js": "^1.23.0"
   },
   "overrides": {
+    "archiver-utils": {
+      "glob": "^14.0.2"
+    },
+    "glob": {
+      "minimatch": "^11.0.1"
+    },
+    "puppeteer": "^25.19.0",
     "proxy-addr": "^2.0.8",
     "tar": "^7.5.21"
   },
