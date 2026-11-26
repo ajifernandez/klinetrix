@@ -75,7 +75,7 @@ describe('02 · Autenticación, cuentas demo y RBAC', () => {
         const style = window.getComputedStyle($button[0])
         expect(parseFloat(style.fontSize), `${title} font size`).to.be.at.least(12)
         expect(Number(style.fontWeight), `${title} font weight`).to.be.at.least(600)
-        expect(style.color, `${title} text color`).to.equal('rgb(203, 213, 225)')
+        expect(style.color, `${title} text color`).to.equal('rgb(226, 232, 240)')
       })
     })
   })

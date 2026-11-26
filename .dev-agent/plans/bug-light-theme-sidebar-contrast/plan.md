@@ -29,10 +29,12 @@ The theme provider used the OS preference when no user preference was stored, an
 
 ## Regression Test
 
-- `frontend/cypress/e2e/08-theme.cy.ts`: 2 assertions passed; Cypress's global `after:run` cleanup returned an error because the local Compose backend was not running.
-- `frontend/cypress/e2e/02-auth-and-rbac.cy.ts`: checks computed sidebar label size, weight, and color; not run because it requires the E2E backend.
+- Cypress Cloud PR #21 run #53: 19 tests passed and the new sidebar test failed because it expected `rgb(203, 213, 225)`, while `text-surface-200` correctly computes to `rgb(226, 232, 240)`.
+- Updated the sidebar regression to assert the computed color actually applied by the design token.
+- Full local Cypress suite against an isolated Compose project: 8 specs, 20 passed, 0 failed, 0 pending, 0 skipped. The run did not use Cypress Cloud recording.
 
 ## Notes / Dead Ends
 
-- No production or database services were started or modified.
-- `npm exec -- tsc --noEmit` passed.
+- The isolated test project used its own PostgreSQL volume and port 18080; cleanup verified 0 E2E users and 0 E2E clinics before removing it.
+- The existing Telemed stack remained healthy and untouched. Cypress emitted only the non-blocking Electron deprecation warning.
+- `npm exec -- tsc --noEmit` and the Next.js build passed for the implementation commit; the local Cypress run also compiled and exercised the updated spec.
