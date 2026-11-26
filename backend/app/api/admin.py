@@ -439,11 +439,10 @@ def update_patient(
 
 @router.get("/pending-emails")
 def get_pending_emails(current_user: User = Depends(get_current_user)):
-    """List emails that would have been sent in dev/demo mode.
-
-    Returns the in-memory log of dev emails (newest first).
-    Available to any logged-in user — useful during demos to copy verification links.
-    """
+    """List emails that would have been sent in dev/demo mode (newest first). Superadmin only:
+    the log holds temp passwords and reset links from every clinic."""
+    if not current_user.is_superuser:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Superadmin access required")
     from app.services.email import get_dev_email_log
 
     return {"emails": get_dev_email_log()}
@@ -451,7 +450,9 @@ def get_pending_emails(current_user: User = Depends(get_current_user)):
 
 @router.post("/pending-emails/clear")
 def clear_pending_emails(current_user: User = Depends(get_current_user)):
-    """Clear the in-memory dev email log."""
+    """Clear the in-memory dev email log (superadmin only)."""
+    if not current_user.is_superuser:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Superadmin access required")
     from app.services.email import clear_dev_email_log
 
     count = clear_dev_email_log()

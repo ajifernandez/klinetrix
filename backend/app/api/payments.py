@@ -1,4 +1,5 @@
 import os
+from decimal import Decimal
 from datetime import datetime
 from typing import Optional
 
@@ -9,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.api.auth import get_current_user
 from app.core.permissions import clinic_scoped, ensure_same_clinic, has_perm, require_perm
+from app.core.config import get_settings
 from app.db.session import get_db
 from app.models.consultation import (
     Consultation,
@@ -44,14 +46,20 @@ STRIPE_WEBHOOK_SECRET = os.getenv("STRIPE_WEBHOOK_SECRET")
 
 @router.post("/checkout-session", response_model=CheckoutSessionResponse)
 def create_checkout_session(
-    checkout_data: CheckoutSessionCreate, db: Session = Depends(get_db)
+    checkout_data: CheckoutSessionCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
-    """Create Stripe Checkout Session for consultation payment"""
+    """Create Stripe Checkout Session for consultation payment (staff of the consultation's clinic)"""
 
-    # Get consultation
-    consultation = db.query(Consultation).filter(Consultation.id == checkout_data.consultation_id).first()
-    if not consultation:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Consultation not found")
+    consultation = ensure_same_clinic(
+        db.query(Consultation).filter(Consultation.id == checkout_data.consultation_id).first(),
+        current_user,
+    )
+    # Return URLs must point at our own frontend (no open redirect via Stripe)
+    for url in (checkout_data.success_url, checkout_data.cancel_url):
+        if not any(url == o or url.startswith(o.rstrip("/") + "/") for o in get_settings().CORS_ORIGINS):
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Invalid return URL")
 
     # Create or get payment record
     payment = (
@@ -84,9 +92,7 @@ def create_checkout_session(
                                 f"Consulta con {consultation.doctor.full_name}"
                             ),
                         },
-                        "unit_amount": int(
-                            float(payment.amount) * 100
-                        ),  # Convert to cents
+                        "unit_amount": int(round(Decimal(str(payment.amount)) * 100)),
                     },
                     "quantity": 1,
                 }
