@@ -9,7 +9,7 @@ import BulkReminders from '@/components/whatsapp/BulkReminders'
 import { can, useSession } from '@/lib/session'
 
 type WhatsappConnection = {
-  state: 'not_linked' | 'connecting' | 'connected' | 'sleeping' | 'disconnected' | 'error'
+  state: 'not_linked' | 'connecting' | 'authenticating' | 'connected' | 'sleeping' | 'disconnected' | 'error'
   qr: string | null
   qrExpiresAt: string | null
   qrExpired: boolean
@@ -22,6 +22,7 @@ type WhatsappConnection = {
 const CONNECTION_LABELS: Record<WhatsappConnection['state'], string> = {
   not_linked: 'Sin vincular',
   connecting: 'Vinculando',
+  authenticating: 'Confirmando vínculo',
   connected: 'Conectado',
   sleeping: 'Vinculado (en pausa)',
   disconnected: 'Desconectado',
@@ -31,6 +32,7 @@ const CONNECTION_LABELS: Record<WhatsappConnection['state'], string> = {
 const CONNECTION_STYLES: Record<WhatsappConnection['state'], string> = {
   not_linked: 'bg-surface-100 text-surface-700',
   connecting: 'bg-warning-100 text-warning-800',
+  authenticating: 'bg-brand-100 text-brand-800',
   connected: 'bg-success-100 text-success-800',
   sleeping: 'bg-brand-100 text-brand-800',
   disconnected: 'bg-surface-100 text-surface-700',
@@ -150,6 +152,11 @@ export default function WhatsappAddonPage() {
             )}
             {connection?.state === 'connecting' && !connection.qr && !connection.qrExpired && (
               <div className="flex items-center gap-3 text-sm text-surface-600 mb-5"><Spinner /> Preparando el código QR…</div>
+            )}
+            {connection?.state === 'authenticating' && (
+              <Alert variant="info">
+                WhatsApp ha aceptado el vínculo. Estamos terminando de iniciar la sesión en el servidor; el código QR ya no es necesario.
+              </Alert>
             )}
             {connection?.qrExpired && <Alert variant="warning">El QR ha caducado. Solicita uno nuevo para continuar la vinculación.</Alert>}
             {connection?.state === 'connected' && (

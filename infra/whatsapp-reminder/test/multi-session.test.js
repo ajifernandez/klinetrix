@@ -55,6 +55,17 @@ const ok = (mensaje) => console.log('OK  ' + mensaje);
     now: () => ahora,
     logger: () => {}
   });
+  const timedMotor = crearMotorFalso();
+  const timedManager = createSessionManager({
+    motor: timedMotor,
+    sessionsDir: path.join(root, 'auth-timeout'),
+    qrCode: { toDataURL: async (qr) => `data:image/png;base64,${Buffer.from(qr).toString('base64')}` },
+    connectTimeoutMs: 600,
+    qrTtlMs: 2000,
+    connectCooldownMs: 0,
+    idleTimeoutMs: 0,
+    logger: () => {}
+  });
 
   try {
     await manager.connect('11');
@@ -183,8 +194,27 @@ const ok = (mensaje) => console.log('OK  ' + mensaje);
     await restaurado.close();
     await limitado.close();
     ok('las credenciales persistidas que exceden la capacidad no se muestran como no vinculadas');
+
+    await timedManager.connect('77');
+    await esperar(() => timedMotor.clients.length === 1);
+    const timedClient = timedMotor.clients[0];
+    timedClient.emit('qr', 'QR-LINKED');
+    await esperar(async () => (await timedManager.getStatus('77')).qr);
+    await pausa(350);
+    timedClient.emit('autenticado');
+    const authenticating = await timedManager.getStatus('77');
+    assert.equal(authenticating.state, 'authenticating');
+    assert.equal(authenticating.qr, null, 'el QR se oculta en cuanto WhatsApp acepta el vínculo');
+    await pausa(350);
+    assert.equal((await timedManager.getStatus('77')).state, 'authenticating', 'el timeout de inicio se reinicia al aceptar el vínculo');
+    await pausa(300);
+    const timedOut = await timedManager.getStatus('77');
+    assert.equal(timedOut.state, 'error', 'el timeout debe seguir activo hasta que el cliente esté listo');
+    assert.match(timedOut.error, /La conexión tardó demasiado/);
+    ok('el QR desaparece tras autenticarse y se conserva el timeout hasta ready');
   } finally {
     await manager.close();
+    await timedManager.close();
     fs.rmSync(root, { recursive: true, force: true });
   }
 
