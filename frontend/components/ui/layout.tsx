@@ -125,7 +125,7 @@ export default function SidebarLayout({ children, title, subtitle, rightActions 
                       else next.add(sec.title)
                       return next
                     })}
-                    className="flex w-full items-center justify-between px-5 pt-3 pb-1 text-left text-[10px] uppercase tracking-wider text-surface-500 hover:text-surface-300"
+                    className="flex w-full items-center justify-between px-5 pt-3 pb-1 text-left text-xs font-semibold uppercase tracking-wider text-surface-200 hover:text-white"
                   >
                     <span>{sec.title}</span>
                     <span aria-hidden="true" className={`text-sm transition-transform ${collapsed ? 'rotate-180' : ''}`}>⌄</span>
