@@ -2,7 +2,7 @@
 # Copia específica de whatsapp-reminder para las sesiones multi-clínica de Telemed.
 # Solo el backend interno puede gestionar sesiones y enviar mensajes con API key.
 
-FROM node:20-bookworm-slim
+FROM node:22-bookworm-slim
 
 # Chromium y dependencias para whatsapp-web.js
 RUN apt-get update && apt-get install -y --no-install-recommends \
