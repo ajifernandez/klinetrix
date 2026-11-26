@@ -7,5 +7,6 @@ Last validated: 2026-11-26
 - `cypress-e2e-and-schema-compat.md` — Local Cypress safety, isolated fixtures/cleanup, FakeGateway, and compatibility guidance for existing PostgreSQL schemas and appointment timestamps.
 - `payment-failure-access.md` — SaaS billing retries, the 48-hour read-only grace period, suspension, recovery, and user-facing notices.
 - `frontend-route-auth.md` — Root-level frontend route guard, explicit public routes, patient portal exception, and regression coverage.
+- `frontend-theme-and-sidebar.md` — Light theme as the first-visit default, persisted user preference, and readable sidebar section headings.
 - `superadmin-layout.md` — Shared sidebar shell requirements and regression coverage for Super Admin pages.
 - `whatsapp-link-state.md` — WhatsApp QR pairing lifecycle: `authenticated` hides the QR, `ready` enables the session, and both connection phases remain bounded by timeouts.

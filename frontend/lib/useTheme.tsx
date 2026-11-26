@@ -18,18 +18,13 @@ export function useTheme() {
 
 const STORAGE_KEY = 'telemed-theme'
 
-function getSystemPreference(): Theme {
-  if (typeof window === 'undefined') return 'light'
-  return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
-}
-
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [theme, setThemeState] = useState<Theme>('light')
   const [mounted, setMounted] = useState(false)
 
   useEffect(() => {
     const stored = localStorage.getItem(STORAGE_KEY) as Theme | null
-    const initial = stored || getSystemPreference()
+    const initial = stored === 'dark' ? 'dark' : 'light'
     setThemeState(initial)
     setMounted(true)
   }, [])

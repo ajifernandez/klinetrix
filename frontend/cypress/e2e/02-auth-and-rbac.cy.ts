@@ -67,6 +67,19 @@ describe('02 · Autenticación, cuentas demo y RBAC', () => {
     })
   })
 
+  it('muestra los nombres de secciones del menú con suficiente legibilidad', () => {
+    cy.loginAsE2EOwner()
+
+    ;['Atención', 'Recepción'].forEach((title) => {
+      cy.contains('nav button', title).should(($button) => {
+        const style = window.getComputedStyle($button[0])
+        expect(parseFloat(style.fontSize), `${title} font size`).to.be.at.least(12)
+        expect(Number(style.fontWeight), `${title} font weight`).to.be.at.least(600)
+        expect(style.color, `${title} text color`).to.equal('rgb(203, 213, 225)')
+      })
+    })
+  })
+
   it('los roles de recepción y médico respetan sus permisos y se pueden editar como personal', () => {
     cy.task('provisionE2ERoles')
     cy.loginAsE2EOwner()
