@@ -18,6 +18,7 @@ from app.models.consultation import (
 )
 from app.schemas.payment import PaymentMethod
 from app.models.user import User
+from app.services.membership_service import clinical_membership_filter
 from app.schemas.consultation import (
     CheckoutSessionCreate,
     CheckoutSessionResponse,
@@ -371,9 +372,18 @@ def create_consultation(
     """Create a new consultation"""
 
     # Verify doctor exists, is a medical professional and belongs to the caller's clinic
+    from app.models.membership import ClinicMembership
+
     doctor = (
-        clinic_scoped(db.query(User), User, current_user)
-        .filter(User.id == consultation_data.doctor_id, User.is_medical_professional)
+        db.query(User)
+        .join(ClinicMembership, ClinicMembership.user_id == User.id)
+        .filter(
+            ClinicMembership.clinic_id == current_user.clinic_id,
+            ClinicMembership.status == "active",
+            clinical_membership_filter(),
+            User.id == consultation_data.doctor_id,
+            User.is_active.is_(True),
+        )
         .first()
     )
 

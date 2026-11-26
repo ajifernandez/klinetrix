@@ -28,6 +28,7 @@ from app.db.migrate import ensure_columns
 from app.models.insurance import Insurance  # noqa: F401
 from app.models.prescription import Prescription, PrescriptionItem  # noqa: F401
 from app.models.impersonation import ImpersonationSession  # noqa: F401
+from app.models.membership import ClinicInvitation, ClinicMembership  # noqa: F401
 from app.models.user import User, Patient
 from app.models.history import ClinicalRecord
 from app.models.template import ClinicalTemplate
@@ -108,8 +109,6 @@ def _backfill_tenancy():
         for m in (Patient, Consultation, Payment, ClinicalRecord, ClinicalTemplate, Prescription,
                   InsuranceModel, PatientConsent):
             db.query(m).filter(m.clinic_id.is_(None)).update({"clinic_id": clinic.id}, synchronize_session=False)
-        db.query(User).filter(User.clinic_id.is_(None), User.is_superuser.isnot(True)).update(
-            {"clinic_id": clinic.id}, synchronize_session=False)
         db.query(User).filter(User.role == "specialist", User.is_medical_professional.is_(False)).update(
             {"is_medical_professional": True}, synchronize_session=False)
         for c in db.query(Clinic).filter(Clinic.slug.is_(None)).all():
@@ -122,6 +121,9 @@ def _backfill_tenancy():
         db.query(Plan).filter(Plan.excess_user_price == 0).update(
             {"excess_user_price": Decimal("5.00")}, synchronize_session=False)
         db.commit()
+        from app.services.membership_service import ensure_legacy_memberships
+
+        ensure_legacy_memberships(db)
     except Exception as e:
         print(f"Error backfilling tenancy: {e}")
         db.rollback()
@@ -168,9 +170,18 @@ def _seed_clinic_defaults():
             for name in ("Adeslas", "Sanitas", "DKV"):
                 db.add(InsuranceProvider(clinic_id=clinic.id, name=name, payment_days=30,
                                          default_coverage_pct=Decimal("80")))
-        for u in db.query(User).filter(User.clinic_id == clinic.id, User.is_medical_professional.is_(True),
-                                       User.commission_pct.is_(None)).all():
-            u.commission_pct = Decimal("60")
+        from app.models.membership import ClinicMembership
+
+        for membership in (
+            db.query(ClinicMembership)
+            .filter(
+                ClinicMembership.clinic_id == clinic.id,
+                (ClinicMembership.role.in_(["specialist", "medical_admin"]) | ClinicMembership.is_medical_professional.is_(True)),
+                ClinicMembership.commission_pct.is_(None),
+            )
+            .all()
+        ):
+            membership.commission_pct = Decimal("60")
         db.commit()
     except Exception as e:
         print(f"Error seeding clinic defaults: {e}")

@@ -12,6 +12,7 @@ from app.models.clinic_ops import ClinicService, PatientInvoice
 from app.models.consultation import Consultation, ConsultationStatus
 from app.models.extras import AgendaBlock
 from app.models.user import Patient, User
+from app.services.membership_service import clinical_membership_filter
 from app.services import patients as patient_svc
 
 router = APIRouter()
@@ -40,13 +41,13 @@ def _naive_utc(value: datetime) -> datetime:
     return value.astimezone(timezone.utc).replace(tzinfo=None)
 
 
-def assert_free(db: Session, doctor_id: int, start: datetime, minutes: int, ignore_id: int | None = None, allow_overlap: bool = False) -> None:
+def assert_free(db: Session, doctor_id: int, start: datetime, minutes: int, ignore_id: int | None = None, allow_overlap: bool = False, clinic_id: int | None = None) -> None:
     """409 if the doctor already has an active appointment overlapping [start, start+minutes).
     allow_overlap = deliberate double-booking ("encaje"); blocked time (holidays, lunch) still refuses."""
     start = _naive_utc(start)
     end = start + timedelta(minutes=minutes)
     doc = db.query(User).filter(User.id == doctor_id).first()
-    blk = _blocked(db, doc.clinic_id if doc else None, doctor_id, start, end)
+    blk = _blocked(db, clinic_id if clinic_id is not None else (doc.clinic_id if doc else None), doctor_id, start, end)
     if blk:
         raise HTTPException(status.HTTP_409_CONFLICT, detail=f"Franja bloqueada ({blk.reason or 'no disponible'}) de {blk.start:%H:%M} a {blk.end:%H:%M}")
     if allow_overlap:
@@ -127,7 +128,18 @@ def week(
     rows = q.order_by(Consultation.scheduled_at).all()
     invoiced = {i for (i,) in db.query(PatientInvoice.consultation_id).filter(
         PatientInvoice.consultation_id.in_([r.id for r in rows]), PatientInvoice.status != "cancelled").all()} if rows else set()
-    docs_q = clinic_scoped(db.query(User), User, user).filter(User.is_medical_professional.is_(True), User.is_active.is_(True))
+    from app.models.membership import ClinicMembership
+
+    docs_q = (
+        db.query(User)
+        .join(ClinicMembership, ClinicMembership.user_id == User.id)
+        .filter(
+            ClinicMembership.clinic_id == user.clinic_id,
+            ClinicMembership.status == "active",
+            clinical_membership_filter(),
+            User.is_active.is_(True),
+        )
+    )
     if own_only:
         docs_q = docs_q.filter(User.id == user.id)
     all_specialties = sorted({d.specialty for d in docs_q.all() if d.specialty})
@@ -231,12 +243,27 @@ def _check_wa(db: Session, user: User, flag: bool) -> None:
         raise HTTPException(status.HTTP_402_PAYMENT_REQUIRED, detail="Los recordatorios WhatsApp son un add-on no contratado")
 
 
+def _clinic_doctors(db: Session, clinic_id: int):
+    from app.models.membership import ClinicMembership
+
+    return (
+        db.query(User)
+        .join(ClinicMembership, ClinicMembership.user_id == User.id)
+        .filter(
+            ClinicMembership.clinic_id == clinic_id,
+            ClinicMembership.status == "active",
+            clinical_membership_filter(),
+            User.is_active.is_(True),
+        )
+    )
+
+
 @router.post("/appointments", status_code=201)
 def create(p: NewAppointment, user: User = Depends(_agenda), db: Session = Depends(get_db)):
     from app.services.usage_tracker import track_consultation
 
     doctor_id = p.doctor_id if has_perm(user, "consultations.manage") else user.id
-    doctor = clinic_scoped(db.query(User), User, user).filter(User.id == doctor_id, User.is_medical_professional.is_(True)).first()
+    doctor = _clinic_doctors(db, user.clinic_id).filter(User.id == doctor_id).first()
     if not doctor:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Doctor not found")
     _check_type(db, user, p.type)
@@ -255,10 +282,10 @@ def create(p: NewAppointment, user: User = Depends(_agenda), db: Session = Depen
 
     svc = clinic_scoped(db.query(ClinicService), ClinicService, user).filter(ClinicService.id == p.service_id).first() if p.service_id else None
     minutes = p.duration or (svc.duration_minutes if svc else None) or clinic_hours(db, user.clinic_id)["slot_minutes"]
-    assert_free(db, doctor.id, p.start, minutes, allow_overlap=p.overlap)
+    assert_free(db, doctor.id, p.start, minutes, allow_overlap=p.overlap, clinic_id=user.clinic_id)
 
     c = Consultation(
-        patient_id=patient.id, doctor_id=doctor.id, clinic_id=doctor.clinic_id, consultation_type=p.type,
+        patient_id=patient.id, doctor_id=doctor.id, clinic_id=user.clinic_id, consultation_type=p.type,
         specialty=doctor.specialty or "Medicina general", reason_for_visit=p.reason, scheduled_at=_naive_utc(p.start),
         duration_minutes=minutes, status=ConsultationStatus.CONFIRMED.value, service_id=svc.id if svc else None,
         price=svc.price if svc else None, remind_whatsapp=p.remind_whatsapp,
@@ -273,7 +300,7 @@ def create(p: NewAppointment, user: User = Depends(_agenda), db: Session = Depen
         payment = Payment(
             consultation_id=c.id,
             amount=svc.price if svc else None,
-            clinic_id=doctor.clinic_id,
+            clinic_id=user.clinic_id,
             method=p.payment_method,
             currency="EUR",
             status=PaymentStatus.COMPLETED,
@@ -286,8 +313,8 @@ def create(p: NewAppointment, user: User = Depends(_agenda), db: Session = Depen
 
         c.jitsi_room_name, c.jitsi_room_url = _generate_jitsi_room(c.id)
         db.commit()
-    if doctor.clinic_id:
-        track_consultation(doctor.clinic_id, db)
+    if user.clinic_id:
+        track_consultation(user.clinic_id, db)
     return _item(c, set())
 
 
@@ -308,7 +335,7 @@ def move(cid: int, p: MoveAppointment, user: User = Depends(_agenda), db: Sessio
     if data.get("doctor_id") and data["doctor_id"] != c.doctor_id:
         if not manage:
             raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Not authorized")
-        d = clinic_scoped(db.query(User), User, user).filter(User.id == data["doctor_id"], User.is_medical_professional.is_(True)).first()
+        d = _clinic_doctors(db, user.clinic_id).filter(User.id == data["doctor_id"]).first()
         if not d:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Doctor not found")
     new_doc = data.get("doctor_id") or c.doctor_id
@@ -316,7 +343,7 @@ def move(cid: int, p: MoveAppointment, user: User = Depends(_agenda), db: Sessio
     new_len = data.get("duration") or c.duration_minutes or 30
     final_status = data.get("status", c.status)
     if final_status not in INACTIVE and (new_doc, new_start, new_len) != (c.doctor_id, c.scheduled_at, c.duration_minutes or 30):
-        assert_free(db, new_doc, new_start, new_len, ignore_id=c.id, allow_overlap=p.overlap)
+        assert_free(db, new_doc, new_start, new_len, ignore_id=c.id, allow_overlap=p.overlap, clinic_id=user.clinic_id)
     c.doctor_id, c.scheduled_at, c.duration_minutes = new_doc, new_start, new_len
     if "status" in data:
         c.status = data["status"]
@@ -344,14 +371,15 @@ def free_slots(
     doctor_id: int, day: date, minutes: int | None = None,
     user: User = Depends(_agenda), db: Session = Depends(get_db),
 ):
-    doctor = clinic_scoped(db.query(User), User, user).filter(User.id == doctor_id).first()
+    doctor = _clinic_doctors(db, user.clinic_id).filter(User.id == doctor_id).first()
     if not doctor:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not found")
-    return {"slots": compute_slots(db, doctor, day, minutes)}
+    return {"slots": compute_slots(db, doctor, day, minutes, clinic_id=user.clinic_id)}
 
 
-def compute_slots(db: Session, doctor: User, day: date, minutes: int | None = None) -> list[str]:
-    cfg = clinic_hours(db, doctor.clinic_id)
+def compute_slots(db: Session, doctor: User, day: date, minutes: int | None = None, clinic_id: int | None = None) -> list[str]:
+    clinic_id = clinic_id if clinic_id is not None else doctor.clinic_id
+    cfg = clinic_hours(db, clinic_id)
     step = minutes or cfg["slot_minutes"]
     t = datetime(day.year, day.month, day.day, cfg["start_hour"])
     close = datetime(day.year, day.month, day.day, cfg["end_hour"])
@@ -361,7 +389,7 @@ def compute_slots(db: Session, doctor: User, day: date, minutes: int | None = No
     out = []
     while t + timedelta(minutes=step) <= close:
         e = t + timedelta(minutes=step)
-        if t > datetime.utcnow() and not any(b0 < e and b1 > t for b0, b1 in busy) and not _blocked(db, doctor.clinic_id, doctor.id, t, e):
+        if t > datetime.utcnow() and not any(b0 < e and b1 > t for b0, b1 in busy) and not _blocked(db, clinic_id, doctor.id, t, e):
             out.append(t.strftime("%H:%M"))
         t += timedelta(minutes=cfg["slot_minutes"])
     return out

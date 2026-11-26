@@ -2,6 +2,7 @@ from fastapi import APIRouter
 
 from app.api.admin import router as admin_router
 from app.api.auth import router as auth_router
+from app.api.memberships import router as memberships_router
 from app.api.billing import router as billing_router
 from app.api.consultations import router as consultations_router
 from app.api.doctor import router as doctor_router
@@ -38,6 +39,7 @@ api_router = APIRouter()
 
 api_router.include_router(version_router, tags=["version"])
 api_router.include_router(auth_router, prefix="/auth", tags=["authentication"])
+api_router.include_router(memberships_router, tags=["memberships"])
 api_router.include_router(admin_router, prefix="/admin", tags=["admin"])
 api_router.include_router(billing_router, prefix="/billing", tags=["billing"])
 api_router.include_router(consultations_router, prefix="/consultations", tags=["consultations"])
@@ -60,9 +62,9 @@ api_router.include_router(platform_router, prefix="/platform", tags=["platform"]
 api_router.include_router(addons_router, prefix="/addons", tags=["addons"])
 api_router.include_router(agenda_router, prefix="/agenda", tags=["agenda"])
 api_router.include_router(documents_router, prefix="/documents", tags=["documents"])
-# Add-on gated routers: defense-in-depth — these routers also gate individual endpoints.
-api_router.include_router(portal_router, prefix="/portal", tags=["patient-portal"],
-                          dependencies=[Depends(require_addon("patient_portal"))])
+# Portal link/verify routes are public and apply their own tenant add-on checks;
+# authenticated patient-data routes gate the add-on in current_patient.
+api_router.include_router(portal_router, prefix="/portal", tags=["patient-portal"])
 api_router.include_router(labs_router, prefix="/labs", tags=["labs"])
 api_router.include_router(imaging_router, prefix="/imaging", tags=["imaging"],
                           dependencies=[Depends(require_addon("medical_imaging"))])

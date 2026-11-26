@@ -42,7 +42,7 @@ def _require_medical_user(current_user: User):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized")
 
 
-def _get_specialty_profile(specialty: str, db: Session) -> Optional[dict[str, Any]]:
+def _get_specialty_profile(specialty: str, clinic_id: int, db: Session) -> Optional[dict[str, Any]]:
     """Return the layout_config for a specialty profile template, or None."""
     if not specialty:
         return None
@@ -50,6 +50,7 @@ def _get_specialty_profile(specialty: str, db: Session) -> Optional[dict[str, An
         db.query(ClinicalTemplateModel)
         .filter(ClinicalTemplateModel.specialty == specialty)
         .filter(ClinicalTemplateModel.layout_config.isnot(None))
+        .filter(ClinicalTemplateModel.clinic_id == clinic_id)
         .first()
     )
     return template.layout_config if template else None
@@ -62,7 +63,7 @@ def list_templates(
     db: Session = Depends(get_db),
 ):
     _require_medical_user(current_user)
-    q = db.query(ClinicalTemplateModel)
+    q = db.query(ClinicalTemplateModel).filter(ClinicalTemplateModel.clinic_id == current_user.clinic_id)
     if specialty:
         # Return templates for this specialty + templates without specialty (backward compat)
         q = q.filter(
@@ -81,6 +82,7 @@ def list_specialty_profiles(
     profiles: dict[str, dict[str, Any]] = {}
     templates = (
         db.query(ClinicalTemplateModel)
+        .filter(ClinicalTemplateModel.clinic_id == current_user.clinic_id)
         .filter(ClinicalTemplateModel.specialty.isnot(None))
         .filter(ClinicalTemplateModel.layout_config.isnot(None))
         .all()
@@ -103,7 +105,7 @@ def get_specialty_profile(
 ):
     """Return the layout config for a specific specialty, or the default layout."""
     _require_medical_user(current_user)
-    config = _get_specialty_profile(specialty, db)
+    config = _get_specialty_profile(specialty, current_user.clinic_id, db)
     if config is None:
         return {
             "specialty": specialty,
@@ -137,6 +139,7 @@ def save_specialty_profile(
         db.query(ClinicalTemplateModel)
         .filter(ClinicalTemplateModel.specialty == specialty)
         .filter(ClinicalTemplateModel.layout_config.isnot(None))
+        .filter(ClinicalTemplateModel.clinic_id == current_user.clinic_id)
         .first()
     )
 

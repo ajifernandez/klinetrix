@@ -11,6 +11,7 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from app.models.clinic import Clinic
+from app.models.membership import ClinicMembership
 from app.models.consultation import Consultation
 from app.models.user import Patient, User
 
@@ -120,10 +121,17 @@ def import_consultations(db: Session, clinic: Clinic, csv_content: bytes) -> dic
                 continue
 
             # Find doctor
-            doctor = db.query(User).filter(
-                User.clinic_id == clinic.id,
-                User.is_medical_professional.is_(True)
-            ).all()
+            doctor = (
+                db.query(User)
+                .join(ClinicMembership, ClinicMembership.user_id == User.id)
+                .filter(
+                    ClinicMembership.clinic_id == clinic.id,
+                    ClinicMembership.status == "active",
+                    ClinicMembership.role.in_(["specialist", "medical_admin"]) | ClinicMembership.is_medical_professional.is_(True),
+                    User.is_active.is_(True),
+                )
+                .all()
+            )
             doctor = next((d for d in doctor if d.email == doctor_ident or (d.full_name and d.full_name.lower() == doctor_ident.lower())), None)
             if not doctor:
                 errors.append(f"Fila {i}: doctor {doctor_ident} no encontrado, omitida")

@@ -17,6 +17,7 @@ const PUBLIC_PATHS = new Set([
   '/portal',
   '/portal/verify',
   '/portal/home',
+  '/invitations/accept',
   '/admin/login',
   '/doctor/login',
   '/it/login',

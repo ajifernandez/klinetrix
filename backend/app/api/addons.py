@@ -166,7 +166,6 @@ def whatsapp_jobs(
         ))
         .outerjoin(User, and_(
             User.id == WhatsappMessageJob.requested_by_user_id,
-            User.clinic_id == WhatsappMessageJob.clinic_id,
         ))
         .filter(WhatsappMessageJob.clinic_id == user.clinic_id)
         .order_by(WhatsappMessageJob.created_at.desc(), WhatsappMessageJob.id.desc())

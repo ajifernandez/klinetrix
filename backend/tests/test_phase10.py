@@ -3,6 +3,7 @@ from datetime import datetime
 
 from app.models.audit import AuditLog
 from app.models.history import ClinicalRecord
+from app.models.consent import PatientConsent
 from tests.test_clinic_ops import H, mk_user, world  # noqa: F401
 
 
@@ -10,8 +11,21 @@ def post(client, h, pid, **kw):
     return client.post(f"/api/v1/doctor/patients/{pid}/history", headers=h, json=kw)
 
 
+def consent_patient(world):
+    world["db"].add(PatientConsent(
+        patient_id=world["pat_a"].id,
+        clinic_id=world["a"].id,
+        consent_type="data_processing",
+        version="1.0",
+        is_active=True,
+        consented_at=datetime.utcnow(),
+    ))
+    world["db"].commit()
+
+
 def test_notes_cannot_be_edited_or_deleted_by_anyone(client, world):
     pid = world["pat_a"].id
+    consent_patient(world)
     rec = post(client, H(world["doc_a"]), pid, chief_complaint="Dolor", assessment="Lumbalgia").json()
     for who in ("doc_a", "owner_a"):                       # not even the author or the owner
         h = H(world[who])
@@ -24,6 +38,7 @@ def test_notes_cannot_be_edited_or_deleted_by_anyone(client, world):
 
 def test_each_note_records_its_author_and_corrections_link_to_the_original(client, world, db_session):
     pid = world["pat_a"].id
+    consent_patient(world)
     doc2 = mk_user(db_session, "doc2@a.es", "specialist", world["a"], is_medical_professional=True)
     doc2.full_name = "Dra. Segunda"
     db_session.commit()
@@ -43,6 +58,7 @@ def test_each_note_records_its_author_and_corrections_link_to_the_original(clien
 
 def test_hash_chain_detects_tampering_and_survives_legal_anonymisation(client, world, db_session):
     pid = world["pat_a"].id
+    consent_patient(world)
     h = H(world["doc_a"])
     for i in range(3):
         post(client, h, pid, chief_complaint=f"Visita {i}", assessment="ok")
@@ -59,6 +75,7 @@ def test_hash_chain_detects_tampering_and_survives_legal_anonymisation(client, w
 
 def test_legacy_notes_without_author_still_work(client, world, db_session):
     pid = world["pat_a"].id
+    consent_patient(world)
     db_session.add(ClinicalRecord(patient_id=pid, clinic_id=world["a"].id, chief_complaint="Antigua", created_at=datetime(2020, 1, 1)))
     db_session.commit()
     h = H(world["doc_a"])

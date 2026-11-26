@@ -118,8 +118,21 @@ def send_trial_reminders(db) -> int:
         to_email = clinic.email
         full_name = clinic.name or ""
         if not to_email:
+            from app.models.membership import ClinicMembership
             from app.models.user import User
-            owner = db.query(User).filter(User.clinic_id == clinic.id).first()
+
+            owner_membership = (
+                db.query(ClinicMembership)
+                .join(User, User.id == ClinicMembership.user_id)
+                .filter(
+                    ClinicMembership.clinic_id == clinic.id,
+                    ClinicMembership.status == "active",
+                    ClinicMembership.role == "owner",
+                    User.is_active.is_(True),
+                )
+                .first()
+            )
+            owner = owner_membership.user if owner_membership else None
             if owner:
                 to_email = owner.email
                 full_name = owner.full_name or ""

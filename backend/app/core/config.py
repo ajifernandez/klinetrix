@@ -27,6 +27,9 @@ class Settings:
 
     # Demo seed
     SEED_DEMO_DATA: bool = os.getenv("SEED_DEMO_DATA", "0") == "1"
+    PUBLIC_APP_URL: str = os.getenv(
+        "PUBLIC_APP_URL", os.getenv("FRONTEND_BASE_URL", "http://localhost:3000")
+    ).rstrip("/")
 
     # Redis (optional — for rate limiting, webhook idempotency, RGPD tokens)
     REDIS_URL: str = ""

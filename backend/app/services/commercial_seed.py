@@ -46,9 +46,20 @@ def seed_commercial_demo(db: Session, clinic: Clinic) -> dict:
         return {"skipped": True}
 
     # Find a family doctor for the star patients
-    doctor = (db.query(User)
-              .filter(User.clinic_id == clinic.id, User.is_medical_professional.is_(True))
-              .first())
+    from app.models.membership import ClinicMembership
+
+    doctor_membership = (
+        db.query(ClinicMembership)
+        .join(User, User.id == ClinicMembership.user_id)
+        .filter(
+            ClinicMembership.clinic_id == clinic.id,
+            ClinicMembership.status == "active",
+            ClinicMembership.role.in_(["specialist", "medical_admin"]) | ClinicMembership.is_medical_professional.is_(True),
+            User.is_active.is_(True),
+        )
+        .first()
+    )
+    doctor = doctor_membership.user if doctor_membership else None
     if not doctor:
         return {"skipped": True, "reason": "no doctor found"}
 

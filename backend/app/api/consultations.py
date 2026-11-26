@@ -22,6 +22,8 @@ from app.schemas.consultation import (
 )
 from app.api.agenda import assert_free, compute_slots
 from app.models.clinic import Clinic
+from app.models.membership import ClinicMembership
+from app.services.membership_service import clinical_membership_filter
 from app.services import patients as patient_svc
 from app.services.email import get_email_service
 from app.services.usage_tracker import track_consultation
@@ -46,14 +48,33 @@ def _resolve_public_clinic(db: Session, clinic: str | None) -> Clinic:
     return row
 
 
+def _public_doctor_membership(db: Session, doctor_id: int, clinic_id: int):
+    return (
+        db.query(ClinicMembership)
+        .join(User, User.id == ClinicMembership.user_id)
+        .join(Clinic, Clinic.id == ClinicMembership.clinic_id)
+        .filter(
+            ClinicMembership.user_id == doctor_id,
+            ClinicMembership.clinic_id == clinic_id,
+            ClinicMembership.status == "active",
+            clinical_membership_filter(),
+            User.is_active.is_(True),
+            Clinic.status != "suspended",
+            Clinic.is_active.is_(True),
+        )
+        .first()
+    )
+
+
 @router.get("/public/doctors", response_model=list[PublicDoctor])
 def list_public_doctors(clinic: str | None = None, db: Session = Depends(get_db)):
     c = _resolve_public_clinic(db, clinic)
     doctors = (
         db.query(User)
-        .filter(User.clinic_id == c.id)
+        .join(ClinicMembership, ClinicMembership.user_id == User.id)
+        .filter(ClinicMembership.clinic_id == c.id, ClinicMembership.status == "active")
+        .filter(clinical_membership_filter())
         .filter(User.is_active.is_(True))
-        .filter(User.is_medical_professional.is_(True))
         .order_by(User.full_name.asc())
         .all()
     )
@@ -84,25 +105,35 @@ def _generate_jitsi_room(consultation_id: int) -> tuple[str, str]:
 
 @router.post("/public/book", response_model=PublicBookingResponse)
 def public_book_consultation(payload: PublicBookingCreate, db: Session = Depends(get_db)):
-    doctor = (
-        db.query(User)
-        .filter(User.id == payload.doctor_id, User.is_active.is_(True), User.is_medical_professional.is_(True))
-        .first()
-    )
+    doctor = db.query(User).filter(User.id == payload.doctor_id, User.is_active.is_(True)).first()
     if not doctor:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail="Doctor not found"
         )
 
-    if not clinic_has_addon(db, doctor.clinic_id, "online_booking"):
+    clinic_id = payload.clinic_id or doctor.clinic_id
+    if not clinic_id:
+        candidates = db.query(ClinicMembership.clinic_id).filter(
+            ClinicMembership.user_id == doctor.id,
+            ClinicMembership.status == "active",
+            clinical_membership_filter(),
+        ).all()
+        if len(candidates) != 1:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, detail="clinic_id is required for this doctor")
+        clinic_id = candidates[0][0]
+    membership = _public_doctor_membership(db, doctor.id, clinic_id)
+    if not membership:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Doctor not found")
+
+    if not clinic_has_addon(db, clinic_id, "online_booking"):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Reserva online no disponible")
-    patient = patient_svc.find_by_email(db, doctor.clinic_id, payload.patient.email)
+    patient = patient_svc.find_by_email(db, clinic_id, payload.patient.email)
     if not patient:
         patient = Patient(
             full_name=payload.patient.full_name,
             email=payload.patient.email,
             phone=payload.patient.phone,
-            clinic_id=doctor.clinic_id,
+            clinic_id=clinic_id,
         )
         db.add(patient)
         db.commit()
@@ -119,17 +150,17 @@ def public_book_consultation(payload: PublicBookingCreate, db: Session = Depends
         ).first()
         if not already:
             db.add(PatientConsent(
-                patient_id=patient.id, clinic_id=doctor.clinic_id, consent_type="data_processing",
+                patient_id=patient.id, clinic_id=clinic_id, consent_type="data_processing",
                 version="1.0", is_active=True, consented_at=datetime.utcnow(),
                 notes="Aceptado en la reserva online",
             ))
             db.commit()
 
-    has_video = clinic_has_addon(db, doctor.clinic_id, "video_consultation")
+    has_video = clinic_has_addon(db, clinic_id, "video_consultation")
     consultation = Consultation(
         patient_id=patient.id,
         doctor_id=doctor.id,
-        clinic_id=doctor.clinic_id,
+        clinic_id=clinic_id,
         consultation_type=ConsultationType.VIDEO.value if has_video else ConsultationType.IN_PERSON.value,
         specialty=payload.specialty,
         reason_for_visit=payload.reason_for_visit,
@@ -137,7 +168,7 @@ def public_book_consultation(payload: PublicBookingCreate, db: Session = Depends
         duration_minutes=payload.duration_minutes,
         status=ConsultationStatus.CONFIRMED,
     )
-    assert_free(db, doctor.id, payload.scheduled_at, payload.duration_minutes)
+    assert_free(db, doctor.id, payload.scheduled_at, payload.duration_minutes, clinic_id=clinic_id)
     db.add(consultation)
     db.commit()
     db.refresh(consultation)
@@ -150,8 +181,8 @@ def public_book_consultation(payload: PublicBookingCreate, db: Session = Depends
         db.commit()
         db.refresh(consultation)
 
-    if doctor.clinic_id:
-        track_consultation(doctor.clinic_id, db)
+    if clinic_id:
+        track_consultation(clinic_id, db)
 
     email_service = get_email_service()
     if hasattr(email_service, "send_consultation_confirmation"):
@@ -171,16 +202,28 @@ def public_book_consultation(payload: PublicBookingCreate, db: Session = Depends
 
 
 @router.get("/public/availability")
-def public_availability(doctor_id: int, day: str, db: Session = Depends(get_db)):
+def public_availability(doctor_id: int, day: str, clinic_id: int | None = None, db: Session = Depends(get_db)):
     """Free slots of a doctor on a day (public booking page)."""
-    doctor = db.query(User).filter(User.id == doctor_id, User.is_active.is_(True), User.is_medical_professional.is_(True)).first()
-    if not doctor or not clinic_has_addon(db, doctor.clinic_id, "online_booking"):
+    doctor = db.query(User).filter(User.id == doctor_id, User.is_active.is_(True)).first()
+    if not doctor:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
+    clinic_id = clinic_id or doctor.clinic_id
+    if not clinic_id:
+        candidates = db.query(ClinicMembership.clinic_id).filter(
+            ClinicMembership.user_id == doctor.id,
+            ClinicMembership.status == "active",
+            clinical_membership_filter(),
+        ).all()
+        if len(candidates) != 1:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, detail="clinic_id is required for this doctor")
+        clinic_id = candidates[0][0]
+    if not _public_doctor_membership(db, doctor.id, clinic_id) or not clinic_has_addon(db, clinic_id, "online_booking"):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
     try:
         d = datetime.strptime(day, "%Y-%m-%d").date()
     except ValueError:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid day")
-    return {"slots": compute_slots(db, doctor, d)}
+    return {"slots": compute_slots(db, doctor, d, clinic_id=clinic_id)}
 
 
 @router.post("/", response_model=PublicBookingResponse, include_in_schema=False)  # nginx adds the trailing slash

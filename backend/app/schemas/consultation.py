@@ -278,6 +278,7 @@ class ConsultationWithPatient(Consultation):
 
 class PublicBookingCreate(BaseModel):
     doctor_id: int
+    clinic_id: Optional[int] = None
     patient: PatientCreate
     specialty: str
     reason_for_visit: Optional[str] = None

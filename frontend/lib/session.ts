@@ -15,6 +15,8 @@ export type Session = {
   home: string
   billing: { has_card: boolean; card_last4: string | null; status: string; trial_ends_at: string | null; access_mode: string; read_only_until: string | null; gateway_live: boolean; is_free: boolean; suspension_reason: string | null } | null
   clinic: { id: number; name: string; logo_url?: string | null; primary_color?: string | null; status?: string | null; plan_name?: string | null; access_mode?: string | null; read_only_until?: string | null } | null
+  membership_id: number | null
+  memberships: { membership_id: number; clinic_id: number; clinic_name: string; role: string; is_current: boolean }[]
 }
 
 const CACHE_KEY = 'session_cache'
@@ -38,6 +40,14 @@ export function useSession(): { session: Session | null; loading: boolean } {
   const lastHeartbeatActivity = useRef(0)
   const lastHeartbeatAt = useRef(0)
   const heartbeatPending = useRef(false)
+
+  useEffect(() => {
+    const syncClinicContext = (event: StorageEvent) => {
+      if (event.key === 'access_token') window.location.reload()
+    }
+    window.addEventListener('storage', syncClinicContext)
+    return () => window.removeEventListener('storage', syncClinicContext)
+  }, [])
 
   useEffect(() => {
     const token = getToken()
@@ -134,4 +144,16 @@ export async function logout(stopImpersonation = false) {
   }
   clearSession()
   window.location.href = '/login'
+}
+
+export async function changeActiveClinic(membershipId: number) {
+  const result = await api<{
+    access_token: string
+    refresh_token: string
+    dashboard_url: string
+  }>('/auth/active-clinic', { method: 'POST', json: { membership_id: membershipId } })
+  localStorage.setItem('access_token', result.access_token)
+  localStorage.setItem('refresh_token', result.refresh_token)
+  sessionStorage.removeItem(CACHE_KEY)
+  window.location.href = result.dashboard_url || '/admin'
 }

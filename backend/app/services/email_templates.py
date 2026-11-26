@@ -16,6 +16,7 @@ Brand colors:
 """
 
 from datetime import datetime
+from html import escape
 
 
 # ---------------------------------------------------------------------------
@@ -323,3 +324,16 @@ def trial_reminder(clinic_name: str, full_name: str, days_left: int, subscriptio
 </ul>
 <p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">Cuando estés listo, añade una tarjeta para pasar a un plan de pago.</p>"""
     return _wrap(clinic_name, body, clinic_address)
+
+
+def clinic_invitation(clinic_name: str, inviter_name: str, role: str, invite_url: str) -> str:
+    """Invitation to join a clinic using a single-use, expiring link."""
+    safe_clinic = escape(clinic_name)
+    safe_inviter = escape(inviter_name)
+    safe_role = escape(role)
+    safe_url = escape(invite_url, quote=True)
+    body = f"""<h2 style="font-size:20px;color:{TEXT_COLOR};margin:0 0 12px;font-family:Arial,sans-serif;">Invitación a {safe_clinic}</h2>
+<p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">{safe_inviter} te invita a colaborar en su clínica como <b>{safe_role}</b>.</p>
+{_button(safe_url, "Aceptar invitación")}
+{_alert("El enlace es de un solo uso y caduca en 7 días.", "warning")}"""
+    return _wrap(safe_clinic, body)

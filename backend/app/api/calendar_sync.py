@@ -14,6 +14,7 @@ from app.api.auth import get_current_user
 from app.core.permissions import clinic_has_addon, require_addon, require_perm
 from app.db.session import get_db
 from app.models.consultation import Consultation
+from app.models.membership import ClinicMembership
 from app.models.user import User
 
 router = APIRouter()
@@ -54,16 +55,26 @@ def ical_reset(user=Depends(require_addon(ADDON)), db: Session = Depends(get_db)
 @router.get("/ical/{token}.ics")
 def ical_feed(token: str, db: Session = Depends(get_db)):
     """Public by secret token: own appointments, -30d .. +180d."""
-    user = db.query(User).filter(User.ical_token == token).first() if len(token) >= 20 else None
-    if not user or not user.is_active or not clinic_has_addon(db, user.clinic_id, ADDON):
+    membership = (
+        db.query(ClinicMembership)
+        .join(User, User.id == ClinicMembership.user_id)
+        .filter(
+            ClinicMembership.ical_token == token,
+            ClinicMembership.status == "active",
+            User.is_active.is_(True),
+        )
+        .first()
+        if len(token) >= 20 else None
+    )
+    if not membership or not clinic_has_addon(db, membership.clinic_id, ADDON):
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not found")
     now = datetime.utcnow()
     q = db.query(Consultation).options(joinedload(Consultation.patient)).filter(
-        Consultation.clinic_id == user.clinic_id,
+        Consultation.clinic_id == membership.clinic_id,
         Consultation.scheduled_at >= now - timedelta(days=30),
         Consultation.scheduled_at <= now + timedelta(days=180),
         Consultation.status.notin_(INACTIVE),
-        Consultation.doctor_id == user.id,
+        Consultation.doctor_id == membership.user_id,
     )
     esc = lambda s: (s or "").replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,").replace("\n", "\\n")  # noqa: E731
     f = lambda d: d.strftime("%Y%m%dT%H%M%SZ")  # noqa: E731

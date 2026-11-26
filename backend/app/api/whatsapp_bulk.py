@@ -11,10 +11,26 @@ from app.db.session import get_db
 from app.models.consultation import Consultation, ConsultationStatus
 from app.models.extras import WhatsappBroadcast
 from app.models.user import User
+from app.services.membership_service import clinical_membership_filter
 from app.services import reminder
 from app.services.whatsapp_queue import broadcast_status, enqueue_message, sender_snapshot
 
 router = APIRouter()
+
+
+def _clinic_doctors(db: Session, clinic_id: int):
+    from app.models.membership import ClinicMembership
+
+    return (
+        db.query(User)
+        .join(ClinicMembership, ClinicMembership.user_id == User.id)
+        .filter(
+            ClinicMembership.clinic_id == clinic_id,
+            ClinicMembership.status == "active",
+            clinical_membership_filter(),
+            User.is_active.is_(True),
+        )
+    )
 _perm = require_perm("consultations.manage")
 _addon = Depends(require_addon(reminder.WHATSAPP_ADDON))
 MAX_PER_SEND = 300
@@ -72,9 +88,9 @@ def preview(
     return {
         "day": day.isoformat(), "template": cfg["template"], "example": example, "when": _when(day),
         "recipients": [_item(c) for c in rows],
-        "specialties": sorted({d.specialty for d in clinic_scoped(db.query(User), User, user).filter(User.is_medical_professional.is_(True), User.is_active.is_(True)).all() if d.specialty}),
-        "doctors": [{"id": d.id, "name": d.full_name, "specialty": d.specialty} for d in clinic_scoped(db.query(User), User, user)
-                    .filter(User.is_medical_professional.is_(True), User.is_active.is_(True)).order_by(User.full_name).all()],
+        "specialties": sorted({d.specialty for d in _clinic_doctors(db, user.clinic_id).all() if d.specialty}),
+        "doctors": [{"id": d.id, "name": d.full_name, "specialty": d.specialty} for d in _clinic_doctors(db, user.clinic_id)
+                    .order_by(User.full_name).all()],
     }
 
 
