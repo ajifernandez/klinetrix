@@ -5,7 +5,7 @@ from typing import Optional
 
 import stripe
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.api.auth import get_current_user
@@ -205,12 +205,9 @@ async def handle_payment_intent_failed(payment_intent: dict, db: Session):
     )
 
     if payment:
+        # A failed attempt must not cancel the consultation: Stripe fires this for every
+        # declined card and the patient can retry in the same Checkout.
         payment.status = PaymentStatus.FAILED
-        db.commit()
-
-        # Update consultation status
-        consultation = payment.consultation
-        consultation.status = ConsultationStatus.CANCELLED
         db.commit()
 
 
@@ -412,7 +409,7 @@ def create_consultation(
 
 class RegisterPaymentRequest(BaseModel):
     method: PaymentMethod
-    amount: Optional[float] = None
+    amount: Optional[float] = Field(default=None, gt=0)
 
 
 @router.post("/consultations/{consultation_id}/register-payment", response_model=PaymentWithPatient)
