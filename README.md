@@ -300,7 +300,7 @@ git clone https://<TU_TOKEN>@github.com/ajifernandez/telemed.git .
 Copia el archivo de ejemplo y edítalo con tus claves:
 
 ```bash
-cp .env.dockge .env
+cp .env.dockge.example .env  # y rellena los secretos (make setup los genera)
 nano .env
 ```
 

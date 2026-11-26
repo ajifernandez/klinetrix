@@ -760,6 +760,11 @@ def reset_all_db(db: Session = Depends(get_db), _: User = Depends(_require_super
     """
     from sqlalchemy import inspect
 
+    from app.core.config import get_settings
+
+    if get_settings().ENV == "production":
+        raise HTTPException(status.HTTP_403_FORBIDDEN, detail="reset-all is disabled in production")
+
     # Tables to preserve (system configuration)
     preserve = {"plans", "addons", "alembic_version"}
 

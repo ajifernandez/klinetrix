@@ -2,6 +2,7 @@
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.api.auth import get_current_user
@@ -181,19 +182,19 @@ def admin_stats(
     total = db.query(SupportTicket).count()
     by_status = {
         row[0]: row[1]
-        for row in db.query(SupportTicket.status, db.func.count(SupportTicket.id))
+        for row in db.query(SupportTicket.status, func.count(SupportTicket.id))
         .group_by(SupportTicket.status)
         .all()
     }
     by_category = {
         row[0]: row[1]
-        for row in db.query(SupportTicket.category, db.func.count(SupportTicket.id))
+        for row in db.query(SupportTicket.category, func.count(SupportTicket.id))
         .group_by(SupportTicket.category)
         .all()
     }
     by_priority = {
         row[0]: row[1]
-        for row in db.query(SupportTicket.priority, db.func.count(SupportTicket.id))
+        for row in db.query(SupportTicket.priority, func.count(SupportTicket.id))
         .group_by(SupportTicket.priority)
         .all()
     }

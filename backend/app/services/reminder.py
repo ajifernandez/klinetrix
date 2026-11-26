@@ -174,14 +174,18 @@ def send_reminder_24h(db: Session) -> int:
             c.reminder_24h_sent_at = now
             count += 1
             continue
-        if c.email_reminder_24h_sent_at is None and patient.email and hasattr(email_service, "send_reminder_24h"):
-            try:
-                email_service.send_reminder_24h(to_email=patient.email, full_name=patient.full_name, consultation=c)
-            except Exception as exc:  # noqa: BLE001
-                print(f"Reminder email failed for consultation {c.id}: {exc}")
         if c.email_reminder_24h_sent_at is None:
-            c.email_reminder_24h_sent_at = now
-            did_work = True
+            if patient.email and hasattr(email_service, "send_reminder_24h"):
+                try:
+                    email_service.send_reminder_24h(to_email=patient.email, full_name=patient.full_name, consultation=c)
+                    c.email_reminder_24h_sent_at = now
+                    did_work = True
+                except Exception as exc:  # noqa: BLE001
+                    # Not marked as sent: retried on the next run
+                    print(f"Reminder email failed for consultation {c.id}: {exc}")
+            else:
+                c.email_reminder_24h_sent_at = now
+                did_work = True
         if c.remind_whatsapp and clinic_has_addon(db, c.clinic_id, WHATSAPP_ADDON):
             if patient.phone:
                 from app.services.whatsapp_queue import enqueue_message
