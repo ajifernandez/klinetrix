@@ -18,6 +18,7 @@ from app.models.insurance import Insurance
 from app.models.plan import Invoice, Plan
 from app.models.audit import AuditLog
 from app.models.template import ClinicalTemplate
+from app.models.membership import ClinicInvitation, ClinicMembership
 
 
 def clean_demo_data():
@@ -35,7 +36,12 @@ def clean_demo_data():
         print(f"  Plan: {clinic.plan.name if clinic.plan else 'None'}")
 
         # Count associated data
-        users = db.query(User).filter(User.clinic_id == clinic.id).count()
+        users = (
+            db.query(ClinicMembership.user_id)
+            .filter(ClinicMembership.clinic_id == clinic.id)
+            .distinct()
+            .count()
+        )
         patients = db.query(Patient).filter(Patient.clinic_id == clinic.id).count()
         consultations = db.query(Consultation).filter(Consultation.clinic_id == clinic.id).count()
         invoices = db.query(Invoice).filter(Invoice.clinic_id == clinic.id).count()
@@ -110,10 +116,34 @@ def clean_demo_data():
         # 11. Patients
         db.query(Patient).filter(Patient.clinic_id == clinic.id).delete()
 
-        # 12. Users (non-superuser)
-        db.query(User).filter(User.clinic_id == clinic.id, User.is_superuser.isnot(True)).delete()
+        # 12. Invitations and memberships for the clinic
+        db.query(ClinicInvitation).filter(ClinicInvitation.clinic_id == clinic.id).delete()
+        member_user_ids = [
+            user_id for (user_id,) in db.query(ClinicMembership.user_id)
+            .filter(ClinicMembership.clinic_id == clinic.id)
+            .distinct()
+            .all()
+        ]
+        db.query(ClinicMembership).filter(ClinicMembership.clinic_id == clinic.id).delete()
 
-        # 13. Finally, the clinic itself
+        # 13. Delete identities used only by this clinic; preserve shared professionals.
+        for user_id in member_user_ids:
+            member = db.query(User).filter(User.id == user_id, User.is_superuser.isnot(True)).first()
+            if not member:
+                continue
+            other_membership = db.query(ClinicMembership).filter(
+                ClinicMembership.user_id == user_id,
+                ClinicMembership.status == "active",
+            ).order_by(ClinicMembership.id).first()
+            if other_membership:
+                if member.clinic_id == clinic.id:
+                    member.clinic_id = other_membership.clinic_id
+                    member.role = other_membership.role
+                    member.commission_pct = other_membership.commission_pct
+            else:
+                db.delete(member)
+
+        # 14. Finally, the clinic itself
         db.delete(clinic)
 
         db.commit()

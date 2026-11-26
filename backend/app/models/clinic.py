@@ -72,6 +72,7 @@ class Clinic(Base):
 
     # Relationships
     users = relationship("User", back_populates="clinic")
+    memberships = relationship("ClinicMembership", back_populates="clinic", cascade="all, delete-orphan")
     patients = relationship("Patient", back_populates="clinic")
     consultations = relationship("Consultation", back_populates="clinic")
     workstation_sessions = relationship(

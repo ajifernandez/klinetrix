@@ -23,7 +23,7 @@ from app.core.permissions import (
 from app.core.security import get_password_hash
 from app.db.session import get_db
 from app.models.addon import Addon, ClinicAddon
-from app.models.clinic import Clinic
+from app.models.clinic import Clinic, ClinicWorkstationSession
 from app.models.clinic_ops import ClinicService, InsuranceCollection, InsuranceProvider, PatientInvoice, PatientInvoiceLine, PatientPackage, PrivateConsultationRate
 from app.models.consultation import Consultation, Payment
 from app.models.insurance import Insurance
@@ -31,6 +31,7 @@ from app.models.documents import SelfInvoice
 from app.models.plan import Invoice
 from app.models.saas import ClinicBilling, InvoicePaymentAttempt
 from app.models.user import Patient, User
+from app.services.membership_service import clinical_membership_filter
 
 router = APIRouter()
 
@@ -582,7 +583,7 @@ def list_invoices(
 
 @router.post("/invoices", status_code=201)
 def create_invoice(
-    payload: InvoiceIn, user: User = Depends(require_perm("billing.manage")), db: Session = Depends(get_db)
+    payload: InvoiceIn, user: User = Depends(require_perm("billing.manage", "patients.write")), db: Session = Depends(get_db)
 ):
     clinic = _my_clinic(db, user)
     if payload.payer_type == "insurer" and not payload.insurer_id:
@@ -614,7 +615,7 @@ def _active_policy(db: Session, patient_id: int) -> Insurance | None:
 
 @router.post("/invoices/from-consultation/{consultation_id}", status_code=201)
 def invoice_from_consultation(
-    consultation_id: int, user: User = Depends(require_perm("billing.manage")), db: Session = Depends(get_db)
+    consultation_id: int, user: User = Depends(require_perm("billing.manage", "patients.write")), db: Session = Depends(get_db)
 ):
     """Invoice a consultation. With an active insurance policy tied to an insurer the fee is
     split: insurer invoice (coverage %, or fee - fixed copay) + patient invoice (the rest)."""
@@ -748,7 +749,7 @@ def verify_chain(user: User = Depends(require_perm("billing.view")), db: Session
 
 
 @router.get("/invoices/{invoice_id}")
-def get_invoice(invoice_id: int, user: User = Depends(require_perm("billing.view")), db: Session = Depends(get_db)):
+def get_invoice(invoice_id: int, user: User = Depends(require_perm("billing.view", "patients.write")), db: Session = Depends(get_db)):
     inv = ensure_same_clinic(db.query(PatientInvoice).filter(PatientInvoice.id == invoice_id).first(), user)
     out = _invoice_out(inv, detail=True)
     out["clinic"] = _clinic_out(db.query(Clinic).filter(Clinic.id == inv.clinic_id).first())
@@ -923,7 +924,19 @@ def settlements(
     (money received from insurers, which may come weeks/months after the consultation).
     """
     start, end = _month_bounds(month)
-    doctors = clinic_scoped(db.query(User), User, user).filter(User.is_medical_professional.is_(True)).all()
+    from app.models.membership import ClinicMembership
+
+    doctor_memberships = (
+        db.query(ClinicMembership)
+        .join(User, User.id == ClinicMembership.user_id)
+        .filter(
+            ClinicMembership.clinic_id == user.clinic_id,
+            ClinicMembership.status == "active",
+            clinical_membership_filter(),
+            User.is_active.is_(True),
+        )
+        .all()
+    )
 
     # Regular payments completed in the month
     pays = (
@@ -954,14 +967,15 @@ def settlements(
     )
 
     out = []
-    for d in doctors:
+    for membership in doctor_memberships:
+        d = membership.user
         # Regular payments for this doctor
         mine_payments = [p for p in pays if p.consultation and p.consultation.doctor_id == d.id]
         # Insurance collections for this doctor
         mine_ins = [c for c in ins_collections if c.consultation and c.consultation.doctor_id == d.id]
         collected = sum((D(str(p.amount)) for p in mine_payments), D(0)) + sum((D(str(c.amount)) for c in mine_ins), D(0))
         total_consultations = len(mine_payments) + len(mine_ins)
-        pct = D(str(d.commission_pct or 0))
+        pct = D(str(membership.commission_pct or 0))
         share = _money(collected * pct / 100)
         # Pending: payments + insurer invoices for this doctor's consultations
         pending_payments = sum(
@@ -1204,27 +1218,41 @@ class StaffUpdate(BaseModel):
     commission_pct: float | None = Field(None, ge=0, le=100)
 
 
-def _staff_out(u: User) -> dict:
+def _staff_out(u: User, membership=None) -> dict:
+    role = membership.role if membership else u.role
+    commission_pct = membership.commission_pct if membership else u.commission_pct
+    member_active = membership.status == "active" if membership else u.is_active
     out = {
-        "id": u.id, "email": u.email, "full_name": u.full_name, "role": u.role,
-        "specialty": u.specialty, "license_number": u.license_number, "is_active": u.is_active,
-        "is_medical_professional": u.is_medical_professional,
-        "commission_pct": float(u.commission_pct or 0),
+        "id": u.id, "membership_id": membership.id if membership else None,
+        "email": u.email, "full_name": u.full_name, "role": role,
+        "specialty": u.specialty, "license_number": u.license_number, "is_active": member_active and u.is_active,
+        "is_medical_professional": bool(membership.is_medical_professional) if membership else role in {"specialist", "medical_admin"},
+        "commission_pct": float(commission_pct or 0),
         "tax_id": u.tax_id, "address": u.address,
         "irpf_pct": float(u.irpf_pct) if u.irpf_pct is not None else None,
         "last_login": u.last_login.isoformat() if u.last_login else None,
         "is_demo": bool(getattr(u, "is_demo", False)),
     }
     # For demo accounts, expose the plain-text password so testers can log in
-    if out["is_demo"]:
+    if out["is_demo"] and membership and not any(
+        other.id != membership.id and other.status == "active" for other in u.memberships
+    ):
         out["demo_password"] = "Demo123!"
     return out
 
 
 @router.get("/staff")
 def list_staff(user: User = Depends(require_perm("staff.manage")), db: Session = Depends(get_db)):
-    rows = clinic_scoped(db.query(User), User, user).filter(User.is_superuser.isnot(True)).order_by(User.full_name).all()
-    return [_staff_out(u) for u in rows]
+    from app.models.membership import ClinicMembership
+
+    rows = (
+        db.query(ClinicMembership)
+        .join(User, User.id == ClinicMembership.user_id)
+        .filter(ClinicMembership.clinic_id == user.clinic_id, User.is_superuser.isnot(True))
+        .order_by(User.full_name)
+        .all()
+    )
+    return [_staff_out(membership.user, membership) for membership in rows]
 
 
 @router.patch("/staff/{user_id}")
@@ -1232,34 +1260,73 @@ def update_staff(
     user_id: int, payload: StaffUpdate,
     user: User = Depends(require_perm("staff.manage")), db: Session = Depends(get_db),
 ):
-    target = ensure_same_clinic(db.query(User).filter(User.id == user_id).first(), user)
+    from app.models.membership import ClinicMembership
+
+    membership = db.query(ClinicMembership).filter(
+        ClinicMembership.user_id == user_id,
+        ClinicMembership.clinic_id == user.clinic_id,
+    ).first()
+    if not membership:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not found")
+    target = db.query(User).filter(User.id == user_id).first()
+    if not target:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not found")
     data = payload.model_dump(exclude_unset=True)
     if "role" in data:
-        if data["role"] not in ROLES:
+        allowed_roles = {"owner", "medical_admin", "administration", "reception", "specialist"}
+        if data["role"] not in allowed_roles:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Invalid role")
-        if (data["role"] == "owner" or target.role == "owner") and user.role != "owner" and not user.is_superuser:
+        if (data["role"] == "owner" or membership.role == "owner") and user.role != "owner" and not user.is_superuser:
             raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Only an owner can change owner roles")
+        if data["role"] == "medical_admin" and user.role != "owner" and not user.is_superuser:
+            raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Only an owner can assign medical administrators")
     from app.services.billing import free_plan_cap_error
 
     # Free plans have hard caps: reactivating someone, or turning a non-clinical user into a clinical one, must fit them
-    new_role = data.get("role", target.role)
-    is_clinical = lambda role, flag: role in ("specialist", "medical_admin") or bool(flag)  # noqa: E731
-    now_clinical = is_clinical(new_role, data.get("is_medical_professional", target.is_medical_professional))
-    reactivating = data.get("is_active") is True and not target.is_active
-    turns_clinical = target.is_active and now_clinical and not is_clinical(target.role, target.is_medical_professional)
+    new_role = data.get("role", membership.role)
+    is_clinical = lambda role, flag=False: role in ("specialist", "medical_admin") or bool(flag)  # noqa: E731
+    now_clinical = is_clinical(new_role, data.get("is_medical_professional", membership.is_medical_professional))
+    reactivating = data.get("is_active") is True and membership.status != "active"
+    turns_clinical = membership.status == "active" and now_clinical and not is_clinical(membership.role, membership.is_medical_professional)
     if reactivating or turns_clinical:
         cap = free_plan_cap_error(db, user.clinic_id, new_role, now_clinical)
         if cap:
             raise HTTPException(status.HTTP_402_PAYMENT_REQUIRED, detail=cap)
     if target.id == user.id and (data.get("is_active") is False or ("role" in data and data["role"] != user.role)):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="You cannot deactivate or demote yourself")
+    removing_owner = membership.role == "owner" and (
+        data.get("role", "owner") != "owner" or data.get("is_active", membership.status == "active") is False
+    )
+    if removing_owner:
+        other_owners = db.query(ClinicMembership.id).filter(
+            ClinicMembership.clinic_id == user.clinic_id,
+            ClinicMembership.role == "owner",
+            ClinicMembership.status == "active",
+            ClinicMembership.id != membership.id,
+        ).count()
+        if not other_owners:
+            raise HTTPException(status.HTTP_409_CONFLICT, detail="La clínica debe conservar al menos un propietario activo")
     for k, v in data.items():
-        setattr(target, k, v)
-    if "role" in data and "is_medical_professional" not in data and data["role"] == "specialist":
-        target.is_medical_professional = True
+        if k == "role":
+            membership.role = v
+        elif k == "is_active":
+            membership.status = "active" if v else "inactive"
+        elif k == "commission_pct":
+            membership.commission_pct = v
+        elif k == "is_medical_professional":
+            membership.is_medical_professional = v
+        elif k in {"tax_id", "address", "irpf_pct", "license_number", "full_name", "specialty"}:
+            setattr(target, k, v)
+    membership.updated_at = datetime.utcnow()
+    if membership.status != "active":
+        db.query(ClinicWorkstationSession).filter(
+            ClinicWorkstationSession.clinic_id == membership.clinic_id,
+            ClinicWorkstationSession.user_id == membership.user_id,
+        ).delete(synchronize_session=False)
     db.commit()
     db.refresh(target)
-    return _staff_out(target)
+    db.refresh(membership)
+    return _staff_out(target, membership)
 
 
 @router.post("/staff/{user_id}/reset-password")
@@ -1418,7 +1485,19 @@ def onboarding(user: User = Depends(require_perm("settings.manage")), db: Sessio
 
     c = _my_clinic(db, user)
     b = get_billing(db, c.id)
-    doctors = db.query(User).filter(User.clinic_id == c.id, User.is_medical_professional.is_(True), User.is_active.is_(True)).count()
+    from app.models.membership import ClinicMembership
+
+    doctors = (
+        db.query(ClinicMembership.id)
+        .join(User, User.id == ClinicMembership.user_id)
+        .filter(
+            ClinicMembership.clinic_id == c.id,
+            ClinicMembership.status == "active",
+            clinical_membership_filter(),
+            User.is_active.is_(True),
+        )
+        .count()
+    )
     free = bool(c.plan and c.plan.is_free)
     steps = ([] if free else [
         {"key": "card", "label": "Añade la tarjeta de la clínica (con ella cobramos la suscripción)", "done": bool(b.payment_method_id), "href": "/admin/subscription"},
@@ -1941,7 +2020,7 @@ def patient_invoice_pdf(db: Session, inv: PatientInvoice) -> bytes:
 
 
 @router.get("/invoices/{invoice_id}/pdf")
-def invoice_pdf(invoice_id: int, user: User = Depends(require_perm("billing.view")), db: Session = Depends(get_db)):
+def invoice_pdf(invoice_id: int, user: User = Depends(require_perm("billing.view", "patients.write")), db: Session = Depends(get_db)):
     inv = ensure_same_clinic(db.query(PatientInvoice).filter(PatientInvoice.id == invoice_id).first(), user)
     return Response(patient_invoice_pdf(db, inv), media_type="application/pdf",
                     headers={"Content-Disposition": f"inline; filename={inv.number}.pdf"})
@@ -2006,7 +2085,7 @@ class SendInvoiceIn(BaseModel):
 
 
 @router.post("/invoices/{invoice_id}/send")
-def send_invoice(invoice_id: int, payload: SendInvoiceIn, user: User = Depends(require_perm("billing.manage")), db: Session = Depends(get_db)):
+def send_invoice(invoice_id: int, payload: SendInvoiceIn, user: User = Depends(require_perm("billing.manage", "patients.write")), db: Session = Depends(get_db)):
     """E-mail the invoice (PDF attached) to one or more email addresses."""
     inv = ensure_same_clinic(db.query(PatientInvoice).filter(PatientInvoice.id == invoice_id).first(), user)
     if inv.payer_type != "patient":
@@ -2049,7 +2128,7 @@ def _pkg_out(p: PatientPackage) -> dict:
 
 
 @router.post("/packages", status_code=201)
-def sell_package(p: PackageIn, user: User = Depends(require_perm("billing.manage")), db: Session = Depends(get_db)):
+def sell_package(p: PackageIn, user: User = Depends(require_perm("billing.manage", "patients.write")), db: Session = Depends(get_db)):
     """Sell a bundle of sessions: creates the package and its (single) invoice; sessions are consumed when consultations are invoiced."""
     clinic = _my_clinic(db, user)
     ensure_same_clinic(db.query(Patient).filter(Patient.id == p.patient_id).first(), user)
@@ -2080,7 +2159,7 @@ def patient_packages(patient_id: int, user: User = Depends(require_perm("patient
 
 
 @router.post("/packages/{package_id}/cancel")
-def cancel_package(package_id: int, user: User = Depends(require_perm("billing.manage")), db: Session = Depends(get_db)):
+def cancel_package(package_id: int, user: User = Depends(require_perm("billing.manage", "patients.write")), db: Session = Depends(get_db)):
     pkg = ensure_same_clinic(db.query(PatientPackage).filter(PatientPackage.id == package_id).first(), user)
     pkg.status = "cancelled"
     db.commit()

@@ -8,6 +8,8 @@ from sqlalchemy.orm import Session
 from app.models.impersonation import ImpersonationSession
 from app.models.user import User
 from app.models.clinic import Clinic
+from app.models.membership import ClinicMembership
+from app.core.user_context import AuthenticatedUser
 
 
 def create_impersonation_session(
@@ -131,26 +133,34 @@ def get_impersonation_history(
 
 
 def find_clinic_admin(db: Session, clinic_id: int) -> Optional[User]:
-    """Find the owner or medical_admin for a clinic. Falls back to the first active user."""
-    # Prefer owner, then medical_admin
-    admin = (
-        db.query(User)
+    """Find a clinic-scoped admin context; fall back to any active member."""
+    membership = (
+        db.query(ClinicMembership)
+        .join(User, User.id == ClinicMembership.user_id)
         .filter(
-            User.clinic_id == clinic_id,
+            ClinicMembership.clinic_id == clinic_id,
+            ClinicMembership.status == "active",
             User.is_active.is_(True),
-            User.role.in_(["owner", "medical_admin"]),
+            ClinicMembership.role.in_(["owner", "medical_admin"]),
         )
-        .order_by(User.role == "owner")
+        .order_by(ClinicMembership.role != "owner", ClinicMembership.id)
         .first()
     )
-    if admin:
-        return admin
-    # Fallback: first active user in the clinic
-    return (
-        db.query(User)
-        .filter(User.clinic_id == clinic_id, User.is_active.is_(True))
-        .first()
-    )
+    if not membership:
+        membership = (
+            db.query(ClinicMembership)
+            .join(User, User.id == ClinicMembership.user_id)
+            .filter(
+                ClinicMembership.clinic_id == clinic_id,
+                ClinicMembership.status == "active",
+                User.is_active.is_(True),
+            )
+            .order_by(ClinicMembership.id)
+            .first()
+        )
+    if not membership:
+        return None
+    return AuthenticatedUser(membership.user, membership, db.get(Clinic, clinic_id))
 
 
 def list_clinics_for_impersonation(
@@ -178,8 +188,13 @@ def list_clinics_for_impersonation(
                 "full_name": admin.full_name,
                 "role": admin.role,
             } if admin else None,
-            "user_count": db.query(User).filter(
-                User.clinic_id == clinic.id, User.is_active.is_(True)
-            ).count(),
+            "user_count": db.query(ClinicMembership.id)
+            .join(User, User.id == ClinicMembership.user_id)
+            .filter(
+                ClinicMembership.clinic_id == clinic.id,
+                ClinicMembership.status == "active",
+                User.is_active.is_(True),
+            )
+            .count(),
         })
     return result

@@ -7,7 +7,7 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from app.api.auth import get_current_user
 from app.db.session import get_db
@@ -15,6 +15,8 @@ from app.core.security import create_access_token
 from app.models.user import User
 from app.services.audit import log_access
 from app.models.clinic import Clinic
+from app.models.membership import ClinicMembership
+from app.core.user_context import AuthenticatedUser
 from app.services.workstation_sessions import (
     release_workstation_session,
     reserve_workstation_session,
@@ -33,6 +35,7 @@ router = APIRouter()
 
 class ImpersonateRequest(BaseModel):
     target_user_id: int = Field(..., description="ID of the user to impersonate")
+    membership_id: int | None = Field(None, description="Optional membership context for multi-clinic users")
     reason: Optional[str] = Field(None, description="Optional reason for impersonation")
 
 
@@ -96,15 +99,36 @@ def impersonate_user(
     if not target_user.is_active:
         raise HTTPException(status_code=400, detail="Cannot impersonate an inactive user")
 
+    target_membership = None
+    if payload.membership_id is not None:
+        target_membership = db.query(ClinicMembership).filter(
+            ClinicMembership.id == payload.membership_id,
+            ClinicMembership.user_id == target_user.id,
+            ClinicMembership.status == "active",
+        ).first()
+        if not target_membership:
+            raise HTTPException(status_code=404, detail="Active target membership not found")
+    elif target_user.clinic_id is not None:
+        target_membership = db.query(ClinicMembership).filter(
+            ClinicMembership.user_id == target_user.id,
+            ClinicMembership.clinic_id == target_user.clinic_id,
+            ClinicMembership.status == "active",
+        ).first()
+    target_user_context = AuthenticatedUser(
+        target_user,
+        target_membership,
+        db.get(Clinic, target_membership.clinic_id) if target_membership else None,
+    )
+
     workstation_session = reserve_workstation_session(
-        db, target_user, request.headers.get("x-workstation-id")
+        db, target_user_context, request.headers.get("x-workstation-id")
     )
 
     # Create impersonation session
     session = create_impersonation_session(
         db=db,
         impersonator=current_user,
-        target_user=target_user,
+        target_user=target_user_context,
         reason=payload.reason,
         ip_address=request.client.host if request.client else None,
         user_agent=request.headers.get("user-agent"),
@@ -118,7 +142,7 @@ def impersonate_user(
         target_user.id,
         user_id=current_user.id,
         user_email=current_user.email,
-        clinic_id=target_user.clinic_id,
+        clinic_id=target_user_context.clinic_id,
         ip_address=request.client.host if request.client else None,
         details=f"Impersonating {target_user.email}. Reason: {payload.reason or 'N/A'}",
     )
@@ -129,6 +153,8 @@ def impersonate_user(
         "impersonated_by": str(current_user.id),
         "impersonation_session": session.session_token,
     }
+    if target_membership:
+        token_data.update({"membership_id": target_membership.id, "clinic_id": target_membership.clinic_id})
     if workstation_session:
         token_data["workstation_session"] = workstation_session.session_key
     access_token = create_access_token(data=token_data)
@@ -139,8 +165,8 @@ def impersonate_user(
         impersonator_email=current_user.email,
         target_user_id=target_user.id,
         target_user_email=target_user.email,
-        target_user_role=target_user.role,
-        target_clinic_id=target_user.clinic_id,
+        target_user_role=target_user_context.role,
+        target_clinic_id=target_user_context.clinic_id,
         session_id=session.id,
         started_at=session.started_at.isoformat(),
     )
@@ -208,11 +234,14 @@ def impersonate_clinic(
     )
 
     # Create an access token for the target user with impersonation metadata
+    target_membership = target_user.membership
     token_data = {
         "sub": str(target_user.id),
         "impersonated_by": str(current_user.id),
         "impersonation_session": session.session_token,
     }
+    if target_membership:
+        token_data.update({"membership_id": target_membership.id, "clinic_id": target_membership.clinic_id})
     if workstation_session:
         token_data["workstation_session"] = workstation_session.session_key
     access_token = create_access_token(data=token_data)
@@ -397,10 +426,13 @@ def list_users_for_impersonation(
             detail="Only superadmins can list users for impersonation",
         )
 
-    query = db.query(User).filter(User.is_active.is_(True))
+    query = db.query(User).options(joinedload(User.memberships)).filter(User.is_active.is_(True))
 
     if clinic_id:
-        query = query.filter(User.clinic_id == clinic_id)
+        query = query.join(ClinicMembership, ClinicMembership.user_id == User.id).filter(
+            ClinicMembership.clinic_id == clinic_id,
+            ClinicMembership.status == "active",
+        )
 
     if q:
         term = f"%{q.strip()}%"
@@ -410,15 +442,27 @@ def list_users_for_impersonation(
 
     users = query.order_by(User.full_name.asc()).limit(200).all()
 
-    return [
-        {
-            "id": u.id,
-            "email": u.email,
-            "full_name": u.full_name,
-            "role": u.role,
-            "clinic_id": u.clinic_id,
-            "is_active": u.is_active,
-            "is_medical_professional": u.is_medical_professional,
-        }
-        for u in users
-    ]
+    result = []
+    for user in users:
+        memberships = [
+            item for item in user.memberships
+            if item.status == "active" and (clinic_id is None or item.clinic_id == clinic_id)
+        ]
+        if clinic_id is None and not memberships and user.is_superuser:
+            memberships = [None]
+        for membership in memberships:
+            result.append({
+                "id": user.id,
+                "membership_id": membership.id if membership else None,
+                "email": user.email,
+                "full_name": user.full_name,
+                "role": membership.role if membership else user.role,
+                "clinic_id": membership.clinic_id if membership else None,
+                "clinic_name": membership.clinic.name if membership else None,
+                "is_active": user.is_active,
+                "is_medical_professional": (
+                    membership.is_medical_professional or membership.role in {"specialist", "medical_admin"}
+                    if membership else False
+                ),
+            })
+    return result

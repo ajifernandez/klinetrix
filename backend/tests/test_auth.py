@@ -14,6 +14,7 @@ class TestAuthLogin:
         """Login with valid credentials should return tokens."""
         response = client.post(
             "/api/v1/auth/login",
+            headers={"X-Workstation-ID": "test-browser-profile"},
             json={"email": "doctor@test.com", "password": "password123"},
         )
         assert response.status_code == 200
@@ -64,6 +65,7 @@ class TestAuthLogin:
         assert test_doctor.last_login is None
         client.post(
             "/api/v1/auth/login",
+            headers={"X-Workstation-ID": "test-browser-profile"},
             json={"email": "doctor@test.com", "password": "password123"},
         )
         db_session.refresh(test_doctor)
@@ -75,15 +77,12 @@ class TestAuthRefresh:
     """Tests for /api/v1/auth/refresh."""
 
     def test_refresh_token_success(
-        self, client: TestClient, test_doctor: User, doctor_access_token: str
+        self, client: TestClient, doctor_refresh_token: str
     ):
         """Valid refresh token should return new tokens."""
-        from app.core.security import create_refresh_token
-
-        refresh = create_refresh_token(data={"sub": str(test_doctor.id)})
         response = client.post(
             "/api/v1/auth/refresh",
-            json={"email": "doctor@test.com", "password": refresh},
+            json={"email": "doctor@test.com", "password": doctor_refresh_token},
         )
         assert response.status_code == 200
         data = response.json()

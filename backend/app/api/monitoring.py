@@ -13,6 +13,7 @@ from app.models.consultation import Consultation, ConsultationStatus
 from app.models.user import User, Patient
 from app.models.clinic import Clinic
 from app.models.extras import StatusIncident
+from app.services.membership_service import clinical_membership_filter
 
 router = APIRouter()
 
@@ -271,9 +272,19 @@ def get_metrics(
         avg_duration = round(total_minutes / len(completed), 1)
 
     # User counts
-    total_doctors = clinic_scoped(db.query(User), User, current_user).filter(
-        User.is_medical_professional.is_(True)
-    ).count()
+    from app.models.membership import ClinicMembership
+
+    total_doctors = (
+        db.query(ClinicMembership.id)
+        .join(User, User.id == ClinicMembership.user_id)
+        .filter(
+            ClinicMembership.clinic_id == current_user.clinic_id,
+            ClinicMembership.status == "active",
+            clinical_membership_filter(),
+            User.is_active.is_(True),
+        )
+        .count()
+    )
 
     total_patients = clinic_scoped(db.query(Patient), Patient, current_user).count()
 

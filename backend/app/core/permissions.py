@@ -108,6 +108,15 @@ def clinic_scoped(query, model, user):
     """Restrict a query to the user's clinic. Superadmin sees everything."""
     if user.is_superuser:
         return query
+    from app.models.user import User
+
+    if model is User:
+        from app.models.membership import ClinicMembership
+
+        return query.join(ClinicMembership, ClinicMembership.user_id == User.id).filter(
+            ClinicMembership.clinic_id == user.clinic_id,
+            ClinicMembership.status == "active",
+        )
     return query.filter(model.clinic_id == user.clinic_id)
 
 
@@ -115,30 +124,29 @@ def ensure_same_clinic(obj, user):
     """404 (not 403, don't leak existence) when obj belongs to another clinic."""
     if obj is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not found")
-    if not user.is_superuser and getattr(obj, "clinic_id", None) != user.clinic_id:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not found")
+    if not user.is_superuser:
+        from app.models.user import User
+
+        if isinstance(obj, User):
+            belongs = any(
+                membership.clinic_id == user.clinic_id and membership.status == "active"
+                for membership in obj.memberships
+            )
+            if not belongs:
+                raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not found")
+        elif getattr(obj, "clinic_id", None) != user.clinic_id:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not found")
     return obj
 
 
-# Simple in-memory cache to avoid N+1 queries when checking trial status.
-# Keyed by clinic_id; cleared implicitly when the process restarts.
-_trial_cache: dict[int, bool] = {}
-
-
 def _clinic_is_in_trial(db: Session, clinic_id: int | None) -> bool:
-    """Return True if the clinic is currently in trial status.
-
-    Uses a simple in-memory cache to avoid repeated queries for the same clinic
-    within the same request (router-level dependency + endpoint-level call)."""
+    """Return whether the clinic is currently in trial status."""
     if not clinic_id:
         return False
-    if clinic_id in _trial_cache:
-        return _trial_cache[clinic_id]
     from app.models.clinic import Clinic
+
     clinic = db.query(Clinic.id, Clinic.status).filter(Clinic.id == clinic_id).first()
-    result = bool(clinic and clinic.status == "trial")
-    _trial_cache[clinic_id] = result
-    return result
+    return bool(clinic and clinic.status == "trial")
 
 
 def clinic_has_addon(db: Session, clinic_id: int | None, code: str) -> bool:

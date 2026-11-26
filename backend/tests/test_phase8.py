@@ -1,4 +1,4 @@
-"""Free plan + self-signup, per-clinic deals (custom terms, discounts, credits)."""
+"""Trial signup, optional Free-plan caps, per-clinic deals and credits."""
 from datetime import datetime, timedelta
 from decimal import Decimal
 
@@ -25,7 +25,15 @@ def fake_gw():
 @pytest.fixture()
 def free_plan(db_session):
     p = Plan(name="Free", monthly_price=Decimal("0"), is_free=True, doctors_limit=2, included_users=2, consultations_limit=0)
-    db_session.add(p)
+    professional = Plan(
+        name="Professional",
+        monthly_price=Decimal("79"),
+        is_free=False,
+        doctors_limit=3,
+        included_users=4,
+        consultations_limit=0,
+    )
+    db_session.add_all([p, professional])
     db_session.commit()
     return p
 
@@ -34,45 +42,58 @@ def month():
     return datetime.utcnow().strftime("%Y-%m")
 
 
+def signup(client, payload):
+    return client.post(
+        "/api/v1/public/signup",
+        headers={"X-Workstation-ID": "e2e-browser-profile-00000000000000000000000000000000"},
+        json=payload,
+    )
+
+
 # ─── free plan + self sign-up ──────────────────────────────────────────────
 
-def test_self_signup_creates_free_clinic_with_demo_data(client, free_plan, db_session):
+def test_self_signup_creates_professional_trial_with_demo_data(client, free_plan, db_session):
     signup_mod._hits.clear()
-    r = client.post("/api/v1/public/signup", json={"clinic_name": "Clínica Prueba", "owner_name": "Eva", "email": "eva@prueba.es", "password": "supersecreta1"})
+    r = signup(client, {"clinic_name": "Clínica Prueba", "owner_name": "Eva", "email": "eva@prueba.es", "password": "supersecreta1"})
     assert r.status_code == 201, r.text
     h = {"Authorization": f"Bearer {r.json()['access_token']}"}
     me = client.get("/api/v1/auth/me", headers=h).json()
-    assert me["role"] == "owner" and me["clinic"]["plan_name"] == "Free" and me["billing"]["is_free"] is True
+    assert me["role"] == "owner" and me["clinic"]["plan_name"] == "Professional" and me["billing"]["is_free"] is False
+    assert me["clinic"]["status"] == "trial" and me["billing"]["has_card"] is False
     steps = [s["key"] for s in client.get("/api/v1/clinic/onboarding", headers=h).json()["steps"]]
-    assert "card" not in steps                                            # free clinics are not asked for a card
+    assert "card" in steps                                                # card is optional during the 14-day trial
     wk = client.get(f"/api/v1/agenda?from={datetime.utcnow().date()}&to={(datetime.utcnow() + timedelta(days=3)).date()}", headers=h).json()
     assert len(wk["items"]) == 4 and wk["doctors"][0]["name"].startswith("Dra.")   # demo appointments to explore
     assert len(client.get("/api/v1/admin/patients", headers=h).json()) == 4
     clinic = db_session.query(Clinic).filter(Clinic.name == "Clínica Prueba").first()
-    assert calculate_monthly_bill(clinic.id, month(), db_session)["total_amount"] == 0
-    # no invoice is ever generated for a free clinic
+    assert calculate_monthly_bill(clinic.id, month(), db_session)["total_amount"] > 0
+    # no invoice is generated while the clinic is still in its trial
     assert run_billing(db_session, month())["generated"] == 0
 
 
 def test_signup_guards(client, free_plan, monkeypatch):
     signup_mod._hits.clear()
     body = {"clinic_name": "X Clinic", "owner_name": "Eva", "email": "a@x.es", "password": "supersecreta1", "demo_data": False}
-    assert client.post("/api/v1/public/signup", json={**body, "website": "http://spam"}).json() == {"detail": "ok"}   # honeypot: silently ignored
-    assert client.post("/api/v1/public/signup", json=body).status_code == 201
-    assert client.post("/api/v1/public/signup", json=body).status_code == 400                                       # duplicate email
-    assert client.post("/api/v1/public/signup", json={**body, "email": "b@x.es", "password": "short"}).status_code == 422
+    assert signup(client, {**body, "website": "http://spam"}).json() == {"detail": "ok"}   # honeypot: silently ignored
+    assert signup(client, body).status_code == 201
+    assert signup(client, body).status_code == 400                                       # duplicate email
+    assert signup(client, {**body, "email": "b@x.es", "password": "short"}).status_code == 422
     signup_mod._hits.clear()
     for i in range(5):
-        assert client.post("/api/v1/public/signup", json={**body, "email": f"u{i}@x.es", "clinic_name": f"C{i}x"}).status_code == 201
-    assert client.post("/api/v1/public/signup", json={**body, "email": "late@x.es"}).status_code == 429             # rate limited
+        assert signup(client, {**body, "email": f"u{i}@x.es", "clinic_name": f"C{i}x"}).status_code == 201
+    assert signup(client, {**body, "email": "late@x.es"}).status_code == 429             # rate limited
     signup_mod._hits.clear()
     monkeypatch.setenv("SELF_SIGNUP", "0")
-    assert client.post("/api/v1/public/signup", json={**body, "email": "off@x.es"}).status_code == 404
+    assert signup(client, {**body, "email": "off@x.es"}).status_code == 404
 
 
-def test_free_plan_has_hard_caps(client, free_plan, db_session):
+def test_free_plan_has_hard_caps(client, free_plan, db_session, monkeypatch):
     signup_mod._hits.clear()
-    r = client.post("/api/v1/public/signup", json={"clinic_name": "Caps Clinic", "owner_name": "Eva", "email": "caps@x.es", "password": "supersecreta1", "demo_data": False})
+    monkeypatch.setattr("app.api.auth.get_email_service", lambda: object())
+    r = signup(client, {"clinic_name": "Caps Clinic", "owner_name": "Eva", "email": "caps@x.es", "password": "supersecreta1", "demo_data": False})
+    clinic = db_session.query(Clinic).filter(Clinic.name == "Caps Clinic").one()
+    clinic.plan_id = free_plan.id
+    db_session.commit()
     h = {"Authorization": f"Bearer {r.json()['access_token']}"}
 
     def add(email, role):
@@ -92,6 +113,9 @@ def test_free_plan_has_hard_caps(client, free_plan, db_session):
 
 def test_owner_upgrade_needs_card_and_deals_block_self_service(client, world, free_plan, db_session, fake_gw):
     world["a"].plan_id = free_plan.id
+    world["a"].legal_name = "Clínica A S.L."
+    world["a"].tax_id = "B12345678"
+    world["a"].address = "Calle Test 1"
     db_session.commit()
     h = H(world["owner_a"])
     names = {p["name"]: p for p in client.get("/api/v1/clinic/plans", headers=h).json()}
@@ -99,7 +123,9 @@ def test_owner_upgrade_needs_card_and_deals_block_self_service(client, world, fr
     assert client.post("/api/v1/clinic/billing/plan", headers=h, json={"plan_id": world["plan"].id}).status_code == 400      # no card yet
     client.post("/api/v1/clinic/billing/card/setup?return_url=http://x", headers=h)
     client.post("/api/v1/clinic/billing/card/confirm?session_id=cs_fake", headers=h)
-    assert client.post("/api/v1/clinic/billing/plan", headers=h, json={"plan_id": world["plan"].id}).json() == {"plan": "T"}
+    assert client.post("/api/v1/clinic/billing/plan", headers=h, json={"plan_id": world["plan"].id}).json() == {
+        "plan": "T", "prorate": 16.67, "prorate_action": "charged"
+    }
     assert client.get("/api/v1/auth/me", headers=h).json()["billing"]["is_free"] is False
     # a clinic with a negotiated deal cannot switch on its own
     db_session.add(ClinicDiscount(clinic_id=world["a"].id, kind="percent", value=Decimal("20"), reason="Oferta", remaining_uses=3))

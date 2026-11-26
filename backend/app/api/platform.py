@@ -703,9 +703,17 @@ def saas_analytics(db: Session = Depends(get_db), _: User = Depends(_require_sup
 
     # --- Overall summary ---
     total_clinics = db.query(Clinic).filter(Clinic.is_active.is_(True)).count()
-    total_users = db.query(User).filter(User.clinic_id.in_(
-        db.query(Clinic.id).filter(Clinic.is_active.is_(True))
-    )).count()
+    total_users = (
+        db.query(ClinicMembership.id)
+        .join(Clinic, Clinic.id == ClinicMembership.clinic_id)
+        .join(User, User.id == ClinicMembership.user_id)
+        .filter(
+            Clinic.is_active.is_(True),
+            ClinicMembership.status == "active",
+            User.is_active.is_(True),
+        )
+        .count()
+    )
     # Total patients across all active clinics
     patient_subq = (
         db.query(Patient.clinic_id, func.count(Patient.id).label("cnt"))

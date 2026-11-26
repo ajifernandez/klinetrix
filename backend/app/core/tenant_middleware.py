@@ -18,9 +18,9 @@ SUSPENDED_ALLOWED = ("/api/v1/auth/", "/api/v1/clinic/billing/", "/api/v1/clinic
 class TenantMiddleware(BaseHTTPMiddleware):
     """Detect clinic from request and attach clinic_id to request.state.
     
-    Detection order:
-    1. X-Clinic-Id header (for direct API calls)
-    2. Authenticated user's clinic_id (fallback)
+    The active clinic comes only from the signed JWT membership context. For
+    anonymous requests, X-Clinic-Id may select a tenant only for restrictive
+    read-only/suspension checks; it never grants access to tenant data.
     
     Superadmin users bypass tenant filtering.
     Suspended clinics get 403 responses.
@@ -48,34 +48,48 @@ class TenantMiddleware(BaseHTTPMiddleware):
         from app.db.session import SessionLocal as CurrentSessionLocal
         db = CurrentSessionLocal()
         try:
-            # Try to detect clinic from header first
-            clinic_id = request.headers.get("x-clinic-id")
+            clinic_id = None
+            token = request.headers.get("authorization", "")
+            if token.startswith("Bearer "):
+                token = token[7:]
+                user = self._get_user_from_token(token, db)
+                if user:
+                    payload = self._get_token_payload(token)
+                    impersonation_info = get_impersonation_info(token)
+                    if impersonation_info:
+                        request.state.is_impersonating = True
+                        request.state.impersonated_by = impersonation_info["impersonated_by"]
+                        request.state.impersonation_session = impersonation_info["impersonation_session"]
 
-            # If no header, try to get from authenticated user
-            if not clinic_id:
-                token = request.headers.get("authorization", "")
-                if token.startswith("Bearer "):
-                    token = token[7:]
-                    user = self._get_user_from_token(token, db)
-                    if user:
-                        # Check for impersonation
-                        impersonation_info = get_impersonation_info(token)
-                        if impersonation_info:
-                            # User is being impersonated — attach impersonation context
-                            request.state.is_impersonating = True
-                            request.state.impersonated_by = impersonation_info["impersonated_by"]
-                            request.state.impersonation_session = impersonation_info["impersonation_session"]
-                            # Use the target user's clinic for tenancy
-                            clinic_id = str(user.clinic_id) if user.clinic_id else None
-                        else:
-                            clinic_id = str(user.clinic_id) if user.clinic_id else None
+                    if user.is_superuser and not impersonation_info:
+                        request.state.is_superuser = True
+                        request.state.current_user = user
+                        return await call_next(request)
 
-                        # Superadmin bypasses tenant filtering (only if NOT impersonating)
-                        if user.is_superuser and not impersonation_info:
-                            request.state.is_superuser = True
-                            request.state.current_user = user
-                            response = await call_next(request)
-                            return response
+                    from app.services.membership_service import resolve_active_membership
+
+                    membership_id = payload.get("membership_id")
+                    token_clinic_id = payload.get("clinic_id")
+                    membership = resolve_active_membership(
+                        db,
+                        user,
+                        membership_id=int(membership_id) if membership_id is not None and str(membership_id).isdigit() else None,
+                        clinic_id=int(token_clinic_id) if token_clinic_id is not None and str(token_clinic_id).isdigit() else None,
+                    )
+                    if membership:
+                        clinic_id = str(membership.clinic_id)
+                        request.state.membership_id = membership.id
+                        request.state.clinic_id = membership.clinic_id
+                    elif user.clinic_id or membership_id is not None or token_clinic_id is not None:
+                        request.state.membership_invalid = True
+
+            # An unauthenticated caller may identify a tenant only so its
+            # payment-state restrictions can reject the request; route-level
+            # authentication and authorization remain mandatory.
+            if clinic_id is None:
+                supplied_clinic_id = request.headers.get("x-clinic-id", "")
+                if supplied_clinic_id.isdigit():
+                    clinic_id = supplied_clinic_id
 
             if clinic_id:
                 try:
@@ -156,3 +170,13 @@ class TenantMiddleware(BaseHTTPMiddleware):
             return user
         except (jwt.InvalidTokenError, ValueError, TypeError):
             return None
+
+    def _get_token_payload(self, token: str) -> dict:
+        try:
+            import jwt
+            from app.core.config import get_settings
+
+            settings = get_settings()
+            return jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
+        except Exception:
+            return {}

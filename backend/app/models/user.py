@@ -42,6 +42,12 @@ class User(Base):
 
     consultations = relationship("Consultation", back_populates="doctor")
     clinic = relationship("Clinic", back_populates="users")
+    memberships = relationship(
+        "ClinicMembership",
+        back_populates="user",
+        cascade="all, delete-orphan",
+        foreign_keys="ClinicMembership.user_id",
+    )
 
 
 class Patient(Base):
