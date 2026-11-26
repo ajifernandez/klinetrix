@@ -327,8 +327,11 @@ def get_doctor_payments(
 
     # Get payments for consultations assigned to this doctor with patient info
     payments = (
-        db.query(Payment)
-        .join(Consultation, Payment.consultation_id == Consultation.id)
+        clinic_scoped(
+            db.query(Payment).join(Consultation, Payment.consultation_id == Consultation.id),
+            Consultation,
+            current_user,
+        )
         .filter(Consultation.doctor_id == current_user.id)
         .order_by(Payment.created_at.desc())
         .offset(skip)
@@ -351,7 +354,7 @@ def get_consultations(
     if has_perm(current_user, "earnings.own") and not has_perm(current_user, "consultations.manage"):
         # Doctors see their own consultations
         consultations = (
-            db.query(Consultation)
+            clinic_scoped(db.query(Consultation), Consultation, current_user)
             .filter(Consultation.doctor_id == current_user.id)
             .offset(skip)
             .limit(limit)

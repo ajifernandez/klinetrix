@@ -41,7 +41,7 @@ def postmark_webhook(
     Postmark sends Delivery, Bounce, and SpamComplaint events.
     """
     # Verify secret
-    if WEBHOOK_SECRET and x_postmark_secret != WEBHOOK_SECRET:
+    if not WEBHOOK_SECRET or x_postmark_secret != WEBHOOK_SECRET:  # fail closed
         logger.warning("Postmark webhook rejected: invalid secret")
         raise HTTPException(status_code=403, detail="Forbidden")
 
