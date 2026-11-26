@@ -8,3 +8,4 @@ Last validated: 2026-11-26
 - `payment-failure-access.md` — SaaS billing retries, the 48-hour read-only grace period, suspension, recovery, and user-facing notices.
 - `frontend-route-auth.md` — Root-level frontend route guard, explicit public routes, patient portal exception, and regression coverage.
 - `superadmin-layout.md` — Shared sidebar shell requirements and regression coverage for Super Admin pages.
+- `whatsapp-link-state.md` — WhatsApp QR pairing lifecycle: `authenticated` hides the QR, `ready` enables the session, and both connection phases remain bounded by timeouts.

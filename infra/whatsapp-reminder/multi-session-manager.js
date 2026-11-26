@@ -65,6 +65,23 @@ function createSessionManager({
     entry.timeout = null;
   }
 
+  function programarTimeout(entry, generation) {
+    limpiarTemporizador(entry);
+    entry.timeout = setTimeout(() => {
+      if (!estaActiva(entry) || entry.generation !== generation || !['connecting', 'authenticating'].includes(entry.state)) return;
+      entry.generation++;
+      entry.timeout = null;
+      entry.state = 'error';
+      entry.qr = null;
+      entry.qrExpiresAtMs = null;
+      entry.error = 'La conexión tardó demasiado. Solicita un QR nuevo para intentarlo otra vez.';
+      const timedOutClient = entry.client;
+      entry.client = null;
+      apagarCliente(timedOutClient).catch(() => {});
+    }, connectTimeoutMs);
+    if (entry.timeout.unref) entry.timeout.unref();
+  }
+
   function limpiarTemporizadorInactividad(entry) {
     if (entry.idleTimer) clearTimeout(entry.idleTimer);
     entry.idleTimer = null;
@@ -167,19 +184,7 @@ function createSessionManager({
     const locations = rutas(entry.clinicId);
     let client = null;
     try {
-      entry.timeout = setTimeout(() => {
-        if (!estaActiva(entry) || entry.generation !== generation || entry.state !== 'connecting') return;
-        entry.generation++;
-        entry.timeout = null;
-        entry.state = 'error';
-        entry.qr = null;
-        entry.qrExpiresAtMs = null;
-        entry.error = 'La conexión tardó demasiado. Solicita un QR nuevo para intentarlo otra vez.';
-        const timedOutClient = entry.client;
-        entry.client = null;
-        apagarCliente(timedOutClient).catch(() => {});
-      }, connectTimeoutMs);
-      if (entry.timeout.unref) entry.timeout.unref();
+      programarTimeout(entry, generation);
 
       await fs.promises.mkdir(locations.clinicDir, { recursive: true, mode: 0o700 });
       await fs.promises.chmod(locations.clinicDir, 0o700).catch(() => {});
@@ -214,6 +219,14 @@ function createSessionManager({
           entry.error = 'No se pudo generar el código QR';
           logger(entry.clinicId, 'error', entry.error);
         }
+      });
+      client.on('autenticado', () => {
+        if (!estaActiva(entry) || entry.generation !== generation || entry.state !== 'connecting') return;
+        entry.state = 'authenticating';
+        entry.qr = null;
+        entry.qrExpiresAtMs = null;
+        entry.error = null;
+        programarTimeout(entry, generation);
       });
       client.on('listo', () => {
         if (!estaActiva(entry) || entry.generation !== generation) return;
@@ -268,7 +281,7 @@ function createSessionManager({
     const clinicId = clinicIdNormalizado(value);
     let entry = sesiones.get(clinicId);
     const qrCaducado = entry?.state === 'connecting' && entry.qrExpiresAtMs && now() >= entry.qrExpiresAtMs;
-    if (entry && ['connecting', 'connected'].includes(entry.state) && !qrCaducado) return status(entry);
+    if (entry && ['connecting', 'authenticating', 'connected'].includes(entry.state) && !qrCaducado) return status(entry);
 
     if (qrCaducado) {
       limpiarTemporizador(entry);
@@ -281,7 +294,7 @@ function createSessionManager({
       await apagarCliente(staleClient);
     }
 
-    const activas = [...sesiones.values()].filter((item) => item !== entry && ['connecting', 'connected'].includes(item.state)).length;
+    const activas = [...sesiones.values()].filter((item) => item !== entry && ['connecting', 'authenticating', 'connected'].includes(item.state)).length;
     if (activas >= capacidad) throw managerError('Se alcanzó el límite de sesiones WhatsApp activas', 429);
 
     const time = now();
@@ -338,7 +351,7 @@ function createSessionManager({
   async function send(value, payload = {}) {
     const clinicId = clinicIdNormalizado(value);
     let entry = sesiones.get(clinicId);
-    if (!entry || !['connected', 'connecting'].includes(entry.state)) {
+    if (!entry || !['connected', 'connecting', 'authenticating'].includes(entry.state)) {
       let saved = false;
       try { saved = await motor.sesionGuardada(rutas(clinicId).authDir); } catch (_) { /* no saved credentials */ }
       if (!saved) throw managerError('WhatsApp no está vinculado para esta clínica; vincúlalo desde Telemed.', 409);
@@ -346,7 +359,7 @@ function createSessionManager({
       entry = sesiones.get(clinicId);
     }
     const deadline = Date.now() + connectTimeoutMs + 5000;
-    while (entry && entry.state === 'connecting' && Date.now() < deadline) {
+    while (entry && ['connecting', 'authenticating'].includes(entry.state) && Date.now() < deadline) {
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
     if (!entry || entry.state !== 'connected' || !entry.client) {

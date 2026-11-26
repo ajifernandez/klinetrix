@@ -20,7 +20,7 @@
     "pdfjs-dist": "^4.2.67",
     "qrcode": "^1.5.3",
     "tesseract.js": "^5.1.1",
-    "whatsapp-web.js": "^1.23.0"
+    "whatsapp-web.js": "https://codeload.github.com/saaed64/whatsapp-web.js/tar.gz/882ba8fd451bfb79c54101e621df37653cefdc76"
   },
   "overrides": {
     "archiver-utils": {
