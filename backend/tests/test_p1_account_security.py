@@ -21,6 +21,7 @@ def test_it_admin_cannot_erase_patients():
     assert not _can_erase_patients(_user("reception"))
     assert _can_erase_patients(_user("owner"))
     assert _can_erase_patients(_user("medical_admin"))
+    assert _can_erase_patients(_user("admin"))  # legacy alias of medical_admin
 
 
 def test_postmark_webhook_fails_closed_without_secret(client, monkeypatch):
@@ -36,10 +37,14 @@ def test_specialist_consultations_and_payments_scoped_to_active_clinic(
 
     from app.models.clinic import Clinic
     from app.models.consultation import Consultation, Payment
+    from app.models.membership import ClinicMembership
 
     test_doctor.license_number = "COL-1"  # response schema requires it
     other = Clinic(name="Otra clinica", slug="otra-clinica")
     db_session.add(other)
+    db_session.commit()
+    # Same professional is an active member of both clinics; the token context stays on the first
+    db_session.add(ClinicMembership(user_id=test_doctor.id, clinic_id=other.id, role="specialist", status="active"))
     db_session.commit()
     foreign = Consultation(
         patient_id=test_consultation.patient_id, doctor_id=test_doctor.id, clinic_id=other.id,

@@ -673,8 +673,8 @@ def export_patient_data_zip(
 
 
 def _can_erase_patients(user) -> bool:
-    # Erasure is a clinical-data decision: owner / medical_admin / superuser (not it_admin)
-    return bool(user.is_superuser or getattr(user, "role", None) in ("owner", "medical_admin"))
+    # Erasure is a clinical-data decision: owner / medical_admin (+ legacy "admin" alias) / superuser (not it_admin)
+    return bool(user.is_superuser or getattr(user, "role", None) in ("owner", "medical_admin", "admin"))
 
 
 def _anonymize_patient(
