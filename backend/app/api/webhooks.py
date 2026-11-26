@@ -181,10 +181,6 @@ async def stripe_saas_webhook(
     if store.is_in_set(_STRIPE_EVENTS_SET_KEY, event_id):
         logger.info("Stripe SaaS webhook: duplicate event %s (%s) — skipping", event_id, event_type)
         return {"status": "ok", "event": event_type, "idempotent": True}
-    store.add_to_set(_STRIPE_EVENTS_SET_KEY, event_id, ttl=86400 * 30)
-    # Prune if set grows too large
-    if store.set_size(_STRIPE_EVENTS_SET_KEY) > 10000:
-        store.clear_set(_STRIPE_EVENTS_SET_KEY)
 
     logger.info("Stripe SaaS webhook: %s (event_id=%s)", event_type, event_id)
 
@@ -204,6 +200,11 @@ async def stripe_saas_webhook(
     except Exception as exc:  # noqa: BLE001
         logger.error("Stripe SaaS webhook: error processing %s: %s", event_type, exc, exc_info=True)
         raise HTTPException(status_code=500, detail="Internal error processing webhook")
+
+    # Mark processed only after success so Stripe retries of failed events are not dropped
+    store.add_to_set(_STRIPE_EVENTS_SET_KEY, event_id, ttl=86400 * 30)
+    if store.set_size(_STRIPE_EVENTS_SET_KEY) > 10000:
+        store.clear_set(_STRIPE_EVENTS_SET_KEY)
 
     return {"status": "ok", "event": event_type}
 

@@ -1272,6 +1272,8 @@ def update_staff(
     if not target:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not found")
     data = payload.model_dump(exclude_unset=True)
+    if membership.role == "owner" and user.role != "owner" and not user.is_superuser:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Only an owner can modify an owner")
     if "role" in data:
         allowed_roles = {"owner", "medical_admin", "administration", "reception", "specialist"}
         if data["role"] not in allowed_roles:
@@ -1334,6 +1336,13 @@ def reset_staff_password(
     user_id: int, user: User = Depends(require_perm("staff.manage")), db: Session = Depends(get_db)
 ):
     target = ensure_same_clinic(db.query(User).filter(User.id == user_id).first(), user)
+    from app.models.membership import ClinicMembership
+
+    target_role = db.query(ClinicMembership.role).filter(
+        ClinicMembership.user_id == user_id, ClinicMembership.clinic_id == user.clinic_id
+    ).scalar()
+    if target_role == "owner" and user.role != "owner" and not user.is_superuser:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Only an owner can reset an owner's password")
     if getattr(target, "is_demo", False):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="No se puede cambiar la contraseña de un usuario demo")
     temp = generate_temporary_password()

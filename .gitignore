@@ -49,3 +49,4 @@ Thumbs.db
 infra/nginx/certbot/
 backend/test_telemed.db
 *.tsbuildinfo
+.env.dockge

@@ -1070,7 +1070,8 @@ function checkApiKey(req, res, next) {
     return res.status(501).json({ error: 'API key no configurada. Establece WHATSAPP_API_KEY.' });
   }
   const key = req.headers['x-api-key'];
-  if (!key || key !== API_KEY) {
+  const a = Buffer.from(String(key || '')), b = Buffer.from(API_KEY);
+  if (a.length !== b.length || !require('crypto').timingSafeEqual(a, b)) {
     return res.status(401).json({ error: 'API key inválida o faltante' });
   }
   next();
