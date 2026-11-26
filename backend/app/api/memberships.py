@@ -275,6 +275,7 @@ def accept_clinic_invitation(payload: InvitationAccept, db: Session = Depends(ge
         raise HTTPException(status.HTTP_409_CONFLICT, detail="No se puede asociar una cuenta de superadmin a una clínica")
     if user and not user.is_active:
         raise HTTPException(status.HTTP_403_FORBIDDEN, detail="La cuenta está desactivada")
+    created_user = False
     if not user:
         if not payload.full_name or not payload.password:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Nombre y contraseña son obligatorios para crear la cuenta")
@@ -288,6 +289,7 @@ def accept_clinic_invitation(payload: InvitationAccept, db: Session = Depends(ge
         )
         db.add(user)
         db.flush()
+        created_user = True
 
     from app.services.billing import free_plan_cap_error
 
@@ -301,7 +303,7 @@ def accept_clinic_invitation(payload: InvitationAccept, db: Session = Depends(ge
         ClinicMembership.user_id == user.id,
         ClinicMembership.clinic_id == invitation.clinic_id,
     ).with_for_update().first()
-    if membership and membership.status == "active":
+    if membership and membership.status == "active" and not created_user:
         raise HTTPException(status.HTTP_409_CONFLICT, detail="La cuenta ya pertenece a esta clínica")
     if membership:
         membership.role = invitation.role
