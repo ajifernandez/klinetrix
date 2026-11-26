@@ -672,6 +672,11 @@ def export_patient_data_zip(
 # --- Right to be Forgotten ---
 
 
+def _can_erase_patients(user) -> bool:
+    # Erasure is a clinical-data decision: owner / medical_admin / superuser (not it_admin)
+    return bool(user.is_superuser or getattr(user, "role", None) in ("owner", "medical_admin"))
+
+
 def _anonymize_patient(
     patient_id: int,
     current_user: User,
@@ -737,9 +742,7 @@ def request_patient_deletion(
     Only owner, medical_admin, or superuser can request deletion.
     The returned token expires after 15 minutes.
     """
-    if not has_perm(current_user, "settings.manage") and not (
-        current_user.is_superuser or current_user.role == "medical_admin"
-    ):
+    if not _can_erase_patients(current_user):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="No autorizado para solicitar borrado de paciente")
 
     patient = ensure_same_clinic(db.query(Patient).filter(Patient.id == patient_id).first(), current_user)
@@ -814,9 +817,7 @@ def confirm_patient_deletion(
         )
 
     # Check authorization again (token was created by authorized user, but verify current user)
-    if not has_perm(current_user, "settings.manage") and not (
-        current_user.is_superuser or current_user.role == "medical_admin"
-    ):
+    if not _can_erase_patients(current_user):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="No autorizado para confirmar borrado de paciente")
 
     # Perform the anonymization
@@ -845,9 +846,7 @@ def right_to_be_forgotten(
     WARNING: This endpoint performs immediate anonymization without confirmation.
     Prefer using the two-step flow: POST /patient/{id}/delete/request + DELETE /patient/{id}/delete/confirm
     """
-    if not has_perm(current_user, "settings.manage") and not (
-        current_user.is_superuser or current_user.role == "medical_admin"
-    ):
+    if not _can_erase_patients(current_user):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized")
 
     return _anonymize_patient(patient_id, current_user, db, request)
