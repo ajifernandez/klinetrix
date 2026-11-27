@@ -39,7 +39,9 @@ def whatsapp_config(db: Session, clinic_id: int | None) -> dict:
 
 def render_message(template: str, consultation: Consultation, when: str) -> str:
     patient = consultation.patient
-    link = f"Enlace de la videoconsulta: {consultation.jitsi_room_url}. " if consultation.jitsi_room_url else ""
+    from app.services.patient_access import waiting_room_url
+
+    link = f"Enlace de la videoconsulta: {waiting_room_url(consultation.id)}. " if consultation.jitsi_room_url else ""
     return template.format_map(_Safe(
         nombre=(patient.full_name if patient else "") or "",
         especialidad=consultation.specialty or "consulta",
