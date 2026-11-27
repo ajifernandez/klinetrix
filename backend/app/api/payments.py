@@ -68,7 +68,7 @@ def create_checkout_session(
     if not payment:
         payment = Payment(
             consultation_id=consultation.id,
-            amount=consultation.price if consultation.price is not None else 50.00,
+            amount=consultation.price if consultation.price is not None else Decimal("50.00"),
             clinic_id=consultation.clinic_id,
             method="card",
             currency="EUR",
@@ -236,7 +236,7 @@ def create_patient_payment_link(
     # Find or create payment record
     payment = db.query(Payment).filter(Payment.consultation_id == consultation_id).first()
     if not payment:
-        amount = float(consultation.price) if consultation.price else 50.0
+        amount = Decimal(str(consultation.price)) if consultation.price else Decimal("50.00")
         payment = Payment(
             consultation_id=consultation_id,
             amount=amount,
@@ -409,7 +409,7 @@ def create_consultation(
 
 class RegisterPaymentRequest(BaseModel):
     method: PaymentMethod
-    amount: Optional[float] = Field(default=None, gt=0)
+    amount: Optional[Decimal] = Field(default=None, gt=0, max_digits=10, decimal_places=2)
 
 
 @router.post("/consultations/{consultation_id}/register-payment", response_model=PaymentWithPatient)
@@ -450,7 +450,7 @@ def register_payment(
     else:
         payment = Payment(
             consultation_id=consultation_id,
-            amount=payload.amount if payload.amount is not None else (float(consultation.price) if consultation.price else 0),
+            amount=payload.amount if payload.amount is not None else (Decimal(str(consultation.price)) if consultation.price else Decimal("0")),
             clinic_id=consultation.clinic_id,
             method=payload.method,
             currency="EUR",

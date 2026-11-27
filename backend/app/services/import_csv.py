@@ -14,6 +14,7 @@ from app.models.clinic import Clinic
 from app.models.membership import ClinicMembership
 from app.models.consultation import Consultation
 from app.models.user import Patient, User
+from app.services import patients as patient_svc
 
 logger = logging.getLogger(__name__)
 
@@ -43,29 +44,25 @@ def import_patients(db: Session, clinic: Clinic, csv_content: bytes) -> dict:
                 skipped += 1
                 continue
 
-            # Check for duplicate email
-            if email:
-                existing = db.query(Patient).filter(
-                    Patient.clinic_id == clinic.id,
-                    Patient.email_hash.isnot(None)
-                ).all()
-                # Since email is encrypted, we check by trying to create and catching unique violation
-                # Instead, we'll just try and catch
-                pass
+            # Same identity rule as online booking: one patient per email within a clinic
+            if email and patient_svc.find_by_email(db, clinic.id, email):
+                errors.append(f"Fila {i}: ya existe un paciente con el email {email}, omitida")
+                skipped += 1
+                continue
 
-            patient = Patient(
-                full_name=name,
-                email=email or None,
-                phone=(row.get("telefono") or "").strip() or None,
-                tax_id=(row.get("dni") or "").strip() or None,
-                address=(row.get("direccion") or "").strip() or None,
-                clinic_id=clinic.id,
-            )
-            db.add(patient)
-            db.flush()
+            with db.begin_nested():  # a bad row rolls back only itself
+                patient = Patient(
+                    full_name=name,
+                    email=email or None,
+                    phone=(row.get("telefono") or "").strip() or None,
+                    tax_id=(row.get("dni") or "").strip() or None,
+                    address=(row.get("direccion") or "").strip() or None,
+                    clinic_id=clinic.id,
+                )
+                db.add(patient)
+                db.flush()
             created += 1
         except Exception as exc:
-            db.rollback()
             errors.append(f"Fila {i}: {exc}")
             skipped += 1
             if len(errors) > 50:

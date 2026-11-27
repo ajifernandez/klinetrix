@@ -730,3 +730,37 @@ def test_demo_card_setup_rejects_live_key_before_creating_customer(monkeypatch):
 
     assert exc_info.value.status_code == 400
     assert live_gateway.customer_created is False
+
+
+def test_invoice_number_continues_after_a_gap(world, db_session):
+    from datetime import date
+
+    from app.api.clinic import _next_number
+    from app.models.clinic_ops import PatientInvoice
+
+    today = date.today()
+    for n in ("0001", "0003"):  # 0002 was removed: count+1 would hand out 0003 again
+        db_session.add(PatientInvoice(
+            clinic_id=world["a"].id, number=f"A-{today.year}-{n}", issue_date=today, payer_type="patient",
+            status="issued", subtotal=1, tax_total=0, total=1,
+        ))
+    db_session.commit()
+    assert _next_number(db_session, world["a"], today) == f"A-{today.year}-0004"
+    assert _next_number(db_session, world["b"], today).endswith("-0001")  # other clinic unaffected
+
+
+def test_patient_csv_import_skips_existing_emails_and_keeps_good_rows(world, db_session):
+    from app.models.user import Patient
+    from app.services.import_csv import import_patients
+
+    csv_bytes = (
+        "nombre,email,telefono\n"
+        "Uno,uno@csv.es,600000001\n"
+        "Uno repetido,UNO@csv.es,600000002\n"   # same email, different case
+        "Dos,dos@csv.es,600000003\n"
+    ).encode()
+    r = import_patients(db_session, world["a"], csv_bytes)
+    assert (r["created"], r["skipped"]) == (2, 1)
+    r = import_patients(db_session, world["a"], csv_bytes)  # re-import: nothing new
+    assert r["created"] == 0 and r["skipped"] == 3
+    assert len([p for p in db_session.query(Patient).filter(Patient.clinic_id == world["a"].id).all() if p.email.endswith("@csv.es")]) == 2

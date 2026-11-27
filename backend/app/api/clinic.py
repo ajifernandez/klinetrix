@@ -8,7 +8,7 @@ from decimal import Decimal
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import func
+from sqlalchemy import func, text
 from sqlalchemy.orm import Session, joinedload
 
 from app.api.auth import generate_temporary_password, get_current_user
@@ -467,10 +467,14 @@ def _month_bounds(month: str) -> tuple[datetime, datetime]:
 def _next_number(db: Session, clinic: Clinic, issue: date) -> str:
     prefix = clinic.invoice_prefix or "F"
     stem = f"{prefix}-{issue.year}-"
-    # ponytail: count+1 can collide under concurrent writers; add a per-clinic sequence table if volume grows
-    n = db.query(func.count(PatientInvoice.id)).filter(
+    if db.bind is not None and db.bind.dialect.name == "postgresql":
+        # serialize numbering per clinic until this transaction commits (released automatically)
+        db.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": 7_300_000_000 + clinic.id})
+    # highest existing number + 1 (count+1 reuses a number after any gap); length first so 10000 > 9999
+    last = db.query(PatientInvoice.number).filter(
         PatientInvoice.clinic_id == clinic.id, PatientInvoice.number.like(stem + "%")
-    ).scalar() or 0
+    ).order_by(func.length(PatientInvoice.number).desc(), PatientInvoice.number.desc()).first()
+    n = int(last[0][len(stem):]) if last and last[0][len(stem):].isdigit() else 0
     return f"{stem}{n + 1:04d}"
 
 
