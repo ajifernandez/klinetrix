@@ -1,2 +1,24 @@
 @import 'tailwindcss';
 @config '../tailwind.config.js';
+
+/* Visible keyboard focus for controls that opted out of the default outline.
+   Inputs keep their own focus ring; this covers buttons, links and custom widgets. */
+a:focus-visible,
+button:focus-visible,
+summary:focus-visible,
+[role='button']:focus-visible,
+[role='switch']:focus-visible,
+[role='tab']:focus-visible,
+[tabindex]:not([tabindex='-1']):focus-visible {
+  outline: 2px solid #2563eb !important;
+  outline-offset: 2px;
+}
+.dark a:focus-visible,
+.dark button:focus-visible,
+.dark summary:focus-visible,
+.dark [role='button']:focus-visible,
+.dark [role='switch']:focus-visible,
+.dark [role='tab']:focus-visible,
+.dark [tabindex]:not([tabindex='-1']):focus-visible {
+  outline-color: #93c5fd !important;
+}

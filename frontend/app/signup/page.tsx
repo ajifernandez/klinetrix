@@ -74,7 +74,7 @@ export default function SignupPage() {
       <div className="hidden lg:flex bg-surface-900 text-white p-12 flex-col justify-center">
         <div className="flex items-center gap-3 mb-8"><div className="w-10 h-10 bg-brand-600 rounded-xl flex items-center justify-center"><IconStethoscope className="w-6 h-6" /></div><span className="text-xl font-semibold">Telemed</span></div>
         <h1 className="text-3xl font-bold leading-tight">Prueba Telemed gratis</h1>
-        <p className="mt-3 text-surface-400 max-w-md">Entra, mira cómo funciona con datos de ejemplo y decide más tarde si pasas a un plan de pago.</p>
+        <p className="mt-3 text-surface-500 dark:text-surface-400 max-w-md">Entra, mira cómo funciona con datos de ejemplo y decide más tarde si pasas a un plan de pago.</p>
         <ul className="mt-8 space-y-3">{PERKS.map((p) => <li key={p} className="flex gap-3 text-surface-200"><IconCheck className="w-5 h-5 text-success-500 flex-shrink-0" />{p}</li>)}</ul>
       </div>
       <div className="flex items-center justify-center px-6 py-10">
@@ -92,7 +92,7 @@ export default function SignupPage() {
             <div ref={turnstileRef} style={{ display: 'none' }} />
             <label className="flex items-center gap-2 text-sm text-surface-700"><input type="checkbox" checked={f.demo_data} onChange={(e) => setF({ ...f, demo_data: e.target.checked })} />Añadir datos de ejemplo (pacientes y citas ficticios)</label>
             <Button type="submit" disabled={busy} className="w-full">{busy ? 'Creando…' : 'Empezar gratis'}</Button>
-            <p className="text-xs text-surface-400">Al registrarte aceptas los <Link href="/terminos" className="underline">términos</Link> y la <Link href="/privacidad" className="underline">política de privacidad</Link>.</p>
+            <p className="text-xs text-surface-500 dark:text-surface-400">Al registrarte aceptas los <Link href="/terminos" className="underline">términos</Link> y la <Link href="/privacidad" className="underline">política de privacidad</Link>.</p>
           </form>
         </Card>
       </div>

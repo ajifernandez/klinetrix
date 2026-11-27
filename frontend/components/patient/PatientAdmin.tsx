@@ -7,6 +7,7 @@ import SignaturePad from '@/components/ui/SignaturePad'
 import { api, fmtDate, money } from '@/lib/api'
 import { useAction, useLoad } from '@/lib/hooks'
 import { can, useSession } from '@/lib/session'
+import { confirmDialog } from '@/components/ui/confirm'
 
 /** Insurance policies of a patient (reception/administration/doctors). */
 export function InsuranceCard({ patientId }: { patientId: number }) {
@@ -25,7 +26,7 @@ export function InsuranceCard({ patientId }: { patientId: number }) {
     setF({ provider_id: '', policy_number: '', coverage_percentage: 100, copay_amount: '' })
     pol.reload()
   })
-  const del = (id: number) => confirm('¿Quitar esta póliza?') && act.run(async () => { await api(`/clinic/insurances/${id}`, { method: 'DELETE' }); pol.reload() })
+  const del = async (id: number) => (await confirmDialog('¿Quitar esta póliza?')) && act.run(async () => { await api(`/clinic/insurances/${id}`, { method: 'DELETE' }); pol.reload() })
 
   return (
     <Card>
@@ -179,7 +180,7 @@ export function PackagesCard({ patientId }: { patientId: number }) {
     await api('/clinic/packages', { method: 'POST', json: { patient_id: patientId, name: f.name, sessions: Number(f.sessions), price: Number(f.price), service_id: f.service_id ? Number(f.service_id) : null } })
     setOpen(false); setF({ name: '', sessions: '5', price: '', service_id: '' }); list.reload()
   })
-  const cancel = (id: number) => confirm('¿Anular este bono?') && act.run(async () => { await api(`/clinic/packages/${id}/cancel`, { method: 'POST' }); list.reload() })
+  const cancel = async (id: number) => (await confirmDialog('¿Anular este bono?')) && act.run(async () => { await api(`/clinic/packages/${id}/cancel`, { method: 'POST' }); list.reload() })
   const manage = can(session, 'billing.manage')
   return (
     <Card>

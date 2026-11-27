@@ -7,6 +7,7 @@ import { IconPlus, IconEye } from '@/components/ui/icons'
 import { api, fmtDateTime } from '@/lib/api'
 import { useAction, useLoad } from '@/lib/hooks'
 import { can, useSession } from '@/lib/session'
+import { confirmDialog } from '@/components/ui/confirm'
 
 const ROLES = [
   { value: 'owner', label: 'Propietario' },
@@ -42,7 +43,7 @@ export default function StaffPage() {
     setForm({ email: '', role: 'specialist' })
     reloadMemberships()
   })
-  const reset = (u: any) => confirm(`¿Generar nueva contraseña temporal para ${u.email}?`) && act.run(async () => {
+  const reset = async (u: any) => (await confirmDialog(`¿Generar nueva contraseña temporal para ${u.email}?`)) && act.run(async () => {
     const r = await api<any>(`/clinic/staff/${u.id}/reset-password`, { method: 'POST' })
     setTemp({ email: u.email, password: r.temporary_password })
   })
@@ -82,7 +83,7 @@ export default function StaffPage() {
                   </Td>
                   <Td>
                     <div className="space-y-1">
-                      {u.is_medical_professional ? u.specialty || <span className="text-surface-400">Sin especialidad</span> : '—'}
+                      {u.is_medical_professional ? u.specialty || <span className="text-surface-500 dark:text-surface-400">Sin especialidad</span> : '—'}
                       {!['specialist', 'medical_admin'].includes(u.role) && (
                         <label className="flex items-center gap-1 text-xs text-surface-500">
                           <input type="checkbox" checked={!!u.is_medical_professional} disabled={me || u.is_demo}

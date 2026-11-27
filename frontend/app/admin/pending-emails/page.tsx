@@ -5,6 +5,7 @@ import SidebarLayout from '@/components/ui/layout'
 import { Alert, Badge, Button, Card, Spinner } from '@/components/ui/components'
 import { api } from '@/lib/api'
 import { useAction, useLoad } from '@/lib/hooks'
+import { confirmDialog } from '@/components/ui/confirm'
 
 export default function PendingEmailsPage() {
   const { data, loading, reload } = useLoad<any>('/admin/pending-emails')
@@ -13,7 +14,7 @@ export default function PendingEmailsPage() {
 
   const emails = data?.emails || []
 
-  const clearAll = () => confirm('¿Borrar todo el registro de emails?') && act.run(async () => {
+  const clearAll = async () => (await confirmDialog('¿Borrar todo el registro de emails?')) && act.run(async () => {
     await api('/admin/pending-emails/clear', { method: 'POST' })
     reload()
   })
@@ -81,10 +82,10 @@ export default function PendingEmailsPage() {
                         {email.has_attachment && (
                           <span className="text-xs text-surface-500">📎 PDF</span>
                         )}
-                        <span className="text-xs text-surface-400">
+                        <span className="text-xs text-surface-500 dark:text-surface-400">
                           {new Date(email.sent_at).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
                         </span>
-                        <span className="text-surface-400 text-sm">
+                        <span className="text-surface-500 dark:text-surface-400 text-sm">
                           {expanded === i ? '▴' : '▾'}
                         </span>
                       </div>

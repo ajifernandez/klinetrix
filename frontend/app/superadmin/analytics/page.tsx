@@ -86,7 +86,7 @@ export default function SaaSAnalyticsPage() {
                   className="w-full bg-success-500 rounded-t-md transition-all"
                   style={{ height: `${(m.mrr / maxMrr) * 100}%`, minHeight: m.mrr > 0 ? '8px' : '2px' }}
                 />
-                <span className="text-xs text-surface-400">{m.month.slice(5)}</span>
+                <span className="text-xs text-surface-500 dark:text-surface-400">{m.month.slice(5)}</span>
               </div>
             ))}
           </div>
@@ -105,7 +105,7 @@ export default function SaaSAnalyticsPage() {
                   className="w-full bg-brand-400 rounded-t-md transition-all"
                   style={{ height: `${(c.clinics / maxCohort) * 100}%`, minHeight: c.clinics > 0 ? '6px' : '2px' }}
                 />
-                <span className="text-[10px] text-surface-400">{c.month.slice(5)}</span>
+                <span className="text-[10px] text-surface-500 dark:text-surface-400">{c.month.slice(5)}</span>
               </div>
             ))}
           </div>
@@ -221,7 +221,7 @@ export default function SaaSAnalyticsPage() {
                 <Tr key={c.clinic_id}>
                   <Td>
                     <span className={i === 0 ? 'font-semibold text-surface-900' : ''}>{c.name}</span>
-                    <div className="text-xs text-surface-400">{c.status}</div>
+                    <div className="text-xs text-surface-500 dark:text-surface-400">{c.status}</div>
                   </Td>
                   <Td><Badge variant="info">{c.plan}</Badge></Td>
                   <Td right className="font-medium">{money(c.monthly_revenue)}</Td>

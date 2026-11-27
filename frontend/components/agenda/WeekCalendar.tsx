@@ -114,7 +114,7 @@ export default function WeekCalendar({ blocks = [], onBlock, weekStart, days = 7
           <div className="grid relative" style={{ gridTemplateColumns: `56px repeat(${days}, 1fr)` }}>
             <div>
               {hours.map((h) => (
-                <div key={h} style={{ height: HOUR_PX }} className="flex items-start justify-end pr-2 text-[11px] text-surface-400">
+                <div key={h} style={{ height: HOUR_PX }} className="flex items-start justify-end pr-2 text-[11px] text-surface-500 dark:text-surface-400">
                   <span className="-translate-y-1/2">{String(h).padStart(2, '0')}:00</span>
                 </div>
               ))}

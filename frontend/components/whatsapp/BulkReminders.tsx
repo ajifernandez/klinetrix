@@ -5,6 +5,7 @@ import { Alert, Badge, Button, Card, Field, Input, Spinner, Table, Td, Tr, input
 import Combobox from '@/components/ui/Combobox'
 import { api, fmtDateTime } from '@/lib/api'
 import { useAction, useLoad } from '@/lib/hooks'
+import { confirmDialog } from '@/components/ui/confirm'
 
 const SHIFTS: [string, string][] = [['all', 'Todo el día'], ['morning', 'Mañana (hasta las 14:00)'], ['afternoon', 'Tarde (desde las 14:00)']]
 const tomorrow = () => { const d = new Date(Date.now() + 86400000); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10) }
@@ -65,8 +66,8 @@ export default function BulkReminders() {
 
   const toggle = (id: number) => setPicked((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n })
   const withPhone = rows.filter((r) => r.has_phone)
-  const send = () => {
-    if (!confirm(`¿Enviar este WhatsApp a ${picked.size} paciente(s)?`)) return
+  const send = async () => {
+    if (!(await confirmDialog(`¿Enviar este WhatsApp a ${picked.size} paciente(s)?`))) return
     act.run(async () => {
       const r = await api<any>('/addons/whatsapp/bulk/send', { method: 'POST', json: {
         day, shift, specialty: specialty || null, doctor_id: doctor ? Number(doctor) : null,

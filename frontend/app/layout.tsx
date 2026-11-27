@@ -1,6 +1,7 @@
 import './globals.css'
 import CookieBanner from '@/components/CookieBanner'
 import RouteAuthGuard from '@/components/auth/RouteAuthGuard'
+import { ConfirmHost } from '@/components/ui/confirm'
 import { ThemeProvider } from '@/lib/useTheme'
 import type { Metadata } from 'next'
 
@@ -28,6 +29,7 @@ export default function RootLayout({
             <RouteAuthGuard>{children}</RouteAuthGuard>
           </main>
           <CookieBanner />
+          <ConfirmHost />
         </ThemeProvider>
       </body>
     </html>

@@ -7,6 +7,7 @@ import { api, fmtDate, fmtDateTime, openFile } from '@/lib/api'
 import { useAction, useLoad } from '@/lib/hooks'
 import { NewPrescription } from './NewPrescription'
 import SignaturePad from '@/components/ui/SignaturePad'
+import { confirmDialog } from '@/components/ui/confirm'
 
 /** First thing the doctor sees: allergies, current medication, recent visits. */
 export function SummaryAlerts({ patientId }: { patientId: number }) {
@@ -19,7 +20,7 @@ export function PatientPrescriptions({ patientId }: { patientId: number }) {
   const list = useLoad<any[]>(`/prescriptions/patient/${patientId}`)
   const [modal, setModal] = useState(false)
   const act = useAction()
-  const cancel = (id: number) => confirm('¿Anular esta receta?') && act.run(async () => { await api(`/prescriptions/${id}/cancel`, { method: 'POST' }); list.reload() })
+  const cancel = async (id: number) => (await confirmDialog('¿Anular esta receta?')) && act.run(async () => { await api(`/prescriptions/${id}/cancel`, { method: 'POST' }); list.reload() })
   return (
     <Card>
       <div className="flex items-center justify-between mb-4">
@@ -70,7 +71,7 @@ export function PatientDocuments({ patientId }: { patientId: number }) {
     docs.reload()
     openFile(`/documents/${d.id}/pdf`)
   })
-  const cancel = (id: number) => confirm('¿Anular este documento?') && act.run(async () => { await api(`/documents/${id}/cancel`, { method: 'POST' }); docs.reload() })
+  const cancel = async (id: number) => (await confirmDialog('¿Anular este documento?')) && act.run(async () => { await api(`/documents/${id}/cancel`, { method: 'POST' }); docs.reload() })
 
   return (
     <Card>
