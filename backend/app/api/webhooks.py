@@ -296,22 +296,17 @@ def _handle_checkout_session_completed(db: Session, session_data: dict) -> None:
         logger.warning("checkout.session.completed: unknown stripe_customer %s", customer_id)
         return
 
-    setup_intent_id = session_data.get("setup_intent")
-    if setup_intent_id:
-        billing.payment_method_id = setup_intent_id
+    # Store the reusable payment method (pm_...), never the setup intent id (seti_...):
+    # off-session charges need a PaymentMethod. Raise on failure so Stripe retries the event.
+    session_id = session_data.get("id")
+    if session_data.get("setup_intent") and session_id:
+        from app.services.gateway import get_gateway
 
-    # Extract card info from session if available
-    if session_data.get("setup_intent"):
-        try:
-            from app.services.gateway import get_gateway
-            gw = get_gateway()
-            if hasattr(gw, "card_from_session"):
-                card = gw.card_from_session(session_data["setup_intent"])
-                billing.card_last4 = card.last4
-                billing.card_brand = card.brand
-                billing.card_exp = card.exp
-        except Exception as exc:  # noqa: BLE001
-            logger.warning("Could not fetch card info from setup_intent: %s", exc)
+        card = get_gateway().card_from_session(session_id)
+        billing.payment_method_id = card.payment_method_id
+        billing.card_last4 = card.last4
+        billing.card_brand = card.brand
+        billing.card_exp = card.exp
 
     billing.updated_at = datetime.utcnow()
     db.commit()
