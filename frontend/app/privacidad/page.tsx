@@ -33,15 +33,12 @@ export default function PrivacyPage() {
           <h2 className="text-xl font-semibold text-surface-900 dark:text-white mb-4">1. Responsable del tratamiento</h2>
           <div className="prose prose-sm dark:prose-invert text-surface-700 dark:text-surface-300 space-y-2">
             <p>
-              <strong>Telemed S.L.</strong> (en adelante, &quot;Telemed&quot;), con domicilio social en [dirección], 
-              inscrita en el Registro Mercantil de [ciudad], actúa como responsable del tratamiento de los datos 
-              personales que nos proporcione a través de nuestra plataforma de telemedicina y gestión clínica.
+              <strong>Telemed</strong> (en adelante, &quot;Telemed&quot;) actúa como responsable del tratamiento de los datos 
+              personales que nos proporcione a través de nuestra plataforma de telemedicina y gestión clínica. 
+              Para conocer la identificación legal completa del responsable, escríbenos a privacidad@telemed.es.
             </p>
             <p>
-              <strong>Delegado de Protección de Datos (DPO):</strong> dpo@telemed.es
-            </p>
-            <p>
-              <strong>Contacto:</strong> privacidad@telemed.es | +34 900 000 000
+              <strong>Contacto:</strong> privacidad@telemed.es
             </p>
           </div>
         </section>
@@ -90,16 +87,16 @@ export default function PrivacyPage() {
             <p>Sus datos no se venden ni se ceden a terceros con fines comerciales. Compartimos datos únicamente con los siguientes subresponsables:</p>
             <div className="space-y-2 mt-3">
               <div className="p-3 rounded-lg border border-surface-200 dark:border-surface-700">
-                <strong>Stripe</strong> — Procesamiento de pagos. Sede: Irlanda. DPA firmada.
+                <strong>Stripe</strong> — Procesamiento de pagos.
               </div>
               <div className="p-3 rounded-lg border border-surface-200 dark:border-surface-700">
-                <strong>Postmark/SendGrid</strong> — Envío de emails transaccionales. Sede: EE.UU./EE.UU. DPA firmada. Transferencia: Cláusulas contractuales tipo.
+                <strong>Postmark/SendGrid</strong> — Envío de emails transaccionales. Proveedores con sede en EE.UU.: puede haber transferencia internacional de datos.
               </div>
               <div className="p-3 rounded-lg border border-surface-200 dark:border-surface-700">
-                <strong>Jitsi Meet</strong> — Videoconferencias. Auto-alojado en servidores propios. Sin transferencia internacional.
+                <strong>Jitsi Meet</strong> — Videoconferencias. Software de código abierto alojado por Telemed.
               </div>
               <div className="p-3 rounded-lg border border-surface-200 dark:border-surface-700">
-                <strong>Proveedor de infraestructura</strong> — Alojamiento de base de datos PostgreSQL. Servidores en la UE.
+                <strong>Proveedor de infraestructura</strong> — Alojamiento de la base de datos PostgreSQL. Su ubicación y condiciones se comunicarán a cada clínica antes de tratar datos reales.
               </div>
             </div>
           </div>
@@ -110,13 +107,13 @@ export default function PrivacyPage() {
           <div className="prose prose-sm dark:prose-invert text-surface-700 dark:text-surface-300 space-y-2">
             <p>Aplicamos las siguientes medidas técnicas y organizativas (Art. 32 RGPD):</p>
             <ul className="list-disc pl-6 space-y-1">
-              <li><strong>Cifrado en reposo:</strong> algunos campos PII se cifran con Fernet; la configuración debe revisarse junto con la documentación técnica.</li>
-              <li><strong>Cifrado en tránsito:</strong> TLS 1.2+ para todas las comunicaciones. DTLS-SRTP para video.</li>
+              <li><strong>Cifrado en reposo:</strong> los datos de identificación del paciente (nombre, email, teléfono) se cifran en la base de datos. El resto de la historia clínica (notas, diagnósticos, medicación) aún no se cifra a nivel de campo.</li>
+              <li><strong>Cifrado en tránsito:</strong> el servicio está pensado para funcionar tras HTTPS, y la videoconsulta usa DTLS-SRTP (Jitsi). La configuración de TLS depende del despliegue.</li>
               <li><strong>Control de acceso:</strong> Autenticación JWT con bcrypt. RBAC con roles granulares.</li>
               <li><strong>Registro de auditoría:</strong> se registran acciones implementadas con timestamp, usuario y acción; no se garantiza que todo acceso a datos quede registrado.</li>
               <li><strong>Anonimización:</strong> Los datos se anonimizan al ejercer el derecho al olvido.</li>
-              <li><strong>Rotación de claves:</strong> Las claves de cifrado se rotan periódicamente.</li>
             </ul>
+            <p className="mt-2">Telemed está en una fase inicial. Iremos ampliando estas medidas y actualizando esta política conforme lo hagamos.</p>
           </div>
         </section>
 
@@ -148,7 +145,7 @@ export default function PrivacyPage() {
               <li><strong>Retirar el consentimiento</strong> (Art. 7): en cualquier momento, sin afectar la licitud del tratamiento previo.</li>
             </ul>
             <p className="mt-3">
-              Para ejercer estos derechos, contacte con nuestro DPO en <strong>dpo@telemed.es</strong> o a través 
+              Para ejercer estos derechos, escríbanos a <strong>privacidad@telemed.es</strong> o use la plataforma 
               de la plataforma en la sección de configuración de su cuenta.
             </p>
             <p>

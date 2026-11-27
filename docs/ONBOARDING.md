@@ -146,9 +146,7 @@ Telemed ofrece funciones extra que puedes activar contactando a soporte o desde 
 Si necesitas ayuda en cualquier momento:
 
 - **Tickets integrados:** Ve a **Clínica → Soporte** para crear un ticket directamente desde la app.
-- **Email:** soporte@telemed.es (respondemos en menos de 4 horas)
-- **Teléfono:** 900 000 000 (lunes a viernes, 9:00–18:00)
-- **Chat en vivo:** [Habla con un asesor](/contact)
+- **Email:** soporte@telemed.es (te respondemos lo antes posible; sin plazo garantizado por ahora)
 
 Puedes consultar el **estado del sistema** en [telemed.es/status](/status) para ver si hay incidencias activas.
 

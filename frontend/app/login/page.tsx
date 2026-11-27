@@ -78,7 +78,7 @@ export default function UnifiedLoginPage() {
               <br />segura y eficiente
             </h2>
             <p className="mt-4 text-surface-500 dark:text-surface-400 text-lg max-w-md">
-              Plataforma integral para clínicas y profesionales de la salud con cumplimiento RGPD.
+              Plataforma integral para clínicas y profesionales de la salud.
             </p>
           </div>
           <div className="flex items-center gap-6 text-sm text-surface-500">
@@ -86,13 +86,13 @@ export default function UnifiedLoginPage() {
               <svg className="w-4 h-4 text-success-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                 <polyline points="20,6 9,17 4,12" />
               </svg>
-              Datos encriptados
+              Acceso por roles
             </div>
             <div className="flex items-center gap-2">
               <svg className="w-4 h-4 text-success-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                 <polyline points="20,6 9,17 4,12" />
               </svg>
-              RGPD compliant
+              Consentimientos y exportación RGPD
             </div>
           </div>
         </div>
