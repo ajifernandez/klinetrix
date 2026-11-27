@@ -1,0 +1,96 @@
+/// <reference types="cypress" />
+
+// Self-contained: every backend/Jitsi call is stubbed with cy.intercept, no stack or tenant needed.
+const FAKE_JITSI = `
+  window.JitsiMeetExternalAPI = function (domain, options) {
+    var l = {};
+    window.__jitsi = { domain: domain, options: options, emit: function (e) { (l[e] || []).forEach(function (f) { f() }) } };
+    this.addListener = function (e, f) { (l[e] = l[e] || []).push(f) };
+  };`
+
+// both pages sit behind RouteAuthGuard, which validates the token against /auth/me
+const stubSession = () => cy.intercept('GET', '**/auth/me', { body: { id: 1, email: 'qa@example.com' } })
+const visitRoom = (qs: string) => {
+  stubSession()
+  return cy.visit(`/video-room${qs}`, { onBeforeLoad: (w) => { w.localStorage.clear(); w.localStorage.setItem('access_token', 't') } })
+}
+
+describe('09 · Sala de vídeo', () => {
+  it('avisa si falta el identificador de sala', () => {
+    visitRoom('')
+    cy.contains('Falta el identificador de la sala').should('be.visible')
+  })
+
+  it('muestra error (no pantalla negra) si falla la carga de Jitsi', () => {
+    cy.intercept('GET', 'https://meet.example/external_api.js', { forceNetworkError: true })
+    visitRoom('?room=abc&domain=meet.example')
+    cy.get('[role=alert]').should('contain', 'No se pudo cargar la videoconsulta')
+    cy.contains('Sin conexión').should('be.visible')
+  })
+
+  it('pasa de Conectando a Conectado y a Finalizada, con pre-join activo', () => {
+    cy.intercept('GET', 'https://meet.example/external_api.js', {
+      headers: { 'content-type': 'application/javascript' }, body: FAKE_JITSI,
+    })
+    visitRoom('?room=abc&domain=meet.example')
+    cy.contains('Conectando').should('be.visible')
+    cy.window().its('__jitsi').should('exist').then((j: any) => {
+      expect(j.options.roomName).to.eq('abc')
+      expect(j.options.configOverwrite.prejoinPageEnabled).to.eq(true)
+    })
+    cy.window().then((w: any) => w.__jitsi.emit('videoConferenceJoined'))
+    cy.contains('Conectado').should('be.visible')
+    cy.window().then((w: any) => w.__jitsi.emit('readyToClose'))
+    cy.contains('Has salido de la videoconsulta').should('be.visible')
+    cy.contains('a', 'Volver al inicio').should('have.attr', 'href', '/')
+  })
+})
+
+describe('09 · Sala de espera del paciente', () => {
+  const visitWaiting = () => {
+    stubSession()
+    return cy.visit('/waiting-room?id=5', {
+      onBeforeLoad: (w) => { w.localStorage.clear(); w.localStorage.setItem('access_token', 't') },
+    })
+  }
+  const patientApi = (reply: any) => cy.intercept('GET', '**/waiting-room/patient/5', reply).as('status')
+
+  it('401 muestra error y botón de volver', () => {
+    patientApi({ statusCode: 401, body: {} })
+    visitWaiting()
+    cy.contains('Tu sesión ha caducado').should('be.visible')
+    cy.contains('button', 'Volver al Inicio').should('be.visible')
+  })
+
+  it('un 500 informa del fallo transitorio y sigue reintentando (sin error definitivo)', () => {
+    patientApi({ statusCode: 500, body: {} })
+    visitWaiting()
+    cy.contains('El servidor no responde por ahora').should('be.visible')
+    cy.contains('No se pudo cargar la sala').should('not.exist')
+  })
+
+  it('en cola muestra la posición', () => {
+    patientApi({ body: { status: 'waiting', position_in_queue: 2, waited_seconds: 65, estimated_wait_minutes: 4 } })
+    visitWaiting()
+    cy.contains('#2').should('be.visible')
+    cy.contains('1:05').should('be.visible')
+  })
+
+  it('al ser aceptado entra por /video-room con sala y dominio', () => {
+    patientApi({ body: { status: 'in_progress', jitsi_room_url: 'https://meet.example/Telemed_5_abcd' } })
+    cy.intercept('GET', 'https://meet.example/external_api.js', { forceNetworkError: true })
+    visitWaiting()
+    cy.contains('button', 'Entrar a la Videoconsulta').click()
+    cy.location('pathname').should('eq', '/video-room')
+    cy.location('search').should('contain', 'room=Telemed_5_abcd').and('contain', 'domain=meet.example')
+  })
+
+  it('salir pide confirmación y la respeta', () => {
+    patientApi({ body: { status: 'waiting', position_in_queue: 1, waited_seconds: 0, estimated_wait_minutes: 1 } })
+    cy.intercept('POST', '**/waiting-room/5/leave', { body: {} }).as('leave')
+    visitWaiting()
+    cy.on('window:confirm', () => false)
+    cy.contains('button', 'Salir de la Sala de Espera').click()
+    cy.get('@leave.all').should('have.length', 0)
+  })
+})

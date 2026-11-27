@@ -14,7 +14,8 @@ function VideoRoom() {
   const params = useSearchParams()
   // doctor and patient must land in the SAME room: it comes from the consultation (?room=)
   const room = params.get('room')
-  const domain = params.get('domain') || process.env.NEXT_PUBLIC_JITSI_DOMAIN || 'meet.jit.si'
+  // a configured Jitsi domain wins over ?domain= (the script from that host runs in our origin)
+  const domain = process.env.NEXT_PUBLIC_JITSI_DOMAIN || params.get('domain') || 'meet.jit.si'
   const [state, setState] = useState<'loading' | 'ready' | 'error' | 'ended'>('loading')
 
   useEffect(() => {

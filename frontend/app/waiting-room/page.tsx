@@ -39,6 +39,8 @@ function WaitingRoomContent() {
         if (res.status === 401 || res.status === 403 || res.status === 404) {
           setStatus('error')
           setMessage('Tu sesión ha caducado o este enlace no es válido. Vuelve a abrir la sala desde tu cita.')
+        } else {
+          setMessage('El servidor no responde por ahora. Reintentando…')  // 5xx: keep polling
         }
         return
       }
@@ -85,7 +87,12 @@ function WaitingRoomContent() {
   }
 
   const handleJoinVideo = () => {
-    if (jitsiUrl) {
+    if (!jitsiUrl) return
+    try {
+      // enter through our own page so the connection states / pre-join apply
+      const u = new URL(jitsiUrl)
+      window.location.href = `/video-room?room=${encodeURIComponent(u.pathname.replace(/^\//, ''))}&domain=${encodeURIComponent(u.host)}`
+    } catch {
       window.location.href = jitsiUrl
     }
   }

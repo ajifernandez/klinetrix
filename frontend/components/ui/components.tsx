@@ -173,13 +173,13 @@ export function Input({ label, error, className = '', ...props }: InputProps) {
         </label>
       )}
       <input
+        {...props}
         id={id}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={errId}
+        aria-invalid={error ? true : props['aria-invalid']}
+        aria-describedby={[props['aria-describedby'], errId].filter(Boolean).join(' ') || undefined}
         className={`w-full px-3 py-2 border rounded-lg text-sm bg-white dark:bg-surface-900 text-surface-900 dark:text-surface-100 transition-colors focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500 ${
           error ? 'border-danger-300 dark:border-danger-700' : 'border-surface-300 dark:border-surface-600'
         } ${className}`}
-        {...props}
       />
       {error && (
         <p id={errId} role="alert" className="mt-1 text-xs text-danger-600 dark:text-danger-400">{error}</p>
@@ -208,13 +208,13 @@ export function Select({ label, options, error, className = '', ...props }: Sele
         </label>
       )}
       <select
+        {...props}
         id={id}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={errId}
+        aria-invalid={error ? true : props['aria-invalid']}
+        aria-describedby={[props['aria-describedby'], errId].filter(Boolean).join(' ') || undefined}
         className={`w-full px-3 py-2 border rounded-lg text-sm bg-white dark:bg-surface-900 text-surface-900 dark:text-surface-100 transition-colors focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500 ${
           error ? 'border-danger-300 dark:border-danger-700' : 'border-surface-300 dark:border-surface-600'
         } ${className}`}
-        {...props}
       >
         {options.map((opt) => (
           <option key={opt.value} value={opt.value}>
@@ -248,13 +248,13 @@ export function Textarea({ label, error, className = '', ...props }: TextareaPro
         </label>
       )}
       <textarea
+        {...props}
         id={id}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={errId}
+        aria-invalid={error ? true : props['aria-invalid']}
+        aria-describedby={[props['aria-describedby'], errId].filter(Boolean).join(' ') || undefined}
         className={`w-full px-3 py-2 border rounded-lg text-sm bg-white dark:bg-surface-900 text-surface-900 dark:text-surface-100 transition-colors focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500 ${
           error ? 'border-danger-300 dark:border-danger-700' : 'border-surface-300 dark:border-surface-600'
         } ${className}`}
-        {...props}
       />
       {error && (
         <p id={errId} role="alert" className="mt-1 text-xs text-danger-600 dark:text-danger-400">{error}</p>
