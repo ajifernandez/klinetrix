@@ -142,3 +142,34 @@ def test_reset_email_is_sent_after_response_not_inline(client, free_plan, monkey
     assert r1 == r2
     assert inline == []  # nothing sent inline
     assert len(real_bg.tasks) == 1 and len(ghost_bg.tasks) == 0
+
+
+def test_reset_token_is_stored_hashed_and_still_works(client, free_plan, monkeypatch):
+    from app.models.user import User
+    from tests.conftest import TestingSessionLocal
+
+    sent = []
+
+    class Svc:
+        def send_welcome_email(self, *a, **k):
+            pass
+
+        def send_password_reset_email(self, to, name, token):
+            sent.append(token)
+
+    monkeypatch.setattr("app.api.auth.get_email_service", lambda: Svc())
+    monkeypatch.setattr("app.services.email.get_email_service", lambda: Svc())
+    _reset_store()
+    signup_mod._hits.clear()
+    signup(client, {"clinic_name": "Hash", "owner_name": "Ha", "email": "ha@hash.es", "password": "supersecreta1"})
+    _reset_store()
+    assert client.post("/api/v1/auth/reset-password", json={"email": "ha@hash.es"}).status_code == 200
+    raw = sent[0]
+    db = TestingSessionLocal()
+    try:
+        stored = db.query(User).filter(User.email == "ha@hash.es").first().password_reset_token
+    finally:
+        db.close()
+    assert stored and stored != raw  # DB holds only the hash
+    assert client.post("/api/v1/auth/reset-password-confirm", json={"token": stored, "new_password": "nuevaclave123"}).status_code == 400  # hash is not a credential
+    assert client.post("/api/v1/auth/reset-password-confirm", json={"token": raw, "new_password": "nuevaclave123"}).status_code == 200

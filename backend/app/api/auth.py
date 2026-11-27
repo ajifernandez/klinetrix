@@ -374,6 +374,12 @@ def change_password(
     return {"message": "Password changed successfully"}
 
 
+def hash_reset_token(token: str) -> str:
+    import hashlib
+
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
 RESET_REQUESTS_PER_IP_HOUR = 10
 RESET_REQUESTS_PER_EMAIL_HOUR = 3
 def _send_reset_email(user_id: int, email: str, name: str, token: str) -> None:
@@ -408,7 +414,7 @@ def reset_password(request: PasswordReset, http: Request, background: Background
         return RESET_RESPONSE
 
     reset_token = generate_reset_token()
-    user.password_reset_token = reset_token
+    user.password_reset_token = hash_reset_token(reset_token)  # only the hash is stored; the raw token goes by email
     user.password_reset_expires = datetime.utcnow() + timedelta(hours=RESET_TOKEN_EXPIRE_HOURS)
     user.updated_at = datetime.utcnow()
     db.commit()
@@ -424,7 +430,7 @@ def reset_password_confirm(
     reset_data: PasswordResetConfirm, db: Session = Depends(get_db)
 ):
     """Confirm password reset with token"""
-    user = db.query(User).filter(User.password_reset_token == reset_data.token).first()
+    user = db.query(User).filter(User.password_reset_token == hash_reset_token(reset_data.token)).first()
 
     if not user or not user.password_reset_expires:
         raise HTTPException(
