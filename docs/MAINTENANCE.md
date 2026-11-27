@@ -330,8 +330,8 @@ Cada respuesta del backend lleva la cabecera `X-Request-ID` (se respeta la que e
 
 1. `docker ps`: `telemed_jitsi_web`, `telemed_prosody`, `telemed_jicofo`, `telemed_jvb` en marcha. `docker logs telemed_jicofo | grep -i "health-check"` indica un JVB caído.
 2. UDP **10000** abierto hasta el servidor (el vídeo va por JVB, no por HTTP).
-3. Usuarios tras NAT/4G: configurar `JVB_ADVERTISE_IPS` / `DOCKER_HOST_ADDRESS` con la IP pública y valorar un servidor TURN propio (por defecto solo STUN público).
-4. `PUBLIC_URL` de `jitsi-web` y `JITSI_DOMAIN` deben ser el host real accesible por los usuarios (no `localhost`). El navegador carga `https://<JITSI_DOMAIN>/external_api.js`: si falla, la página muestra «No se pudo cargar la videoconsulta».
+3. Usuarios tras NAT/4G: define `JVB_ADVERTISE_IPS` (IP pública del servidor; ya se pasa al JVB desde `compose.yaml`) y abre el UDP 10000. Sin eso el JVB solo anuncia su IP interna de Docker y el vídeo no llega a usuarios externos. Para redes que bloquean UDP hace falta además un servidor TURN propio (no incluido; por defecto solo STUN público de Jitsi).
+4. `JITSI_PUBLIC_URL` (se pasa como `PUBLIC_URL` a `jitsi-web`) y `JITSI_DOMAIN` deben ser el host real accesible por los usuarios (no `localhost`). El navegador carga `https://<JITSI_DOMAIN>/external_api.js`: si falla, la página muestra «No se pudo cargar la videoconsulta».
 5. Enlace con `/video-room` sin `?room=`: «Falta el identificador de la sala»; abrir desde la cita.
 
 ### "Los pagos no se registran"
