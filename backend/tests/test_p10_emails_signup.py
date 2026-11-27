@@ -93,18 +93,52 @@ def test_reset_request_mail_failure_does_not_change_response(client, free_plan, 
     assert ok.status_code == 200 and ok.json() == ghost.json()
 
 
-def test_reset_request_rate_limited_per_email_silently_and_per_ip_with_429(client, monkeypatch):
+def test_reset_request_rate_limited_per_email_silently_and_per_ip_with_429(client, free_plan, monkeypatch):
     sent = []
 
     class Svc:
+        def send_welcome_email(self, *a, **k):
+            pass
+
         def send_password_reset_email(self, to, name, token):
             sent.append(to)
 
     monkeypatch.setattr("app.api.auth.get_email_service", lambda: Svc())
+    monkeypatch.setattr("app.services.email.get_email_service", lambda: Svc())
     _reset_store()
-    bodies = [client.post("/api/v1/auth/reset-password", json={"email": "a@x.es"}) for _ in range(5)]
-    assert all(b.status_code == 200 for b in bodies) and len({b.text for b in bodies}) == 1
+    signup_mod._hits.clear()
+    signup(client, {"clinic_name": "Lim", "owner_name": "Li", "email": "li@lim.es", "password": "supersecreta1"})
+    _reset_store()
+    rs = [client.post("/api/v1/auth/reset-password", json={"email": "li@lim.es"}) for _ in range(5)]
+    assert all(r.status_code == 200 for r in rs) and len({r.text for r in rs}) == 1
+    assert sent == ["li@lim.es"] * 3  # 4th and 5th silently dropped
 
     _reset_store()
     codes = [client.post("/api/v1/auth/reset-password", json={"email": f"u{i}@x.es"}).status_code for i in range(12)]
     assert codes[:10] == [200] * 10 and codes[10:] == [429, 429]
+
+
+def test_reset_email_is_sent_after_response_not_inline(client, free_plan, monkeypatch, db_session=None):
+    """Existing and unknown accounts take the same synchronous path; mail goes to a background task."""
+    from fastapi import BackgroundTasks
+    from types import SimpleNamespace
+
+    from app.api import auth as auth_mod
+    from app.schemas.user import PasswordReset
+
+    inline = []
+    monkeypatch.setattr(auth_mod, "_send_reset_email", lambda *a: inline.append(a))
+    _reset_store()
+    signup_mod._hits.clear()
+    signup(client, {"clinic_name": "Bg", "owner_name": "Bg", "email": "bg@bg.es", "password": "supersecreta1"})
+    _reset_store()
+    from app.db.session import get_db
+
+    db = next(client.app.dependency_overrides[get_db]())
+    http = SimpleNamespace(client=SimpleNamespace(host="9.9.9.9"))
+    real_bg, ghost_bg = BackgroundTasks(), BackgroundTasks()
+    r1 = auth_mod.reset_password(PasswordReset(email="bg@bg.es"), http, real_bg, db)
+    r2 = auth_mod.reset_password(PasswordReset(email="no@bg.es"), http, ghost_bg, db)
+    assert r1 == r2
+    assert inline == []  # nothing sent inline
+    assert len(real_bg.tasks) == 1 and len(ghost_bg.tasks) == 0

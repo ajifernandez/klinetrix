@@ -4,7 +4,7 @@ import string
 import time
 from datetime import datetime, timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
 
@@ -376,11 +376,22 @@ def change_password(
 
 RESET_REQUESTS_PER_IP_HOUR = 10
 RESET_REQUESTS_PER_EMAIL_HOUR = 3
+def _send_reset_email(user_id: int, email: str, name: str, token: str) -> None:
+    try:
+        svc = get_email_service()
+        if hasattr(svc, "send_password_reset_email"):
+            svc.send_password_reset_email(email, name, token)
+        else:
+            _logger.warning("Email service cannot send password reset emails; reset for user %s not delivered", user_id)
+    except Exception:
+        _logger.exception("Password reset email failed for user %s", user_id)
+
+
 RESET_RESPONSE = {"message": "If the email exists, reset instructions have been sent"}
 
 
 @router.post("/reset-password")
-def reset_password(request: PasswordReset, http: Request, db: Session = Depends(get_db)):
+def reset_password(request: PasswordReset, http: Request, background: BackgroundTasks, db: Session = Depends(get_db)):
     """Request password reset. Same response whether or not the email exists."""
     from app.services.redis_store import store
 
@@ -402,14 +413,8 @@ def reset_password(request: PasswordReset, http: Request, db: Session = Depends(
     user.updated_at = datetime.utcnow()
     db.commit()
 
-    try:
-        email_service = get_email_service()
-        if hasattr(email_service, "send_password_reset_email"):
-            email_service.send_password_reset_email(user.email, user.full_name, reset_token)
-        else:
-            _logger.warning("Email service cannot send password reset emails; reset for user %s not delivered", user.id)
-    except Exception:
-        _logger.exception("Password reset email failed for user %s", user.id)
+    # Sent after the response so an existing account is not distinguishable by latency.
+    background.add_task(_send_reset_email, user.id, user.email, user.full_name, reset_token)
 
     return RESET_RESPONSE
 
