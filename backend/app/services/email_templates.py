@@ -26,8 +26,13 @@ from html import escape
 BRAND_NAME = "Telemed"
 BRAND_COLOR = "#2563eb"
 BRAND_COLOR_DARK = "#1d4ed8"
-BRAND_URL = "https://tuclinica.com"
-UNSUBSCRIBE_URL = "https://tuclinica.com/unsubscribe"
+def _app_url() -> str:
+    from app.core.config import get_settings
+
+    return get_settings().PUBLIC_APP_URL
+
+
+BRAND_URL = _app_url()
 
 BG_COLOR = "#f3f4f6"
 CARD_BG = "#ffffff"
@@ -111,15 +116,14 @@ def _alert(message: str, level: str = "info") -> str:
 </table>"""
 
 
-def _footer(clinic_name: str, clinic_address: str = "", unsubscribe_url: str = UNSUBSCRIBE_URL) -> str:
-    """Footer with clinic info, unsubscribe link, and copyright."""
+def _footer(clinic_name: str, clinic_address: str = "") -> str:
+    """Footer with clinic info and copyright (transactional emails: no unsubscribe page exists)."""
     year = datetime.utcnow().year
     lines = f"""<p style="font-size:12px;color:{MUTED_COLOR};font-family:Arial,sans-serif;margin:0 0 4px;">{clinic_name}</p>"""
     if clinic_address:
         lines += f"""<p style="font-size:12px;color:{MUTED_COLOR};font-family:Arial,sans-serif;margin:0 0 8px;">{clinic_address}</p>"""
     lines += f"""<p style="font-size:11px;color:{MUTED_COLOR};font-family:Arial,sans-serif;margin:0 0 4px;">
-      Este email fue enviado automáticamente. Si no deseas recibir más notificaciones, 
-      <a href="{unsubscribe_url}" style="color:{BRAND_COLOR};">cancela la suscripción</a>.
+      Este email fue enviado automáticamente. Si no deseas recibir más avisos, contacta con la clínica.
     </p>"""
     lines += f"""<p style="font-size:11px;color:{MUTED_COLOR};font-family:Arial,sans-serif;margin:8px 0 0;">
       &copy; {year} {BRAND_NAME}. Todos los derechos reservados.

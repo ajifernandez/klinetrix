@@ -164,8 +164,9 @@ export default function UnifiedLoginPage() {
             </button>
           </form>
 
-          <div className="mt-6 text-center text-sm text-surface-500">
-            ¿Aún no tienes cuenta? <Link href="/signup" className="text-brand-600 hover:underline">Prueba gratis</Link>
+          <div className="mt-6 text-center text-sm text-surface-500 space-y-2">
+            <p><Link href="/forgot-password" className="text-brand-600 hover:underline">¿Has olvidado tu contraseña?</Link></p>
+            <p>¿Aún no tienes cuenta? <Link href="/signup" className="text-brand-600 hover:underline">Prueba gratis</Link></p>
           </div>
 
           <div className="mt-8 text-center">

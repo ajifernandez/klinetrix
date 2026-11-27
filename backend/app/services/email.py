@@ -130,7 +130,9 @@ class EmailService:
     def send_password_reset_email(self, to_email: str, full_name: str, reset_token: str, clinic_name: str = ""):
         from app.services import email_templates as et
 
-        reset_url = f"https://tuclinica.com/reset-password?token={reset_token}"
+        from app.core.config import get_settings
+
+        reset_url = f"{get_settings().PUBLIC_APP_URL}/reset-password?token={reset_token}"
         cn = clinic_name or self.from_name
         html = et.password_reset(cn, full_name, reset_url)
         self._send(to_email, "Restablecer contraseña", html)
@@ -246,7 +248,7 @@ class DevEmailService:
         print("--- END DEV EMAIL ---\n")
 
     @staticmethod
-    def send_consultation_confirmation(to_email: str, full_name: str, consultation):
+    def send_consultation_confirmation(to_email: str, full_name: str, consultation, clinic_name: str = ""):
         DevEmailService._print_dev(to_email, "Consulta confirmada", "")
         return {"success": True}
 
@@ -261,7 +263,7 @@ class DevEmailService:
         return {"success": True}
 
     @staticmethod
-    def send_reminder_24h(to_email: str, full_name: str, consultation):
+    def send_reminder_24h(to_email: str, full_name: str, consultation, clinic_name: str = ""):
         DevEmailService._print_dev(to_email, "Recordatorio 24h", "")
         return {"success": True}
 
@@ -278,7 +280,7 @@ class DevEmailService:
         DevEmailService._print_dev(to_email, "Portal de paciente", f"{clinic_name}: {url}")
 
     @staticmethod
-    def send_welcome_email(to_email: str, full_name: str):
+    def send_welcome_email(to_email: str, full_name: str, clinic_name: str = ""):
         DevEmailService._print_dev(to_email, "Bienvenido", "")
         return {"success": True}
 
