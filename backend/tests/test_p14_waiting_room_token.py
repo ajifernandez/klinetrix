@@ -102,3 +102,24 @@ def test_booking_response_and_emails_carry_waiting_room_link_not_jitsi(monkeypat
              jitsi_room_name="Telemed_9_abc", jitsi_room_url="https://meet.example/Telemed_9_abc")
     ).model_dump(mode="json")
     assert "jitsi_room_url" not in out and "jitsi_room_name" not in out
+
+
+def test_link_expires_when_consultation_ends_and_room_is_dropped(client, world):
+    from tests.test_clinic_ops import H
+
+    c = _setup(world)
+    t = waiting_room_token(c.id)
+    client.post(f"{P}/{c.id}/join?t={t}")
+    assert client.post(f"/api/v1/waiting-room/{c.id}/accept", headers=H(world["doc_a"])).status_code == 200
+    assert client.get(f"{P}/{c.id}?t={t}").json()["jitsi_room_url"]
+
+    from tests.test_clinic_ops import enable
+
+    enable(world["db"], world["a"], "video_consultation")
+    assert client.post(f"/api/v1/video/consultations/{c.id}/end-video", headers=H(world["doc_a"])).status_code == 200
+    world["db"].expire_all()
+    assert c.status == "completed" and c.jitsi_room_url is None and c.jitsi_room_name is None  # room dropped
+    for call in (client.get(f"{P}/{c.id}?t={t}"), client.post(f"{P}/{c.id}/join?t={t}"), client.post(f"{P}/{c.id}/leave?t={t}")):
+        assert call.status_code == 410
+    # wrong token still looks like any unknown link, not "ended"
+    assert client.get(f"{P}/{c.id}?t=bad").status_code == 404
