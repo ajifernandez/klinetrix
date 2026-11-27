@@ -113,6 +113,57 @@ def ensure_unique_indexes(engine) -> None:
             logging.getLogger(__name__).warning("Could not create unique index %s (duplicates?): %s", name, exc)
 
 
+# (table, column) holding clinical content that must be stored encrypted. Keep in sync with the EncryptedText/EncryptedJSON models.
+ENCRYPTED_CLINICAL_COLUMNS = [
+    ("clinical_records", "chief_complaint"), ("clinical_records", "background"), ("clinical_records", "assessment"),
+    ("clinical_records", "plan"), ("clinical_records", "allergies"), ("clinical_records", "medications"),
+    ("clinical_records", "custom_fields"),
+    ("consultations", "reason_for_visit"), ("consultations", "notes"),
+    ("prescriptions", "diagnosis"), ("prescriptions", "notes"),
+    ("prescription_items", "medication_name"), ("prescription_items", "dosage"), ("prescription_items", "frequency"),
+    ("prescription_items", "duration"), ("prescription_items", "route"), ("prescription_items", "instructions"),
+    ("clinical_documents", "body"), ("clinical_documents", "patient_signature"),
+]
+
+
+def encrypt_existing_clinical_data(engine, batch: int = 500) -> int:
+    """Widen bounded/JSON columns to TEXT (PostgreSQL) and encrypt every legacy plaintext value. Idempotent.
+
+    Rows already holding a Fernet token are skipped, so it is safe on every startup and after a partial run.
+    """
+    import logging
+
+    from app.core.encrypted_type import FERNET_PREFIX
+    from app.core.security import encrypt_data
+
+    log = logging.getLogger(__name__)
+    total = 0
+    for table, col in ENCRYPTED_CLINICAL_COLUMNS:
+        try:
+            with engine.begin() as conn:
+                if engine.dialect.name == "postgresql":
+                    dtype = conn.execute(text(
+                        "SELECT data_type FROM information_schema.columns WHERE table_name=:t AND column_name=:c"
+                    ), {"t": table, "c": col}).scalar()
+                    if dtype and dtype != "text":
+                        conn.execute(text(f"ALTER TABLE {table} ALTER COLUMN {col} TYPE TEXT USING {col}::text"))
+                while True:
+                    rows = conn.execute(text(
+                        f"SELECT id, {col} FROM {table} WHERE {col} IS NOT NULL AND {col} <> '' "
+                        f"AND {col} NOT LIKE :p LIMIT :n"
+                    ), {"p": FERNET_PREFIX + "%", "n": batch}).fetchall()
+                    if not rows:
+                        break
+                    for rid, val in rows:
+                        conn.execute(text(f"UPDATE {table} SET {col} = :v WHERE id = :i"), {"v": encrypt_data(val), "i": rid})
+                    total += len(rows)
+        except Exception as exc:  # noqa: BLE001  (table may not exist yet on a brand-new schema)
+            log.warning("Clinical encryption backfill skipped for %s.%s: %s", table, col, exc)
+    if total:
+        log.info("Encrypted %s legacy clinical values", total)
+    return total
+
+
 def ensure_columns(engine) -> None:
     if engine.dialect.name != "postgresql":
         return
