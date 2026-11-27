@@ -1,11 +1,11 @@
 import os
-import secrets
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 from sqlalchemy.orm import joinedload
 
+from app.services.video_rooms import new_room_name
 from app.services.patient_access import waiting_room_url
 from app.api.auth import get_current_user
 from app.core.permissions import clinic_has_addon, clinic_scoped, ensure_same_clinic, has_perm, require_perm
@@ -102,10 +102,9 @@ def public_clinic_info(clinic: str | None = None, db: Session = Depends(get_db))
 
 
 def _generate_jitsi_room(consultation_id: int) -> tuple[str, str]:
-    room_name = f"Telemed_{consultation_id}_{secrets.token_hex(4)}"
+    room_name = new_room_name(consultation_id)
     jitsi_domain = os.getenv("JITSI_DOMAIN", "meet.jit.si")
-    jitsi_room_url = f"https://{jitsi_domain}/{room_name}"
-    return room_name, jitsi_room_url
+    return room_name, f"https://{jitsi_domain}/{room_name}"
 
 
 @router.post("/public/book", response_model=PublicBookingResponse)
