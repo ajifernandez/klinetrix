@@ -19,7 +19,7 @@ export default function ContactPage() {
           Cuéntanos qué necesitas y te ayudaremos a valorar si Telemed encaja con tu forma de trabajar.
         </p>
 
-        <div className="mt-10 grid gap-5 sm:grid-cols-2">
+        <div className="mt-10 grid gap-5">
           <a
             href="mailto:soporte@telemed.es?subject=Consulta%20sobre%20Telemed"
             className="rounded-xl border border-surface-200 dark:border-surface-700 bg-white dark:bg-surface-800 p-6 hover:border-brand-300 transition-colors"
@@ -27,14 +27,6 @@ export default function ContactPage() {
             <h2 className="font-semibold text-surface-900 dark:text-white">Escríbenos</h2>
             <p className="mt-2 text-sm text-surface-600 dark:text-surface-300">soporte@telemed.es</p>
             <p className="mt-4 text-sm text-brand-600">Enviar un email →</p>
-          </a>
-          <a
-            href="tel:+34900000000"
-            className="rounded-xl border border-surface-200 dark:border-surface-700 bg-white dark:bg-surface-800 p-6 hover:border-brand-300 transition-colors"
-          >
-            <h2 className="font-semibold text-surface-900 dark:text-white">Llámanos</h2>
-            <p className="mt-2 text-sm text-surface-600 dark:text-surface-300">900 000 000</p>
-            <p className="mt-4 text-sm text-brand-600">Lunes a viernes, 9:00–18:00</p>
           </a>
         </div>
 
