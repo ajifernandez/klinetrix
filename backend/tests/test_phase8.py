@@ -111,7 +111,15 @@ def test_free_plan_has_hard_caps(client, free_plan, db_session, monkeypatch):
     assert client.patch(f"/api/v1/clinic/staff/{d1.id}", headers=h, json={"is_active": True}).status_code == 402
 
 
-def test_owner_upgrade_needs_card_and_deals_block_self_service(client, world, free_plan, db_session, fake_gw):
+def test_owner_upgrade_needs_card_and_deals_block_self_service(client, world, free_plan, db_session, fake_gw, monkeypatch):
+    from datetime import datetime as real_datetime
+
+    class FrozenDatetime(real_datetime):  # the prorated amount depends on the day of the month
+        @classmethod
+        def utcnow(cls):
+            return cls(2026, 11, 26, 12, 0, 0)
+
+    monkeypatch.setattr("app.services.billing.datetime", FrozenDatetime)
     world["a"].plan_id = free_plan.id
     world["a"].legal_name = "Clínica A S.L."
     world["a"].tax_id = "B12345678"
