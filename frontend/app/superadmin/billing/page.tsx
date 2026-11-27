@@ -6,6 +6,7 @@ import SidebarLayout from '@/components/ui/layout'
 import { Alert, Badge, Button, Card, EmptyState, Input, Modal, Spinner, StatCard, StatusBadge, Table, Td, Tr } from '@/components/ui/components'
 import { api, fmtDate, fmtDateTime, money, openFile } from '@/lib/api'
 import { useAction, useLoad } from '@/lib/hooks'
+import { confirmDialog } from '@/components/ui/confirm'
 
 export default function PlatformBillingPage() {
   const invoices = useLoad<any[]>('/billing/invoices')
@@ -73,7 +74,7 @@ export default function PlatformBillingPage() {
             empty={<EmptyState title="Sin facturas" description="Ejecuta la facturación del periodo." />}>
             {(invoices.data || []).map((i) => (
               <Tr key={i.id}>
-                <Td className="font-medium">{i.name || <span className="text-surface-400">Borrador</span>}{i.kind === 'credit_note' && <Badge className="ml-2" variant="info">Abono</Badge>}
+                <Td className="font-medium">{i.name || <span className="text-surface-500 dark:text-surface-400">Borrador</span>}{i.kind === 'credit_note' && <Badge className="ml-2" variant="info">Abono</Badge>}
                   {i.payment_attempts > 0 && <button className="block text-xs text-brand-600" onClick={() => showAttempts(i)}>{i.payment_attempts} intento(s)</button>}</Td>
                 <Td><Link href={`/superadmin/clinics/${i.clinic_id}`} className="text-brand-600 hover:underline">{names[i.clinic_id] || `#${i.clinic_id}`}</Link></Td>
                 <Td>{i.month}</Td>
@@ -87,7 +88,7 @@ export default function PlatformBillingPage() {
                     {i.number && <Button size="sm" variant="ghost" onClick={() => openFile(`/platform/invoices/${i.id}/pdf`)}>PDF</Button>}
                     {!i.number && <Button size="sm" variant="secondary" onClick={() => register(i)}>Registrar</Button>}
                     {i.number && i.status !== 'paid' && i.kind !== 'credit_note' && <Button size="sm" disabled={act.busy} onClick={() => charge(i)}>Cobrar</Button>}
-                    {i.status !== 'paid' && i.kind !== 'credit_note' && <Button size="sm" variant="ghost" onClick={() => confirm('¿Marcar como cobrada manualmente (fuera de Stripe)?') && paid(i.id)}>Marcar cobrada</Button>}
+                    {i.status !== 'paid' && i.kind !== 'credit_note' && <Button size="sm" variant="ghost" onClick={async () => (await confirmDialog('¿Marcar como cobrada manualmente (fuera de Stripe)?')) && paid(i.id)}>Marcar cobrada</Button>}
                     {['paid', 'sent', 'overdue', 'lost'].includes(i.status) && i.kind !== 'credit_note' && i.refunded < i.total_amount && <Button size="sm" variant="ghost" onClick={() => setCredit({ inv: i, amount: '', reason: '' })}>{i.status === 'paid' ? 'Abonar' : 'Descontar'}</Button>}
                   </div>
                 </Td>

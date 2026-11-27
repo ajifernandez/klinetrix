@@ -8,6 +8,7 @@ import { IconDollarSign, IconClock, IconCheck, IconPlus } from '@/components/ui/
 import { api, fmtDate, money } from '@/lib/api'
 import { useAction, useLoad } from '@/lib/hooks'
 import { can, useSession } from '@/lib/session'
+import { confirmDialog } from '@/components/ui/confirm'
 
 type Inv = { id: number; number: string; issue_date: string; patient_name: string | null; insurer_name: string | null; payer_type: string; total: number; status: string; consultation_id: number | null }
 type Line = { description: string; quantity: number; unit_price: number; tax_pct: number }
@@ -26,7 +27,7 @@ export default function InvoicesPage() {
 
   const reloadAll = () => { list.reload(); summary.reload() }
   const pay = (i: Inv, method: string) => act.run(async () => { await api(`/clinic/invoices/${i.id}/pay`, { method: 'POST', json: { method } }); reloadAll() })
-  const cancel = (i: Inv) => confirm(`¿Anular la factura ${i.number}?`) && act.run(async () => { await api(`/clinic/invoices/${i.id}/cancel`, { method: 'POST' }); reloadAll() })
+  const cancel = async (i: Inv) => (await confirmDialog(`¿Anular la factura ${i.number}?`)) && act.run(async () => { await api(`/clinic/invoices/${i.id}/cancel`, { method: 'POST' }); reloadAll() })
 
   return (
     <SidebarLayout title="Facturas" subtitle="Facturación a aseguradoras por consultas cubiertas"

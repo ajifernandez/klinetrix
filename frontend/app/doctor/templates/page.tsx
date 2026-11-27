@@ -19,6 +19,7 @@ import {
   IconCheck,
   IconX,
 } from '@/components/ui/icons'
+import { confirmDialog } from '@/components/ui/confirm'
 
 type ClinicalTemplate = {
   id: number
@@ -249,7 +250,7 @@ export default function DoctorTemplatesPage() {
   }
 
   const handleDelete = async (templateId: number, templateName: string) => {
-    if (!confirm(`¿Seguro que quieres eliminar la plantilla "${templateName}"?`)) return
+    if (!(await confirmDialog(`¿Seguro que quieres eliminar la plantilla "${templateName}"?`))) return
     const token = getToken()
     if (!token) {
       router.push('/login')
@@ -733,7 +734,7 @@ export default function DoctorTemplatesPage() {
                   <button
                     type="button"
                     onClick={() => handleEdit(t)}
-                    className="p-1.5 rounded-md text-surface-400 hover:text-brand-600 hover:bg-brand-50 transition-colors"
+                    className="p-1.5 rounded-md text-surface-500 dark:text-surface-400 hover:text-brand-600 hover:bg-brand-50 transition-colors"
                     title="Editar plantilla"
                   >
                     <IconCopy className="w-4 h-4" />
@@ -741,7 +742,7 @@ export default function DoctorTemplatesPage() {
                   <button
                     type="button"
                     onClick={() => handleDelete(t.id, t.name)}
-                    className="p-1.5 rounded-md text-surface-400 hover:text-danger-600 hover:bg-danger-50 transition-colors"
+                    className="p-1.5 rounded-md text-surface-500 dark:text-surface-400 hover:text-danger-600 hover:bg-danger-50 transition-colors"
                     title="Eliminar plantilla"
                   >
                     <IconTrash className="w-4 h-4" />

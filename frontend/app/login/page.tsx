@@ -77,7 +77,7 @@ export default function UnifiedLoginPage() {
               Telemedicina profesional
               <br />segura y eficiente
             </h2>
-            <p className="mt-4 text-surface-400 text-lg max-w-md">
+            <p className="mt-4 text-surface-500 dark:text-surface-400 text-lg max-w-md">
               Plataforma integral para clínicas y profesionales de la salud con cumplimiento RGPD.
             </p>
           </div>

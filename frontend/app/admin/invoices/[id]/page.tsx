@@ -131,7 +131,7 @@ export default function InvoiceDetailPage() {
           </div>
           {inv.notes && <p className="mt-6 text-sm text-surface-600">{inv.notes}</p>}
           {inv.status === 'paid' && <p className="mt-4 text-sm text-success-700">Cobrada el {fmtDate(inv.paid_at)} ({inv.payment_method})</p>}
-          <p className="mt-6 text-xs text-surface-400">Servicios sanitarios. Operación exenta de IVA según art. 20.Uno.3º LIVA cuando el IVA indicado es 0%.</p>
+          <p className="mt-6 text-xs text-surface-500 dark:text-surface-400">Servicios sanitarios. Operación exenta de IVA según art. 20.Uno.3º LIVA cuando el IVA indicado es 0%.</p>
         </Card>
       )}
     </SidebarLayout>

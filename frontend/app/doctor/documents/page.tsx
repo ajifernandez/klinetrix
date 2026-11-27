@@ -7,6 +7,7 @@ import { Alert, Badge, Button, Card, EmptyState, Field, Input, Modal, Select, Sp
 import { IconPlus } from '@/components/ui/icons'
 import { api, fmtDate, openFile } from '@/lib/api'
 import { useAction, useLoad } from '@/lib/hooks'
+import { confirmDialog } from '@/components/ui/confirm'
 
 const TYPES: [string, string][] = [['sick_leave', 'Parte de baja'], ['attendance', 'Certificado de asistencia'], ['report', 'Informe médico'], ['other', 'Otro documento']]
 
@@ -25,7 +26,7 @@ export default function DocumentsPage() {
     setEdit(null)
     tpls.reload()
   })
-  const del = (t: any) => confirm(`¿Borrar la plantilla «${t.name}»?`) && act.run(async () => { await api(`/documents/templates/${t.id}`, { method: 'DELETE' }); tpls.reload() })
+  const del = async (t: any) => (await confirmDialog(`¿Borrar la plantilla «${t.name}»?`)) && act.run(async () => { await api(`/documents/templates/${t.id}`, { method: 'DELETE' }); tpls.reload() })
 
   return (
     <SidebarLayout title="Documentos clínicos" subtitle="Partes de baja, certificados e informes con el logo de la clínica"

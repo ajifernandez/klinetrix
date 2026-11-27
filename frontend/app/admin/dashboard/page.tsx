@@ -112,7 +112,7 @@ export default function AdminDashboardPage() {
                   className="w-full bg-brand-500 rounded-t-md transition-all"
                   style={{ height: `${(m.completed / maxCompleted) * 100}%`, minHeight: m.completed > 0 ? '8px' : '2px' }}
                 />
-                <span className="text-xs text-surface-400">{m.month.slice(5)}</span>
+                <span className="text-xs text-surface-500 dark:text-surface-400">{m.month.slice(5)}</span>
               </div>
             ))}
           </div>
@@ -130,7 +130,7 @@ export default function AdminDashboardPage() {
                   href={l.href}
                   className="flex items-center gap-3 px-3 py-2 rounded-lg text-sm text-surface-700 hover:bg-surface-100"
                 >
-                  <l.icon className="w-4 h-4 text-surface-400" />
+                  <l.icon className="w-4 h-4 text-surface-500 dark:text-surface-400" />
                   {l.label}
                 </a>
               ))}

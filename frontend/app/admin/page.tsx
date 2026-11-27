@@ -31,7 +31,7 @@ export default function AdminHomePage() {
             {onboarding.data.steps.map((s: any) => (
               <li key={s.key} className="flex items-center gap-3 text-sm">
                 <span className={`w-5 h-5 rounded-full flex items-center justify-center text-xs ${s.done ? 'bg-success-500 text-white' : 'border-2 border-surface-300'}`}>{s.done ? '✓' : ''}</span>
-                {s.done ? <span className="text-surface-400 line-through">{s.label}</span> : <Link href={s.href} className="text-brand-700 hover:underline">{s.label}</Link>}
+                {s.done ? <span className="text-surface-500 dark:text-surface-400 line-through">{s.label}</span> : <Link href={s.href} className="text-brand-700 hover:underline">{s.label}</Link>}
               </li>
             ))}
           </ul>
@@ -65,7 +65,7 @@ export default function AdminHomePage() {
           <h2 className="text-base font-semibold text-surface-900 mb-3">Accesos rápidos</h2>
           <div className="grid grid-cols-1 gap-1">
             {links.map((l) => (
-              <Link key={l.href} href={l.href} className="flex items-center gap-3 px-3 py-2 rounded-lg text-sm text-surface-700 hover:bg-surface-100"><l.icon className="w-4 h-4 text-surface-400" />{l.label}</Link>
+              <Link key={l.href} href={l.href} className="flex items-center gap-3 px-3 py-2 rounded-lg text-sm text-surface-700 hover:bg-surface-100"><l.icon className="w-4 h-4 text-surface-500 dark:text-surface-400" />{l.label}</Link>
             ))}
           </div>
         </Card>

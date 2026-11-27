@@ -701,7 +701,7 @@ export default function DoctorPatientDetailPage() {
           {/* Search & New Note */}
           <div className="flex flex-col md:flex-row gap-3">
             <div className="flex-1 relative">
-              <IconSearch className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-surface-400" />
+              <IconSearch className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-surface-500 dark:text-surface-400" />
               <Input
                 placeholder="Buscar en notas clínicas..."
                 value={q}
@@ -730,7 +730,7 @@ export default function DoctorPatientDetailPage() {
             <Card className="border-brand-200 bg-brand-50/30">
               <div className="flex items-center justify-between mb-4">
                 <h3 className="text-base font-semibold text-surface-900">{amending ? `Corrección de la nota #${amending.id}` : 'Nueva nota clínica'}</h3>
-                <button onClick={() => { setShowNewNote(false); setAmending(null) }} className="text-surface-400 hover:text-surface-600">
+                <button onClick={() => { setShowNewNote(false); setAmending(null) }} className="text-surface-500 dark:text-surface-400 hover:text-surface-600">
                   <IconX className="w-5 h-5" />
                 </button>
               </div>
@@ -866,8 +866,8 @@ export default function DoctorPatientDetailPage() {
                         <Badge variant="info">Nota #{record.id}</Badge>
                         {record.amends_id && <Badge variant="warning">Corrige la nota #{record.amends_id}</Badge>}
                         {record.amended_by && record.amended_by.length > 0 && <Badge variant="neutral">Corregida en #{record.amended_by.join(', #')}</Badge>}
-                        <span className="text-xs text-surface-400">{formatDateTime(record.created_at)}</span>
-                        <span className="text-xs text-surface-400">· {getTimeAgo(record.created_at)}</span>
+                        <span className="text-xs text-surface-500 dark:text-surface-400">{formatDateTime(record.created_at)}</span>
+                        <span className="text-xs text-surface-500 dark:text-surface-400">· {getTimeAgo(record.created_at)}</span>
                       </div>
                       <h4 className="font-medium text-surface-900">
                         {record.chief_complaint || 'Sin motivo'}

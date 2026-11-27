@@ -185,7 +185,7 @@ export default function DoctorPatientsPage() {
       <Card className="mb-6">
         <div className="mb-4">
           <h2 className="text-base font-semibold text-surface-900 flex items-center gap-2">
-            <IconSearch className="w-5 h-5 text-surface-400" />
+            <IconSearch className="w-5 h-5 text-surface-500 dark:text-surface-400" />
             Buscar Pacientes
           </h2>
           <p className="text-sm text-surface-500 mt-1">
@@ -243,17 +243,17 @@ export default function DoctorPatientsPage() {
                         </div>
                         <div>
                           <div className="text-sm font-medium text-surface-900">{p.full_name || '—'}</div>
-                          <div className="text-xs text-surface-400">ID: {p.id}</div>
+                          <div className="text-xs text-surface-500 dark:text-surface-400">ID: {p.id}</div>
                         </div>
                       </div>
                     </td>
                     <td className="px-6 py-4">
                       <div className="flex flex-col gap-1">
                         <div className="flex items-center gap-1.5 text-sm text-surface-600">
-                          <IconMail className="w-3.5 h-3.5 text-surface-400" />
+                          <IconMail className="w-3.5 h-3.5 text-surface-500 dark:text-surface-400" />
                           {p.email}
                         </div>
-                        <div className="flex items-center gap-1.5 text-xs text-surface-400">
+                        <div className="flex items-center gap-1.5 text-xs text-surface-500 dark:text-surface-400">
                           <IconPhone className="w-3 h-3" />
                           {p.phone || '—'}
                         </div>
@@ -267,17 +267,17 @@ export default function DoctorPatientsPage() {
                         <div className="text-xs text-surface-600">
                           <div className="font-medium text-surface-700">{p.latest_record.chief_complaint || '—'}</div>
                           {p.latest_record.background && (
-                            <div className="text-surface-400 truncate">{p.latest_record.background}</div>
+                            <div className="text-surface-500 dark:text-surface-400 truncate">{p.latest_record.background}</div>
                           )}
                           {p.latest_record.plan && (
                             <div className="mt-1 text-surface-500">{p.latest_record.plan}</div>
                           )}
-                          <div className="text-surface-400 mt-1">
+                          <div className="text-surface-500 dark:text-surface-400 mt-1">
                             {p.latest_record_date ? new Date(p.latest_record_date).toLocaleDateString('es-ES') : ''}
                           </div>
                         </div>
                       ) : (
-                        <span className="text-xs text-surface-400">Sin historia</span>
+                        <span className="text-xs text-surface-500 dark:text-surface-400">Sin historia</span>
                       )}
                     </td>
                     <td className="px-6 py-4">
