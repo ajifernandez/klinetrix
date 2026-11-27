@@ -1,5 +1,7 @@
 /// <reference types="cypress" />
 
+export {}
+
 // Self-contained: the API is stubbed with cy.intercept.
 const visit = (url: string) => cy.visit(url, { onBeforeLoad: (w) => w.localStorage.clear() })
 

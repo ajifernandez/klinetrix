@@ -1,5 +1,7 @@
 /// <reference types="cypress" />
 
+export {}
+
 // Stubbed API: the real guard is the backend (ENV=development + typed phrase), tested in pytest.
 const visit = (enabled: boolean) => {
   cy.intercept('GET', '**/auth/me', { body: { id: 1, email: 'sa@example.com', is_superuser: true, role: 'superadmin' } })

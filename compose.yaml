@@ -39,6 +39,7 @@ services:
       - SMTP_PASSWORD=${SMTP_PASSWORD:-}
       - JITSI_DOMAIN=${JITSI_DOMAIN}
       - JITSI_HEALTH_URL=${JITSI_HEALTH_URL:-http://jitsi-web/}
+      - ENV=${ENV:-production}
       - AUTO_CREATE_TABLES=1
       - SEED_DEMO_DATA=1
       - DEFAULT_DOCTOR_EMAIL=${DEFAULT_DOCTOR_EMAIL}
