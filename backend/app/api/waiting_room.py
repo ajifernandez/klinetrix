@@ -14,6 +14,7 @@ from app.services.patient_access import verify_waiting_room_token
 from app.services.redis_store import store
 
 router = APIRouter()
+_ENDED = (ConsultationStatus.COMPLETED, ConsultationStatus.CANCELLED, ConsultationStatus.NO_SHOW)
 public_router = APIRouter()  # no login: authorised by the link token, add-on checked per clinic
 
 
@@ -34,6 +35,9 @@ def _patient_consultation(consultation_id: int, t: str | None, request: Request,
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not found")
     if not clinic_has_addon(db, consultation.clinic_id, "waiting_room"):
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not found")
+    # The link expires when the consultation ends (completed/cancelled/no-show), however it was closed.
+    if consultation.status in _ENDED:
+        raise HTTPException(status.HTTP_410_GONE, detail="This consultation has ended; the link has expired")
     return consultation
 
 

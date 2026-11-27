@@ -1,6 +1,6 @@
 'use client'
 
-import { Suspense, useEffect, useState } from 'react'
+import { Suspense, useEffect, useRef, useState } from 'react'
 import { useSearchParams, useRouter } from 'next/navigation'
 
 import { getApiBase } from '@/lib/api'
@@ -25,7 +25,10 @@ function WaitingRoomContent() {
   const q = `?t=${encodeURIComponent(linkToken || '')}`
   const base = `${API_BASE}/waiting-room/public/${consultationId}`
 
+  const stopped = useRef(false)  // expired/invalid link: stop polling
+
   const checkStatus = async () => {
+    if (stopped.current) return
     if (!consultationId || !linkToken) {
       setStatus('error')
       setMessage('No hemos podido identificarte. Abre la sala de espera desde el enlace del email de tu cita.')
@@ -35,7 +38,11 @@ function WaitingRoomContent() {
       const res = await fetch(`${base}${q}`)
       if (!res.ok) {
         // 401/403/404: retrying will not help, tell the user instead of spinning forever
-        if (res.status === 401 || res.status === 403 || res.status === 404) {
+        if (res.status === 410 || res.status === 404) stopped.current = true
+        if (res.status === 410) {
+          setStatus('error')
+          setMessage('Esta consulta ha finalizado y el enlace ha caducado.')
+        } else if (res.status === 401 || res.status === 403 || res.status === 404) {
           setStatus('error')
           setMessage('Este enlace no es válido. Abre la sala desde el email de tu cita.')
         } else {
