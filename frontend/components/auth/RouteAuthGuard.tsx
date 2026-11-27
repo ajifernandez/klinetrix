@@ -9,6 +9,8 @@ const PUBLIC_PATHS = new Set([
   '/contact',
   '/login',
   '/signup',
+  '/forgot-password',
+  '/reset-password',
   '/status',
   '/privacidad',
   '/terminos',

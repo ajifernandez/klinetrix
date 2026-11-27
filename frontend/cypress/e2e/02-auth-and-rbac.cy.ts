@@ -44,7 +44,7 @@ describe('02 · Autenticación, cuentas demo y RBAC', () => {
       failOnStatusCode: false,
     }).then((response) => {
       expect(response.status).to.equal(200)
-      expect(response.body.message).to.contain('If email exists')
+      expect(response.body.message).to.contain('If the email exists')
     })
     cy.visit('/login')
     cy.contains(/recuperar contraseña|restablecer contraseña/i).should('not.exist')

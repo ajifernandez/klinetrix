@@ -200,7 +200,7 @@ def public_book_consultation(payload: PublicBookingCreate, request: Request, db:
     patient_email_sent = False
     try:
         if hasattr(email_service, "send_consultation_confirmation"):
-            email_service.send_consultation_confirmation(patient.email, patient.full_name, consultation)
+            email_service.send_consultation_confirmation(patient.email, patient.full_name, consultation, clinic_name=membership.clinic.name if membership.clinic else "")
             patient_email_sent = True
     except Exception as exc:  # noqa: BLE001
         print(f"Patient booking email failed for consultation {consultation.id}: {exc}")

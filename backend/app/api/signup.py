@@ -1,4 +1,5 @@
 """Self-service sign-up on the FREE plan: a prospect creates a clinic + owner and lands inside with demo data."""
+import logging
 import os
 import re
 import secrets
@@ -156,6 +157,12 @@ def signup(body: SignupIn, request: Request, db: Session = Depends(get_db)):
     workstation_session = reserve_workstation_session(db, context_user, request.headers.get("x-workstation-id"))
     db.commit()
     log_change(db, clinic.id, owner, "clinic_created", f"Alta autoservicio · trial {TRIAL_DAYS} días · plan {professional.name}")
+    try:  # the clinic is already created: a mail failure must not fail the signup
+        from app.services.email import get_email_service
+
+        get_email_service().send_welcome_email(owner.email, owner.full_name, clinic.name)
+    except Exception:  # noqa: BLE001
+        logging.getLogger(__name__).warning("Welcome email failed for clinic %s", clinic.id, exc_info=True)
     token_data = {"sub": str(owner.id)}
     if membership:
         token_data.update({"membership_id": membership.id, "clinic_id": clinic.id})
@@ -174,7 +181,7 @@ def public_clinic_page(slug: str, db: Session = Depends(get_db)):
     from app.core.permissions import clinic_has_addon
 
     c = db.query(Clinic).filter(Clinic.slug == slug, Clinic.is_active.is_(True), Clinic.status != "suspended").first()
-    if not c or (c.plan and c.plan.is_free and False):
+    if not c:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not found")
     services = db.query(ClinicService).filter(ClinicService.clinic_id == c.id, ClinicService.is_active.is_(True)).order_by(ClinicService.name).all()
     team = (
@@ -194,6 +201,6 @@ def public_clinic_page(slug: str, db: Session = Depends(get_db)):
         "hours": f"{c.agenda_start_hour or 8}:00 – {c.agenda_end_hour or 21}:00",
         "services": [{"name": s.name, "price": float(s.price), "duration": s.duration_minutes,
                       "first_visit_discount_pct": float(s.first_visit_discount_pct or 0)} for s in services],
-        "team": [{"name": u.full_name, "specialty": u.specialty} for u in team if not u.email.endswith("@demo.invalid") or True],
+        "team": [{"name": u.full_name, "specialty": u.specialty} for u in team],
         "booking": clinic_has_addon(db, c.id, "online_booking"), "portal": clinic_has_addon(db, c.id, "patient_portal"), "slug": c.slug,
     }
