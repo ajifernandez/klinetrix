@@ -1,5 +1,7 @@
 # Propuestas de Mejora — Telemed
 
+> ⚠️ **Documento histórico (19/11/2026).** Varias propuestas ya están implementadas (multi-tenencia por clínica, RGPD/borrado/exportación, portal, WhatsApp, planes y add-ons) y la descripción de "mono-tenante" ya no es cierta. Para el estado actual ver `docs/SYSTEM_OVERVIEW.md` y `docs/LEGAL_RGPD.md`.
+
 > Fecha: 2026-11-19
 > Stack: FastAPI + Next.js 14 + PostgreSQL + Jitsi Meet + Stripe + SendGrid
 > Estado: Plataforma completa con ~3000 LOC backend + 25 páginas frontend

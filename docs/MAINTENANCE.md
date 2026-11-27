@@ -68,7 +68,7 @@ make deploy
    ```
 4. Reiniciar backend:
    ```bash
-   docker-compose -f infra/docker-compose.yml restart backend
+   docker compose -f compose.yaml restart backend
    ```
 
 ### Rotar Claves de Email
@@ -103,7 +103,7 @@ make deploy
 
 ### Configuración
 
-Redis es **opcional** pero recomendado para producción con múltiples réplicas del backend.
+Redis es **opcional** y **`compose.yaml` no incluye ningún servicio Redis**: sin `REDIS_URL` los contadores viven en la memoria de cada proceso (se pierden al reiniciar y no se comparten entre réplicas). Para usarlo, levanta tu propio Redis y apunta `REDIS_URL` a él.
 
 ```bash
 # En .env
@@ -124,8 +124,8 @@ Sin Redis configurado, el sistema cae automáticamente a memoria del proceso —
 ### Verificar Redis
 
 ```bash
-# Conectar a Redis
-docker exec -it redis redis-cli
+# Conectar a tu Redis (el contenedor no viene en compose.yaml; ajusta el nombre)
+docker exec -it <tu-contenedor-redis> redis-cli
 
 # Ver keys de Telemed
 KEYS telemed:*
@@ -145,13 +145,13 @@ GET telemed:login_fail:192.168.1.100
 cd docker-jitsi-meet
 
 # Descargar últimas imágenes
-docker-compose pull
+docker compose -f compose.yaml pull
 
 # Reiniciar con nuevas imágenes (sin downtime si se hace correctamente)
-docker-compose up -d
+docker compose -f compose.yaml up -d
 
 # Verificar que todos los contenedores funcionan
-docker-compose ps
+docker compose -f compose.yaml ps
 ```
 
 **Repositorio:** https://github.com/jitsi/docker-jitsi-meet
@@ -192,17 +192,13 @@ docker system prune -a
 
 ### Renovación de Certificados SSL
 
-Certbot renueva automáticamente los certificados. Verificar:
-
-```bash
-docker exec telemed_nginx certbot renew --dry-run
-```
+El Nginx incluido (`infra/nginx/conf.d/default.conf`) **solo escucha en el puerto 80 y no gestiona certificados**. TLS se termina en un proxy/balanceador delante (o añadiendo certificados al Nginx); la renovación depende de esa capa, no de este repositorio. Comprueba la caducidad allí.
 
 ---
 
 ## Status Page
 
-La status page pública (`/status`) muestra el estado de 6 servicios en tiempo real.
+La status page pública (`/status`) muestra el estado de 6 servicios. Base de datos: `SELECT 1` real. Email: según el proveedor seleccionado y sus credenciales. Jitsi: GET real a `JITSI_HEALTH_URL` si está definida (en `compose.yaml` apunta a `http://jitsi-web/`); sin ella solo comprueba que exista `JITSI_DOMAIN`. Stripe: solo que la clave empiece por `sk_`. El uptime de 30 días cuenta únicamente incidencias creadas a mano.
 
 ### Gestionar Incidencias
 
@@ -219,14 +215,17 @@ Desde `/superadmin/status`:
 ### Verificar Servicios
 
 ```bash
-# Health check del backend
-curl http://localhost:8080/api/health
+# Health check del backend (503 si la BD no responde; es el healthcheck de Docker)
+curl -i http://localhost:8080/api/health
 
-# Health check del frontend
-curl http://localhost:8080/app
+# Estado detallado por servicio
+curl http://localhost:8080/api/v1/monitoring/status
 
-# Estado de Jitsi
-curl https://meet.yourdomain.com/http-bind
+# Frontend
+curl -I http://localhost:8080/
+
+# Jitsi (puerto publicado JITSI_WEB_PORT, 8888 por defecto)
+curl -I http://localhost:8888/
 ```
 
 ---
@@ -286,17 +285,17 @@ SELECT priority, COUNT(*) FROM support_tickets GROUP BY priority;
 ### Frontend No Compila
 
 1. Limpiar cache de Next.js: `rm -rf frontend/.next`
-2. Reconstruir: `docker-compose -f infra/docker-compose.yml up --build frontend`
+2. Reconstruir: `docker compose -f compose.yaml up --build frontend`
 
 ### Problemas de Conexión a la Base de Datos
 
 1. Verificar que PostgreSQL esté corriendo: `docker ps | grep telemed_db`
 2. Comprobar connection string en `.env`.
-3. Reiniciar base de datos: `docker-compose -f infra/docker-compose.yml restart db`
+3. Reiniciar base de datos: `docker compose -f compose.yaml restart db`
 
 ### Redis No Responde
 
-1. Verificar que Redis esté corriendo: `docker ps | grep redis`
+1. Redis es opcional y no viene en `compose.yaml`; si lo usas, comprueba tu contenedor: `docker ps | grep redis`
 2. Comprobar `REDIS_URL` en `.env`.
 3. El sistema cae a memoria automáticamente — no es un fallo crítico.
 
@@ -306,6 +305,47 @@ SELECT priority, COUNT(*) FROM support_tickets GROUP BY priority;
 2. Comprobar que la URL del webhook esté registrada en Stripe Dashboard.
 3. Usar "Send test helper" en Stripe Dashboard para probar.
 4. Verificar logs del backend: `docker logs telemed_backend | grep stripe`
+
+---
+
+## Runbooks por síntoma
+
+Cada respuesta del backend lleva la cabecera `X-Request-ID` (se respeta la que envíe el cliente/proxy). Los errores 5xx se registran en el log del backend con ese id: pide el valor al usuario (pestaña Red del navegador) y busca con `docker logs telemed_backend | grep <id>`.
+
+### "No puedo iniciar sesión"
+
+- **429 «Demasiados intentos»**: 10 fallos/hora por IP. Espera, o reinicia el backend (sin Redis el contador está en memoria). Si todos los usuarios de una clínica quedan bloqueados a la vez, comprueba que uvicorn recibe la IP real (`--proxy-headers`).
+- **409 `WORKSTATION_LIMIT`**: todos los puestos contratados están en uso; cerrar una sesión o esperar a que caduque (lease por inactividad). Los puestos se configuran en la ficha comercial de la clínica.
+- **400 «Inactive user»** / membresía inactiva: reactivar al usuario en Personal.
+- **Credenciales olvidadas**: «Olvidé mi contraseña». Si no llega el email, ver «No llegan emails».
+
+### "No llegan emails"
+
+1. `curl http://localhost:8080/api/v1/monitoring/status` → servicio Email. `degraded` = `get_email_service()` caería a modo dev.
+2. Revisa `EMAIL_PROVIDER` y las credenciales de ese proveedor (`POSTMARK_SERVER_TOKEN`; `SMTP_USER`+`SMTP_PASSWORD`; `SENDGRID_API_KEY`) en la configuración de Dockge **y** que `compose.yaml` las pasa al backend.
+3. En modo dev el email no sale: lo ve un superadmin en `/admin/pending-emails`. No usar con datos reales.
+4. Un fallo de envío en reservas no impide la cita; la pantalla avisa «no hemos podido enviarte el email».
+
+### "La videollamada no conecta / vídeo en negro"
+
+1. `docker ps`: `telemed_jitsi_web`, `telemed_prosody`, `telemed_jicofo`, `telemed_jvb` en marcha. `docker logs telemed_jicofo | grep -i "health-check"` indica un JVB caído.
+2. UDP **10000** abierto hasta el servidor (el vídeo va por JVB, no por HTTP).
+3. Usuarios tras NAT/4G: configurar `JVB_ADVERTISE_IPS` / `DOCKER_HOST_ADDRESS` con la IP pública y valorar un servidor TURN propio (por defecto solo STUN público).
+4. `PUBLIC_URL` de `jitsi-web` y `JITSI_DOMAIN` deben ser el host real accesible por los usuarios (no `localhost`). El navegador carga `https://<JITSI_DOMAIN>/external_api.js`: si falla, la página muestra «No se pudo cargar la videoconsulta».
+5. Enlace con `/video-room` sin `?room=`: «Falta el identificador de la sala»; abrir desde la cita.
+
+### "Los pagos no se registran"
+
+1. `STRIPE_SECRET_KEY` y `STRIPE_WEBHOOK_SECRET` presentes en el backend; endpoint del webhook registrado en el Dashboard de Stripe (`/api/v1/payments/webhook` para pagos de pacientes; `/api/v1/webhooks/stripe-saas` para la facturación SaaS).
+2. Eventos fallidos en Stripe → Reintentar. La facturación SaaS solo marca un evento como procesado tras tener éxito, así que los reintentos se reprocesan.
+3. Cobros automáticos fallidos: la clínica debe volver a guardar la tarjeta (el id guardado debe ser un `pm_…`, no un `seti_…`).
+
+### "WhatsApp no envía / pide QR de nuevo"
+
+1. Modo integrado: estado en `/api/v1/addons/whatsapp/*`; contenedor `whatsapp-reminder` y volúmenes `whatsapp_clinic_sessions` / `whatsapp_data` (la sesión vive ahí; borrar el volumen obliga a re-emparejar).
+2. `docker logs` del contenedor `whatsapp-reminder`; `WHATSAPP_API_KEY` debe coincidir entre backend y servicio.
+3. La integración usa WhatsApp Web (no oficial): WhatsApp puede cerrar la sesión o bloquear el número. El modo standalone (`docs/WHATSAPP_REMINDER.md`) es distinto y solo debe exponerse en loopback.
+4. Los trabajos `failed` de la cola no avisan; revisar el panel de WhatsApp de la clínica.
 
 ---
 
@@ -330,7 +370,7 @@ docker exec telemed_backend env | grep -E "(STRIPE|EMAIL|JITSI|REDIS)"
 docker exec -it telemed_db psql -U telemed_user telemed_db
 
 # Verificar conexión a Redis
-docker exec -it redis redis-cli PING
+docker exec -it <tu-contenedor-redis> redis-cli PING
 
 # Limpiar contenedores detenidos
 docker container prune

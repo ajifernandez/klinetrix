@@ -38,3 +38,10 @@ def test_status_jitsi_reports_unreachable(client, monkeypatch):
     monkeypatch.setenv("JITSI_HEALTH_URL", "http://127.0.0.1:9/")  # nothing listens
     monkeypatch.setattr("app.api.monitoring._REACH_CACHE", {})
     assert _service(client, "Video (Jitsi)")["status"] == "error"
+
+
+def test_request_id_header_is_generated_and_echoed(client):
+    r = client.get("/api/v1/version")
+    assert len(r.headers["x-request-id"]) == 12
+    r = client.get("/api/v1/version", headers={"X-Request-ID": "abc-123"})
+    assert r.headers["x-request-id"] == "abc-123"
