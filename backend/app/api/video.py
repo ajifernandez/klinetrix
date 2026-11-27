@@ -1,10 +1,10 @@
 import os
-import secrets
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
+from app.services.video_rooms import new_room_name
 from app.api.auth import get_current_user
 from app.core.permissions import clinic_scoped, ensure_same_clinic, has_perm, require_perm
 from app.db.session import get_db
@@ -39,7 +39,7 @@ def start_video_consultation(
         )
 
     # Generate Jitsi room details
-    room_name = f"Telemed_{consultation.id}_{secrets.token_hex(4)}"
+    room_name = new_room_name(consultation.id)
     jitsi_domain = os.getenv("JITSI_DOMAIN", "meet.jit.si")
     jitsi_room_url = f"https://{jitsi_domain}/{room_name}"
 
