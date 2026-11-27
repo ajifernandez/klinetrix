@@ -273,7 +273,7 @@ export default function ClinicDetailPage() {
             {/* Info General */}
             <Card className="mb-6">
                 <div className="flex items-center gap-2 mb-4">
-                    <IconBuilding className="w-5 h-5 text-surface-400" />
+                    <IconBuilding className="w-5 h-5 text-surface-500 dark:text-surface-400" />
                     <h2 className="text-base font-semibold text-surface-900">Información General</h2>
                 </div>
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
@@ -323,7 +323,7 @@ export default function ClinicDetailPage() {
             {/* Estado de configuración */}
             <Card className="mb-6">
                 <div className="flex items-center gap-2 mb-4">
-                    <IconSettings className="w-5 h-5 text-surface-400" />
+                    <IconSettings className="w-5 h-5 text-surface-500 dark:text-surface-400" />
                     <h2 className="text-base font-semibold text-surface-900">Estado de configuración</h2>
                 </div>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -335,7 +335,7 @@ export default function ClinicDetailPage() {
                         )}
                         <div className="min-w-0">
                             <div className="flex items-center gap-2">
-                                <IconCreditCard className="w-4 h-4 text-surface-400 flex-shrink-0" />
+                                <IconCreditCard className="w-4 h-4 text-surface-500 dark:text-surface-400 flex-shrink-0" />
                                 <span className="text-sm font-medium text-surface-700">Tarjeta de pago</span>
                             </div>
                             <div className="text-xs text-surface-500 truncate">
@@ -351,7 +351,7 @@ export default function ClinicDetailPage() {
                         )}
                         <div className="min-w-0">
                             <div className="flex items-center gap-2">
-                                <IconMail className="w-4 h-4 text-surface-400 flex-shrink-0" />
+                                <IconMail className="w-4 h-4 text-surface-500 dark:text-surface-400 flex-shrink-0" />
                                 <span className="text-sm font-medium text-surface-700">Email de contacto</span>
                             </div>
                             <div className="text-xs text-surface-500 truncate">
@@ -367,7 +367,7 @@ export default function ClinicDetailPage() {
                         )}
                         <div className="min-w-0">
                             <div className="flex items-center gap-2">
-                                <IconMail className="w-4 h-4 text-surface-400 flex-shrink-0" />
+                                <IconMail className="w-4 h-4 text-surface-500 dark:text-surface-400 flex-shrink-0" />
                                 <span className="text-sm font-medium text-surface-700">Envío de facturas por email</span>
                             </div>
                             <div className="text-xs text-surface-500">
@@ -379,7 +379,7 @@ export default function ClinicDetailPage() {
                         <IconCheck className="w-5 h-5 text-success-600 flex-shrink-0" />
                         <div className="min-w-0">
                             <div className="flex items-center gap-2">
-                                <IconSettings className="w-4 h-4 text-surface-400 flex-shrink-0" />
+                                <IconSettings className="w-4 h-4 text-surface-500 dark:text-surface-400 flex-shrink-0" />
                                 <span className="text-sm font-medium text-surface-700">Add-ons activos</span>
                             </div>
                             <div className="flex gap-1 mt-1 flex-wrap">
@@ -399,7 +399,7 @@ export default function ClinicDetailPage() {
             {/* Uso */}
             <Card className="mb-6">
                 <div className="flex items-center gap-2 mb-4">
-                    <IconActivity className="w-5 h-5 text-surface-400" />
+                    <IconActivity className="w-5 h-5 text-surface-500 dark:text-surface-400" />
                     <h2 className="text-base font-semibold text-surface-900">Uso del mes</h2>
                 </div>
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">

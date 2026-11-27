@@ -8,6 +8,7 @@ import { api, fmtDate, openFile } from '@/lib/api'
 import { useAction, useLoad } from '@/lib/hooks'
 import { NewPrescription } from '@/components/patient/NewPrescription'
 import { can, useSession } from '@/lib/session'
+import { confirmDialog } from '@/components/ui/confirm'
 
 export default function PrescriptionsPage() {
   const { session } = useSession()
@@ -17,7 +18,7 @@ export default function PrescriptionsPage() {
   const act = useAction()
   const rows = (list.data || []).filter((p) => `${p.patient_name} ${p.items.map((i: any) => i.medication_name).join(' ')}`.toLowerCase().includes(q.toLowerCase()))
 
-  const cancel = (p: any) => confirm('¿Anular esta receta?') && act.run(async () => { await api(`/prescriptions/${p.id}/cancel`, { method: 'POST' }); list.reload() })
+  const cancel = async (p: any) => (await confirmDialog('¿Anular esta receta?')) && act.run(async () => { await api(`/prescriptions/${p.id}/cancel`, { method: 'POST' }); list.reload() })
 
   return (
     <SidebarLayout title="Recetas" subtitle={session?.role === 'specialist' ? 'Tus recetas electrónicas' : 'Recetas de la clínica'}

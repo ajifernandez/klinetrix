@@ -85,12 +85,21 @@ describe('09 · Sala de espera del paciente', () => {
     cy.location('search').should('contain', 'room=Telemed_5_abcd').and('contain', 'domain=meet.example')
   })
 
-  it('salir pide confirmación y la respeta', () => {
+  it('salir abre un diálogo accesible: Escape/Cancelar conservan el turno, Confirmar sale', () => {
     patientApi({ body: { status: 'waiting', position_in_queue: 1, waited_seconds: 0, estimated_wait_minutes: 1 } })
     cy.intercept('POST', '**/waiting-room/5/leave', { body: {} }).as('leave')
     visitWaiting()
-    cy.on('window:confirm', () => false)
     cy.contains('button', 'Salir de la Sala de Espera').click()
+    cy.get('[role=dialog]').should('be.visible').and('have.attr', 'aria-labelledby')
+    cy.focused().should('exist').closest('[role=dialog]').should('exist')  // focus moved into the dialog
+    cy.get('body').type('{esc}')
+    cy.get('[role=dialog]').should('not.exist')
+    cy.contains('button', 'Salir de la Sala de Espera').click()
+    cy.contains('[role=dialog] button', 'Cancelar').click()
     cy.get('@leave.all').should('have.length', 0)
+    cy.contains('button', 'Salir de la Sala de Espera').click()
+    cy.contains('[role=dialog] button', 'Confirmar').click()
+    cy.wait('@leave')
+    cy.location('pathname').should('eq', '/')
   })
 })

@@ -277,7 +277,7 @@ export default function SpecialtyProfilesPage() {
                   <div className="flex items-start justify-between mb-3">
                     <div className="flex items-center gap-2">
                       <div className="w-10 h-10 rounded-lg bg-surface-100 flex items-center justify-center">
-                        <IconStethoscope className="w-5 h-5 text-surface-400" />
+                        <IconStethoscope className="w-5 h-5 text-surface-500 dark:text-surface-400" />
                       </div>
                       <div>
                         <h3 className="font-semibold text-surface-700">{specialty}</h3>
@@ -551,7 +551,7 @@ function ProfileEditor({ profile, onSave, onClose }: {
                   </button>
                 </div>
                 {layout.note_fields.length === 0 && (
-                  <div className="text-xs text-surface-400 italic">Ningún campo seleccionado</div>
+                  <div className="text-xs text-surface-500 dark:text-surface-400 italic">Ningún campo seleccionado</div>
                 )}
                 {layout.note_fields.map((fieldConfig, index) => {
                   const option = NOTE_FIELD_OPTIONS.find(o => o.field === fieldConfig.field)
@@ -573,7 +573,7 @@ function ProfileEditor({ profile, onSave, onClose }: {
                       }`}
                     >
                       <div className="flex items-center gap-3">
-                        <div className="text-surface-400 cursor-grab select-none">
+                        <div className="text-surface-500 dark:text-surface-400 cursor-grab select-none">
                           <svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor">
                             <circle cx="5" cy="2" r="1.5"/><circle cx="9" cy="2" r="1.5"/>
                             <circle cx="5" cy="7" r="1.5"/><circle cx="9" cy="7" r="1.5"/>
@@ -704,7 +704,7 @@ function ProfileEditor({ profile, onSave, onClose }: {
                   </div>
                 ))}
                 {NOTE_FIELD_OPTIONS.filter(o => !layout.note_fields.some(f => f.field === o.field)).length === 0 && (
-                  <div className="text-xs text-surface-400 italic">Todos los campos estándar están activos</div>
+                  <div className="text-xs text-surface-500 dark:text-surface-400 italic">Todos los campos estándar están activos</div>
                 )}
               </div>
             </div>
@@ -721,7 +721,7 @@ function ProfileEditor({ profile, onSave, onClose }: {
               <div className="space-y-1">
                 <div className="text-xs font-medium text-surface-700 mb-1">Secciones activas (arrastra para reordenar)</div>
                 {layout.summary_sections.length === 0 && (
-                  <div className="text-xs text-surface-400 italic">Ninguna sección seleccionada</div>
+                  <div className="text-xs text-surface-500 dark:text-surface-400 italic">Ninguna sección seleccionada</div>
                 )}
                 {layout.summary_sections.map((section, index) => {
                   const isDragging = draggingKey === 'summary_sections' && dragIndex === index
@@ -738,7 +738,7 @@ function ProfileEditor({ profile, onSave, onClose }: {
                         isDragging ? 'border-brand-400 bg-brand-100 ring-2 ring-brand-300' : 'border-brand-200 bg-brand-50'
                       }`}
                     >
-                      <div className="text-surface-400 cursor-grab select-none">
+                      <div className="text-surface-500 dark:text-surface-400 cursor-grab select-none">
                         <svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor">
                           <circle cx="5" cy="2" r="1.5"/><circle cx="9" cy="2" r="1.5"/>
                           <circle cx="5" cy="7" r="1.5"/><circle cx="9" cy="7" r="1.5"/>
@@ -825,7 +825,7 @@ function ProfileEditor({ profile, onSave, onClose }: {
               <div className="p-4 bg-surface-50 rounded-lg border border-surface-200">
                 <div className="text-xs font-medium text-surface-700 mb-2">Vista previa del grid del resumen</div>
                 {layout.summary_sections.length === 0 ? (
-                  <span className="text-xs text-surface-400">Ninguna sección seleccionada</span>
+                  <span className="text-xs text-surface-500 dark:text-surface-400">Ninguna sección seleccionada</span>
                 ) : (
                   <div className="grid grid-cols-2 gap-2" style={{ gridAutoFlow: 'dense', gridAutoRows: 'minmax(60px, auto)' }}>
                     {layout.summary_sections.map((s) => {
@@ -838,7 +838,7 @@ function ProfileEditor({ profile, onSave, onClose }: {
                           className="bg-white border border-surface-300 rounded-lg p-3 flex flex-col justify-center items-center text-center"
                         >
                           <div className="text-xs font-medium text-surface-700">{s.label}</div>
-                          <div className="text-xs text-surface-400 mt-1">{rowSpan}×{colSpan}</div>
+                          <div className="text-xs text-surface-500 dark:text-surface-400 mt-1">{rowSpan}×{colSpan}</div>
                         </div>
                       )
                     })}

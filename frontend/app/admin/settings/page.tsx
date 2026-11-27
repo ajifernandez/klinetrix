@@ -6,6 +6,7 @@ import { Alert, Button, Card, Input, Spinner } from '@/components/ui/components'
 import { api, fmtDateTime } from '@/lib/api'
 import { useAction, useLoad } from '@/lib/hooks'
 import { useSession } from '@/lib/session'
+import { confirmDialog } from '@/components/ui/confirm'
 
 const FIELDS: [string, string, string?][] = [
   ['name', 'Nombre comercial'], ['legal_name', 'Razón social'], ['tax_id', 'CIF / NIF'],
@@ -31,8 +32,8 @@ function WorkstationAccess() {
   const { data, error, loading, reload } = useLoad<any>('/auth/workstations')
   const act = useAction()
 
-  const revoke = (session: any) => {
-    if (!window.confirm(`¿Cerrar el puesto de ${session.user_name || session.user_email}?`)) return
+  const revoke = async (session: any) => {
+    if (!(await confirmDialog(`¿Cerrar el puesto de ${session.user_name || session.user_email}?`))) return
     act.run(async () => {
       await api(`/auth/workstations/${session.id}`, { method: 'DELETE' })
       await reload()
@@ -115,7 +116,7 @@ export default function ClinicSettingsPage() {
           {saved && <Alert variant="success" className="mb-4">Datos guardados.</Alert>}
           <div className="flex items-center gap-4 mb-6 pb-6 border-b border-surface-200">
             <div className="w-20 h-20 rounded-xl border border-surface-200 bg-surface-50 flex items-center justify-center overflow-hidden">
-              {data?.logo_url ? <img src={data.logo_url} alt="Logo" className="max-w-full max-h-full object-contain" /> : <span className="text-xs text-surface-400">Sin logo</span>}
+              {data?.logo_url ? <img src={data.logo_url} alt="Logo" className="max-w-full max-h-full object-contain" /> : <span className="text-xs text-surface-500 dark:text-surface-400">Sin logo</span>}
             </div>
             <div>
               <div className="text-sm font-medium text-surface-800">Logo de la clínica</div>

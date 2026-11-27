@@ -5,6 +5,7 @@ import { Alert, Badge, Button, Card, EmptyState, Field, Input, Modal, Spinner, i
 import { IconPlus } from '@/components/ui/icons'
 import { api, fmtDate, getApiBase, getToken } from '@/lib/api'
 import { useAction, useLoad } from '@/lib/hooks'
+import { confirmDialog } from '@/components/ui/confirm'
 
 const FLAG: Record<string, { v: 'success' | 'danger' | 'warning'; t: string }> = { ok: { v: 'success', t: 'Normal' }, high: { v: 'danger', t: 'Alto' }, low: { v: 'warning', t: 'Bajo' } }
 
@@ -82,7 +83,7 @@ export function PatientImaging({ patientId }: { patientId: number }) {
     await api(`/imaging/patient/${patientId}`, { method: 'POST', body: fd })
     setOpen(false); setFile(null); setF({ title: '', modality: 'Rx', notes: '' }); list.reload()
   })
-  const del = (id: number) => confirm('¿Eliminar esta imagen?') && act.run(async () => { await api(`/imaging/${id}`, { method: 'DELETE' }); setView(null); list.reload() })
+  const del = async (id: number) => (await confirmDialog('¿Eliminar esta imagen?')) && act.run(async () => { await api(`/imaging/${id}`, { method: 'DELETE' }); setView(null); list.reload() })
 
   return (
     <Card>

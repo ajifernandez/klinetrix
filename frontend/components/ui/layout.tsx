@@ -8,6 +8,7 @@ import { Button } from './components'
 import { useSession, can, logout, changeActiveClinic } from '@/lib/session'
 import { useTheme } from '@/lib/useTheme'
 import { buildNav, guardFor, isActive } from '@/lib/nav'
+import { alertDialog } from '@/components/ui/confirm'
 
 const ROLE_LABEL: Record<string, string> = {
   owner: 'Propietario', medical_admin: 'Admin médico', administration: 'Administración',
@@ -72,6 +73,13 @@ export default function SidebarLayout({ children, title, subtitle, rightActions 
     window.addEventListener('resize', updateViewport)
     return () => window.removeEventListener('resize', updateViewport)
   }, [])
+
+  useEffect(() => {
+    if (!mobile) return
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setMobile(false) }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [mobile])
 
   useEffect(() => {
     if (loading || !session) return
@@ -178,7 +186,7 @@ export default function SidebarLayout({ children, title, subtitle, rightActions 
       <div className="h-screen min-h-0 overflow-hidden flex-1 flex flex-col min-w-0">
         <header className="h-16 bg-white dark:bg-surface-900 border-b border-surface-200 dark:border-surface-700 flex items-center justify-between px-4 sm:px-6 flex-shrink-0">
           <div className="flex items-center gap-3 min-w-0">
-            <button className="lg:hidden p-2 -ml-2 text-surface-600 dark:text-surface-300" onClick={() => setMobile(true)} aria-label="Menú">
+            <button className="lg:hidden p-2 -ml-2 text-surface-600 dark:text-surface-300" onClick={() => setMobile(true)} aria-label="Menú" aria-expanded={mobile}>
               <IconMenu className="w-5 h-5" />
             </button>
             <div className="min-w-0">
@@ -198,7 +206,7 @@ export default function SidebarLayout({ children, title, subtitle, rightActions 
                   if (!membershipId || membershipId === session?.membership_id) return
                   setSwitchingClinic(true)
                   changeActiveClinic(membershipId).catch((error) => {
-                    window.alert(error?.message || 'No se pudo cambiar de clínica')
+                    alertDialog(error?.message || 'No se pudo cambiar de clínica')
                     setSwitchingClinic(false)
                   })
                 }}

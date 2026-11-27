@@ -92,7 +92,7 @@ export default function Icd9Autocomplete({
   return (
     <div className="relative">
       <div className="relative">
-        <IconSearch className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-surface-400" />
+        <IconSearch className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-surface-500 dark:text-surface-400" />
         <input
           ref={inputRef}
           type="text"
@@ -129,7 +129,7 @@ export default function Icd9Autocomplete({
                   {code.code}
                 </span>
                 <span className="flex-1">{code.description}</span>
-                <span className="text-xs text-surface-400 shrink-0 ml-2">
+                <span className="text-xs text-surface-500 dark:text-surface-400 shrink-0 ml-2">
                   {code.category}
                 </span>
               </div>
@@ -139,7 +139,7 @@ export default function Icd9Autocomplete({
       )}
 
       {isOpen && query.length >= 1 && filtered.length === 0 && (
-        <div className="absolute z-50 w-full mt-1 bg-white border border-surface-200 rounded-lg shadow-lg px-4 py-3 text-sm text-surface-400">
+        <div className="absolute z-50 w-full mt-1 bg-white border border-surface-200 rounded-lg shadow-lg px-4 py-3 text-sm text-surface-500 dark:text-surface-400">
           No se encontraron códigos para "{query}"
         </div>
       )}

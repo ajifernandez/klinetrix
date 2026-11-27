@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useEffect, useId } from 'react'
+import React, { useEffect, useId, useRef } from 'react'
 
 // ─── Button ────────────────────────────────────────────────────────────────
 
@@ -335,28 +335,52 @@ interface ModalProps {
 
 const MODAL_SIZES = { sm: 'max-w-sm', md: 'max-w-lg', lg: 'max-w-2xl', xl: 'max-w-4xl' }
 
+const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])'
+
 export function Modal({ open, onClose, title, children, size = 'md' }: ModalProps) {
+  const titleId = useId()
+  const panelRef = useRef<HTMLDivElement>(null)
+  const onCloseRef = useRef(onClose)
+  onCloseRef.current = onClose
+
   useEffect(() => {
     if (!open) return
-    const handler = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
+    const previous = document.activeElement as HTMLElement | null
+    const panel = panelRef.current
+    // focus the first control inside the body (falls back to the panel) and trap Tab within the dialog
+    const first = panel?.querySelector<HTMLElement>('[data-autofocus],input,select,textarea') || panel?.querySelector<HTMLElement>(FOCUSABLE)
+    ;(first || panel)?.focus()
+    const handler = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { onCloseRef.current(); return }
+      if (e.key !== 'Tab' || !panel) return
+      const items = Array.from(panel.querySelectorAll<HTMLElement>(FOCUSABLE))
+      if (!items.length) { e.preventDefault(); return }
+      const firstEl = items[0], lastEl = items[items.length - 1]
+      if (e.shiftKey && document.activeElement === firstEl) { e.preventDefault(); lastEl.focus() }
+      else if (!e.shiftKey && document.activeElement === lastEl) { e.preventDefault(); firstEl.focus() }
+    }
     window.addEventListener('keydown', handler)
-    return () => window.removeEventListener('keydown', handler)
-  }, [open, onClose])
+    return () => {
+      window.removeEventListener('keydown', handler)
+      previous?.focus?.()  // give focus back to whatever opened the dialog
+    }
+  }, [open])
 
   if (!open) return null
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center" role="dialog" aria-modal="true">
+    <div className="fixed inset-0 z-50 flex items-center justify-center" role="dialog" aria-modal="true" aria-labelledby={titleId}>
       <div
         className="fixed inset-0 bg-surface-900/60 dark:bg-black/70 backdrop-blur-sm transition-opacity"
         onClick={onClose}
       />
-      <div className={`relative bg-white dark:bg-surface-800 rounded-xl shadow-2xl border border-surface-200 dark:border-surface-700 w-full ${MODAL_SIZES[size]} mx-4 max-h-[90vh] flex flex-col`}>
+      <div ref={panelRef} tabIndex={-1} className={`relative bg-white dark:bg-surface-800 rounded-xl shadow-2xl border border-surface-200 dark:border-surface-700 w-full ${MODAL_SIZES[size]} mx-4 max-h-[90vh] flex flex-col outline-none`}>
         <div className="flex items-center justify-between px-6 py-4 border-b border-surface-200 dark:border-surface-700">
-          <h2 className="text-base font-semibold text-surface-900 dark:text-surface-100">{title}</h2>
+          <h2 id={titleId} className="text-base font-semibold text-surface-900 dark:text-surface-100">{title}</h2>
           <button
             onClick={onClose}
-            className="text-surface-400 hover:text-surface-600 dark:hover:text-surface-200 transition-colors p-1 rounded-md hover:bg-surface-100 dark:hover:bg-surface-700"
+            aria-label="Cerrar"
+            className="text-surface-500 hover:text-surface-700 dark:hover:text-surface-200 transition-colors p-1 rounded-md hover:bg-surface-100 dark:hover:bg-surface-700"
           >
             <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
               <line x1="18" y1="6" x2="6" y2="18" />

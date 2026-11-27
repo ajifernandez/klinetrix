@@ -4,6 +4,8 @@ import { Suspense, useEffect, useState } from 'react'
 import { useSearchParams, useRouter } from 'next/navigation'
 
 import { getApiBase, getToken } from '@/lib/api'
+import { videoRoomHref } from '@/lib/video'
+import { confirmDialog } from '@/components/ui/confirm'
 
 const API_BASE = getApiBase()
 
@@ -71,7 +73,7 @@ function WaitingRoomContent() {
 
   const handleLeave = async () => {
     if (!consultationId || !token) return
-    if (!window.confirm('¿Seguro que quieres salir de la sala de espera? Perderás tu turno.')) return
+    if (!(await confirmDialog('¿Seguro que quieres salir de la sala de espera? Perderás tu turno.'))) return
     try {
       await fetch(
         `${API_BASE}/waiting-room/${consultationId}/leave`,
@@ -87,14 +89,7 @@ function WaitingRoomContent() {
   }
 
   const handleJoinVideo = () => {
-    if (!jitsiUrl) return
-    try {
-      // enter through our own page so the connection states / pre-join apply
-      const u = new URL(jitsiUrl)
-      window.location.href = `/video-room?room=${encodeURIComponent(u.pathname.replace(/^\//, ''))}&domain=${encodeURIComponent(u.host)}`
-    } catch {
-      window.location.href = jitsiUrl
-    }
+    if (jitsiUrl) window.location.href = videoRoomHref(jitsiUrl)
   }
 
   const formatWaited = (seconds: number) => {

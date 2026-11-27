@@ -6,6 +6,7 @@ import { Alert, Button, Card, EmptyState, Input, Select, Spinner, StatusBadge, T
 import { api, fmtDate, money, openFile } from '@/lib/api'
 import { useAction, useLoad } from '@/lib/hooks'
 import { can, useSession } from '@/lib/session'
+import { confirmDialog } from '@/components/ui/confirm'
 
 export default function SelfInvoicesPage() {
   const { session } = useSession()
@@ -68,7 +69,7 @@ export default function SelfInvoicesPage() {
                   <div className="flex gap-2 justify-end">
                     <Button size="sm" variant="secondary" onClick={() => openFile(`/clinic/self-invoices/${s.id}/pdf`)}>PDF</Button>
                     {staff && s.status === 'issued' && <Button size="sm" variant="success" onClick={() => action(s.id, 'pay')}>Marcar pagada</Button>}
-                    {staff && s.status !== 'cancelled' && <Button size="sm" variant="ghost" onClick={() => confirm('¿Anular esta autofactura?') && action(s.id, 'cancel')}>Anular</Button>}
+                    {staff && s.status !== 'cancelled' && <Button size="sm" variant="ghost" onClick={async () => (await confirmDialog('¿Anular esta autofactura?')) && action(s.id, 'cancel')}>Anular</Button>}
                   </div>
                 </Td>
               </Tr>

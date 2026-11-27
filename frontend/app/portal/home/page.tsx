@@ -5,6 +5,7 @@ import { Alert, Badge, Button, Card, EmptyState, Spinner, StatusBadge } from '@/
 import { IconStethoscope } from '@/components/ui/icons'
 import { fmtDate, fmtDateTime, money } from '@/lib/api'
 import { PORTAL_KEY, portalApi } from '@/lib/portal'
+import { confirmDialog } from '@/components/ui/confirm'
 
 type Tab = 'citas' | 'recetas' | 'documentos' | 'facturas'
 
@@ -24,7 +25,7 @@ export default function PortalHome() {
   useEffect(() => { if (!data[tab]) load(tab) }, [tab]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const cancel = async (id: number) => {
-    if (!confirm('¿Anular esta cita?')) return
+    if (!(await confirmDialog('¿Anular esta cita?'))) return
     setBusy(true); setErr('')
     try { await portalApi(`/appointments/${id}/cancel`, { method: 'POST' }); await load('citas') } catch (e: any) { setErr(e.message) } finally { setBusy(false) }
   }
@@ -70,7 +71,7 @@ export default function PortalHome() {
             ))}
           </div>
         )}
-        <p className="text-xs text-surface-400 mt-8">Para cambiar una cita con menos de 2 horas de antelación, llama a la clínica{me?.clinic?.phone ? `: ${me.clinic.phone}` : ''}.</p>
+        <p className="text-xs text-surface-500 dark:text-surface-400 mt-8">Para cambiar una cita con menos de 2 horas de antelación, llama a la clínica{me?.clinic?.phone ? `: ${me.clinic.phone}` : ''}.</p>
       </main>
     </div>
   )

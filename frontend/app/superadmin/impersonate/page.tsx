@@ -399,7 +399,7 @@ export default function ImpersonatePage() {
 
                                 {clinic.admin_user && (
                                     <div className="bg-surface-50 rounded-lg p-3 mb-4">
-                                        <div className="text-xs text-surface-400 mb-1">Admin de la clínica</div>
+                                        <div className="text-xs text-surface-500 dark:text-surface-400 mb-1">Admin de la clínica</div>
                                         <div className="text-sm font-medium text-surface-900">
                                             {clinic.admin_user.full_name || clinic.admin_user.email}
                                         </div>

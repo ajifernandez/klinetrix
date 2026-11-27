@@ -7,6 +7,7 @@ import { IconLock } from '@/components/ui/icons'
 import { api, fmtDate, money, openFile } from '@/lib/api'
 import { useAction, useLoad } from '@/lib/hooks'
 import { can, useSession } from '@/lib/session'
+import { confirmDialog } from '@/components/ui/confirm'
 
 const FIELDS: [string, string][] = [['company_name', 'Razón social'], ['vat_name', 'CIF / NIF'], ['address', 'Dirección'], ['city', 'Ciudad'], ['zip_code', 'Código postal'], ['email', 'Email de facturación']]
 
@@ -55,7 +56,7 @@ export default function SubscriptionPage() {
       : prorate < 0
         ? ` Se acreditarán ${money(-prorate)} por los días restantes del mes.`
         : ''
-    if (!confirm(`¿Cambiar al plan ${p.name}?${prorateMsg || ' Se cobrará con la tarjeta de la clínica.'}`)) return
+    if (!(await confirmDialog(`¿Cambiar al plan ${p.name}?${prorateMsg || ' Se cobrará con la tarjeta de la clínica.'}`))) return
     await api('/clinic/billing/plan', { method: 'POST', json: { plan_id: p.id } })
     sessionStorage.removeItem('session_cache')
     window.location.reload()

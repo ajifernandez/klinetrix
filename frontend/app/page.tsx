@@ -494,7 +494,7 @@ export default function Home() {
                 className="w-full flex items-center justify-between p-5 text-left hover:bg-surface-50 transition-colors"
               >
                 <span className="text-sm font-semibold text-surface-900 pr-4">{faq.q}</span>
-                <span className={`text-surface-400 transition-transform flex-shrink-0 ${openFaq === i ? 'rotate-180' : ''}`}>
+                <span className={`text-surface-500 dark:text-surface-400 transition-transform flex-shrink-0 ${openFaq === i ? 'rotate-180' : ''}`}>
                   ▼
                 </span>
               </button>
@@ -577,7 +577,7 @@ export default function Home() {
       <footer className="border-t border-surface-200">
         <div className="max-w-7xl mx-auto px-6 py-8 flex flex-col sm:flex-row items-center justify-between gap-4">
           <p className="text-sm text-surface-500">© 2026 Telemed. Todos los derechos reservados.</p>
-          <p className="text-sm text-surface-400">
+          <p className="text-sm text-surface-500 dark:text-surface-400">
             <a href="/privacidad" className="hover:underline">Privacidad</a> ·{' '}
             <a href="/terminos" className="hover:underline">Términos</a> ·{' '}
             <Link href="/status" className="hover:underline">Estado del sistema</Link> ·{' '}

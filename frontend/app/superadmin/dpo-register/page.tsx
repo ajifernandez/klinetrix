@@ -3,6 +3,7 @@
 import SidebarLayout from '@/components/ui/layout'
 import { useState, useEffect, useCallback } from 'react'
 import { getToken } from '@/lib/api'
+import { confirmDialog } from '@/components/ui/confirm'
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://192.168.1.136:8000/api/v1'
 
@@ -106,7 +107,7 @@ export default function DPORegisterPage() {
   }
 
   const handleDelete = async (id: number) => {
-    if (!confirm('¿Estás seguro de que quieres eliminar esta entrada del registro?')) return
+    if (!(await confirmDialog('¿Estás seguro de que quieres eliminar esta entrada del registro?'))) return
     try {
       const res = await fetch(`${API_BASE}/rgpd/dpo/register/${id}`, {
         method: 'DELETE',
@@ -199,7 +200,7 @@ export default function DPORegisterPage() {
               </h2>
               <button
                 onClick={resetForm}
-                className="text-surface-400 hover:text-surface-600 dark:hover:text-surface-200"
+                className="text-surface-500 dark:text-surface-400 hover:text-surface-600 dark:hover:text-surface-200"
               >
                 ✕
               </button>
@@ -403,7 +404,7 @@ export default function DPORegisterPage() {
                       Fuera UE
                     </span>
                   )}
-                  <span className="text-surface-400">{expandedId === entry.id ? '▲' : '▼'}</span>
+                  <span className="text-surface-500 dark:text-surface-400">{expandedId === entry.id ? '▲' : '▼'}</span>
                 </div>
               </div>
 

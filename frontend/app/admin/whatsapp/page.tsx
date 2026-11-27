@@ -7,6 +7,7 @@ import { api } from '@/lib/api'
 import { useAction, useLoad } from '@/lib/hooks'
 import BulkReminders from '@/components/whatsapp/BulkReminders'
 import { can, useSession } from '@/lib/session'
+import { confirmDialog } from '@/components/ui/confirm'
 
 type WhatsappConnection = {
   state: 'not_linked' | 'connecting' | 'authenticating' | 'connected' | 'sleeping' | 'disconnected' | 'error'
@@ -90,8 +91,8 @@ export default function WhatsappAddonPage() {
     setMsg(resuming ? 'Reanudando la sesión guardada en el servidor…' : 'Solicitud de conexión enviada. Escanea el código QR con WhatsApp.')
     await refreshConnection()
   })
-  const disconnect = () => {
-    if (!window.confirm('¿Desconectar el WhatsApp de esta clínica? Tendrás que vincularlo de nuevo para enviar mensajes.')) return
+  const disconnect = async () => {
+    if (!(await confirmDialog('¿Desconectar el WhatsApp de esta clínica? Tendrás que vincularlo de nuevo para enviar mensajes.'))) return
     return act.run(async () => {
       const current = await api<WhatsappConnection>('/addons/whatsapp/disconnect', { method: 'DELETE' })
       setConnection(current)

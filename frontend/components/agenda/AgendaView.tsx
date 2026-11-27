@@ -10,6 +10,8 @@ import { api, money } from '@/lib/api'
 import { useAction, useLoad } from '@/lib/hooks'
 import { can, useSession } from '@/lib/session'
 import WeekCalendar, { AgendaItem, iso, startOfWeek } from './WeekCalendar'
+import { confirmDialog } from '@/components/ui/confirm'
+import { videoRoomHref } from '@/lib/video'
 
 const STATUS_FLOW: [string, string][] = [
   ['confirmed', 'Confirmada'], ['waiting', 'Ha llegado'], ['in_progress', 'En consulta'],
@@ -93,7 +95,7 @@ export default function AgendaView({ title, subtitle, own }: { title: string; su
     act.run(async () => {
       try { await api(`/agenda/appointments/${item.id}`, { method: 'PATCH', json: body }) }
       catch (e: any) {
-        if (!/ya tiene una cita/.test(e.message || '') || !confirm(`${e.message}. ¿Encajar la cita encima de todos modos?`)) throw e
+        if (!/ya tiene una cita/.test(e.message || '') || !(await confirmDialog(`${e.message}. ¿Encajar la cita encima de todos modos?`))) throw e
         await api(`/agenda/appointments/${item.id}`, { method: 'PATCH', json: { ...body, overlap: true } })
       }
       data.reload()
@@ -340,7 +342,7 @@ function Details({ item, doctors, addons, onClose, onChanged, onReload }: { item
               <Link href={`/doctor/patients/${item.patient_id}`}><Button size="sm" variant="secondary">Ficha del paciente</Button></Link>
             )}
             {item.room_url && (
-              <a href={item.room_url} target="_blank" rel="noreferrer"><Button size="sm" variant="secondary">Sala de vídeo</Button></a>
+              <a href={videoRoomHref(item.room_url)} target="_blank" rel="noreferrer"><Button size="sm" variant="secondary">Sala de vídeo</Button></a>
             )}
           </div>
           <div className="flex gap-2">
@@ -469,7 +471,7 @@ function SpecialtyView({ days, items, doctors, onSelect }: { days: Date[]; items
                 {isToday && <span className="w-2 h-2 rounded-full bg-brand-600" />}
                 <span className="text-sm font-semibold text-surface-900 capitalize">{DAYS[(d.getDay() + 6) % 7]}</span>
                 <span className="text-sm text-surface-500">{d.getDate()} de {d.toLocaleDateString('es-ES', { month: 'long' })}</span>
-                <span className="ml-auto text-xs text-surface-400">{dayItems.length} citas</span>
+                <span className="ml-auto text-xs text-surface-500 dark:text-surface-400">{dayItems.length} citas</span>
               </div>
 
               {/* Specialty table */}
@@ -482,7 +484,7 @@ function SpecialtyView({ days, items, doctors, onSelect }: { days: Date[]; items
                     return (
                       <div key={spec} className={`border-b border-surface-200 px-3 py-2 ${hasAppointments ? 'bg-surface-50' : 'bg-surface-50/50'}`}>
                         <div className="text-xs font-semibold text-surface-700 truncate">{spec}</div>
-                        <div className="text-[11px] text-surface-400">{specDoctors.length} médico{specDoctors.length > 1 ? 's' : ''}</div>
+                        <div className="text-[11px] text-surface-500 dark:text-surface-400">{specDoctors.length} médico{specDoctors.length > 1 ? 's' : ''}</div>
                       </div>
                     )
                   })}
@@ -515,7 +517,7 @@ function SpecialtyView({ days, items, doctors, onSelect }: { days: Date[]; items
                                         <StatusBadge status={item.status} />
                                       </div>
                                       <div className="text-surface-600 truncate">{item.patient_name}</div>
-                                      {item.reason && <div className="text-surface-400 truncate">{item.reason}</div>}
+                                      {item.reason && <div className="text-surface-500 dark:text-surface-400 truncate">{item.reason}</div>}
                                     </button>
                                   ))}
                                 </div>
