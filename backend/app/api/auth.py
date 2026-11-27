@@ -398,8 +398,7 @@ def reset_password(request: PasswordReset, db: Session = Depends(get_db)):
     if hasattr(email_service, "send_password_reset_email"):
         email_service.send_password_reset_email(user.email, user.full_name, reset_token)
     else:
-        # Development mode - log the reset token
-        print(f"Password reset token for {user.email}: {reset_token}")
+        _logger.warning("Email service cannot send password reset emails; reset for user %s not delivered", user.id)
 
     return {"message": "Password reset instructions sent"}
 
@@ -515,8 +514,7 @@ def register_medical_professional(
             user.email, user.full_name, temp_password
         )
     else:
-        # Development mode - print the temporary password
-        print(f"Temporary password for {user.email}: {temp_password}")
+        _logger.warning("Email service cannot send temporary passwords; password for user %s not delivered", user.id)
 
     # TODO: Send welcome email after password change
     return {

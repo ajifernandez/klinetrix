@@ -1,6 +1,12 @@
 # Telemed - Telemedicine Platform
 # Deploy from GitHub: https://github.com/ajifernandez/telemed
 # Copy .env.dockge to .env before deploying, or configure env vars in Dockge UI
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   # Backend: FastAPI
   backend:
@@ -12,6 +18,7 @@ services:
         APP_COMMIT: ${APP_COMMIT:-}
         APP_BUILD_DATE: ${APP_BUILD_DATE:-}
     container_name: telemed_backend
+    logging: *default-logging
     restart: unless-stopped
     environment:
       - DATABASE_URL=postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
@@ -24,7 +31,14 @@ services:
       - STRIPE_WEBHOOK_SECRET=${STRIPE_WEBHOOK_SECRET}
       - SENDGRID_API_KEY=${SENDGRID_API_KEY}
       - SENDGRID_FROM_EMAIL=${SENDGRID_FROM_EMAIL}
+      - EMAIL_PROVIDER=${EMAIL_PROVIDER:-dev}
+      - POSTMARK_SERVER_TOKEN=${POSTMARK_SERVER_TOKEN:-}
+      - SMTP_HOST=${SMTP_HOST:-}
+      - SMTP_PORT=${SMTP_PORT:-587}
+      - SMTP_USER=${SMTP_USER:-}
+      - SMTP_PASSWORD=${SMTP_PASSWORD:-}
       - JITSI_DOMAIN=${JITSI_DOMAIN}
+      - JITSI_HEALTH_URL=${JITSI_HEALTH_URL:-http://jitsi-web/}
       - AUTO_CREATE_TABLES=1
       - SEED_DEMO_DATA=1
       - DEFAULT_DOCTOR_EMAIL=${DEFAULT_DOCTOR_EMAIL}
@@ -61,6 +75,7 @@ services:
       context: ./frontend
       dockerfile: Dockerfile
     container_name: telemed_frontend
+    logging: *default-logging
     restart: unless-stopped
     environment:
       - NEXT_PUBLIC_API_URL=/api
@@ -75,6 +90,7 @@ services:
   db:
     image: postgres:15-alpine
     container_name: telemed_db
+    logging: *default-logging
     restart: unless-stopped
     environment:
       - POSTGRES_USER=${POSTGRES_USER}
@@ -95,6 +111,7 @@ services:
   backup:
     image: prodrigestivill/postgres-backup-local:15
     container_name: telemed_backup
+    logging: *default-logging
     restart: unless-stopped
     environment:
       - POSTGRES_HOST=db
@@ -118,6 +135,7 @@ services:
   nginx:
     image: nginx:alpine
     container_name: telemed_nginx
+    logging: *default-logging
     restart: unless-stopped
     ports:
       - "${NGINX_PORT:-8080}:80"
@@ -133,6 +151,7 @@ services:
   jitsi-web:
     image: jitsi/web:stable-8960
     container_name: telemed_jitsi_web
+    logging: *default-logging
     restart: unless-stopped
     ports:
       - "${JITSI_WEB_PORT:-8888}:80"
@@ -162,6 +181,7 @@ services:
   prosody:
     image: jitsi/prosody:stable-8960
     container_name: telemed_prosody
+    logging: *default-logging
     restart: unless-stopped
     environment:
       - ENABLE_AUTH=0
@@ -185,6 +205,7 @@ services:
   jicofo:
     image: jitsi/jicofo:stable-8960
     container_name: telemed_jicofo
+    logging: *default-logging
     restart: unless-stopped
     environment:
       - JICOFO_COMPONENT_SECRET=${JICOFO_COMPONENT_SECRET}
@@ -200,6 +221,7 @@ services:
   jvb:
     image: jitsi/jvb:stable-8960
     container_name: telemed_jvb
+    logging: *default-logging
     restart: unless-stopped
     ports:
       - "10000:10000/udp"
@@ -223,6 +245,7 @@ services:
       context: ./infra/whatsapp-reminder
       dockerfile: Dockerfile
     container_name: telemed_whatsapp
+    logging: *default-logging
     restart: unless-stopped
     environment:
       - WHATSAPP_API_KEY=${WHATSAPP_API_KEY}
