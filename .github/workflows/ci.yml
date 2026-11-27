@@ -56,15 +56,30 @@ jobs:
     name: Frontend (Cypress, stubbed API)
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: frontend
     steps:
       - uses: actions/checkout@v4
-      - uses: cypress-io/github-action@v6
+      - uses: actions/setup-node@v4
         with:
-          working-directory: frontend
-          start: npm run dev -- -H 127.0.0.1 -p 3100
-          wait-on: 'http://127.0.0.1:3100/video-room'
-          wait-on-timeout: 120
-          config-file: cypress.mock.config.ts
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npx cypress install
+      - name: Start Next dev server
+        run: nohup npm run dev -- -H 127.0.0.1 -p 3100 > "$RUNNER_TEMP/next-dev.log" 2>&1 &
+      - name: Wait for the server (warms up the pages)
+        run: |
+          for i in $(seq 1 60); do
+            curl -fs -o /dev/null http://127.0.0.1:3100/video-room && exit 0
+            sleep 3
+          done
+          echo "dev server did not come up"; cat "$RUNNER_TEMP/next-dev.log"; exit 1
+      - run: npx cypress run --config-file cypress.mock.config.ts
+      - if: failure()
+        run: cat "$RUNNER_TEMP/next-dev.log"
 
   secrets:
     name: Secret scan (gitleaks)
