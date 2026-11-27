@@ -71,6 +71,16 @@ class Settings:
         elif "CHANGE_ME" in self.ENCRYPTION_KEY:
             errors.append("ENCRYPTION_KEY has a placeholder value. Set a real key.")
 
+        if self.ENV == "production":
+            if self.SECRET_KEY and len(self.SECRET_KEY) < 32:
+                errors.append("SECRET_KEY must be at least 32 characters in production (openssl rand -hex 32).")
+            if os.getenv("EMAIL_PROVIDER", "dev").lower() == "dev":
+                import logging
+
+                logging.getLogger(__name__).warning(
+                    "ENV=production with EMAIL_PROVIDER=dev: emails (reset links, credentials) are only logged, never sent"
+                )
+
         if errors:
             raise RuntimeError(
                 "Missing or invalid required secrets:\n"

@@ -58,3 +58,26 @@ class TestSettingsValidation:
         """Default refresh token expiration should be 7 days."""
         settings = get_settings()
         assert settings.REFRESH_TOKEN_EXPIRE_DAYS == 7
+
+
+def test_production_rejects_short_secret_key(monkeypatch):
+    monkeypatch.setattr(Settings, "ENV", "production")  # class attr is read at import time
+    monkeypatch.setenv("SECRET_KEY", "short")
+    monkeypatch.setenv("ENCRYPTION_KEY", "x" * 44)
+    get_settings.cache_clear()
+    with pytest.raises(RuntimeError, match="at least 32"):
+        get_settings()
+    get_settings.cache_clear()
+
+
+@pytest.mark.parametrize("name", ["compose.yaml", "docker-compose.dockge.yml"])
+def test_compose_backend_defaults_to_production_env(name):
+    """Dev-only features (dev-reset, /api/docs) must be off unless ENV is explicitly overridden."""
+    import pathlib
+
+    import yaml
+
+    path = pathlib.Path(__file__).resolve().parents[2] / name
+    env = yaml.safe_load(path.read_text())["services"]["backend"]["environment"]
+    pairs = dict(e.split("=", 1) for e in env) if isinstance(env, list) else env
+    assert pairs["ENV"] == "${ENV:-production}"
