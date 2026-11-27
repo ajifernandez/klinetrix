@@ -61,8 +61,8 @@ jobs:
       - uses: cypress-io/github-action@v6
         with:
           working-directory: frontend
-          start: npm run dev -- -p 3100
-          wait-on: 'http://localhost:3100'
+          start: npm run dev -- -H 127.0.0.1 -p 3100
+          wait-on: 'http-get://127.0.0.1:3100/video-room'
           wait-on-timeout: 120
           config-file: cypress.mock.config.ts
 

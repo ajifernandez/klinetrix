@@ -6,7 +6,7 @@ export default defineConfig({
   video: false,
   screenshotOnRunFailure: false,
   e2e: {
-    baseUrl: process.env.CYPRESS_BASE_URL || 'http://localhost:3100',
+    baseUrl: process.env.CYPRESS_BASE_URL || 'http://127.0.0.1:3100',
     specPattern: 'cypress/e2e/09-*.cy.ts',
     supportFile: false,
   },
