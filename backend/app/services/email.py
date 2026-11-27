@@ -128,6 +128,22 @@ class EmailService:
         self._send(to_email, f"Consulta confirmada - {specialty}", html)
         return {"success": True}
 
+    def send_demo_request_notification(self, to_email: str, name: str, clinic: str | None, email: str, phone: str | None, message: str | None):
+        from html import escape
+
+        rows = "".join(f"<tr><td><b>{k}</b></td><td>{escape(v or '-')}</td></tr>" for k, v in
+                       [("Nombre", name), ("Clínica", clinic), ("Email", email), ("Teléfono", phone), ("Mensaje", message)])
+        self._send(to_email, "Nueva solicitud de demo", f"<h3>Nueva solicitud de demo</h3><table>{rows}</table>")
+        return {"success": True}
+
+    def send_booking_verification(self, to_email: str, full_name: str, consultation, verify_url: str, clinic_name: str = ""):
+        from app.services import email_templates as et
+
+        cn = clinic_name or self.from_name
+        html = et.booking_verification(cn, full_name, getattr(consultation, "specialty", ""), str(getattr(consultation, "scheduled_at", "")), verify_url)
+        self._send(to_email, "Confirma tu cita", html)
+        return {"success": True}
+
     def send_temporary_password_email(self, to_email: str, full_name: str, temporary_password: str, clinic_name: str = ""):
         from app.services import email_templates as et
 
@@ -259,6 +275,16 @@ class DevEmailService:
     @staticmethod
     def send_consultation_confirmation(to_email: str, full_name: str, consultation, clinic_name: str = ""):
         DevEmailService._print_dev(to_email, "Consulta confirmada", "")
+        return {"success": True}
+
+    @staticmethod
+    def send_demo_request_notification(to_email, name, clinic, email, phone, message):
+        DevEmailService._print_dev(to_email, "Nueva solicitud de demo", f"{name} <{email}> {clinic or ''}")
+        return {"success": True}
+
+    @staticmethod
+    def send_booking_verification(to_email: str, full_name: str, consultation, verify_url: str, clinic_name: str = ""):
+        DevEmailService._print_dev(to_email, "Confirma tu cita", f"Verify: {verify_url}")
         return {"success": True}
 
     @staticmethod

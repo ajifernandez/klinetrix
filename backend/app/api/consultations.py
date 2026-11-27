@@ -1,12 +1,13 @@
 import os
-from datetime import datetime
+from datetime import datetime, timedelta
 
+from pydantic import BaseModel
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 from sqlalchemy.orm import joinedload
 
 from app.services.video_rooms import new_room_name
-from app.services.patient_access import waiting_room_url
+from app.services.patient_access import booking_verify_url, verify_booking_token, waiting_room_url
 from app.api.auth import get_current_user
 from app.core.permissions import clinic_has_addon, clinic_scoped, ensure_same_clinic, has_perm, require_perm
 from app.db.session import get_db
@@ -107,6 +108,20 @@ def _generate_jitsi_room(consultation_id: int) -> tuple[str, str]:
     return room_name, f"https://{jitsi_domain}/{room_name}"
 
 
+BOOKING_VERIFY_MINUTES = 30
+
+
+def _expire_unverified(db: Session) -> None:
+    """Free the slots of public bookings nobody confirmed in time."""
+    n = (db.query(Consultation)
+         .filter(Consultation.status == ConsultationStatus.PENDING,
+                 Consultation.verification_expires_at.isnot(None),
+                 Consultation.verification_expires_at < datetime.utcnow())
+         .update({"status": ConsultationStatus.CANCELLED, "verification_expires_at": None}, synchronize_session=False))
+    if n:
+        db.commit()
+
+
 @router.post("/public/book", response_model=PublicBookingResponse)
 def public_book_consultation(payload: PublicBookingCreate, request: Request, db: Session = Depends(get_db)):
     if not payload.accept_privacy:
@@ -176,45 +191,79 @@ def public_book_consultation(payload: PublicBookingCreate, request: Request, db:
         reason_for_visit=payload.reason_for_visit,
         scheduled_at=payload.scheduled_at,
         duration_minutes=payload.duration_minutes,
-        status=ConsultationStatus.CONFIRMED,
+        status=ConsultationStatus.PENDING,  # becomes CONFIRMED when the patient clicks the emailed link
+        verification_expires_at=datetime.utcnow() + timedelta(minutes=BOOKING_VERIFY_MINUTES),
     )
+    _expire_unverified(db)  # lapsed unconfirmed bookings must not block the slot
     assert_free(db, doctor.id, payload.scheduled_at, payload.duration_minutes, clinic_id=clinic_id)
     db.add(consultation)
     db.commit()
     db.refresh(consultation)
 
-    if has_video:
-        room_name, room_url = _generate_jitsi_room(consultation.id)
-        consultation.jitsi_room_name = room_name
-        consultation.jitsi_room_url = room_url
-        consultation.updated_at = datetime.utcnow()
-        db.commit()
-        db.refresh(consultation)
-
-    if clinic_id:
-        track_consultation(clinic_id, db)
-
-    # The booking is already saved: an email failure must not turn it into a 500
-    # Each send is isolated: a failed patient email must not skip the doctor notification
-    email_service = get_email_service()
-    patient_email_sent = False
+    # The booking only counts once the patient proves the email is theirs (double opt-in).
+    clinic_name = membership.clinic.name if membership.clinic else ""
+    email_sent = False
     try:
-        if hasattr(email_service, "send_consultation_confirmation"):
-            email_service.send_consultation_confirmation(patient.email, patient.full_name, consultation, clinic_name=membership.clinic.name if membership.clinic else "")
-            patient_email_sent = True
+        get_email_service().send_booking_verification(
+            patient.email, patient.full_name, consultation, booking_verify_url(consultation.id), clinic_name=clinic_name)
+        email_sent = True
     except Exception as exc:  # noqa: BLE001
-        print(f"Patient booking email failed for consultation {consultation.id}: {exc}")
-    try:
-        if hasattr(email_service, "send_doctor_notification"):
-            email_service.send_doctor_notification(doctor.email, doctor.full_name, consultation)
-    except Exception as exc:  # noqa: BLE001
-        print(f"Doctor booking email failed for consultation {consultation.id}: {exc}")
+        print(f"Booking verification email failed for consultation {consultation.id}: {exc}")
 
     return {
         "consultation": consultation,
-        "waiting_room_url": waiting_room_url(consultation.id) if consultation.jitsi_room_url else None,
-        "patient_email_sent": patient_email_sent,
+        "waiting_room_url": None,
+        "verification_required": True,
+        "patient_email_sent": email_sent,
     }
+
+
+class PublicBookingConfirm(BaseModel):
+    id: int
+    t: str
+
+
+@router.post("/public/confirm")
+def public_confirm_booking(payload: PublicBookingConfirm, request: Request, db: Session = Depends(get_db)):
+    """Patient clicked the emailed link: confirm the booking (idempotent), then send the confirmation + notify the doctor."""
+    from app.services.redis_store import store
+
+    ip = request.client.host if request.client else "unknown"
+    if store.increment_with_expiry(f"public_confirm:{ip}", ttl=3600) > 30:
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, detail="Demasiados intentos")
+    c = db.query(Consultation).filter(Consultation.id == payload.id).first()
+    if not c or not verify_booking_token(payload.id, payload.t):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not found")  # same answer for unknown id and bad token
+    if c.status == ConsultationStatus.CONFIRMED:
+        return {"status": c.status, "waiting_room_url": waiting_room_url(c.id) if c.jitsi_room_url else None}
+    _expire_unverified(db)
+    db.refresh(c)
+    if c.status != ConsultationStatus.PENDING or c.verification_expires_at is None:
+        raise HTTPException(status.HTTP_410_GONE, detail="La reserva ha caducado. Pide una nueva cita.")
+
+    c.status = ConsultationStatus.CONFIRMED
+    c.verification_expires_at = None
+    if c.consultation_type == ConsultationType.VIDEO.value and clinic_has_addon(db, c.clinic_id, "video_consultation"):
+        c.jitsi_room_name, c.jitsi_room_url = _generate_jitsi_room(c.id)
+    c.updated_at = datetime.utcnow()
+    db.commit()
+    db.refresh(c)
+    if c.clinic_id:
+        track_consultation(c.clinic_id, db)
+
+    clinic = db.query(Clinic).filter(Clinic.id == c.clinic_id).first()
+    svc = get_email_service()
+    try:
+        svc.send_consultation_confirmation(c.patient.email, c.patient.full_name, c, clinic_name=clinic.name if clinic else "")
+    except Exception as exc:  # noqa: BLE001
+        print(f"Patient confirmation email failed for consultation {c.id}: {exc}")
+    try:
+        doctor = db.query(User).filter(User.id == c.doctor_id).first()
+        if doctor and hasattr(svc, "send_doctor_notification"):
+            svc.send_doctor_notification(doctor.email, doctor.full_name, c)
+    except Exception as exc:  # noqa: BLE001
+        print(f"Doctor booking email failed for consultation {c.id}: {exc}")
+    return {"status": c.status, "waiting_room_url": waiting_room_url(c.id) if c.jitsi_room_url else None}
 
 
 @router.get("/public/availability")
@@ -235,6 +284,7 @@ def public_availability(doctor_id: int, day: str, clinic_id: int | None = None, 
         clinic_id = candidates[0][0]
     if not _public_doctor_membership(db, doctor.id, clinic_id) or not clinic_has_addon(db, clinic_id, "online_booking"):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
+    _expire_unverified(db)
     try:
         d = datetime.strptime(day, "%Y-%m-%d").date()
     except ValueError:

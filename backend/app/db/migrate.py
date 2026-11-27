@@ -23,6 +23,7 @@ NEW_COLUMNS = [
     ("patients", "address", "VARCHAR"),
     ("patients", "email_hash", "VARCHAR(64)"),
     ("consultations", "service_id", "INTEGER"),
+    ("consultations", "verification_expires_at", "TIMESTAMP"),
     ("consultations", "price", "NUMERIC(10,2)"),
     ("consultations", "reminder_24h_sent_at", "TIMESTAMP"),
     ("consultations", "reminder_1h_sent_at", "TIMESTAMP"),

@@ -28,6 +28,7 @@ from app.db.migrate import ensure_columns, ensure_unique_indexes
 from app.models.insurance import Insurance  # noqa: F401
 from app.models.prescription import Prescription, PrescriptionItem  # noqa: F401
 from app.models.impersonation import ImpersonationSession  # noqa: F401
+from app.models.lead import DemoRequest  # noqa: F401
 from app.models.membership import ClinicInvitation, ClinicMembership  # noqa: F401
 from app.models.user import User, Patient
 from app.models.history import ClinicalRecord

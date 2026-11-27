@@ -169,17 +169,11 @@ def test_public_booking_requires_consent_and_is_rate_limited(client, world, monk
     assert client.post("/api/v1/consultations/public/book", json={**body, "accept_privacy": True}).status_code == 429
 
 
-def test_public_booking_email_failure_is_reported_and_doctor_still_notified(client, world, monkeypatch):
-    calls = []
-
+def test_public_booking_email_failure_is_reported(client, world, monkeypatch):
     class FlakyEmail:
         @staticmethod
-        def send_consultation_confirmation(*a, **k):
+        def send_booking_verification(*a, **k):
             raise RuntimeError("smtp down")
-
-        @staticmethod
-        def send_doctor_notification(*a, **k):
-            calls.append("doctor")
 
     monkeypatch.setattr("app.api.consultations.get_email_service", lambda: FlakyEmail())
     enable(world["db"], world["a"], "online_booking")
@@ -190,8 +184,7 @@ def test_public_booking_email_failure_is_reported_and_doctor_still_notified(clie
     }
     r = client.post("/api/v1/consultations/public/book", json=body)
     assert r.status_code == 200
-    assert r.json()["patient_email_sent"] is False
-    assert calls == ["doctor"]
+    assert r.json()["patient_email_sent"] is False and r.json()["verification_required"] is True
 
 
 def test_public_pages_do_not_guess_clinic_when_several_exist(client, world):
