@@ -1,6 +1,6 @@
 'use client'
 
-import { Suspense, useEffect, useRef } from 'react'
+import { Suspense, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 
 declare global {
@@ -15,6 +15,7 @@ function VideoRoom() {
   // doctor and patient must land in the SAME room: it comes from the consultation (?room=)
   const room = params.get('room')
   const domain = params.get('domain') || process.env.NEXT_PUBLIC_JITSI_DOMAIN || 'meet.jit.si'
+  const [state, setState] = useState<'loading' | 'ready' | 'error' | 'ended'>('loading')
 
   useEffect(() => {
     if (!room) return
@@ -23,6 +24,7 @@ function VideoRoom() {
     script.src = `https://${domain}/external_api.js`
     script.async = true
     script.onload = () => initJitsi()
+    script.onerror = () => setState('error')
     document.body.appendChild(script)
 
     return () => {
@@ -35,10 +37,10 @@ function VideoRoom() {
       const options = {
         roomName: room!,
         width: '100%',
-        height: 600,
+        height: '100%',
         parentNode: jitsiContainerRef.current,
         configOverwrite: {
-          prejoinPageEnabled: false,
+          prejoinPageEnabled: true,  // lets the user check camera/mic before entering
         },
         interfaceConfigOverwrite: {
           TOOLBAR_BUTTONS: [
@@ -50,7 +52,15 @@ function VideoRoom() {
         },
       }
 
-      new window.JitsiMeetExternalAPI(domain, options)
+      try {
+        const api = new window.JitsiMeetExternalAPI(domain, options)
+        api.addListener('videoConferenceJoined', () => setState('ready'))
+        api.addListener('readyToClose', () => setState('ended'))
+      } catch {
+        setState('error')
+      }
+    } else {
+      setState('error')
     }
   }
 
@@ -65,14 +75,20 @@ function VideoRoom() {
             </svg>
           </div>
           <h1 className="text-sm font-medium text-white">Sala de Videoconsulta</h1>
-          <div className="ml-4 flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-success-500 animate-pulse" />
-            <span className="text-xs text-surface-400">Conectado</span>
-          </div>
+          {room && (
+            <div className="ml-4 flex items-center gap-2" role="status" aria-live="polite">
+              <span className={`w-2 h-2 rounded-full ${state === 'ready' ? 'bg-success-500 animate-pulse' : state === 'error' ? 'bg-danger-500' : 'bg-surface-500'}`} />
+              <span className="text-xs text-surface-400">
+                {state === 'ready' ? 'Conectado' : state === 'error' ? 'Sin conexión' : state === 'ended' ? 'Finalizada' : 'Conectando…'}
+              </span>
+            </div>
+          )}
         </div>
       </header>
       <div className="flex-1 p-0">
-        {room ? <div ref={jitsiContainerRef} className="w-full h-full bg-surface-950" /> : <p className="p-8 text-surface-300 text-sm">Falta el identificador de la sala. Abre la videoconsulta desde tu cita.</p>}
+        {state === 'error' ? <p className="p-8 text-surface-300 text-sm" role="alert">No se pudo cargar la videoconsulta. Comprueba tu conexión y recarga la página; si persiste, contacta con la clínica.</p>
+        : state === 'ended' ? <div className="p-8 text-surface-300 text-sm">Has salido de la videoconsulta. <a href="/" className="underline">Volver al inicio</a></div>
+        : room ? <div ref={jitsiContainerRef} className="w-full min-h-[calc(100vh-3.5rem)] bg-surface-950" /> : <p className="p-8 text-surface-300 text-sm">Falta el identificador de la sala. Abre la videoconsulta desde tu cita.</p>}
       </div>
     </div>
   )

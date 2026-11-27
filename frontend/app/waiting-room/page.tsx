@@ -22,7 +22,11 @@ function WaitingRoomContent() {
   const token = getToken()
 
   const checkStatus = async () => {
-    if (!consultationId || !token) return
+    if (!consultationId || !token) {
+      setStatus('error')
+      setMessage('No hemos podido identificarte. Abre la sala de espera desde el enlace de tu cita o inicia sesión de nuevo.')
+      return
+    }
     try {
       const res = await fetch(
         `${API_BASE}/waiting-room/patient/${consultationId}`,
@@ -30,7 +34,14 @@ function WaitingRoomContent() {
           headers: { Authorization: `Bearer ${token}` },
         }
       )
-      if (!res.ok) return
+      if (!res.ok) {
+        // 401/403/404: retrying will not help, tell the user instead of spinning forever
+        if (res.status === 401 || res.status === 403 || res.status === 404) {
+          setStatus('error')
+          setMessage('Tu sesión ha caducado o este enlace no es válido. Vuelve a abrir la sala desde tu cita.')
+        }
+        return
+      }
       const data = await res.json()
       setStatus(data.status)
       setJitsiUrl(data.jitsi_room_url || '')
@@ -46,7 +57,7 @@ function WaitingRoomContent() {
         setMessage(data.message || 'Tu consulta no está en la sala de espera.')
       }
     } catch {
-      // silent fail, will retry
+      setMessage('Sin conexión con el servidor. Reintentando…')  // keeps polling
     }
   }
 
@@ -58,6 +69,7 @@ function WaitingRoomContent() {
 
   const handleLeave = async () => {
     if (!consultationId || !token) return
+    if (!window.confirm('¿Seguro que quieres salir de la sala de espera? Perderás tu turno.')) return
     try {
       await fetch(
         `${API_BASE}/waiting-room/${consultationId}/leave`,
@@ -68,13 +80,13 @@ function WaitingRoomContent() {
       )
       router.push('/')
     } catch {
-      alert('Error al salir de la sala de espera.')
+      setMessage('No se pudo salir de la sala de espera. Inténtalo de nuevo.')
     }
   }
 
   const handleJoinVideo = () => {
     if (jitsiUrl) {
-      window.open(jitsiUrl, '_blank')
+      window.location.href = jitsiUrl
     }
   }
 
@@ -119,10 +131,10 @@ function WaitingRoomContent() {
             {status === 'waiting' && 'Sala de Espera'}
             {status === 'in_progress' && 'Consulta en Curso'}
             {status === 'cancelled' && 'Consulta Cancelada'}
-            {!status && 'Sala de Espera'}
+            {(status === 'checking' || status === 'error') && (status === 'error' ? 'No se pudo cargar la sala' : 'Sala de Espera')}
           </h1>
 
-          <p className="text-sm text-surface-600 mb-6">{message}</p>
+          <p role="status" aria-live="polite" className="text-sm text-surface-600 mb-6">{message}</p>
 
           {status === 'waiting' && (
             <div className="bg-surface-50 rounded-lg p-4 mb-6 space-y-3 border border-surface-100">
@@ -156,13 +168,13 @@ function WaitingRoomContent() {
           {status === 'waiting' && (
             <button
               onClick={handleLeave}
-              className="w-full bg-danger-600 text-white px-6 py-3 rounded-lg text-sm font-medium hover:bg-danger-700 transition-colors"
+              className="w-full border border-danger-300 text-danger-700 bg-white px-6 py-3 rounded-lg text-sm font-medium hover:bg-danger-50 transition-colors"
             >
               Salir de la Sala de Espera
             </button>
           )}
 
-          {status === 'cancelled' && (
+          {(status === 'cancelled' || status === 'error') && (
             <button
               onClick={() => router.push('/')}
               className="w-full bg-brand-600 text-white px-6 py-3 rounded-lg text-sm font-medium hover:bg-brand-700 transition-colors"
@@ -172,7 +184,7 @@ function WaitingRoomContent() {
           )}
         </div>
 
-        <p className="text-xs text-surface-400 text-center mt-6">
+        <p className="text-xs text-surface-500 text-center mt-6">
           La página se actualiza automáticamente cada 10 segundos.
         </p>
       </div>
