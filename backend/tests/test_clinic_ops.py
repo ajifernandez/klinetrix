@@ -145,6 +145,7 @@ def test_public_booking_dedupes_patient_and_sets_clinic(client, world, monkeypat
         "patient": {"full_name": "Nuevo", "email": "nuevo@x.es", "phone": "611111111"},
         "doctor_id": world["doc_a"].id, "specialty": "General",
         "scheduled_at": (datetime.utcnow() + timedelta(days=2)).isoformat(), "duration_minutes": 30,
+        "accept_privacy": True,
     }
     assert client.post("/api/v1/consultations/public/book", json=body).status_code == 200
     body["scheduled_at"] = (datetime.utcnow() + timedelta(days=3)).isoformat()
@@ -154,6 +155,51 @@ def test_public_booking_dedupes_patient_and_sets_clinic(client, world, monkeypat
     assert len(mine) == 1 and mine[0].clinic_id == world["a"].id
     docs = client.get("/api/v1/consultations/public/doctors?clinic=b").json()
     assert [d["id"] for d in docs] == [world["doc_b"].id]
+
+
+def test_public_booking_requires_consent_and_is_rate_limited(client, world, monkeypatch):
+    enable(world["db"], world["a"], "online_booking")
+    body = {
+        "patient": {"full_name": "Nuevo", "email": "nuevo2@x.es", "phone": "611111111"},
+        "doctor_id": world["doc_a"].id, "specialty": "General",
+        "scheduled_at": (datetime.utcnow() + timedelta(days=2)).isoformat(), "duration_minutes": 30,
+    }
+    assert client.post("/api/v1/consultations/public/book", json=body).status_code == 422  # no consent
+    monkeypatch.setattr("app.api.consultations.PUBLIC_BOOKINGS_PER_HOUR", 0)
+    assert client.post("/api/v1/consultations/public/book", json={**body, "accept_privacy": True}).status_code == 429
+
+
+def test_public_booking_email_failure_is_reported_and_doctor_still_notified(client, world, monkeypatch):
+    calls = []
+
+    class FlakyEmail:
+        @staticmethod
+        def send_consultation_confirmation(*a, **k):
+            raise RuntimeError("smtp down")
+
+        @staticmethod
+        def send_doctor_notification(*a, **k):
+            calls.append("doctor")
+
+    monkeypatch.setattr("app.api.consultations.get_email_service", lambda: FlakyEmail())
+    enable(world["db"], world["a"], "online_booking")
+    body = {
+        "patient": {"full_name": "Nuevo", "email": "nuevo3@x.es", "phone": "611111111"},
+        "doctor_id": world["doc_a"].id, "specialty": "General", "accept_privacy": True,
+        "scheduled_at": (datetime.utcnow() + timedelta(days=4)).isoformat(), "duration_minutes": 30,
+    }
+    r = client.post("/api/v1/consultations/public/book", json=body)
+    assert r.status_code == 200
+    assert r.json()["patient_email_sent"] is False
+    assert calls == ["doctor"]
+
+
+def test_public_pages_do_not_guess_clinic_when_several_exist(client, world):
+    enable(world["db"], world["a"], "online_booking")
+    enable(world["db"], world["b"], "online_booking")
+    assert client.get("/api/v1/consultations/public/clinic").status_code == 404
+    assert client.get("/api/v1/consultations/public/doctors").status_code == 404
+    assert client.get("/api/v1/consultations/public/clinic?clinic=a").status_code == 200
 
 
 # ─── permissions ────────────────────────────────────────────────────────────

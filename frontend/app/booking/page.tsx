@@ -24,7 +24,7 @@ function Booking() {
   const [privacy, setPrivacy] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const [done, setDone] = useState<{ url: string | null } | null>(null)
+  const [done, setDone] = useState<{ url: string | null; emailSent: boolean } | null>(null)
 
   useEffect(() => {
     const base = getApiBase()
@@ -55,7 +55,7 @@ function Booking() {
       })
       if (!res.ok) throw new Error((await res.json().catch(() => null))?.detail || 'No se pudo reservar')
       const data = await res.json()
-      setDone({ url: data.jitsi_room_url })
+      setDone({ url: data.jitsi_room_url, emailSent: !!data.patient_email_sent })
     } catch (e: any) {
       setError(e.message)
     } finally {
@@ -82,7 +82,7 @@ function Booking() {
             <div className="w-12 h-12 rounded-full bg-success-100 text-success-600 flex items-center justify-center mx-auto"><IconCheck className="w-6 h-6" /></div>
             <h1 className="mt-4 text-xl font-bold text-surface-900">¡Reserva confirmada!</h1>
             <p className="mt-2 text-sm text-surface-600">{doctor?.full_name} · {new Date(when).toLocaleString('es-ES', { dateStyle: 'full', timeStyle: 'short' })}</p>
-            <p className="mt-1 text-sm text-surface-500">Te hemos enviado un email de confirmación.</p>
+            <p className="mt-1 text-sm text-surface-500">{done.emailSent ? 'Te hemos enviado un email de confirmación.' : 'Tu cita está reservada, pero no hemos podido enviarte el email de confirmación. Guarda estos datos.'}</p>
             {done.url && <a href={done.url} target="_blank" rel="noreferrer" className="inline-block mt-5"><Button variant="secondary">Abrir sala de vídeo</Button></a>}
           </Card>
         ) : (
