@@ -27,6 +27,26 @@ def _check_service(name: str, check_fn) -> dict:
         return {"name": name, "status": "error", "detail": str(e)}
 
 
+_REACH_CACHE: dict[str, tuple[float, bool]] = {}
+
+
+def _url_reachable(url: str, ttl: int = 60) -> bool:
+    """GET with a 2s timeout, cached so the public status page can't be used to hammer the target."""
+    import time
+    import urllib.request
+
+    hit = _REACH_CACHE.get(url)
+    if hit and time.monotonic() - hit[0] < ttl:
+        return hit[1]
+    try:
+        urllib.request.urlopen(url, timeout=2).close()
+        ok = True
+    except Exception:
+        ok = False
+    _REACH_CACHE[url] = (time.monotonic(), ok)
+    return ok
+
+
 @router.get("/health")
 def health_check(db: Session = Depends(get_db)):
     """Public health check endpoint."""
@@ -70,7 +90,9 @@ def get_system_status(db: Session = Depends(get_db)):
         services.append({"name": "Redis", "status": "degraded"})
 
     # Email (check if provider is configured)
-    email_configured = bool(os.getenv("EMAIL_FROM") or os.getenv("POSTMARK_TOKEN") or os.getenv("SMTP_HOST"))
+    from app.services.email import email_provider_ready
+
+    email_configured = email_provider_ready()
     services.append({"name": "Email", "status": "operational" if email_configured else "degraded"})
 
     # Stripe
@@ -81,6 +103,8 @@ def get_system_status(db: Session = Depends(get_db)):
     # Jitsi
     jitsi_domain = os.getenv("JITSI_DOMAIN", "")
     jitsi_status = "operational" if jitsi_domain else "degraded"
+    if jitsi_domain and os.getenv("JITSI_HEALTH_URL"):  # real reachability check when configured
+        jitsi_status = "operational" if _url_reachable(os.getenv("JITSI_HEALTH_URL")) else "error"
     services.append({"name": "Video (Jitsi)", "status": jitsi_status})
 
     # Active incidents (non-resolved)

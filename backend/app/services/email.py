@@ -355,6 +355,20 @@ def get_email_service():
     return DevEmailService()
 
 
+def email_provider_ready() -> bool:
+    """True when get_email_service() would return a real provider (mirrors its selection, no side effects)."""
+    provider = os.getenv("EMAIL_PROVIDER", "dev").lower()
+    token, smtp_user = os.getenv("POSTMARK_SERVER_TOKEN"), os.getenv("SMTP_USER")
+    sendgrid = os.getenv("SENDGRID_API_KEY")
+    if provider == "postmark":
+        return bool(token)
+    if provider == "smtp":
+        return bool(smtp_user and os.getenv("SMTP_PASSWORD"))
+    if provider == "sendgrid":
+        return bool(sendgrid)
+    return bool(token or smtp_user or sendgrid)  # dev/default: auto-detect
+
+
 def get_dev_email_log() -> list[dict]:
     """Return the log of dev emails (newest first)."""
     from app.services.redis_store import store
