@@ -19,6 +19,8 @@ Este documento resume controles técnicos y funcionalidades relacionadas con pri
   - Nombre completo del paciente
   - Email del paciente
   - Teléfono del paciente
+  - NIF/identificador fiscal y dirección del paciente
+- **No cifrados a nivel de campo:** el contenido clínico (historia: motivo, antecedentes, valoración, plan, alergias, medicación), las notas y las recetas se guardan en texto plano en PostgreSQL; protegerlos requiere cifrado de disco/volumen en el despliegue. Los backups `pg_dump` no se cifran por defecto.
 - **Gestión de claves:** Clave de cifrado en variables de entorno, nunca en el repositorio.
 - **Implementación:** Custom SQLAlchemy `TypeDecorator` para cifrado/descifrado automático.
 
@@ -30,19 +32,18 @@ SELECT full_name, email, phone FROM patients LIMIT 1;
 
 ### Cifrado en tránsito
 
-- **HTTPS/TLS:** Todas las comunicaciones cifradas vía SSL (Let's Encrypt).
-- **Nginx:** Reverse proxy con TLS 1.2+ únicamente.
-- **Jitsi Meet:** Video cifrado extremo a extremo (DTLS-SRTP).
+- **HTTPS/TLS:** el Nginx incluido (`infra/nginx/conf.d/default.conf`) escucha **solo en HTTP (puerto 80)**. El cifrado en tránsito exige terminar TLS 1.2+ delante (proxy inverso, balanceador o Cloudflare) o añadir certificados al propio Nginx. Sin esa capa, credenciales, tokens y datos de salud viajan sin cifrar. El puerto 8888 de Jitsi también es HTTP.
+- **Jitsi Meet:** el vídeo/audio va cifrado **salto a salto** (DTLS-SRTP entre cada participante y el videopuente), **no de extremo a extremo**: el JVB accede al flujo. Las salas son URLs no listadas (`Telemed_{id}_{token}`); el Jitsi incluido no exige autenticación (`ENABLE_AUTH=0`) y usa STUN público si no se configura TURN propio.
 
 ---
 
 ## 2. Control de Acceso (Artículo 32)
 
 - **Autenticación:** JWT con hashing bcrypt para contraseñas.
-- **Autorización:** RBAC con 6 roles (superadmin, owner, medical_admin, doctor, recepcionista, paciente).
-- **Sesiones:** Tokens JWT con expiración de 30 minutos.
-- **Rate limiting:** Máximo 10 intentos fallidos por hora por IP en login.
-- **Aislamiento multi-tenant:** Middleware garantiza que cada clínica solo accede a sus propios datos.
+- **Autorización:** RBAC por membresía de clínica con los roles owner, it_admin, medical_admin, administration, reception y specialist, más superadmin de plataforma. El acceso del paciente al portal es por enlace mágico.
+- **Sesiones:** token de acceso JWT de 30 minutos (`ACCESS_TOKEN_EXPIRE_MINUTES`) y refresh de 7 días (`REFRESH_TOKEN_EXPIRE_DAYS`). Los refresh tokens **no se rotan ni se revocan** al cambiar la contraseña. Los tokens se guardan en `localStorage` del navegador.
+- **Rate limiting:** máximo 10 intentos de login fallidos por hora por IP (requiere que el backend reciba la IP real del cliente tras el proxy) y 10 reservas públicas por hora por IP.
+- **Aislamiento multi-tenant:** cada consulta se filtra por la clínica activa de la membresía (`clinic_scoped` / `ensure_same_clinic`). Es una comprobación a nivel de aplicación en cada endpoint, no una garantía de base de datos (no hay row-level security); cada endpoint nuevo debe aplicarla.
 - **Audit log:** Registro de acciones implementadas con filtros; la cobertura de todos los accesos sensibles no está acreditada.
 
 ---
@@ -51,7 +52,7 @@ SELECT full_name, email, phone FROM patients LIMIT 1;
 
 - Solo se recogen datos esenciales del paciente.
 - Sin tracking ni analytics innecesarios.
-- Política de retención configurable.
+- La retención no es configurable por clínica: hoy no hay purga automática (ver sección 12).
 
 ---
 
@@ -176,7 +177,7 @@ Con persistencia en `localStorage` — el usuario puede aceptar o rechazar cooki
 
 - Se registran acciones implementadas en el audit log; la cobertura de todos los accesos a datos de pacientes no está acreditada.
 - Intentos de autenticación fallidos se trackean con rate limiting.
-- Alertas automáticas para actividad sospechosa (a partir del intento 8/10).
+- Se registra un aviso en el log del servidor a partir del intento 8 de 10; no hay alertas automáticas a personas.
 
 ### Proceso de Respuesta a Incidentes
 
@@ -196,7 +197,8 @@ Con persistencia en `localStorage` — el usuario puede aceptar o rechazar cooki
 |-----------|-----|-------------|
 | **Stripe** | Procesamiento de pagos | PCI-DSS compliant |
 | **Postmark/SMTP** | Envío de emails | GDPR compliant |
-| **Jitsi Meet** | Videoconferencia | Auto-hospedado (opción) |
+| **Jitsi Meet** | Videoconferencia | Auto-hospedado (opción); STUN público de Google si no hay TURN propio |
+| **WhatsApp (whatsapp-web.js / Baileys)** | Recordatorios de cita | Cliente no oficial de WhatsApp Web: no hay DPA con Meta por esta vía; evaluar la API oficial de WhatsApp Business |
 | **Cloudflare** | Turnstile CAPTCHA | GDPR compliant |
 
 Verificar que existe un DPA firmado y vigente para cada proveedor antes de producción; esta lista no acredita que estén firmados.
@@ -208,7 +210,7 @@ Verificar que existe un DPA firmado y vigente para cada proveedor antes de produ
 ### Medidas Técnicas
 
 - Cifrado activado por defecto.
-- Sin PII en logs ni mensajes de error.
+- Se evita registrar PII y secretos en logs (las contraseñas temporales y tokens de reset ya no se imprimen); con `EMAIL_PROVIDER=dev` el cuerpo de los emails sí se vuelca en el log y en un panel solo para superadmin, por lo que **no debe usarse con datos reales**.
 - Configuración segura por defecto.
 - Auditorías de seguridad regulares.
 
@@ -219,7 +221,7 @@ Verificar que existe un DPA firmado y vigente para cada proveedor antes de produ
 ### Política
 
 - Registros de pacientes activos: retenidos indefinidamente (necesidad médica).
-- Pacientes inactivos (>2 años): marcados para revisión.
+- Pacientes inactivos (>2 años): **no implementado** (no hay marcado ni purga automática); la revisión es manual.
 - Pacientes borrados: anonimización inmediata.
 
 ---
@@ -249,7 +251,7 @@ El audit log registra acciones sensibles instrumentadas; no se garantiza que cub
 ## Checklist de Cumplimiento
 
 - [x] Campos PII seleccionados cifrados con Fernet (revisar gestión de claves antes de producción)
-- [x] Datos cifrados en tránsito (TLS 1.2+)
+- [ ] Datos cifrados en tránsito: **requiere terminar TLS delante del Nginx incluido** (ver sección 1)
 - [x] Control de acceso (JWT + RBAC + multi-tenant)
 - [x] Derecho al olvido implementado (borrado en dos pasos)
 - [x] Portabilidad de datos implementada (export ZIP completo)
