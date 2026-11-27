@@ -2,7 +2,7 @@ import os
 import secrets
 from datetime import datetime
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 from sqlalchemy.orm import joinedload
 
@@ -30,16 +30,20 @@ from app.services.usage_tracker import track_consultation
 
 router = APIRouter()
 
+PUBLIC_BOOKINGS_PER_HOUR = int(os.getenv("PUBLIC_BOOKINGS_PER_HOUR", "10"))
+
 
 def _resolve_public_clinic(db: Session, clinic: str | None) -> Clinic:
-    """Public pages pick the clinic by slug or id (?clinic=); default: the first active clinic."""
+    """Public pages pick the clinic by slug or id (?clinic=). Without it, only a single-clinic
+    deployment resolves (never guess a tenant when several exist)."""
     q = db.query(Clinic).filter(Clinic.status != "suspended", Clinic.is_active.is_(True))
     if clinic:
         row = q.filter(Clinic.slug == clinic).first() or (
             q.filter(Clinic.id == int(clinic)).first() if clinic.isdigit() else None
         )
     else:
-        row = q.order_by(Clinic.id.asc()).first()
+        rows = q.order_by(Clinic.id.asc()).limit(2).all()
+        row = rows[0] if len(rows) == 1 else None
     if not row:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Clinic not found")
     # online booking is part of the "online_booking" add-on: only clinics that have it expose a public page
@@ -104,7 +108,14 @@ def _generate_jitsi_room(consultation_id: int) -> tuple[str, str]:
 
 
 @router.post("/public/book", response_model=PublicBookingResponse)
-def public_book_consultation(payload: PublicBookingCreate, db: Session = Depends(get_db)):
+def public_book_consultation(payload: PublicBookingCreate, request: Request, db: Session = Depends(get_db)):
+    if not payload.accept_privacy:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Debes aceptar el tratamiento de datos (RGPD)")
+    from app.services.redis_store import store
+
+    ip = request.client.host if request.client else "unknown"
+    if store.increment_with_expiry(f"public_book:{ip}", ttl=3600) > PUBLIC_BOOKINGS_PER_HOUR:
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, detail="Demasiadas reservas. Inténtalo más tarde.")
     doctor = db.query(User).filter(User.id == payload.doctor_id, User.is_active.is_(True)).first()
     if not doctor:
         raise HTTPException(
@@ -140,21 +151,20 @@ def public_book_consultation(payload: PublicBookingCreate, db: Session = Depends
         db.refresh(patient)
 
     # Consultations are unlimited on every plan (licences are what is priced)
-    if payload.accept_privacy:
-        from app.models.consent import PatientConsent
+    from app.models.consent import PatientConsent
 
-        already = db.query(PatientConsent).filter(
-            PatientConsent.patient_id == patient.id,
-            PatientConsent.consent_type == "data_processing",
-            PatientConsent.is_active.is_(True),
-        ).first()
-        if not already:
-            db.add(PatientConsent(
-                patient_id=patient.id, clinic_id=clinic_id, consent_type="data_processing",
-                version="1.0", is_active=True, consented_at=datetime.utcnow(),
-                notes="Aceptado en la reserva online",
-            ))
-            db.commit()
+    already = db.query(PatientConsent).filter(
+        PatientConsent.patient_id == patient.id,
+        PatientConsent.consent_type == "data_processing",
+        PatientConsent.is_active.is_(True),
+    ).first()
+    if not already:
+        db.add(PatientConsent(
+            patient_id=patient.id, clinic_id=clinic_id, consent_type="data_processing",
+            version="1.0", is_active=True, consented_at=datetime.utcnow(),
+            notes="Aceptado en la reserva online",
+        ))
+        db.commit()
 
     has_video = clinic_has_addon(db, clinic_id, "video_consultation")
     consultation = Consultation(
@@ -184,16 +194,15 @@ def public_book_consultation(payload: PublicBookingCreate, db: Session = Depends
     if clinic_id:
         track_consultation(clinic_id, db)
 
+    # The booking is already saved: an email failure must not turn it into a 500
     email_service = get_email_service()
-    if hasattr(email_service, "send_consultation_confirmation"):
-        email_service.send_consultation_confirmation(
-            patient.email, patient.full_name, consultation
-        )
-    else:
-        print(f"Consultation confirmation email to {patient.email}: {room_url}")
-
-    if hasattr(email_service, "send_doctor_notification"):
-        email_service.send_doctor_notification(doctor.email, doctor.full_name, consultation)
+    try:
+        if hasattr(email_service, "send_consultation_confirmation"):
+            email_service.send_consultation_confirmation(patient.email, patient.full_name, consultation)
+        if hasattr(email_service, "send_doctor_notification"):
+            email_service.send_doctor_notification(doctor.email, doctor.full_name, consultation)
+    except Exception as exc:  # noqa: BLE001
+        print(f"Booking email failed for consultation {consultation.id}: {exc}")
 
     return {
         "consultation": consultation,
