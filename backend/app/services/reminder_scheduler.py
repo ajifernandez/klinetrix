@@ -99,7 +99,7 @@ def send_trial_reminders(db) -> int:
     ).all()
 
     for clinic in trial_clinics:
-        days_left = (clinic.trial_ends_at - now).days
+        days_left = (clinic.trial_ends_at.date() - now.date()).days
         
         # Check if we should send a reminder for this days_left value
         if days_left not in TRIAL_REMINDER_DAYS:

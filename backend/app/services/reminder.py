@@ -177,7 +177,10 @@ def send_reminder_24h(db: Session) -> int:
         if c.email_reminder_24h_sent_at is None:
             if patient.email and hasattr(email_service, "send_reminder_24h"):
                 try:
-                    email_service.send_reminder_24h(to_email=patient.email, full_name=patient.full_name, consultation=c)
+                    email_service.send_reminder_24h(
+                        to_email=patient.email, full_name=patient.full_name, consultation=c,
+                        clinic_name=getattr(getattr(c, "clinic", None), "name", "") or "",
+                    )
                     c.email_reminder_24h_sent_at = now
                     did_work = True
                 except Exception as exc:  # noqa: BLE001

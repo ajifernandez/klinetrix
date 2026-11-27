@@ -180,8 +180,9 @@ async def handle_checkout_session_completed(session: dict, db: Session):
         email_service = get_email_service()
         if hasattr(email_service, "send_consultation_confirmation"):
             # Send to patient
+            clinic_name = getattr(getattr(consultation, "clinic", None), "name", "") or ""
             email_service.send_consultation_confirmation(
-                consultation.patient.email, consultation.patient.full_name, consultation
+                consultation.patient.email, consultation.patient.full_name, consultation, clinic_name=clinic_name
             )
             # Send to doctor
             email_service.send_doctor_notification(
