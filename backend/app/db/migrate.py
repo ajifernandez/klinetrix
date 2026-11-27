@@ -91,6 +91,28 @@ NEW_COLUMNS = [
 ]
 
 
+UNIQUE_INDEXES = [
+    # legal numbering: one invoice number per clinic
+    ("uq_patient_invoices_clinic_number", "patient_invoices", "(clinic_id, number)"),
+    # the code treats payments as one-per-consultation (find-or-create)
+    ("uq_payments_consultation", "payments", "(consultation_id)"),
+]
+
+
+def ensure_unique_indexes(engine) -> None:
+    """Create the unique indexes; if legacy duplicates exist the index is skipped (logged) rather than blocking startup."""
+    if engine.dialect.name != "postgresql":
+        return
+    import logging
+
+    for name, table, cols in UNIQUE_INDEXES:
+        try:
+            with engine.begin() as conn:
+                conn.execute(text(f"CREATE UNIQUE INDEX IF NOT EXISTS {name} ON {table} {cols}"))
+        except Exception as exc:  # noqa: BLE001
+            logging.getLogger(__name__).warning("Could not create unique index %s (duplicates?): %s", name, exc)
+
+
 def ensure_columns(engine) -> None:
     if engine.dialect.name != "postgresql":
         return
