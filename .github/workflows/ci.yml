@@ -62,7 +62,7 @@ jobs:
         with:
           working-directory: frontend
           start: npm run dev -- -H 127.0.0.1 -p 3100
-          wait-on: 'http-get://127.0.0.1:3100/video-room'
+          wait-on: 'http://127.0.0.1:3100/video-room'
           wait-on-timeout: 120
           config-file: cypress.mock.config.ts
 
