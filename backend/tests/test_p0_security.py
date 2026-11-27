@@ -39,3 +39,23 @@ def test_dev_reset_guards_and_wipes_but_keeps_superadmin_and_plans(client, db_se
     assert db_session.query(Consultation).count() == 0
     assert [u.is_superuser for u in db_session.query(User).all()] == [True]
     assert db_session.query(Plan).count() == plans_before
+
+
+def test_room_names_have_128_bits_of_entropy_and_are_unique():
+    import re
+
+    from app.services.video_rooms import new_room_name
+
+    names = {new_room_name(7) for _ in range(200)}
+    assert len(names) == 200
+    assert all(re.fullmatch(r"Telemed_7_[0-9a-f]{32}", n) for n in names)
+
+
+def test_both_room_generators_use_the_shared_helper(monkeypatch):
+    from app.api import consultations
+
+    monkeypatch.setattr("app.api.consultations.new_room_name", lambda cid: f"fixed_{cid}")
+    name, url = consultations._generate_jitsi_room(3)
+    assert name == "fixed_3" and url.endswith("/fixed_3")
+    import app.api.video as video
+    assert video.new_room_name.__module__ == "app.services.video_rooms"
