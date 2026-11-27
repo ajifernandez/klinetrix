@@ -74,12 +74,14 @@ class Settings:
         if self.ENV == "production":
             if self.SECRET_KEY and len(self.SECRET_KEY) < 32:
                 errors.append("SECRET_KEY must be at least 32 characters in production (openssl rand -hex 32).")
-            if os.getenv("EMAIL_PROVIDER", "dev").lower() == "dev":
-                import logging
+            # fail closed: no silent fallback to dev email (tokens in logs) or the fake Stripe gateway
+            from app.services.email import email_provider_ready
 
-                logging.getLogger(__name__).warning(
-                    "ENV=production with EMAIL_PROVIDER=dev: emails (reset links, credentials) are only logged, never sent"
-                )
+            if not email_provider_ready():
+                errors.append("No real email provider configured (EMAIL_PROVIDER + POSTMARK_SERVER_TOKEN / SMTP_* / SENDGRID_API_KEY).")
+            key = os.getenv("STRIPE_SECRET_KEY", "")
+            if not key.startswith(("sk_live_", "sk_test_")) or "placeholder" in key.lower():
+                errors.append("STRIPE_SECRET_KEY is missing or a placeholder; payments would be simulated.")
 
         if errors:
             raise RuntimeError(
