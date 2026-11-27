@@ -190,7 +190,7 @@ services:
       - JIBRI_XMPP_USER=jibri
       - JIBRI_XMPP_PASSWORD=${JIBRI_XMPP_PASSWORD}
       - TZ=Europe/Madrid
-      - PUBLIC_URL=http://localhost:${JITSI_WEB_PORT:-8888}
+      - PUBLIC_URL=${JITSI_PUBLIC_URL:-http://localhost:${JITSI_WEB_PORT:-8888}}
     depends_on:
       - prosody
     networks:
@@ -255,6 +255,7 @@ services:
       - JICOFO_AUTH_USER=focus
       - XMPP_SERVER=prosody
       - JVB_STUN_SERVERS=meet-jit-si-turnrelay.jitsi.net:443
+      - JVB_ADVERTISE_IPS=${JVB_ADVERTISE_IPS:-}
       - JVB_PORT=10000
       - TZ=Europe/Madrid
     depends_on:

@@ -13,10 +13,11 @@ export default function SuperadminPage() {
   const plans = useLoad<any[]>('/billing/plans')
   const [creating, setCreating] = useState(false)
   const [created, setCreated] = useState<any>(null)
-  const [resetOpen, setResetOpen] = useState(false)
-  const [resetDone, setResetDone] = useState(false)
   const [f, setF] = useState({ name: '', owner_name: '', owner_email: '', plan_id: '', trial_days: 14 })
   const act = useAction()
+  const devReset = useLoad<{ enabled: boolean; phrase: string }>('/platform/dev-reset')
+  const [resetOpen, setResetOpen] = useState(false)
+  const [resetText, setResetText] = useState('')
   const resetAct = useAction()
 
   const create = () => act.run(async () => {
@@ -97,52 +98,49 @@ export default function SuperadminPage() {
           </div>
         )}
       </Modal>
+      {/* Dev-only reset: backend refuses unless ENV=development */}
+      {devReset.data?.enabled && (
+        <Card className="mt-6 border-danger-200 dark:border-danger-800">
+          <div className="flex items-center justify-between">
+            <div>
+              <h3 className="font-semibold text-danger-700 dark:text-danger-400">Zona de peligro (solo desarrollo)</h3>
+              <p className="text-sm text-surface-500 dark:text-surface-400 mt-1">Eliminar todos los datos de prueba y empezar de cero.</p>
+            </div>
+            <Button variant="secondary" size="sm" onClick={() => { setResetText(''); setResetOpen(true) }}>
+              <IconAlertTriangle className="w-4 h-4" />
+              Resetear base de datos
+            </Button>
+          </div>
+        </Card>
+      )}
 
-      {/* Reset Database Modal */}
       <Modal open={resetOpen} onClose={() => setResetOpen(false)} title="Resetear base de datos">
         <div className="space-y-4">
           <div className="flex items-start gap-3 p-4 bg-danger-50 dark:bg-danger-900/20 rounded-lg">
             <IconAlertTriangle className="w-5 h-5 text-danger-600 flex-shrink-0 mt-0.5" />
             <div className="text-sm text-danger-800 dark:text-danger-200">
               <p className="font-semibold mb-1">Esta acción es irreversible</p>
-              <p>Se eliminarán <strong>todas</strong> las clínicas, usuarios, pacientes, consultas, recetas, facturas y cualquier otro dato. Los planes y el catálogo de add-ons se conservarán.</p>
+              <p>Se eliminarán clínicas, usuarios, pacientes, consultas, recetas, facturas y el resto de datos. Se conservan los planes, el catálogo de add-ons y tu usuario superadmin.</p>
             </div>
           </div>
+          <Input label={`Escribe ${devReset.data?.phrase ?? 'BORRAR TODO'} para confirmar`} value={resetText} onChange={(e) => setResetText(e.target.value)} autoComplete="off" />
           {resetAct.error && <Alert variant="error">{resetAct.error}</Alert>}
-          {resetDone && (
-            <Alert variant="success">Base de datos reseteada correctamente. Recargando...</Alert>
-          )}
           <div className="flex justify-end gap-2">
             <Button variant="secondary" onClick={() => setResetOpen(false)}>Cancelar</Button>
             <Button
               variant="danger"
-              disabled={resetAct.busy}
+              disabled={resetAct.busy || resetText.trim() !== (devReset.data?.phrase ?? 'BORRAR TODO')}
               onClick={() => resetAct.run(async () => {
-                await api('/platform/reset-all', { method: 'POST' })
-                setResetDone(true)
+                await api('/platform/dev-reset', { method: 'POST', json: { confirm: resetText } })
+                setResetOpen(false)
                 ov.reload()
-                setTimeout(() => setResetOpen(false), 1500)
               })}
             >
-              {resetAct.busy ? 'Eliminando...' : 'Sí, borrar todo'}
+              {resetAct.busy ? 'Eliminando...' : 'Borrar todo'}
             </Button>
           </div>
         </div>
       </Modal>
-
-      {/* Reset button at the bottom */}
-      <Card className="mt-6 border-danger-200 dark:border-danger-800">
-        <div className="flex items-center justify-between">
-          <div>
-            <h3 className="font-semibold text-danger-700 dark:text-danger-400">Zona de peligro</h3>
-            <p className="text-sm text-surface-500 mt-1">Eliminar todos los datos de prueba y empezar de cero.</p>
-          </div>
-          <Button variant="secondary" size="sm" onClick={() => setResetOpen(true)}>
-            <IconAlertTriangle className="w-4 h-4" />
-            Resetear base de datos
-          </Button>
-        </div>
-      </Card>
     </SidebarLayout>
   )
 }

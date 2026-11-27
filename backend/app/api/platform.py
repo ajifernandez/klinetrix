@@ -749,46 +749,52 @@ def saas_analytics(db: Session = Depends(get_db), _: User = Depends(_require_sup
     }
 
 
-# ─── Nuclear reset (superadmin only) ────────────────────────────────────────
+# ─── Dev-only reset (superadmin, typed confirmation) ────────────────────────
 
-@router.post("/reset-all", status_code=200)
-def reset_all_db(db: Session = Depends(get_db), _: User = Depends(_require_superadmin)):
-    """
-    Delete ALL data: clinics, users, patients, consultations, records, etc.
-    Preserves: plans, add-ons catalog (system configuration).
-    This is irreversible — use only for testing/demo purposes.
-    """
-    from sqlalchemy import inspect
+DEV_RESET_PHRASE = "BORRAR TODO"
+_DEV_RESET_KEEP = {"plans", "addons", "alembic_version"}
 
+
+def _dev_reset_enabled() -> bool:
     from app.core.config import get_settings
 
-    if get_settings().ENV == "production":
-        raise HTTPException(status.HTTP_403_FORBIDDEN, detail="reset-all is disabled in production")
+    return get_settings().ENV == "development"
 
-    # Tables to preserve (system configuration)
-    preserve = {"plans", "addons", "alembic_version"}
 
-    # Get all tables from the database
-    inspector = inspect(db.bind)
-    all_tables = inspector.get_table_names()
+class DevResetRequest(BaseModel):
+    confirm: str
 
-    # Delete tables in reverse alphabetical order (heuristic for dependency order)
-    # Foreign keys will be handled by CASCADE or by deleting children first
-    tables_to_delete = [t for t in all_tables if t not in preserve]
 
-    # Sort to delete child tables before parent tables (reverse alphabetical is a good heuristic)
-    # But we need to be smarter: delete tables that reference others first
-    tables_to_delete.sort(reverse=True)
+@router.get("/dev-reset")
+def dev_reset_status(_: User = Depends(_require_superadmin)):
+    return {"enabled": _dev_reset_enabled(), "phrase": DEV_RESET_PHRASE}
 
-    for table in tables_to_delete:
-        try:
-            db.execute(f"DELETE FROM {table}")
-        except Exception as e:
-            print(f"Warning: could not delete from {table}: {e}")
 
-    db.commit()
+@router.post("/dev-reset")
+def dev_reset(body: DevResetRequest, db: Session = Depends(get_db), me: User = Depends(_require_superadmin)):
+    """Wipe all data except plans/add-ons and the calling superadmin. Development only, irreversible."""
+    from app.db.session import Base
 
-    return {
-        "status": "ok",
-        "message": f"All data has been reset. {len(tables_to_delete)} tables cleared. Plans and add-on catalog preserved.",
-    }
+    if not _dev_reset_enabled():
+        raise HTTPException(status.HTTP_403_FORBIDDEN, detail="dev-reset only works with ENV=development")
+    if body.confirm.strip() != DEV_RESET_PHRASE:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=f"Escribe exactamente: {DEV_RESET_PHRASE}")
+
+    keep_id = me.id
+    me.clinic_id = None  # so clinics can be deleted; the superadmin does not belong to a clinic
+    db.flush()
+    cleared = 0
+    try:
+        for table in reversed(Base.metadata.sorted_tables):  # children before parents
+            if table.name in _DEV_RESET_KEEP:
+                continue
+            stmt = table.delete()
+            if table.name == "users":
+                stmt = stmt.where(table.c.id != keep_id)
+            db.execute(stmt)
+            cleared += 1
+        db.commit()
+    except Exception:
+        db.rollback()  # all-or-nothing
+        raise HTTPException(status.HTTP_409_CONFLICT, detail="No se pudo resetear; no se ha borrado nada")
+    return {"status": "ok", "tables_cleared": cleared, "kept": sorted(_DEV_RESET_KEEP) + ["superadmin actual"]}
