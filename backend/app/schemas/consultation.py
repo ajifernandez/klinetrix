@@ -303,3 +303,4 @@ class StaffConsultationCreate(BaseModel):
 class PublicBookingResponse(BaseModel):
     consultation: Consultation
     jitsi_room_url: Optional[str] = None
+    patient_email_sent: bool = False
