@@ -48,17 +48,15 @@ describe('09 · Sala de vídeo', () => {
 
 describe('09 · Sala de espera del paciente', () => {
   const visitWaiting = () => {
-    stubSession()
-    return cy.visit('/waiting-room?id=5', {
-      onBeforeLoad: (w) => { w.localStorage.clear(); w.localStorage.setItem('access_token', 't') },
-    })
+    // patients have no account: the link token (?t=) is the only credential, no localStorage session
+    return cy.visit('/waiting-room?id=5&t=tok', { onBeforeLoad: (w) => w.localStorage.clear() })
   }
-  const patientApi = (reply: any) => cy.intercept('GET', '**/waiting-room/patient/5', reply).as('status')
+  const patientApi = (reply: any) => cy.intercept('GET', '**/waiting-room/public/5?t=tok', reply).as('status')
 
-  it('401 muestra error y botón de volver', () => {
-    patientApi({ statusCode: 401, body: {} })
+  it('enlace inválido (404) muestra error y botón de volver', () => {
+    patientApi({ statusCode: 404, body: {} })
     visitWaiting()
-    cy.contains('Tu sesión ha caducado').should('be.visible')
+    cy.contains('Este enlace no es válido').should('be.visible')
     cy.contains('button', 'Volver al Inicio').should('be.visible')
   })
 
@@ -87,7 +85,7 @@ describe('09 · Sala de espera del paciente', () => {
 
   it('salir abre un diálogo accesible: Escape/Cancelar conservan el turno, Confirmar sale', () => {
     patientApi({ body: { status: 'waiting', position_in_queue: 1, waited_seconds: 0, estimated_wait_minutes: 1 } })
-    cy.intercept('POST', '**/waiting-room/5/leave', { body: {} }).as('leave')
+    cy.intercept('POST', '**/waiting-room/public/5/leave?t=tok', { body: {} }).as('leave')
     visitWaiting()
     cy.contains('button', 'Salir de la Sala de Espera').click()
     cy.get('[role=dialog]').should('be.visible').and('have.attr', 'aria-labelledby')
@@ -101,5 +99,21 @@ describe('09 · Sala de espera del paciente', () => {
     cy.contains('[role=dialog] button', 'Confirmar').click()
     cy.wait('@leave')
     cy.location('pathname').should('eq', '/')
+  })
+
+  it('sin token en el enlace avisa y no llama a la API', () => {
+    cy.intercept('**/waiting-room/**', cy.spy().as('api'))
+    cy.visit('/waiting-room?id=5', { onBeforeLoad: (w) => w.localStorage.clear() })
+    cy.contains('No hemos podido identificarte').should('be.visible')
+    cy.get('@api').should('not.have.been.called')
+  })
+
+  it('cita confirmada: el paciente entra en la cola solo al pulsar el botón', () => {
+    patientApi({ body: { status: 'confirmed', message: 'x' } })
+    cy.intercept('POST', '**/waiting-room/public/5/join?t=tok', { body: { status: 'waiting' } }).as('join')
+    visitWaiting()
+    cy.get('@join.all').should('have.length', 0)
+    cy.contains('button', 'Estoy listo').click()
+    cy.wait('@join')
   })
 })

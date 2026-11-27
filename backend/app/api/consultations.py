@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.orm import joinedload
 
 from app.services.video_rooms import new_room_name
+from app.services.patient_access import waiting_room_url
 from app.api.auth import get_current_user
 from app.core.permissions import clinic_has_addon, clinic_scoped, ensure_same_clinic, has_perm, require_perm
 from app.db.session import get_db
@@ -211,7 +212,7 @@ def public_book_consultation(payload: PublicBookingCreate, request: Request, db:
 
     return {
         "consultation": consultation,
-        "jitsi_room_url": consultation.jitsi_room_url,
+        "waiting_room_url": waiting_room_url(consultation.id) if consultation.jitsi_room_url else None,
         "patient_email_sent": patient_email_sent,
     }
 

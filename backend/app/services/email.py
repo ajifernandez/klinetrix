@@ -8,6 +8,15 @@ from email.mime.base import MIMEBase
 from email import encoders
 
 
+
+def _patient_room_link(consultation) -> str:
+    """Link patients get: the waiting room (token), never the raw Jitsi URL."""
+    if not getattr(consultation, "jitsi_room_url", None) or not getattr(consultation, "id", None):
+        return ""
+    from app.services.patient_access import waiting_room_url
+
+    return waiting_room_url(consultation.id)
+
 class EmailService:
     """Unified email service supporting Postmark (primary), SMTP (Gmail, Brevo, etc.), SendGrid, and dev mode.
 
@@ -113,7 +122,7 @@ class EmailService:
 
         scheduled_at = getattr(consultation, "scheduled_at", "")
         specialty = getattr(consultation, "specialty", "")
-        room_url = getattr(consultation, "jitsi_room_url", "")
+        room_url = _patient_room_link(consultation)
         cn = clinic_name or self.from_name
         html = et.consultation_confirmation(cn, full_name, specialty, str(scheduled_at), room_url)
         self._send(to_email, f"Consulta confirmada - {specialty}", html)
@@ -185,7 +194,7 @@ class EmailService:
 
         scheduled_at = getattr(consultation, "scheduled_at", "")
         specialty = getattr(consultation, "specialty", "")
-        room_url = getattr(consultation, "jitsi_room_url", "")
+        room_url = _patient_room_link(consultation)
         cn = clinic_name or self.from_name
         html = et.reminder_24h(cn, full_name, specialty, str(scheduled_at), room_url)
         self._send(to_email, f"Recordatorio: consulta de {specialty}", html)

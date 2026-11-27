@@ -3,7 +3,7 @@ from decimal import Decimal
 from enum import Enum
 from typing import List, Optional
 
-from pydantic import BaseModel, EmailStr
+from pydantic import Field, BaseModel, EmailStr
 
 
 class ConsultationStatus(str, Enum):
@@ -300,7 +300,13 @@ class StaffConsultationCreate(BaseModel):
     price: Optional[Decimal] = None
 
 
+class PublicConsultation(Consultation):
+    """Booking response for anonymous patients: never exposes the Jitsi room (the waiting-room link is the capability)."""
+    jitsi_room_name: Optional[str] = Field(None, exclude=True)
+    jitsi_room_url: Optional[str] = Field(None, exclude=True)
+
+
 class PublicBookingResponse(BaseModel):
-    consultation: Consultation
-    jitsi_room_url: Optional[str] = None
+    consultation: PublicConsultation
+    waiting_room_url: Optional[str] = None
     patient_email_sent: bool = False
