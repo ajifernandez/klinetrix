@@ -90,9 +90,9 @@ def get_system_status(db: Session = Depends(get_db)):
         services.append({"name": "Redis", "status": "degraded"})
 
     # Email (check if provider is configured)
-    email_configured = os.getenv("EMAIL_PROVIDER", "") != "dev" and bool(
-        os.getenv("POSTMARK_SERVER_TOKEN") or os.getenv("SMTP_USER") or os.getenv("SENDGRID_API_KEY")
-    )
+    from app.services.email import email_provider_ready
+
+    email_configured = email_provider_ready()
     services.append({"name": "Email", "status": "operational" if email_configured else "degraded"})
 
     # Stripe

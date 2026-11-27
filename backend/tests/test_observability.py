@@ -19,13 +19,17 @@ def _service(client, name):
     return next(s for s in client.get("/api/v1/monitoring/status").json()["services"] if s["name"] == name)
 
 
-def test_status_email_uses_real_env_names(client, monkeypatch):
-    for k in ("POSTMARK_SERVER_TOKEN", "SMTP_USER", "SENDGRID_API_KEY"):
+def test_status_email_mirrors_provider_selection(client, monkeypatch):
+    for k in ("POSTMARK_SERVER_TOKEN", "SMTP_USER", "SMTP_PASSWORD", "SENDGRID_API_KEY"):
         monkeypatch.delenv(k, raising=False)
     monkeypatch.setenv("EMAIL_PROVIDER", "dev")
     assert _service(client, "Email")["status"] == "degraded"
-    monkeypatch.setenv("EMAIL_PROVIDER", "sendgrid")
-    monkeypatch.setenv("SENDGRID_API_KEY", "SG.x")
+    # smtp selected, password missing, but a Postmark token exists: get_email_service() falls back to dev
+    monkeypatch.setenv("EMAIL_PROVIDER", "smtp")
+    monkeypatch.setenv("SMTP_USER", "u")
+    monkeypatch.setenv("POSTMARK_SERVER_TOKEN", "t")
+    assert _service(client, "Email")["status"] == "degraded"
+    monkeypatch.setenv("SMTP_PASSWORD", "p")
     assert _service(client, "Email")["status"] == "operational"
 
 
