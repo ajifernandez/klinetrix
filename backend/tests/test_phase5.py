@@ -72,7 +72,7 @@ def test_video_and_whatsapp_flags_need_addons(client, world):
 
 def test_waiting_room_and_online_booking_are_independent_addons(client, world):
     c = make_consultation(world)
-    wr = f"/api/v1/api/waiting-room/patient/{c.id}"
+    wr = f"/api/v1/waiting-room/patient/{c.id}"
     assert client.get(wr, headers=H(world["doc_a"])).status_code == 402
     assert client.get("/api/v1/consultations/public/doctors?clinic=a").status_code == 404
     enable(world["db"], world["a"], "waiting_room")          # waiting room alone does not open public booking
