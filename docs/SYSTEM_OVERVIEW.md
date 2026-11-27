@@ -185,7 +185,7 @@ frontend/app/
 ### Facturación SaaS (clínica → plataforma)
 
 - **3 planes híbridos:** Starter (29€/mes, 1 puesto + 2 profesionales), Professional (59€/mes, 3 puestos + 6 profesionales), Business (119€/mes, 6 puestos + 12 profesionales)
-- Cada profesional usa una cuenta nominativa. Los puestos se configuran contractualmente por superadmin y no están limitados técnicamente por concurrencia todavía; los extras cuestan 15/14/13€ por puesto y 8/6/5€ por profesional, según plan.
+- Cada profesional usa una cuenta nominativa. Los puestos se configuran por superadmin y **sí se limitan técnicamente por concurrencia**: al iniciar sesión con todos los puestos en uso el backend responde 409 `WORKSTATION_LIMIT` (`services/workstation_sessions.py`); los extras cuestan 15/14/13€ por puesto y 8/6/5€ por profesional, según plan.
 - **Trial de 14 días** con plan Professional sin tarjeta
 - **Webhook Stripe** para eventos de pago (5 eventos)
 - **Scheduler automático** para generar facturas mensuales

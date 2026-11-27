@@ -76,6 +76,12 @@ services:
       dockerfile: Dockerfile
     container_name: telemed_frontend
     logging: *default-logging
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/ >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
     restart: unless-stopped
     environment:
       - NEXT_PUBLIC_API_URL=/api
@@ -136,6 +142,12 @@ services:
     image: nginx:alpine
     container_name: telemed_nginx
     logging: *default-logging
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/ >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
     restart: unless-stopped
     ports:
       - "${NGINX_PORT:-8080}:80"
@@ -152,6 +164,12 @@ services:
     image: jitsi/web:stable-8960
     container_name: telemed_jitsi_web
     logging: *default-logging
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs -o /dev/null http://127.0.0.1/ || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
     restart: unless-stopped
     ports:
       - "${JITSI_WEB_PORT:-8888}:80"
@@ -222,6 +240,12 @@ services:
     image: jitsi/jvb:stable-8960
     container_name: telemed_jvb
     logging: *default-logging
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs -o /dev/null http://127.0.0.1:8080/about/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
     restart: unless-stopped
     ports:
       - "10000:10000/udp"

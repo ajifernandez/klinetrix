@@ -52,6 +52,20 @@ jobs:
       - run: npm ci
       - run: npx tsc --noEmit
 
+  frontend-mock-e2e:
+    name: Frontend (Cypress, stubbed API)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cypress-io/github-action@v6
+        with:
+          working-directory: frontend
+          start: npm run dev -- -p 3100
+          wait-on: 'http://localhost:3100'
+          wait-on-timeout: 120
+          config-file: cypress.mock.config.ts
+
   secrets:
     name: Secret scan (gitleaks)
     runs-on: ubuntu-latest

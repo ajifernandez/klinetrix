@@ -1,0 +1,13 @@
+import { defineConfig } from 'cypress'
+
+// Self-contained specs (cy.intercept only): no Docker stack, no tenant, no cleanup tasks.
+// Usage: next dev -p 3100 & npx cypress run --config-file cypress.mock.config.ts
+export default defineConfig({
+  video: false,
+  screenshotOnRunFailure: false,
+  e2e: {
+    baseUrl: process.env.CYPRESS_BASE_URL || 'http://localhost:3100',
+    specPattern: 'cypress/e2e/09-*.cy.ts',
+    supportFile: false,
+  },
+})

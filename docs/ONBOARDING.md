@@ -42,7 +42,7 @@ Ve a **Clínica → Equipo** y haz clic en "Invitar usuario":
    - **Owner** — acceso total (solo uno por clínica)
 3. El invitado recibirá un email con un enlace para crear su cuenta.
 
-**Nota:** Cada profesional clínico debe tener una cuenta individual; no compartas credenciales. Professional incluye 6 profesionales y 3 puestos simultáneos. Los puestos contratados se configuran con soporte y todavía no se limitan técnicamente por concurrencia. Excedentes en Professional: 6€/mes por profesional, 14€/mes por puesto y 5€/mes por administrativo.
+**Nota:** Cada profesional clínico debe tener una cuenta individual; no compartas credenciales. Professional incluye 6 profesionales y 3 puestos simultáneos. Los puestos contratados se configuran con soporte y **se limitan técnicamente por concurrencia**: si todos están en uso, el siguiente inicio de sesión recibe «Todos los puestos están en uso» hasta que se cierre una sesión o caduque por inactividad. Excedentes en Professional: 6€/mes por profesional, 14€/mes por puesto y 5€/mes por administrativo.
 
 ---
 

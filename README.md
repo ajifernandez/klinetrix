@@ -27,7 +27,7 @@ Precios mensuales en euros, antes de IVA. Cada paquete combina accesos simultán
 | Professional | 59€ | 3 | 6 | 14€/mes | 6€/mes |
 | Business | 119€ | 6 | 12 | 13€/mes | 5€/mes |
 
-El propietario y dos usuarios administrativos están incluidos; administrativo adicional: 5€/mes. Video, portal y otros add-ons se cobran aparte. Los puestos se configuran contractualmente por clínica y no se limitan técnicamente por concurrencia todavía. No hay descuento anual publicado.
+El propietario y dos usuarios administrativos están incluidos; administrativo adicional: 5€/mes. Video, portal y otros add-ons se cobran aparte. Los puestos se configuran por clínica y se limitan técnicamente por concurrencia (409 `WORKSTATION_LIMIT` cuando están todos en uso). No hay descuento anual publicado.
 
 ## Stack Tecnológico
 
