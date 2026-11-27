@@ -747,3 +747,54 @@ def saas_analytics(db: Session = Depends(get_db), _: User = Depends(_require_sup
         "churn_metrics": churn_metrics,
         "mrr_trend": mrr_trend,
     }
+
+
+# ─── Dev-only reset (superadmin, typed confirmation) ────────────────────────
+
+DEV_RESET_PHRASE = "BORRAR TODO"
+_DEV_RESET_KEEP = {"plans", "addons", "alembic_version"}
+
+
+def _dev_reset_enabled() -> bool:
+    from app.core.config import get_settings
+
+    return get_settings().ENV == "development"
+
+
+class DevResetRequest(BaseModel):
+    confirm: str
+
+
+@router.get("/dev-reset")
+def dev_reset_status(_: User = Depends(_require_superadmin)):
+    return {"enabled": _dev_reset_enabled(), "phrase": DEV_RESET_PHRASE}
+
+
+@router.post("/dev-reset")
+def dev_reset(body: DevResetRequest, db: Session = Depends(get_db), me: User = Depends(_require_superadmin)):
+    """Wipe all data except plans/add-ons and the calling superadmin. Development only, irreversible."""
+    from app.db.session import Base
+
+    if not _dev_reset_enabled():
+        raise HTTPException(status.HTTP_403_FORBIDDEN, detail="dev-reset only works with ENV=development")
+    if body.confirm.strip() != DEV_RESET_PHRASE:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=f"Escribe exactamente: {DEV_RESET_PHRASE}")
+
+    keep_id = me.id
+    me.clinic_id = None  # so clinics can be deleted; the superadmin does not belong to a clinic
+    db.flush()
+    cleared = 0
+    try:
+        for table in reversed(Base.metadata.sorted_tables):  # children before parents
+            if table.name in _DEV_RESET_KEEP:
+                continue
+            stmt = table.delete()
+            if table.name == "users":
+                stmt = stmt.where(table.c.id != keep_id)
+            db.execute(stmt)
+            cleared += 1
+        db.commit()
+    except Exception:
+        db.rollback()  # all-or-nothing
+        raise HTTPException(status.HTTP_409_CONFLICT, detail="No se pudo resetear; no se ha borrado nada")
+    return {"status": "ok", "tables_cleared": cleared, "kept": sorted(_DEV_RESET_KEEP) + ["superadmin actual"]}
