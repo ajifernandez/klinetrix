@@ -374,33 +374,44 @@ def change_password(
     return {"message": "Password changed successfully"}
 
 
+RESET_REQUESTS_PER_IP_HOUR = 10
+RESET_REQUESTS_PER_EMAIL_HOUR = 3
+RESET_RESPONSE = {"message": "If the email exists, reset instructions have been sent"}
+
+
 @router.post("/reset-password")
-def reset_password(request: PasswordReset, db: Session = Depends(get_db)):
-    """Request password reset"""
+def reset_password(request: PasswordReset, http: Request, db: Session = Depends(get_db)):
+    """Request password reset. Same response whether or not the email exists."""
+    from app.services.redis_store import store
+
+    ip = http.client.host if http.client else "unknown"
+    if store.increment_with_expiry(f"pwreset_ip:{ip}", ttl=3600) > RESET_REQUESTS_PER_IP_HOUR:
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, detail="Too many requests. Try again later.")
+    email = request.email.strip().lower()
+    # Per-email cap answers identically (no 429) so it cannot be used to probe accounts.
+    if store.increment_with_expiry(f"pwreset_email:{email}", ttl=3600) > RESET_REQUESTS_PER_EMAIL_HOUR:
+        return RESET_RESPONSE
+
     user = db.query(User).filter(User.email == request.email).first()
-
     if not user:
-        # Don't reveal that email doesn't exist
-        return {"message": "If email exists, reset instructions have been sent"}
+        return RESET_RESPONSE
 
-    # Generate reset token
     reset_token = generate_reset_token()
-    expires = datetime.utcnow() + timedelta(hours=RESET_TOKEN_EXPIRE_HOURS)
-
     user.password_reset_token = reset_token
-    user.password_reset_expires = expires
+    user.password_reset_expires = datetime.utcnow() + timedelta(hours=RESET_TOKEN_EXPIRE_HOURS)
     user.updated_at = datetime.utcnow()
-
     db.commit()
 
-    # Send email with reset link
-    email_service = get_email_service()
-    if hasattr(email_service, "send_password_reset_email"):
-        email_service.send_password_reset_email(user.email, user.full_name, reset_token)
-    else:
-        _logger.warning("Email service cannot send password reset emails; reset for user %s not delivered", user.id)
+    try:
+        email_service = get_email_service()
+        if hasattr(email_service, "send_password_reset_email"):
+            email_service.send_password_reset_email(user.email, user.full_name, reset_token)
+        else:
+            _logger.warning("Email service cannot send password reset emails; reset for user %s not delivered", user.id)
+    except Exception:
+        _logger.exception("Password reset email failed for user %s", user.id)
 
-    return {"message": "Password reset instructions sent"}
+    return RESET_RESPONSE
 
 
 @router.post("/reset-password-confirm")

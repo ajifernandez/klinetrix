@@ -44,3 +44,67 @@ def test_signup_sends_welcome_email_and_survives_mail_failure(client, free_plan,
 def test_reset_confirm_enforces_min_length(client):
     r = client.post("/api/v1/auth/reset-password-confirm", json={"token": "x", "new_password": "short"})
     assert r.status_code == 422
+
+
+def _reset_store():
+    from app.services.redis_store import store
+
+    store._in_memory.clear()
+    store._in_memory_expiry.clear()
+
+
+def test_reset_request_same_response_existing_or_not_and_only_mails_real_user(client, free_plan, monkeypatch):
+    sent = []
+
+    class Svc:
+        def send_welcome_email(self, *a, **k):
+            pass
+
+        def send_password_reset_email(self, to, name, token):
+            sent.append(to)
+
+    monkeypatch.setattr("app.services.email.get_email_service", lambda: Svc())
+    monkeypatch.setattr("app.api.auth.get_email_service", lambda: Svc())
+    _reset_store()
+    signup_mod._hits.clear()
+    assert signup(client, {"clinic_name": "Reset", "owner_name": "Ana", "email": "ana@reset.es", "password": "supersecreta1"}).status_code == 201
+
+    real = client.post("/api/v1/auth/reset-password", json={"email": "ana@reset.es"})
+    ghost = client.post("/api/v1/auth/reset-password", json={"email": "nadie@reset.es"})
+    assert real.status_code == ghost.status_code == 200
+    assert real.json() == ghost.json()
+    assert sent == ["ana@reset.es"]
+
+
+def test_reset_request_mail_failure_does_not_change_response(client, free_plan, monkeypatch):
+    class Boom:
+        def send_welcome_email(self, *a, **k):
+            pass
+
+        def send_password_reset_email(self, *a):
+            raise RuntimeError("smtp down")
+
+    monkeypatch.setattr("app.api.auth.get_email_service", lambda: Boom())
+    _reset_store()
+    signup_mod._hits.clear()
+    signup(client, {"clinic_name": "Boom", "owner_name": "Bo", "email": "bo@boom.es", "password": "supersecreta1"})
+    ok = client.post("/api/v1/auth/reset-password", json={"email": "bo@boom.es"})
+    ghost = client.post("/api/v1/auth/reset-password", json={"email": "x@boom.es"})
+    assert ok.status_code == 200 and ok.json() == ghost.json()
+
+
+def test_reset_request_rate_limited_per_email_silently_and_per_ip_with_429(client, monkeypatch):
+    sent = []
+
+    class Svc:
+        def send_password_reset_email(self, to, name, token):
+            sent.append(to)
+
+    monkeypatch.setattr("app.api.auth.get_email_service", lambda: Svc())
+    _reset_store()
+    bodies = [client.post("/api/v1/auth/reset-password", json={"email": "a@x.es"}) for _ in range(5)]
+    assert all(b.status_code == 200 for b in bodies) and len({b.text for b in bodies}) == 1
+
+    _reset_store()
+    codes = [client.post("/api/v1/auth/reset-password", json={"email": f"u{i}@x.es"}).status_code for i in range(12)]
+    assert codes[:10] == [200] * 10 and codes[10:] == [429, 429]
