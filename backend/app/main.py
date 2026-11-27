@@ -375,6 +375,24 @@ app.add_middleware(
 )
 
 
+@app.middleware("http")
+async def request_id_middleware(request, call_next):
+    """Tag every response with X-Request-ID and log 5xx / unhandled errors with it (support can grep it)."""
+    import logging
+    import uuid
+
+    rid = (request.headers.get("x-request-id") or uuid.uuid4().hex[:12])[:64]
+    try:
+        response = await call_next(request)
+    except Exception:
+        logging.getLogger("telemed.request").exception("unhandled error id=%s %s %s", rid, request.method, request.url.path)
+        raise
+    if response.status_code >= 500:
+        logging.getLogger("telemed.request").error("5xx id=%s %s %s -> %s", rid, request.method, request.url.path, response.status_code)
+    response.headers["X-Request-ID"] = rid
+    return response
+
+
 @app.get("/api/health")
 def health_check():
     from sqlalchemy import text
