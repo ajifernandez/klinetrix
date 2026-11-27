@@ -13,6 +13,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import relationship
 
+from app.core.encrypted_type import EncryptedText
 from app.db.session import Base
 
 
@@ -47,8 +48,8 @@ class Consultation(Base):
     specialty = Column(String, nullable=False)
     # public bookings stay PENDING until the patient confirms by email; unconfirmed ones lapse at this time
     verification_expires_at = Column(DateTime, nullable=True)
-    reason_for_visit = Column(Text, nullable=True)
-    notes = Column(Text, nullable=True)
+    reason_for_visit = Column(EncryptedText, nullable=True)
+    notes = Column(EncryptedText, nullable=True)
 
     # Scheduling
     scheduled_at = Column(DateTime, nullable=False)

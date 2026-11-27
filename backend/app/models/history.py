@@ -3,6 +3,7 @@ from datetime import datetime
 from sqlalchemy import Column, DateTime, ForeignKey, Integer, JSON, String, Text
 from sqlalchemy.orm import relationship
 
+from app.core.encrypted_type import EncryptedJSON, EncryptedText
 from app.db.session import Base
 
 
@@ -13,15 +14,15 @@ class ClinicalRecord(Base):
     patient_id = Column(Integer, ForeignKey("patients.id"), nullable=False, index=True)
     clinic_id = Column(Integer, ForeignKey("clinics.id"), nullable=True)
 
-    chief_complaint = Column(Text, nullable=True)
-    background = Column(Text, nullable=True)
-    assessment = Column(Text, nullable=True)
-    plan = Column(Text, nullable=True)
-    allergies = Column(Text, nullable=True)
-    medications = Column(Text, nullable=True)
+    chief_complaint = Column(EncryptedText, nullable=True)
+    background = Column(EncryptedText, nullable=True)
+    assessment = Column(EncryptedText, nullable=True)
+    plan = Column(EncryptedText, nullable=True)
+    allergies = Column(EncryptedText, nullable=True)
+    medications = Column(EncryptedText, nullable=True)
 
     # Custom fields defined by specialty layout profiles (e.g., {"dermatological_exam": "...", "pain_scale": "7"})
-    custom_fields = Column(JSON, nullable=True)
+    custom_fields = Column(EncryptedJSON, nullable=True)
 
     created_at = Column(DateTime, default=datetime.utcnow)
 

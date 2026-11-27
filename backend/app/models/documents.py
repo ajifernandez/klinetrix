@@ -3,6 +3,7 @@ from datetime import datetime
 
 from sqlalchemy import Column, Date, DateTime, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint
 
+from app.core.encrypted_type import EncryptedText
 from app.db.session import Base
 
 
@@ -28,11 +29,11 @@ class ClinicalDocument(Base):
     number = Column(String(30), nullable=False)  # DOC-2026-0001
     doc_type = Column(String(20), nullable=False)
     title = Column(String(200), nullable=False)
-    body = Column(Text, nullable=False)  # final text (placeholders already resolved)
+    body = Column(EncryptedText, nullable=False)  # final text (placeholders already resolved)
     valid_from = Column(Date, nullable=True)  # sick leave / certificate period
     valid_to = Column(Date, nullable=True)
     status = Column(String(12), default="issued")  # issued | cancelled
-    patient_signature = Column(Text, nullable=True)  # PNG data URL (optional)
+    patient_signature = Column(EncryptedText, nullable=True)  # PNG data URL (optional)
     created_at = Column(DateTime, default=datetime.utcnow)
 
 
