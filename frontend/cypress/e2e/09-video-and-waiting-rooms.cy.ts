@@ -60,6 +60,14 @@ describe('09 · Sala de espera del paciente', () => {
     cy.contains('button', 'Volver al Inicio').should('be.visible')
   })
 
+  it('consulta finalizada (410): enlace caducado, sin reintentos', () => {
+    // own URL: the browser may cache a 410 (heuristically cacheable) and leak it into later tests on the same URL
+    cy.intercept('GET', '**/waiting-room/public/6?t=gone', { statusCode: 410, body: {} })
+    cy.visit('/waiting-room?id=6&t=gone', { onBeforeLoad: (w) => w.localStorage.clear() })
+    cy.contains('el enlace ha caducado').should('be.visible')
+    cy.contains('button', 'Volver al Inicio').should('be.visible')
+  })
+
   it('un 500 informa del fallo transitorio y sigue reintentando (sin error definitivo)', () => {
     patientApi({ statusCode: 500, body: {} })
     visitWaiting()

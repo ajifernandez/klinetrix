@@ -77,6 +77,9 @@ def end_video_consultation(
     # Update consultation
     consultation.status = "completed"
     consultation.ended_at = datetime.utcnow()
+    # The room expires with the consultation: drop it so it is never served again (start-video makes a new one).
+    consultation.jitsi_room_name = None
+    consultation.jitsi_room_url = None
     db.commit()
     from app.services.usage_tracker import meter_video_call
 
