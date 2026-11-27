@@ -195,18 +195,25 @@ def public_book_consultation(payload: PublicBookingCreate, request: Request, db:
         track_consultation(clinic_id, db)
 
     # The booking is already saved: an email failure must not turn it into a 500
+    # Each send is isolated: a failed patient email must not skip the doctor notification
     email_service = get_email_service()
+    patient_email_sent = False
     try:
         if hasattr(email_service, "send_consultation_confirmation"):
             email_service.send_consultation_confirmation(patient.email, patient.full_name, consultation)
+            patient_email_sent = True
+    except Exception as exc:  # noqa: BLE001
+        print(f"Patient booking email failed for consultation {consultation.id}: {exc}")
+    try:
         if hasattr(email_service, "send_doctor_notification"):
             email_service.send_doctor_notification(doctor.email, doctor.full_name, consultation)
     except Exception as exc:  # noqa: BLE001
-        print(f"Booking email failed for consultation {consultation.id}: {exc}")
+        print(f"Doctor booking email failed for consultation {consultation.id}: {exc}")
 
     return {
         "consultation": consultation,
         "jitsi_room_url": consultation.jitsi_room_url,
+        "patient_email_sent": patient_email_sent,
     }
 
 
