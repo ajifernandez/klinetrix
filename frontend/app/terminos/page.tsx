@@ -163,15 +163,15 @@ export default function TermsPage() {
         </section>
 
         <section className="mb-10">
-          <h2 className="text-xl font-semibold text-surface-900 dark:text-white mb-4">9. Disponibilidad y SLA</h2>
+          <h2 className="text-xl font-semibold text-surface-900 dark:text-white mb-4">9. Disponibilidad</h2>
           <div className="prose prose-sm dark:prose-invert text-surface-700 dark:text-surface-300 space-y-2">
             <p>
-              Telemed se compromete a mantener una disponibilidad del servicio del <strong>99.5%</strong> mensual, 
-              excluyendo períodos de mantenimiento programado.
+              Telemed se ofrece <strong>sin acuerdo de nivel de servicio (SLA)</strong> por el momento. Hacemos todo lo posible
+              por mantener el servicio disponible, pero no garantizamos un porcentaje de disponibilidad ni compensaciones por
+              interrupciones. Si en el futuro ofrecemos un SLA, se acordará por escrito con cada cliente.
             </p>
             <ul className="list-disc pl-6 space-y-1">
-              <li>El mantenimiento programado se anunciará con al menos 48 horas de antelación.</li>
-              <li>En caso de incumplimiento del SLA, el Cliente podrá solicitar un crédito proporcional en su próxima factura.</li>
+              <li>Avisaremos de los mantenimientos programados cuando sea posible.</li>
               <li>El estado actual del servicio se puede consultar en{' '}
                 <Link href="/status" className="text-brand-600 hover:underline">nuestra página de estado</Link>.</li>
             </ul>
@@ -244,8 +244,7 @@ export default function TermsPage() {
             <p>Para cualquier consulta sobre estos términos:</p>
             <ul className="list-disc pl-6 space-y-1">
               <li><strong>Email:</strong> legal@telemed.es</li>
-              <li><strong>Teléfono:</strong> +34 900 000 000</li>
-              <li><strong>DPO:</strong> dpo@telemed.es</li>
+              <li><strong>Privacidad:</strong> privacidad@telemed.es</li>
             </ul>
           </div>
         </section>
