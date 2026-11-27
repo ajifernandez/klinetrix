@@ -3,7 +3,7 @@
 import { Suspense, useEffect, useState } from 'react'
 import { useSearchParams, useRouter } from 'next/navigation'
 
-import { getApiBase, getToken } from '@/lib/api'
+import { getApiBase } from '@/lib/api'
 import { videoRoomHref } from '@/lib/video'
 import { confirmDialog } from '@/components/ui/confirm'
 
@@ -13,6 +13,7 @@ function WaitingRoomContent() {
   const searchParams = useSearchParams()
   const router = useRouter()
   const consultationId = searchParams.get('id')
+  const linkToken = searchParams.get('t')  // patient capability link; no account/login needed
 
   const [status, setStatus] = useState('checking')
   const [position, setPosition] = useState(0)
@@ -21,26 +22,22 @@ function WaitingRoomContent() {
   const [message, setMessage] = useState('Verificando tu posición en la sala de espera...')
   const [jitsiUrl, setJitsiUrl] = useState('')
 
-  const token = getToken()
+  const q = `?t=${encodeURIComponent(linkToken || '')}`
+  const base = `${API_BASE}/waiting-room/public/${consultationId}`
 
   const checkStatus = async () => {
-    if (!consultationId || !token) {
+    if (!consultationId || !linkToken) {
       setStatus('error')
-      setMessage('No hemos podido identificarte. Abre la sala de espera desde el enlace de tu cita o inicia sesión de nuevo.')
+      setMessage('No hemos podido identificarte. Abre la sala de espera desde el enlace del email de tu cita.')
       return
     }
     try {
-      const res = await fetch(
-        `${API_BASE}/waiting-room/patient/${consultationId}`,
-        {
-          headers: { Authorization: `Bearer ${token}` },
-        }
-      )
+      const res = await fetch(`${base}${q}`)
       if (!res.ok) {
         // 401/403/404: retrying will not help, tell the user instead of spinning forever
         if (res.status === 401 || res.status === 403 || res.status === 404) {
           setStatus('error')
-          setMessage('Tu sesión ha caducado o este enlace no es válido. Vuelve a abrir la sala desde tu cita.')
+          setMessage('Este enlace no es válido. Abre la sala desde el email de tu cita.')
         } else {
           setMessage('El servidor no responde por ahora. Reintentando…')  // 5xx: keep polling
         }
@@ -57,6 +54,8 @@ function WaitingRoomContent() {
         setMessage(`Eres el número ${data.position_in_queue} en la cola. Tiempo estimado de espera: ${data.estimated_wait_minutes} minutos.`)
       } else if (data.status === 'in_progress') {
         setMessage('¡Tu consulta ha comenzado! El doctor te ha aceptado.')
+      } else if (data.status === 'confirmed' || data.status === 'pending') {
+        setMessage('Cuando estés listo para la consulta, entra en la sala de espera.')
       } else {
         setMessage(data.message || 'Tu consulta no está en la sala de espera.')
       }
@@ -69,22 +68,25 @@ function WaitingRoomContent() {
     checkStatus()
     const interval = setInterval(checkStatus, 10000)
     return () => clearInterval(interval)
-  }, [consultationId, token])
+  }, [consultationId, linkToken])
 
   const handleLeave = async () => {
-    if (!consultationId || !token) return
+    if (!consultationId || !linkToken) return
     if (!(await confirmDialog('¿Seguro que quieres salir de la sala de espera? Perderás tu turno.'))) return
     try {
-      await fetch(
-        `${API_BASE}/waiting-room/${consultationId}/leave`,
-        {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${token}` },
-        }
-      )
+      await fetch(`${base}/leave${q}`, { method: 'POST' })
       router.push('/')
     } catch {
       setMessage('No se pudo salir de la sala de espera. Inténtalo de nuevo.')
+    }
+  }
+
+  const handleCheckIn = async () => {
+    try {
+      await fetch(`${base}/join${q}`, { method: 'POST' })
+      await checkStatus()
+    } catch {
+      setMessage('No se pudo entrar en la sala de espera. Inténtalo de nuevo.')
     }
   }
 
@@ -130,7 +132,7 @@ function WaitingRoomContent() {
           )}
 
           <h1 className="text-xl font-semibold text-surface-900 mb-2">
-            {status === 'waiting' && 'Sala de Espera'}
+            {(status === 'waiting' || status === 'confirmed' || status === 'pending') && 'Sala de Espera'}
             {status === 'in_progress' && 'Consulta en Curso'}
             {status === 'cancelled' && 'Consulta Cancelada'}
             {(status === 'checking' || status === 'error') && (status === 'error' ? 'No se pudo cargar la sala' : 'Sala de Espera')}
@@ -156,6 +158,15 @@ function WaitingRoomContent() {
                 </div>
               </div>
             </div>
+          )}
+
+          {(status === 'confirmed' || status === 'pending') && (
+            <button
+              onClick={handleCheckIn}
+              className="w-full bg-brand-600 text-white px-6 py-3 rounded-lg text-sm font-medium hover:bg-brand-700 transition-colors mb-3"
+            >
+              Estoy listo: entrar en la sala de espera
+            </button>
           )}
 
           {status === 'in_progress' && jitsiUrl && (

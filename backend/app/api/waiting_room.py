@@ -5,13 +5,89 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
 from app.api.auth import get_current_user
-from app.core.permissions import clinic_scoped, ensure_same_clinic, has_perm, require_perm
+from app.core.permissions import clinic_has_addon, clinic_scoped, ensure_same_clinic, has_perm, require_perm
 from app.db.session import get_db
 from app.models.consultation import Consultation, ConsultationStatus
 from app.models.user import User
 from app.services.audit import log_access
+from app.services.patient_access import verify_waiting_room_token
+from app.services.redis_store import store
 
 router = APIRouter()
+public_router = APIRouter()  # no login: authorised by the link token, add-on checked per clinic
+
+
+def _require_doctor_or_manager(consultation: Consultation, user: User) -> None:
+    if consultation.doctor_id != user.id and not has_perm(user, "consultations.manage"):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized")
+
+
+# ── Patient endpoints: no account, authorised by the HMAC link token (?t=) ───────────────
+
+def _patient_consultation(consultation_id: int, t: str | None, request: Request, db: Session) -> Consultation:
+    ip = request.client.host if request.client else "unknown"
+    if store.increment_with_expiry(f"waiting_public:{ip}", ttl=60) > 60:
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, detail="Too many requests")
+    consultation = db.query(Consultation).filter(Consultation.id == consultation_id).first()
+    # same 404 for unknown id and bad token: no oracle for valid consultation ids
+    if not consultation or not verify_waiting_room_token(consultation_id, t):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not found")
+    if not clinic_has_addon(db, consultation.clinic_id, "waiting_room"):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not found")
+    return consultation
+
+
+@public_router.get("/waiting-room/public/{consultation_id}")
+def public_waiting_status(consultation_id: int, request: Request, t: str | None = None, db: Session = Depends(get_db)):
+    c = _patient_consultation(consultation_id, t, request, db)
+    if c.status == ConsultationStatus.WAITING:
+        position = (
+            db.query(Consultation)
+            .filter(
+                Consultation.doctor_id == c.doctor_id,
+                Consultation.status == ConsultationStatus.WAITING,
+                Consultation.updated_at < c.updated_at,
+            )
+            .count()
+        ) + 1
+        return {
+            "consultation_id": c.id, "status": c.status, "position_in_queue": position,
+            "waited_seconds": int((datetime.utcnow() - c.updated_at).total_seconds()),
+            "estimated_wait_minutes": position * 30,
+        }
+    if c.status == ConsultationStatus.IN_PROGRESS:
+        # the room is revealed only once the doctor has accepted the patient
+        return {"consultation_id": c.id, "status": c.status, "message": "Your consultation has started",
+                "jitsi_room_url": c.jitsi_room_url}
+    return {"consultation_id": c.id, "status": c.status, "message": "Consultation is not in waiting room"}
+
+
+@public_router.post("/waiting-room/public/{consultation_id}/join")
+def public_join_waiting_room(consultation_id: int, request: Request, t: str | None = None, db: Session = Depends(get_db)):
+    """Patient checks in."""
+    c = _patient_consultation(consultation_id, t, request, db)
+    if c.status == ConsultationStatus.WAITING:
+        return {"consultation_id": c.id, "status": c.status}
+    if c.status not in (ConsultationStatus.CONFIRMED, ConsultationStatus.PENDING):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Consultation cannot join the waiting room")
+    c.status = ConsultationStatus.WAITING
+    c.updated_at = datetime.utcnow()
+    db.commit()
+    log_access(db, "PATIENT_JOIN_WAITING_ROOM", "Consultation", c.id, user_id=None, patient_id=c.patient_id,
+               clinic_id=c.clinic_id, details="Patient checked in via link", request=request)
+    return {"consultation_id": c.id, "status": c.status}
+
+
+@public_router.post("/waiting-room/public/{consultation_id}/leave")
+def public_leave_waiting_room(consultation_id: int, request: Request, t: str | None = None, db: Session = Depends(get_db)):
+    """Patient steps out: back to CONFIRMED, so the link keeps working and nothing is cancelled."""
+    c = _patient_consultation(consultation_id, t, request, db)
+    if c.status != ConsultationStatus.WAITING:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Consultation is not in waiting room")
+    c.status = ConsultationStatus.CONFIRMED
+    c.updated_at = datetime.utcnow()
+    db.commit()
+    return {"consultation_id": c.id, "status": c.status}
 
 
 @router.post("/waiting-room/{consultation_id}/join")
@@ -146,8 +222,9 @@ def get_patient_waiting_status(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Get waiting status for a patient's consultation."""
+    """Staff view of a consultation's waiting status (patients use /waiting-room/public/...)."""
     consultation = ensure_same_clinic(db.query(Consultation).filter(Consultation.id == consultation_id).first(), current_user)
+    _require_doctor_or_manager(consultation, current_user)
 
     if consultation.status == ConsultationStatus.WAITING:
         waited_seconds = (datetime.utcnow() - consultation.updated_at).total_seconds()
@@ -193,8 +270,9 @@ def leave_waiting_room(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Patient leaves the waiting room. Cancels the consultation."""
+    """Staff removes a consultation from the waiting room. Cancels it."""
     consultation = ensure_same_clinic(db.query(Consultation).filter(Consultation.id == consultation_id).first(), current_user)
+    _require_doctor_or_manager(consultation, current_user)
 
     if consultation.status != ConsultationStatus.WAITING:
         raise HTTPException(

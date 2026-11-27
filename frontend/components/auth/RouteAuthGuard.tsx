@@ -16,6 +16,8 @@ const PUBLIC_PATHS = new Set([
   '/terminos',
   '/booking',
   '/reserva',
+  '/waiting-room',  // patients arrive with a token link, no account
+  '/video-room',    // room name is the secret; no API calls from this page
   '/portal',
   '/portal/verify',
   '/portal/home',
