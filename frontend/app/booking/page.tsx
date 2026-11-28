@@ -55,7 +55,7 @@ function Booking() {
       })
       if (!res.ok) throw new Error((await res.json().catch(() => null))?.detail || 'No se pudo reservar')
       const data = await res.json()
-      setDone({ url: data.waiting_room_url, emailSent: !!data.patient_email_sent })
+      setDone({ url: null, emailSent: !!data.patient_email_sent })
     } catch (e: any) {
       setError(e.message)
     } finally {
@@ -80,10 +80,9 @@ function Booking() {
         {done ? (
           <Card className="text-center py-10">
             <div className="w-12 h-12 rounded-full bg-success-100 text-success-600 flex items-center justify-center mx-auto"><IconCheck className="w-6 h-6" /></div>
-            <h1 className="mt-4 text-xl font-bold text-surface-900">¡Reserva confirmada!</h1>
+            <h1 className="mt-4 text-xl font-bold text-surface-900">Casi listo: confirma tu cita</h1>
             <p className="mt-2 text-sm text-surface-600">{doctor?.full_name} · {new Date(when).toLocaleString('es-ES', { dateStyle: 'full', timeStyle: 'short' })}</p>
-            <p className="mt-1 text-sm text-surface-500">{done.emailSent ? 'Te hemos enviado un email de confirmación.' : 'Tu cita está reservada, pero no hemos podido enviarte el email de confirmación. Guarda estos datos.'}</p>
-            {done.url && <a href={done.url} target="_blank" rel="noreferrer" className="inline-block mt-5"><Button variant="secondary">Ir a la sala de espera</Button></a>}
+            <p className="mt-1 text-sm text-surface-500">{done.emailSent ? `Te hemos enviado un email a ${f.email}. Pulsa el botón del mensaje en los próximos 30 minutos para confirmar la cita; si no, la reserva se libera.` : 'No hemos podido enviarte el email de confirmación, así que la cita aún no está reservada. Inténtalo de nuevo en unos minutos.'}</p>
           </Card>
         ) : (
           <>

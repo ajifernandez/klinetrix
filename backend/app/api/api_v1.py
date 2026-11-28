@@ -25,6 +25,8 @@ from app.api.agenda import router as agenda_router
 from app.api.documents import router as documents_router
 from app.api.portal import router as portal_router
 from app.api.labs import router as labs_router
+from app.api.leads import admin_router as leads_admin_router
+from app.api.leads import public_router as leads_public_router
 from app.api.signup import router as signup_router
 from app.api.whatsapp_bulk import router as whatsapp_bulk_router
 from app.api.imaging import router as imaging_router
@@ -71,6 +73,8 @@ api_router.include_router(labs_router, prefix="/labs", tags=["labs"])
 api_router.include_router(imaging_router, prefix="/imaging", tags=["imaging"],
                           dependencies=[Depends(require_addon("medical_imaging"))])
 api_router.include_router(signup_router, prefix="/public", tags=["public"])
+api_router.include_router(leads_public_router, prefix="/public", tags=["public"])
+api_router.include_router(leads_admin_router, prefix="/platform", tags=["platform"])
 api_router.include_router(whatsapp_bulk_router, prefix="/addons", tags=["addons"],
                           dependencies=[Depends(require_addon("whatsapp_reminders"))])
 api_router.include_router(calendar_sync_router, prefix="/calendar-sync", tags=["calendar-sync"])

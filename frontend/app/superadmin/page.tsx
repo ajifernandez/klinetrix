@@ -19,6 +19,7 @@ export default function SuperadminPage() {
   const [resetOpen, setResetOpen] = useState(false)
   const [resetText, setResetText] = useState('')
   const resetAct = useAction()
+  const leads = useLoad<any[]>('/platform/demo-requests')
 
   const create = () => act.run(async () => {
     const r = await api<any>('/platform/clinics', { method: 'POST', json: { ...f, plan_id: f.plan_id ? Number(f.plan_id) : null } })
@@ -98,6 +99,28 @@ export default function SuperadminPage() {
           </div>
         )}
       </Modal>
+      <Card padding={false} className="mt-6">
+        <div className="px-6 py-4 border-b border-surface-200"><h2 className="text-base font-semibold text-surface-900">Solicitudes de demo</h2></div>
+        <Table head={['Fecha', 'Nombre', 'Clínica', 'Contacto', 'Mensaje', 'Estado']}
+          empty={<EmptyState title="Sin solicitudes" description="Aparecerán aquí cuando alguien pida una demo desde la web." />}>
+          {(leads.data || []).map((l) => (
+            <Tr key={l.id}>
+              <Td>{new Date(l.created_at).toLocaleDateString('es-ES')}</Td>
+              <Td className="font-medium text-surface-900">{l.name}</Td>
+              <Td>{l.clinic_name || '—'}</Td>
+              <Td><a className="text-brand-600 hover:underline" href={`mailto:${l.email}`}>{l.email}</a>{l.phone ? <div className="text-xs text-surface-500">{l.phone}</div> : null}</Td>
+              <Td className="max-w-xs truncate">{l.message || '—'}</Td>
+              <Td>
+                <select aria-label={`Estado de ${l.name}`} className="text-sm border border-surface-300 rounded px-2 py-1 bg-white" value={l.status}
+                  onChange={async (e) => { await api(`/platform/demo-requests/${l.id}`, { method: 'PATCH', json: { status: e.target.value } }); leads.reload() }}>
+                  <option value="new">Nueva</option><option value="contacted">Contactada</option><option value="closed">Cerrada</option>
+                </select>
+              </Td>
+            </Tr>
+          ))}
+        </Table>
+      </Card>
+
       {/* Dev-only reset: backend refuses unless ENV=development */}
       {devReset.data?.enabled && (
         <Card className="mt-6 border-danger-200 dark:border-danger-800">

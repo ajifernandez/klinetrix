@@ -309,4 +309,5 @@ class PublicConsultation(Consultation):
 class PublicBookingResponse(BaseModel):
     consultation: PublicConsultation
     waiting_room_url: Optional[str] = None
+    verification_required: bool = False  # public bookings: confirm via the emailed link
     patient_email_sent: bool = False
