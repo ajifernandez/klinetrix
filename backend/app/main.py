@@ -24,7 +24,7 @@ from app.models.extras import (  # noqa: F401
 )
 from app.models.saas import ClinicBilling, ClinicDiscount, ClinicPlanOverride, InvoiceIssuer, InvoicePaymentAttempt  # noqa: F401
 from app.models.documents import ClinicalDocument, DocumentTemplate, SelfInvoice  # noqa: F401
-from app.db.migrate import ensure_columns, ensure_unique_indexes
+from app.db.migrate import encrypt_existing_clinical_data, ensure_columns, ensure_unique_indexes
 from app.models.insurance import Insurance  # noqa: F401
 from app.models.prescription import Prescription, PrescriptionItem  # noqa: F401
 from app.models.impersonation import ImpersonationSession  # noqa: F401
@@ -44,6 +44,7 @@ def _create_tables():
         Base.metadata.create_all(bind=engine)
         ensure_columns(engine)
         ensure_unique_indexes(engine)
+    encrypt_existing_clinical_data(engine)  # also when tables are managed elsewhere: columns must be TEXT and encrypted
 
 
 ADDON_CATALOG = [

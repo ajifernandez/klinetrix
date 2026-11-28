@@ -13,6 +13,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import relationship
 
+from app.core.encrypted_type import EncryptedText
 from app.db.session import Base
 
 
@@ -45,8 +46,8 @@ class Consultation(Base):
     # Consultation details
     consultation_type = Column(String, default="video")  # video, phone, in-person
     specialty = Column(String, nullable=False)
-    reason_for_visit = Column(Text, nullable=True)
-    notes = Column(Text, nullable=True)
+    reason_for_visit = Column(EncryptedText, nullable=True)
+    notes = Column(EncryptedText, nullable=True)
 
     # Scheduling
     scheduled_at = Column(DateTime, nullable=False)

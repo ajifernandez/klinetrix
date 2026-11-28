@@ -545,10 +545,12 @@ def export_patient_complaint_pdf(
     records = (
         db.query(ClinicalRecord)
         .filter(ClinicalRecord.patient_id == patient_id)
-        .filter(ClinicalRecord.chief_complaint.ilike(f"%{complaint}%"))
         .order_by(ClinicalRecord.created_at.desc())
         .all()
     )
+    # chief_complaint is encrypted at rest, so it cannot be matched in SQL
+    needle = complaint.lower()
+    records = [r for r in records if needle in (r.chief_complaint or "").lower()]
     if not records:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No records found for this complaint")
     clinic = current_user.clinic
