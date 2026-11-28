@@ -121,20 +121,23 @@ def test_beta_compose_wires_explicit_public_signup_and_postmark(compose_name):
     compose = yaml.safe_load((repo_root / compose_name).read_text())
     backend_env = compose["services"]["backend"]["environment"]
     backend_env = dict(item.split("=", 1) for item in backend_env)
-
     dockge_pins_defaults = compose_name == "docker-compose.dockge.yml"
     expected_backend_env = {
         "ENV": "production" if dockge_pins_defaults else "${ENV:-production}",
         "SELF_SIGNUP": "1" if dockge_pins_defaults else "${SELF_SIGNUP:-1}",
         "SEED_DEMO_DATA": "0" if dockge_pins_defaults else "${SEED_DEMO_DATA:-0}",
-        "AUTO_CREATE_TABLES": "1" if dockge_pins_defaults else "${AUTO_CREATE_TABLES:-1}",
+        "AUTO_CREATE_TABLES": (
+            "1" if dockge_pins_defaults else "${AUTO_CREATE_TABLES:-1}"
+        ),
         "EMAIL_PROVIDER": (
             "postmark" if dockge_pins_defaults else "${EMAIL_PROVIDER:-postmark}"
         ),
         "TURNSTILE_REQUIRED": (
             "1" if dockge_pins_defaults else "${TURNSTILE_REQUIRED:-1}"
         ),
-        "PAYMENTS_ENABLED": "0" if dockge_pins_defaults else "${PAYMENTS_ENABLED:-0}",
+        "PAYMENTS_ENABLED": (
+            "0" if dockge_pins_defaults else "${PAYMENTS_ENABLED:-0}"
+        ),
         "FRONTEND_BASE_URL": (
             "https://telemed.familia-jimenez.es"
             if dockge_pins_defaults
@@ -154,11 +157,22 @@ def test_beta_compose_wires_explicit_public_signup_and_postmark(compose_name):
     assert backend_env["FORWARDED_ALLOW_IPS"] == "${FORWARDED_ALLOW_IPS:-*}"
 
     frontend_build_args = compose["services"]["frontend"]["build"]["args"]
-    assert frontend_build_args["NEXT_PUBLIC_TURNSTILE_SITE_KEY"] == "${TURNSTILE_SITE_KEY:-}"
+    assert (
+        frontend_build_args["NEXT_PUBLIC_TURNSTILE_SITE_KEY"]
+        == "${TURNSTILE_SITE_KEY:-}"
+    )
     expected_turnstile_required = (
         "1" if dockge_pins_defaults else "${TURNSTILE_REQUIRED:-1}"
     )
-    assert frontend_build_args["NEXT_PUBLIC_TURNSTILE_REQUIRED"] == expected_turnstile_required
+    assert (
+        frontend_build_args["NEXT_PUBLIC_TURNSTILE_REQUIRED"]
+        == expected_turnstile_required
+    )
+    if dockge_pins_defaults:
+        assert (
+            frontend_build_args["NEXT_PUBLIC_JITSI_DOMAIN"]
+            == "${JITSI_DOMAIN:-meet.familia-jimenez.es}"
+        )
 
 
 def test_disabled_payments_use_fake_gateway_without_calling_stripe(monkeypatch):
