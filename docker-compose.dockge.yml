@@ -21,8 +21,8 @@ services:
       - STRIPE_WEBHOOK_SECRET=${STRIPE_WEBHOOK_SECRET:-}
       - SENDGRID_API_KEY=${SENDGRID_API_KEY:-}
       - SENDGRID_FROM_EMAIL=${SENDGRID_FROM_EMAIL:-}
-      - FROM_NAME=${FROM_NAME:-Telemed}
-      - EMAIL_PROVIDER=${EMAIL_PROVIDER:-postmark}
+      - FROM_NAME=Telemed Beta
+      - EMAIL_PROVIDER=postmark
       - POSTMARK_SERVER_TOKEN=${POSTMARK_SERVER_TOKEN:-}
       - POSTMARK_WEBHOOK_SECRET=${POSTMARK_WEBHOOK_SECRET:-}
       - SMTP_HOST=${SMTP_HOST:-}
@@ -30,17 +30,18 @@ services:
       - SMTP_USER=${SMTP_USER:-}
       - SMTP_PASSWORD=${SMTP_PASSWORD:-}
       - JITSI_DOMAIN=${JITSI_DOMAIN}
-      - ENV=${ENV:-production}
-      - SELF_SIGNUP=${SELF_SIGNUP:-1}
+      - ENV=production
+      - SELF_SIGNUP=1
       - TURNSTILE_SITE_KEY=${TURNSTILE_SITE_KEY:-}
       - TURNSTILE_SECRET_KEY=${TURNSTILE_SECRET_KEY:-}
-      - TURNSTILE_REQUIRED=${TURNSTILE_REQUIRED:-1}
-      - PAYMENTS_ENABLED=${PAYMENTS_ENABLED:-0}
-      - AUTO_CREATE_TABLES=${AUTO_CREATE_TABLES:-1}
+      - TURNSTILE_REQUIRED=1
+      - PAYMENTS_ENABLED=0
+      - AUTO_CREATE_TABLES=1
       - FORWARDED_ALLOW_IPS=${FORWARDED_ALLOW_IPS:-*}
-      - SEED_DEMO_DATA=${SEED_DEMO_DATA:-0}
-      - FRONTEND_BASE_URL=${FRONTEND_BASE_URL:-https://telemed.familia-jimenez.es}
-      - CORS_ORIGINS=${CORS_ORIGINS:-https://telemed.familia-jimenez.es}
+      - SEED_DEMO_DATA=0
+      - FRONTEND_BASE_URL=https://telemed.familia-jimenez.es
+      - PUBLIC_APP_URL=https://telemed.familia-jimenez.es
+      - CORS_ORIGINS=https://telemed.familia-jimenez.es
     depends_on:
       db:
         condition: service_healthy
@@ -60,7 +61,7 @@ services:
       dockerfile: Dockerfile
       args:
         NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:-}
-        NEXT_PUBLIC_TURNSTILE_REQUIRED: ${TURNSTILE_REQUIRED:-1}
+        NEXT_PUBLIC_TURNSTILE_REQUIRED: "1"
     container_name: telemed_frontend
     restart: unless-stopped
     environment:
