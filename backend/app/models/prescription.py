@@ -8,6 +8,7 @@ from datetime import datetime
 from sqlalchemy import Column, DateTime, Date, ForeignKey, Integer, String, Text, Float
 from sqlalchemy.orm import relationship
 
+from app.core.encrypted_type import EncryptedText
 from app.db.session import Base
 
 
@@ -21,8 +22,8 @@ class Prescription(Base):
     clinic_id = Column(Integer, ForeignKey("clinics.id"), nullable=True, index=True)
 
     # Prescription details
-    diagnosis = Column(Text, nullable=True)
-    notes = Column(Text, nullable=True)
+    diagnosis = Column(EncryptedText, nullable=True)
+    notes = Column(EncryptedText, nullable=True)
     prescription_date = Column(Date, default=datetime.utcnow)
 
     # PDF generation
@@ -50,12 +51,12 @@ class PrescriptionItem(Base):
     prescription_id = Column(Integer, ForeignKey("prescriptions.id"), nullable=False, index=True)
 
     # Medication details
-    medication_name = Column(String(200), nullable=False)
-    dosage = Column(String(100), nullable=False)  # e.g., "500mg"
-    frequency = Column(String(200), nullable=False)  # e.g., "3 veces al día"
-    duration = Column(String(100), nullable=True)  # e.g., "7 días"
-    route = Column(String(100), nullable=True)  # e.g., "oral", "topical"
-    instructions = Column(Text, nullable=True)  # Additional instructions
+    medication_name = Column(EncryptedText, nullable=False)
+    dosage = Column(EncryptedText, nullable=False)  # e.g., "500mg"
+    frequency = Column(EncryptedText, nullable=False)  # e.g., "3 veces al día"
+    duration = Column(EncryptedText, nullable=True)  # e.g., "7 días"
+    route = Column(EncryptedText, nullable=True)  # e.g., "oral", "topical"
+    instructions = Column(EncryptedText, nullable=True)  # Additional instructions
 
     created_at = Column(DateTime, default=datetime.utcnow)
 
