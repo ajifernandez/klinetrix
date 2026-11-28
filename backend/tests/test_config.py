@@ -85,7 +85,15 @@ def test_compose_backend_defaults_to_production_env(name):
 
 def _prod(monkeypatch, **env):
     monkeypatch.setattr(Settings, "ENV", "production")
-    base = {"SECRET_KEY": "k" * 40, "ENCRYPTION_KEY": "x" * 44, "EMAIL_PROVIDER": "dev", "STRIPE_SECRET_KEY": ""}
+    base = {
+        "SECRET_KEY": "k" * 40,
+        "ENCRYPTION_KEY": "x" * 44,
+        "EMAIL_PROVIDER": "dev",
+        "SENDGRID_FROM_EMAIL": "noreply@familia-jimenez.es",
+        "PAYMENTS_ENABLED": "1",
+        "STRIPE_SECRET_KEY": "",
+        "TURNSTILE_REQUIRED": "0",
+    }
     for k in ("POSTMARK_SERVER_TOKEN", "SMTP_USER", "SMTP_PASSWORD", "SENDGRID_API_KEY"):
         monkeypatch.delenv(k, raising=False)
     for k, v in {**base, **env}.items():
@@ -97,12 +105,19 @@ def test_production_fails_closed_without_email_and_stripe(monkeypatch):
     _prod(monkeypatch)
     with pytest.raises(RuntimeError) as e:
         get_settings()
-    assert "email provider" in str(e.value) and "STRIPE_SECRET_KEY" in str(e.value)
+    assert "email provider" in str(e.value) and "PAYMENTS_ENABLED" in str(e.value)
     get_settings.cache_clear()
 
 
 def test_production_starts_with_real_email_and_stripe(monkeypatch):
-    _prod(monkeypatch, EMAIL_PROVIDER="postmark", POSTMARK_SERVER_TOKEN="tok", STRIPE_SECRET_KEY="sk_test_abc")
+    _prod(
+        monkeypatch,
+        EMAIL_PROVIDER="postmark",
+        POSTMARK_SERVER_TOKEN="tok",
+        STRIPE_SECRET_KEY="sk_test_abc",
+        TURNSTILE_SITE_KEY="test-site-key",
+        TURNSTILE_SECRET_KEY="test-secret-key",
+    )
     assert get_settings().ENV == "production"
     get_settings.cache_clear()
 

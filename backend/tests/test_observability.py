@@ -20,7 +20,7 @@ def _service(client, name):
 
 
 def test_status_email_mirrors_provider_selection(client, monkeypatch):
-    for k in ("POSTMARK_SERVER_TOKEN", "SMTP_USER", "SMTP_PASSWORD", "SENDGRID_API_KEY"):
+    for k in ("POSTMARK_SERVER_TOKEN", "SMTP_USER", "SMTP_PASSWORD", "SENDGRID_API_KEY", "SENDGRID_FROM_EMAIL"):
         monkeypatch.delenv(k, raising=False)
     monkeypatch.setenv("EMAIL_PROVIDER", "dev")
     assert _service(client, "Email")["status"] == "degraded"
@@ -30,6 +30,7 @@ def test_status_email_mirrors_provider_selection(client, monkeypatch):
     monkeypatch.setenv("POSTMARK_SERVER_TOKEN", "t")
     assert _service(client, "Email")["status"] == "degraded"
     monkeypatch.setenv("SMTP_PASSWORD", "p")
+    monkeypatch.setenv("SENDGRID_FROM_EMAIL", "notifications@familia-jimenez.es")
     assert _service(client, "Email")["status"] == "operational"
 
 

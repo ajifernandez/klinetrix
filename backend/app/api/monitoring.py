@@ -97,7 +97,8 @@ def get_system_status(db: Session = Depends(get_db)):
 
     # Stripe
     stripe_key = os.getenv("STRIPE_SECRET_KEY", "")
-    stripe_status = "operational" if stripe_key.startswith("sk_") else "degraded"
+    payments_enabled = os.getenv("PAYMENTS_ENABLED", "1") == "1"
+    stripe_status = "operational" if payments_enabled and stripe_key.startswith("sk_test_") else "degraded"
     services.append({"name": "Pagos (Stripe)", "status": stripe_status})
 
     # Jitsi
