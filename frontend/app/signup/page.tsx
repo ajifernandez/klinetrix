@@ -8,54 +8,107 @@ import { clearSession, getApiBase, getWorkstationId } from '@/lib/api'
 
 const PERKS = ['Sin tarjeta y sin permanencia', 'Agenda semanal, historia clínica, recetas y documentos', 'Datos de ejemplo para explorar desde el primer minuto', '2 facultativos y 2 usuarios administrativos incluidos']
 
-// Cloudflare Turnstile site key — empty disables the widget
+// Cloudflare Turnstile site key is injected at build time by Docker Compose.
 const TURNSTILE_SITE_KEY = typeof process.env !== 'undefined' ? (process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || '') : ''
+const TURNSTILE_REQUIRED = typeof process.env !== 'undefined' && process.env.NEXT_PUBLIC_TURNSTILE_REQUIRED === '1'
 
 export default function SignupPage() {
   const [f, setF] = useState({ clinic_name: '', owner_name: '', email: '', password: '', demo_data: true, website: '', turnstile_token: '' })
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
-  const turnstileRef = useRef(null)
+  const turnstileRef = useRef<HTMLDivElement | null>(null)
+  const turnstileWidgetId = useRef<string | null>(null)
+  const resolveTurnstileToken = useRef<((token: string) => void) | null>(null)
+  const rejectTurnstileToken = useRef<((error: Error) => void) | null>(null)
 
   // Load Turnstile script dynamically
   useEffect(() => {
     if (!TURNSTILE_SITE_KEY) return
-    if ((window as any).turnstile) return
+    const renderWidget = () => {
+      const turnstile = (window as any).turnstile
+      if (!turnstile || !turnstileRef.current || turnstileWidgetId.current) return
+      turnstileWidgetId.current = turnstile.render(turnstileRef.current, {
+        sitekey: TURNSTILE_SITE_KEY,
+        theme: 'light',
+        size: 'invisible',
+        callback: (token: string) => {
+          setF((previous) => ({ ...previous, turnstile_token: token }))
+          resolveTurnstileToken.current?.(token)
+          resolveTurnstileToken.current = null
+          rejectTurnstileToken.current = null
+        },
+        'error-callback': () => {
+          const error = new Error('Verificación de seguridad no disponible. Recarga la página.')
+          setErr(error.message)
+          rejectTurnstileToken.current?.(error)
+          resolveTurnstileToken.current = null
+          rejectTurnstileToken.current = null
+        },
+        'expired-callback': () => {
+          const error = new Error('La verificación ha caducado. Inténtalo de nuevo.')
+          rejectTurnstileToken.current?.(error)
+          resolveTurnstileToken.current = null
+          rejectTurnstileToken.current = null
+        },
+      })
+    }
+    if ((window as any).turnstile) {
+      renderWidget()
+      return
+    }
     const script = document.createElement('script')
     script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?onload=onTurnstileReady'
     script.async = true
     script.defer = true
-    ;(window as any).onTurnstileReady = () => {
-      if (turnstileRef.current) {
-        ;(window as any).turnstile.render(turnstileRef.current, {
-          sitekey: TURNSTILE_SITE_KEY,
-          theme: 'light',
-          size: 'invisible',
-          callback: (token: string) => setF({ ...f, turnstile_token: token }),
-          'error-callback': () => setErr('Verificación de seguridad no disponible. Recarga la página.'),
-        })
-      }
-    }
+    ;(window as any).onTurnstileReady = renderWidget
+    script.onerror = () => setErr('No se pudo cargar la verificación de seguridad. Recarga la página.')
     document.head.appendChild(script)
-    return () => {
-      // Cleanup handled by Turnstile automatically
-    }
   }, [])
+
+  const getTurnstileToken = () => new Promise<string>((resolve, reject) => {
+    const turnstile = (window as any).turnstile
+    const widgetId = turnstileWidgetId.current
+    if (!turnstile || !widgetId) {
+      reject(new Error('La verificación de seguridad todavía no está lista. Recarga la página.'))
+      return
+    }
+
+    const timeout = window.setTimeout(() => {
+      resolveTurnstileToken.current = null
+      rejectTurnstileToken.current = null
+      reject(new Error('La verificación de seguridad tardó demasiado. Inténtalo de nuevo.'))
+    }, 15000)
+    resolveTurnstileToken.current = (token) => {
+      window.clearTimeout(timeout)
+      resolve(token)
+    }
+    rejectTurnstileToken.current = (error) => {
+      window.clearTimeout(timeout)
+      reject(error)
+    }
+
+    try {
+      turnstile.reset(widgetId)
+      turnstile.execute(widgetId)
+    } catch {
+      window.clearTimeout(timeout)
+      resolveTurnstileToken.current = null
+      rejectTurnstileToken.current = null
+      reject(new Error('No se pudo iniciar la verificación de seguridad. Recarga la página.'))
+    }
+  })
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
     setBusy(true)
     setErr('')
     try {
-      // If Turnstile is active, get the token before submitting
+      if (TURNSTILE_REQUIRED && !TURNSTILE_SITE_KEY) {
+        throw new Error('El registro está temporalmente no disponible: falta configurar la verificación de seguridad.')
+      }
       let body = { ...f }
-      if (TURNSTILE_SITE_KEY && (window as any).turnstile) {
-        const token = (await new Promise<string>((resolve, reject) => {
-          ;(window as any).turnstile.execute(turnstileRef.current, {
-            callback: (t: string) => resolve(t),
-            'error-callback': () => reject(new Error('Verificación de seguridad fallida. Recarga la página e inténtalo de nuevo.')),
-          })
-        }))
+      if (TURNSTILE_SITE_KEY) {
+        const token = await getTurnstileToken()
         body = { ...body, turnstile_token: token }
       }
       const r = await fetch(`${getApiBase()}/public/signup`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Workstation-ID': getWorkstationId() }, body: JSON.stringify(body) })
@@ -82,6 +135,7 @@ export default function SignupPage() {
           <h2 className="text-xl font-bold text-surface-900">Crea tu clínica</h2>
           <p className="text-sm text-surface-500 mt-1 mb-5">¿Ya tienes cuenta? <Link href="/login" className="text-brand-600 hover:underline">Inicia sesión</Link></p>
           {err && <Alert variant="error" className="mb-4">{err}</Alert>}
+          {TURNSTILE_REQUIRED && !TURNSTILE_SITE_KEY && <Alert variant="error" className="mb-4">El registro está temporalmente no disponible.</Alert>}
           <form onSubmit={submit} className="space-y-4">
             <Input label="Nombre de la clínica" required value={f.clinic_name} onChange={(e) => setF({ ...f, clinic_name: e.target.value })} />
             <Input label="Tu nombre" required value={f.owner_name} onChange={(e) => setF({ ...f, owner_name: e.target.value })} />
@@ -89,9 +143,9 @@ export default function SignupPage() {
             <Input label="Contraseña (mín. 8 caracteres)" type="password" required minLength={8} value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} />
             <input type="text" tabIndex={-1} autoComplete="off" aria-hidden className="hidden" value={f.website} onChange={(e) => setF({ ...f, website: e.target.value })} />
             {/* Turnstile invisible widget container */}
-            <div ref={turnstileRef} style={{ display: 'none' }} />
+            <div ref={turnstileRef} />
             <label className="flex items-center gap-2 text-sm text-surface-700"><input type="checkbox" checked={f.demo_data} onChange={(e) => setF({ ...f, demo_data: e.target.checked })} />Añadir datos de ejemplo (pacientes y citas ficticios)</label>
-            <Button type="submit" disabled={busy} className="w-full">{busy ? 'Creando…' : 'Empezar gratis'}</Button>
+            <Button type="submit" disabled={busy || (TURNSTILE_REQUIRED && !TURNSTILE_SITE_KEY)} className="w-full">{busy ? 'Creando…' : 'Empezar gratis'}</Button>
             <p className="text-xs text-surface-500 dark:text-surface-400">Al registrarte aceptas los <Link href="/terminos" className="underline">términos</Link> y la <Link href="/privacidad" className="underline">política de privacidad</Link>.</p>
           </form>
         </Card>
