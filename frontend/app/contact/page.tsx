@@ -1,5 +1,7 @@
 import Link from 'next/link'
 
+import DemoForm from './DemoForm'
+
 export default function ContactPage() {
   return (
     <main className="min-h-screen bg-surface-50 dark:bg-surface-900">
@@ -18,6 +20,8 @@ export default function ContactPage() {
         <p className="mt-4 text-lg text-surface-600 dark:text-surface-300">
           Cuéntanos qué necesitas y te ayudaremos a valorar si Telemed encaja con tu forma de trabajar.
         </p>
+
+        <DemoForm />
 
         <div className="mt-10 grid gap-5">
           <a

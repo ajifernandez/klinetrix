@@ -183,6 +183,17 @@ def consultation_confirmation(clinic_name: str, full_name: str, specialty: str, 
     return _wrap(clinic_name, body, clinic_address)
 
 
+def booking_verification(clinic_name: str, full_name: str, specialty: str, scheduled_at: str, verify_url: str, minutes: int = 30, clinic_address: str = "") -> str:
+    """Double opt-in: the online booking only counts once the patient clicks the link."""
+    body = f"""<h2 style="font-size:20px;color:{TEXT_COLOR};margin:0 0 12px;font-family:Arial,sans-serif;">Confirma tu cita</h2>
+<p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">Hola {full_name},</p>
+<p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">Hemos recibido tu solicitud de cita. Para reservarla, confírmala con el botón de abajo:</p>
+{_info_table([("Especialidad", specialty), ("Fecha y hora", scheduled_at)])}"""
+    body += _button(verify_url, "Confirmar mi cita")
+    body += _alert(f"Si no la confirmas en {minutes} minutos, la reserva se libera. Si no la has pedido tú, ignora este email.", "warning")
+    return _wrap(clinic_name, body, clinic_address)
+
+
 def temporary_password(clinic_name: str, full_name: str, temporary_password: str, login_url: str = BRAND_URL + "/login", clinic_address: str = "") -> str:
     """Temporary password email sent when an admin creates a user."""
     body = f"""<h2 style="font-size:20px;color:{TEXT_COLOR};margin:0 0 12px;font-family:Arial,sans-serif;">Tu contraseña temporal</h2>

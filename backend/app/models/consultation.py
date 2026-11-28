@@ -46,6 +46,8 @@ class Consultation(Base):
     # Consultation details
     consultation_type = Column(String, default="video")  # video, phone, in-person
     specialty = Column(String, nullable=False)
+    # public bookings stay PENDING until the patient confirms by email; unconfirmed ones lapse at this time
+    verification_expires_at = Column(DateTime, nullable=True)
     reason_for_visit = Column(EncryptedText, nullable=True)
     notes = Column(EncryptedText, nullable=True)
 

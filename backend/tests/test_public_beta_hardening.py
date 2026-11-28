@@ -122,22 +122,43 @@ def test_beta_compose_wires_explicit_public_signup_and_postmark(compose_name):
     backend_env = compose["services"]["backend"]["environment"]
     backend_env = dict(item.split("=", 1) for item in backend_env)
 
-    assert backend_env["ENV"] == "${ENV:-production}"
-    assert backend_env["SELF_SIGNUP"] == "${SELF_SIGNUP:-1}"
-    assert backend_env["SEED_DEMO_DATA"] == "${SEED_DEMO_DATA:-0}"
-    assert backend_env["AUTO_CREATE_TABLES"] == "${AUTO_CREATE_TABLES:-1}"
-    assert backend_env["EMAIL_PROVIDER"] == "${EMAIL_PROVIDER:-postmark}"
-    assert backend_env["TURNSTILE_REQUIRED"] == "${TURNSTILE_REQUIRED:-1}"
+    dockge_pins_defaults = compose_name == "docker-compose.dockge.yml"
+    expected_backend_env = {
+        "ENV": "production" if dockge_pins_defaults else "${ENV:-production}",
+        "SELF_SIGNUP": "1" if dockge_pins_defaults else "${SELF_SIGNUP:-1}",
+        "SEED_DEMO_DATA": "0" if dockge_pins_defaults else "${SEED_DEMO_DATA:-0}",
+        "AUTO_CREATE_TABLES": "1" if dockge_pins_defaults else "${AUTO_CREATE_TABLES:-1}",
+        "EMAIL_PROVIDER": (
+            "postmark" if dockge_pins_defaults else "${EMAIL_PROVIDER:-postmark}"
+        ),
+        "TURNSTILE_REQUIRED": (
+            "1" if dockge_pins_defaults else "${TURNSTILE_REQUIRED:-1}"
+        ),
+        "PAYMENTS_ENABLED": "0" if dockge_pins_defaults else "${PAYMENTS_ENABLED:-0}",
+        "FRONTEND_BASE_URL": (
+            "https://telemed.familia-jimenez.es"
+            if dockge_pins_defaults
+            else "${FRONTEND_BASE_URL:-https://telemed.familia-jimenez.es}"
+        ),
+        "CORS_ORIGINS": (
+            "https://telemed.familia-jimenez.es"
+            if dockge_pins_defaults
+            else "${CORS_ORIGINS:-https://telemed.familia-jimenez.es}"
+        ),
+    }
+    for key, value in expected_backend_env.items():
+        assert backend_env[key] == value
+
     assert backend_env["POSTMARK_SERVER_TOKEN"] == "${POSTMARK_SERVER_TOKEN:-}"
     assert backend_env["SENDGRID_FROM_EMAIL"] == "${SENDGRID_FROM_EMAIL:-}"
     assert backend_env["FORWARDED_ALLOW_IPS"] == "${FORWARDED_ALLOW_IPS:-*}"
-    assert backend_env["PAYMENTS_ENABLED"] == "${PAYMENTS_ENABLED:-0}"
-    assert backend_env["FRONTEND_BASE_URL"] == "${FRONTEND_BASE_URL:-https://telemed.familia-jimenez.es}"
-    assert backend_env["CORS_ORIGINS"] == "${CORS_ORIGINS:-https://telemed.familia-jimenez.es}"
 
     frontend_build_args = compose["services"]["frontend"]["build"]["args"]
     assert frontend_build_args["NEXT_PUBLIC_TURNSTILE_SITE_KEY"] == "${TURNSTILE_SITE_KEY:-}"
-    assert frontend_build_args["NEXT_PUBLIC_TURNSTILE_REQUIRED"] == "${TURNSTILE_REQUIRED:-1}"
+    expected_turnstile_required = (
+        "1" if dockge_pins_defaults else "${TURNSTILE_REQUIRED:-1}"
+    )
+    assert frontend_build_args["NEXT_PUBLIC_TURNSTILE_REQUIRED"] == expected_turnstile_required
 
 
 def test_disabled_payments_use_fake_gateway_without_calling_stripe(monkeypatch):
