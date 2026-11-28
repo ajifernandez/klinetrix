@@ -1,8 +1,10 @@
 from datetime import datetime, timedelta
 
+import pytest
 from sqlalchemy import text
 
 from app.models.consultation import Consultation
+from app.models.user import Patient
 from app.services.patient_access import booking_token
 from tests.test_clinic_ops import enable, world  # noqa: F401  (fixture)
 
@@ -55,7 +57,9 @@ def test_booking_is_pending_until_email_confirmed(client, world, monkeypatch):
     assert len(mail.verify) == 1 and f"id={cid}&t={booking_token(cid)}" in mail.verify[0][1]
     assert mail.doctor == [] and mail.confirm == []  # nothing is confirmed or notified yet
 
+    patient_count = world["db"].query(Patient).count()
     assert _book(client, world, email="otro@x.es").status_code == 409  # the pending booking holds the slot
+    assert world["db"].query(Patient).count() == patient_count
 
     assert client.post("/api/v1/consultations/public/confirm", json={"id": cid, "t": "bad"}).status_code == 404
     assert client.post("/api/v1/consultations/public/confirm", json={"id": 99999, "t": "bad"}).status_code == 404
@@ -64,6 +68,34 @@ def test_booking_is_pending_until_email_confirmed(client, world, monkeypatch):
     assert len(mail.confirm) == 1 and mail.doctor == [1]
     again = client.post("/api/v1/consultations/public/confirm", json={"id": cid, "t": booking_token(cid)})
     assert again.status_code == 200 and len(mail.confirm) == 1  # idempotent: no second email
+
+
+@pytest.mark.parametrize("fails_by_exception", [True, False])
+def test_failed_verification_email_does_not_hold_booking_slot(
+    client, world, monkeypatch, fails_by_exception
+):
+    class BrokenMail:
+        def send_booking_verification(self, *args, **kwargs):
+            if fails_by_exception:
+                raise RuntimeError("mail unavailable")
+            return {"success": False}
+
+    monkeypatch.setattr(
+        "app.api.consultations.get_email_service", lambda: BrokenMail()
+    )
+    _reset_store()
+    enable(world["db"], world["a"], "online_booking")
+
+    first = _book(client, world)
+    assert first.status_code == 200
+    assert first.json()["patient_email_sent"] is False
+
+    consultation_id = first.json()["consultation"]["id"]
+    consultation = world["db"].get(Consultation, consultation_id)
+    assert consultation.status == "cancelled"
+    assert consultation.verification_expires_at is None
+    retry = _book(client, world, email="retry@x.es")
+    assert retry.status_code == 200
 
 
 def test_unconfirmed_booking_lapses_and_frees_the_slot(client, world, monkeypatch):

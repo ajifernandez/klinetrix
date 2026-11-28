@@ -1,3 +1,4 @@
+import logging
 import os
 from datetime import datetime, timedelta
 
@@ -31,6 +32,7 @@ from app.services.email import get_email_service
 from app.services.usage_tracker import track_consultation
 
 router = APIRouter()
+_logger = logging.getLogger(__name__)
 
 PUBLIC_BOOKINGS_PER_HOUR = int(os.getenv("PUBLIC_BOOKINGS_PER_HOUR", "10"))
 
@@ -153,6 +155,15 @@ def public_book_consultation(payload: PublicBookingCreate, request: Request, db:
 
     if not clinic_has_addon(db, clinic_id, "online_booking"):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Reserva online no disponible")
+    _expire_unverified(db)  # lapsed unconfirmed bookings must not block the slot
+    assert_free(
+        db,
+        doctor.id,
+        payload.scheduled_at,
+        payload.duration_minutes,
+        clinic_id=clinic_id,
+    )
+
     patient = patient_svc.find_by_email(db, clinic_id, payload.patient.email)
     if not patient:
         patient = Patient(
@@ -194,8 +205,6 @@ def public_book_consultation(payload: PublicBookingCreate, request: Request, db:
         status=ConsultationStatus.PENDING,  # becomes CONFIRMED when the patient clicks the emailed link
         verification_expires_at=datetime.utcnow() + timedelta(minutes=BOOKING_VERIFY_MINUTES),
     )
-    _expire_unverified(db)  # lapsed unconfirmed bookings must not block the slot
-    assert_free(db, doctor.id, payload.scheduled_at, payload.duration_minutes, clinic_id=clinic_id)
     db.add(consultation)
     db.commit()
     db.refresh(consultation)
@@ -204,11 +213,27 @@ def public_book_consultation(payload: PublicBookingCreate, request: Request, db:
     clinic_name = membership.clinic.name if membership.clinic else ""
     email_sent = False
     try:
-        get_email_service().send_booking_verification(
-            patient.email, patient.full_name, consultation, booking_verify_url(consultation.id), clinic_name=clinic_name)
-        email_sent = True
-    except Exception as exc:  # noqa: BLE001
-        print(f"Booking verification email failed for consultation {consultation.id}: {exc}")
+        delivery = get_email_service().send_booking_verification(
+            patient.email,
+            patient.full_name,
+            consultation,
+            booking_verify_url(consultation.id),
+            clinic_name=clinic_name,
+        )
+        email_sent = bool(delivery.get("success", True)) if isinstance(delivery, dict) else delivery is not False
+    except Exception:  # noqa: BLE001
+        _logger.exception(
+            "Booking verification email failed for consultation %s", consultation.id
+        )
+
+    if not email_sent:
+        _logger.warning(
+            "Booking verification email was not delivered for consultation %s",
+            consultation.id,
+        )
+        consultation.status = ConsultationStatus.CANCELLED
+        consultation.verification_expires_at = None
+        db.commit()
 
     return {
         "consultation": consultation,
@@ -255,14 +280,14 @@ def public_confirm_booking(payload: PublicBookingConfirm, request: Request, db: 
     svc = get_email_service()
     try:
         svc.send_consultation_confirmation(c.patient.email, c.patient.full_name, c, clinic_name=clinic.name if clinic else "")
-    except Exception as exc:  # noqa: BLE001
-        print(f"Patient confirmation email failed for consultation {c.id}: {exc}")
+    except Exception:  # noqa: BLE001
+        _logger.exception("Patient confirmation email failed for consultation %s", c.id)
     try:
         doctor = db.query(User).filter(User.id == c.doctor_id).first()
         if doctor and hasattr(svc, "send_doctor_notification"):
             svc.send_doctor_notification(doctor.email, doctor.full_name, c)
-    except Exception as exc:  # noqa: BLE001
-        print(f"Doctor booking email failed for consultation {c.id}: {exc}")
+    except Exception:  # noqa: BLE001
+        _logger.exception("Doctor booking email failed for consultation %s", c.id)
     return {"status": c.status, "waiting_room_url": waiting_room_url(c.id) if c.jitsi_room_url else None}
 
 
