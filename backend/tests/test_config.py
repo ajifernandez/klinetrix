@@ -80,7 +80,10 @@ def test_compose_backend_defaults_to_production_env(name):
     path = pathlib.Path(__file__).resolve().parents[2] / name
     env = yaml.safe_load(path.read_text())["services"]["backend"]["environment"]
     pairs = dict(e.split("=", 1) for e in env) if isinstance(env, list) else env
-    assert pairs["ENV"] == "${ENV:-production}"
+    expected_env = (
+        "production" if name == "docker-compose.dockge.yml" else "${ENV:-production}"
+    )
+    assert pairs["ENV"] == expected_env
 
 
 def _prod(monkeypatch, **env):
@@ -130,6 +133,9 @@ def test_compose_seed_demo_off_by_default_and_email_vars_wired(name):
 
     env = yaml.safe_load((pathlib.Path(__file__).resolve().parents[2] / name).read_text())["services"]["backend"]["environment"]
     pairs = dict(e.split("=", 1) for e in env)
-    assert pairs["SEED_DEMO_DATA"] == "${SEED_DEMO_DATA:-0}"
+    expected_seed_demo = (
+        "0" if name == "docker-compose.dockge.yml" else "${SEED_DEMO_DATA:-0}"
+    )
+    assert pairs["SEED_DEMO_DATA"] == expected_seed_demo
     for k in ("EMAIL_PROVIDER", "POSTMARK_SERVER_TOKEN", "SMTP_HOST", "SMTP_USER", "SMTP_PASSWORD"):
         assert k in pairs, f"{k} not passed to backend in {name}"
