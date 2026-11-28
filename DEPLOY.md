@@ -2,6 +2,22 @@
 
 Proceso que sigue el agente de desarrollo para desplegar cambios en producción (`192.168.1.136:8080`).
 
+## Configuración de la beta pública
+
+Antes de abrir el registro en `https://telemed.familia-jimenez.es`, configura los valores del stack en Dockge o en su archivo `.env` local (nunca los guardes en Git):
+
+- `ENV=production`, `SELF_SIGNUP=1`, `SEED_DEMO_DATA=0` y `AUTO_CREATE_TABLES=1` para el despliegue actual. El arranque conserva el esquema idempotente existente, pero ya no inserta datos demo globales en clínicas.
+- `EMAIL_PROVIDER=postmark`, `POSTMARK_SERVER_TOKEN` y `SENDGRID_FROM_EMAIL` con una dirección remitente verificada en Postmark. En producción, el backend no arranca con `DevEmailService` ni con un proveedor implícito. El plan Free/sandbox puede limitar destinatarios; valida los flujos con cuentas autorizadas.
+- `TURNSTILE_REQUIRED=1`, `TURNSTILE_SITE_KEY` y `TURNSTILE_SECRET_KEY` de la misma integración. La site key se inyecta en el build del frontend; la secret key solo llega al backend. Con alta pública habilitada, la aplicación no arranca si falta cualquiera de las dos.
+- `PAYMENTS_ENABLED=0` para simular los cobros sin contactar con Stripe. Si se habilita el gateway durante esta beta, utiliza exclusivamente una clave `sk_test_`; la configuración de producción rechaza claves live.
+- `FRONTEND_BASE_URL=https://telemed.familia-jimenez.es` y `CORS_ORIGINS=https://telemed.familia-jimenez.es`.
+
+`compose.yaml` y `docker-compose.dockge.yml` declaran valores beta seguros por defecto, pero Dockge puede conservar variables anteriores. Revisa los valores efectivos del servicio antes de recrearlo y no compartas ni imprimas tokens para comprobarlos.
+
+El Nginx interno reenvía `X-Forwarded-Proto` y `CF-Connecting-IP` al backend para conservar HTTPS y la IP que Cloudflare asigna al cliente. Esos encabezados solo son confiables si el puerto `8080` del host está limitado a NPM y a la red LAN.
+
+En el firewall de Proxmox/host, permite TCP `8080` desde `192.168.1.0/24` (incluye NPM `192.168.1.119`) y bloquea el resto de orígenes; elimina cualquier port-forward WAN directo a `8080`. El panel de administración de NPM (`192.168.1.119:81`) tampoco debe publicarse en Internet. El público entra por Cloudflare → NPM → `192.168.1.136:8080`.
+
 ## Flujo estándar
 
 ### 1. Commit y push local

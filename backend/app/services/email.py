@@ -109,6 +109,8 @@ class EmailService:
         elif self.provider == "sendgrid" and self.sendgrid_api_key:
             self._send_sendgrid(to_email, subject, html, pdf)
         else:
+            if os.getenv("ENV", "development").lower() == "production":
+                raise RuntimeError(f"Email provider '{self.provider}' is not configured; refusing development fallback.")
             # Fallback: try Postmark, then SendGrid, then dev mode
             if self.postmark_server_token:
                 self._send_postmark(to_email, subject, html, pdf)
@@ -354,6 +356,14 @@ def get_email_service():
     - 'dev' (default): Imprime en consola (modo desarrollo)
     """
     provider = os.getenv("EMAIL_PROVIDER", "dev").lower()
+    production = os.getenv("ENV", "development").lower() == "production"
+
+    if production:
+        if not email_provider_ready():
+            if provider == "postmark":
+                raise RuntimeError("Postmark is selected but its server token or verified sender is missing.")
+            raise RuntimeError("A real, explicitly selected email provider is required in production.")
+        return EmailService()
 
     if provider == "postmark":
         svc = EmailService()
@@ -393,17 +403,23 @@ def get_email_service():
 
 
 def email_provider_ready() -> bool:
-    """True when get_email_service() would return a real provider (mirrors its selection, no side effects)."""
+    """Whether the explicitly selected provider has credentials and a sender configured."""
     provider = os.getenv("EMAIL_PROVIDER", "dev").lower()
-    token, smtp_user = os.getenv("POSTMARK_SERVER_TOKEN"), os.getenv("SMTP_USER")
-    sendgrid = os.getenv("SENDGRID_API_KEY")
+    token = os.getenv("POSTMARK_SERVER_TOKEN", "").strip()
+    smtp_user = os.getenv("SMTP_USER", "").strip()
+    smtp_password = os.getenv("SMTP_PASSWORD", "").strip()
+    sendgrid = os.getenv("SENDGRID_API_KEY", "").strip()
+    sender = os.getenv("SENDGRID_FROM_EMAIL", "").strip()
+    placeholders = ("change_me", "your_", "example.", "yourdomain", "tuclinica.com")
+    sender_configured = "@" in sender and not any(value in sender.lower() for value in placeholders)
+    postmark_configured = bool(token and not any(value in token.lower() for value in placeholders))
     if provider == "postmark":
-        return bool(token)
+        return postmark_configured and sender_configured
     if provider == "smtp":
-        return bool(smtp_user and os.getenv("SMTP_PASSWORD"))
+        return bool(smtp_user and smtp_password and sender_configured)
     if provider == "sendgrid":
-        return bool(sendgrid)
-    return bool(token or smtp_user or sendgrid)  # dev/default: auto-detect
+        return bool(sendgrid and sender_configured)
+    return False
 
 
 def get_dev_email_log() -> list[dict]:
