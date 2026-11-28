@@ -124,9 +124,9 @@ def test_beta_compose_wires_explicit_public_signup_and_postmark(compose_name):
     is_dockge = compose_name == "docker-compose.dockge.yml"
 
     assert backend_env["ENV"] == ("production" if is_dockge else "${ENV:-production}")
-    assert backend_env["SELF_SIGNUP"] == "${SELF_SIGNUP:-1}"
+    assert backend_env["SELF_SIGNUP"] == ("1" if is_dockge else "${SELF_SIGNUP:-1}")
     assert backend_env["SEED_DEMO_DATA"] == ("0" if is_dockge else "${SEED_DEMO_DATA:-0}")
-    assert backend_env["AUTO_CREATE_TABLES"] == "${AUTO_CREATE_TABLES:-1}"
+    assert backend_env["AUTO_CREATE_TABLES"] == ("1" if is_dockge else "${AUTO_CREATE_TABLES:-1}")
     assert backend_env["EMAIL_PROVIDER"] == ("postmark" if is_dockge else "${EMAIL_PROVIDER:-postmark}")
     assert backend_env["TURNSTILE_REQUIRED"] == ("1" if is_dockge else "${TURNSTILE_REQUIRED:-1}")
     assert backend_env["POSTMARK_SERVER_TOKEN"] == "${POSTMARK_SERVER_TOKEN:-}"
