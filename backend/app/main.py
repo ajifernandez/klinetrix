@@ -323,8 +323,6 @@ async def lifespan(app: FastAPI):
     _seed_addons()
     _assign_plan_to_clinic()
     _backfill_tenancy()
-    _seed_clinic_defaults()
-    _seed_commercial_demo()
     reminder_task = None
     whatsapp_queue_task = None
     if os.getenv("REMINDERS_ENABLED", "1") == "1":

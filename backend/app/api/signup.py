@@ -49,10 +49,12 @@ def _rate_limit(ip: str) -> None:
     _hits[ip] = hits + [now]
 
 
-def _verify_turnstile(token: str | None, ip: str) -> None:
-    """Verify Cloudflare Turnstile token. Skipped if Turnstile is not configured or token is missing."""
+def _verify_turnstile(token: str | None) -> None:
+    """Verify Cloudflare Turnstile; never accept an unverified signup when enabled."""
     settings = get_settings()
     if not settings.TURNSTILE_SECRET_KEY:
+        if settings.TURNSTILE_REQUIRED:
+            raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, detail="La verificación de seguridad no está disponible. Inténtalo más tarde.")
         return  # Turnstile not configured — fall back to honeypot + rate limiting
     if not token:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Completa la verificación de seguridad para continuar.")
@@ -60,20 +62,17 @@ def _verify_turnstile(token: str | None, ip: str) -> None:
         with httpx.Client(timeout=5) as client:
             resp = client.post(
                 "https://challenges.cloudflare.com/turnstile/v0/siteverify",
-                data={
-                    "secret": settings.TURNSTILE_SECRET_KEY,
-                    "response": token,
-                    "remoteip": ip,
-                },
+                data={"secret": settings.TURNSTILE_SECRET_KEY, "response": token},
             )
+            resp.raise_for_status()
         result = resp.json()
-        if not result.get("success"):
+        if result.get("success") is not True:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Verificación de seguridad fallida. Recarga la página e inténtalo de nuevo.")
     except HTTPException:
         raise
-    except Exception:
-        # If Cloudflare is unreachable, allow the signup — don't block real users
-        pass
+    except Exception as exc:
+        logging.getLogger(__name__).warning("Turnstile verification unavailable: %s", type(exc).__name__)
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, detail="No se pudo validar la verificación de seguridad. Inténtalo de nuevo.") from exc
 
 
 def _slug(db: Session, name: str) -> str:
@@ -123,7 +122,7 @@ def signup(body: SignupIn, request: Request, db: Session = Depends(get_db)):
         return {"detail": "ok"}
     ip = request.client.host if request.client else "unknown"
     _rate_limit(ip)
-    _verify_turnstile(body.turnstile_token, ip)
+    _verify_turnstile(body.turnstile_token)
     if db.query(User).filter(User.email == body.email).first():
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Ya existe una cuenta con ese email. Inicia sesión.")
     # Find the Professional plan for the trial (not Free)

@@ -159,6 +159,8 @@ async def stripe_saas_webhook(
       - payment_intent.payment_failed → record failed charge attempt
       - payment_intent.succeeded → record successful charge attempt
     """
+    if os.getenv("PAYMENTS_ENABLED", "1") != "1":
+        raise HTTPException(status_code=503, detail="Stripe payments are disabled in this beta.")
     body = await request.body()
 
     # --- Signature verification ---

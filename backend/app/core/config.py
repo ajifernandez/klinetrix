@@ -7,6 +7,7 @@ class Settings:
 
     # Environment
     ENV: str = os.getenv("ENV", "development")
+    SELF_SIGNUP: bool = os.getenv("SELF_SIGNUP", "1") == "1"
 
     # Database
     DATABASE_URL: str = os.getenv(
@@ -34,19 +35,24 @@ class Settings:
     # Redis (optional — for rate limiting, webhook idempotency, RGPD tokens)
     REDIS_URL: str = ""
 
-    # Cloudflare Turnstile (optional — CAPTCHA invisible para signup)
+    # Cloudflare Turnstile (required by the public beta Compose configuration)
     TURNSTILE_SITE_KEY: str = ""
     TURNSTILE_SECRET_KEY: str = ""
+    TURNSTILE_REQUIRED: bool = False
+    PAYMENTS_ENABLED: bool = True
 
     # CORS origins (comma-separated)
     CORS_ORIGINS: list
 
     def __init__(self):
+        self.SELF_SIGNUP = os.getenv("SELF_SIGNUP", "1") == "1"
         self.SECRET_KEY = os.getenv("SECRET_KEY", "")
         self.ENCRYPTION_KEY = os.getenv("ENCRYPTION_KEY", "")
         self.REDIS_URL = os.getenv("REDIS_URL", "")
         self.TURNSTILE_SITE_KEY = os.getenv("TURNSTILE_SITE_KEY", "")
         self.TURNSTILE_SECRET_KEY = os.getenv("TURNSTILE_SECRET_KEY", "")
+        self.TURNSTILE_REQUIRED = os.getenv("TURNSTILE_REQUIRED", "0") == "1"
+        self.PAYMENTS_ENABLED = os.getenv("PAYMENTS_ENABLED", "1") == "1"
         cors_raw = os.getenv(
             "CORS_ORIGINS",
             "http://localhost,http://localhost:3000,http://localhost:8080,"
@@ -78,10 +84,26 @@ class Settings:
             from app.services.email import email_provider_ready
 
             if not email_provider_ready():
-                errors.append("No real email provider configured (EMAIL_PROVIDER + POSTMARK_SERVER_TOKEN / SMTP_* / SENDGRID_API_KEY).")
+                errors.append("A real, explicitly selected email provider and a configured sender are required in production.")
+            turnstile_placeholders = ("your_", "change_me", "placeholder", "example")
+            site_key_configured = bool(self.TURNSTILE_SITE_KEY) and not any(
+                value in self.TURNSTILE_SITE_KEY.lower() for value in turnstile_placeholders
+            )
+            secret_key_configured = bool(self.TURNSTILE_SECRET_KEY) and not any(
+                value in self.TURNSTILE_SECRET_KEY.lower() for value in turnstile_placeholders
+            )
+            if self.SELF_SIGNUP:
+                if not site_key_configured or not secret_key_configured:
+                    errors.append("TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY are required for public signup in production.")
+            elif (self.TURNSTILE_SITE_KEY or self.TURNSTILE_SECRET_KEY) and not (
+                site_key_configured and secret_key_configured
+            ):
+                errors.append("TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY must be configured together.")
             key = os.getenv("STRIPE_SECRET_KEY", "")
-            if not key.startswith(("sk_live_", "sk_test_")) or "placeholder" in key.lower():
-                errors.append("STRIPE_SECRET_KEY is missing or a placeholder; payments would be simulated.")
+            if self.PAYMENTS_ENABLED and (not key.startswith("sk_test_") or "placeholder" in key.lower()):
+                errors.append("PAYMENTS_ENABLED requires a valid Stripe test-mode secret key (sk_test_...).")
+            elif key.startswith("sk_live_"):
+                errors.append("Live Stripe keys are prohibited in this beta deployment.")
 
         if errors:
             raise RuntimeError(

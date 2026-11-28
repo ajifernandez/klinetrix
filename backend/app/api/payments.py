@@ -44,6 +44,14 @@ stripe.api_key = os.getenv("STRIPE_SECRET_KEY")
 STRIPE_WEBHOOK_SECRET = os.getenv("STRIPE_WEBHOOK_SECRET")
 
 
+def _require_stripe_payments_enabled() -> None:
+    if os.getenv("PAYMENTS_ENABLED", "1") != "1":
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Los pagos con Stripe están desactivados en esta beta.",
+        )
+
+
 @router.post("/checkout-session", response_model=CheckoutSessionResponse)
 def create_checkout_session(
     checkout_data: CheckoutSessionCreate,
@@ -51,6 +59,7 @@ def create_checkout_session(
     current_user: User = Depends(get_current_user),
 ):
     """Create Stripe Checkout Session for consultation payment (staff of the consultation's clinic)"""
+    _require_stripe_payments_enabled()
 
     consultation = ensure_same_clinic(
         db.query(Consultation).filter(Consultation.id == checkout_data.consultation_id).first(),
@@ -122,6 +131,7 @@ def create_checkout_session(
 @router.post("/webhook")
 async def stripe_webhook(request: Request, db: Session = Depends(get_db)):
     """Handle Stripe webhooks for payment events"""
+    _require_stripe_payments_enabled()
 
     body = await request.body()
     signature = request.headers.get("stripe-signature")
