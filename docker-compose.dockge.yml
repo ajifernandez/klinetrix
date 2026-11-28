@@ -29,7 +29,7 @@ services:
       - SMTP_PORT=${SMTP_PORT:-587}
       - SMTP_USER=${SMTP_USER:-}
       - SMTP_PASSWORD=${SMTP_PASSWORD:-}
-      - JITSI_DOMAIN=${JITSI_DOMAIN}
+      - JITSI_DOMAIN=${JITSI_DOMAIN:-meet.familia-jimenez.es}
       - ENV=production
       - SELF_SIGNUP=1
       - TURNSTILE_SITE_KEY=${TURNSTILE_SITE_KEY:-}
@@ -62,11 +62,12 @@ services:
       args:
         NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:-}
         NEXT_PUBLIC_TURNSTILE_REQUIRED: "1"
+        NEXT_PUBLIC_JITSI_DOMAIN: ${JITSI_DOMAIN:-meet.familia-jimenez.es}
     container_name: telemed_frontend
     restart: unless-stopped
     environment:
       - NEXT_PUBLIC_API_URL=/api
-      - NEXT_PUBLIC_JITSI_DOMAIN=${JITSI_DOMAIN}
+      - NEXT_PUBLIC_JITSI_DOMAIN=${JITSI_DOMAIN:-meet.familia-jimenez.es}
       - NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=${STRIPE_PUBLISHABLE_KEY}
     depends_on:
       - backend
@@ -155,7 +156,7 @@ services:
       - JIBRI_XMPP_USER=jibri
       - JIBRI_XMPP_PASSWORD=${JIBRI_XMPP_PASSWORD}
       - TZ=Europe/Madrid
-      - PUBLIC_URL=http://localhost:${JITSI_WEB_PORT:-8888}
+      - PUBLIC_URL=${JITSI_PUBLIC_URL:-https://meet.familia-jimenez.es}
     depends_on:
       - prosody
     networks:
@@ -211,6 +212,7 @@ services:
       - JICOFO_AUTH_USER=focus
       - XMPP_SERVER=prosody
       - JVB_STUN_SERVERS=meet-jit-si-turnrelay.jitsi.net:443
+      - JVB_ADVERTISE_IPS=${JVB_ADVERTISE_IPS:-}
       - JVB_PORT=10000
       - TZ=Europe/Madrid
     depends_on:
