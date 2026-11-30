@@ -148,6 +148,12 @@ def test_beta_compose_wires_explicit_public_signup_and_postmark(compose_name):
             if dockge_pins_defaults
             else "${CORS_ORIGINS:-https://telemed.familia-jimenez.es}"
         ),
+        "JITSI_DOMAIN": "${JITSI_DOMAIN:-meet.familia-jimenez.es}",
+        "PUBLIC_APP_URL": (
+            "https://telemed.familia-jimenez.es"
+            if dockge_pins_defaults
+            else "${PUBLIC_APP_URL:-https://telemed.familia-jimenez.es}"
+        ),
     }
     for key, value in expected_backend_env.items():
         assert backend_env[key] == value
@@ -168,11 +174,17 @@ def test_beta_compose_wires_explicit_public_signup_and_postmark(compose_name):
         frontend_build_args["NEXT_PUBLIC_TURNSTILE_REQUIRED"]
         == expected_turnstile_required
     )
-    if dockge_pins_defaults:
-        assert (
-            frontend_build_args["NEXT_PUBLIC_JITSI_DOMAIN"]
-            == "${JITSI_DOMAIN:-meet.familia-jimenez.es}"
-        )
+    assert frontend_build_args["NEXT_PUBLIC_JITSI_DOMAIN"] == (
+        "${JITSI_DOMAIN:-meet.familia-jimenez.es}"
+    )
+
+    jitsi_web_env = compose["services"]["jitsi-web"]["environment"]
+    jitsi_web_env = dict(item.split("=", 1) for item in jitsi_web_env)
+    assert jitsi_web_env["PUBLIC_URL"] == "${JITSI_PUBLIC_URL:-https://meet.familia-jimenez.es}"
+
+    jvb_env = compose["services"]["jvb"]["environment"]
+    jvb_env = dict(item.split("=", 1) for item in jvb_env)
+    assert jvb_env["JVB_ADVERTISE_IPS"] == "${JVB_ADVERTISE_IPS:-}"
 
 
 def test_disabled_payments_use_fake_gateway_without_calling_stripe(monkeypatch):
