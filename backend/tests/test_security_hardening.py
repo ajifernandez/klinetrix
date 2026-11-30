@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta
+from types import SimpleNamespace
 
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
@@ -235,3 +236,22 @@ def test_postmark_webhook_compares_secret_with_constant_time_helper(
 
     assert response.status_code == 200
     assert comparisons == [("test-postmark-secret", "test-postmark-secret")]
+
+
+def test_checkout_return_url_must_match_exact_frontend_origin(monkeypatch):
+    from app.api import payments
+
+    monkeypatch.setattr(
+        payments,
+        "get_settings",
+        lambda: SimpleNamespace(PUBLIC_APP_URL="https://telemed.familia-jimenez.es"),
+    )
+
+    assert payments._is_frontend_return_url(
+        "https://telemed.familia-jimenez.es/payment/success?session_id={CHECKOUT_SESSION_ID}"
+    )
+    assert not payments._is_frontend_return_url("https://telemed.familia-jimenez.es.evil.test/")
+    assert not payments._is_frontend_return_url(
+        "https://telemed.familia-jimenez.es@evil.test/payment/success"
+    )
+    assert not payments._is_frontend_return_url("//telemed.familia-jimenez.es/payment/success")
