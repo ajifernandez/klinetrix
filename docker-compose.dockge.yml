@@ -41,14 +41,18 @@ services:
       - AUTO_CREATE_TABLES=1
       - FORWARDED_ALLOW_IPS=${FORWARDED_ALLOW_IPS:-*}
       - SEED_DEMO_DATA=0
+      - REDIS_URL=${REDIS_URL:-redis://redis:6379/0}
       - FRONTEND_BASE_URL=https://telemed.familia-jimenez.es
       - PUBLIC_APP_URL=https://telemed.familia-jimenez.es
       - CORS_ORIGINS=https://telemed.familia-jimenez.es
     depends_on:
       db:
         condition: service_healthy
+      redis:
+        condition: service_healthy
     networks:
       - telemed_net
+      - telemed_redis_net
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')"]
       interval: 30s
@@ -90,6 +94,23 @@ services:
       - telemed_net
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+
+  # Redis: shared backend state, isolated from public and other application services
+  redis:
+    image: redis:7.4-alpine
+    container_name: telemed_redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec", "--save", "60", "1000", "--maxmemory", "256mb", "--maxmemory-policy", "noeviction"]
+    volumes:
+      - redis_data:/data
+    networks:
+      - telemed_redis_net
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -223,9 +244,13 @@ services:
 
 volumes:
   postgres_data:
+  redis_data:
   prosody_config:
   prosody_plugins:
 
 networks:
   telemed_net:
     driver: bridge
+  telemed_redis_net:
+    driver: bridge
+    internal: true
