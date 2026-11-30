@@ -491,6 +491,35 @@ def test_platform_overview_totals(client, world, superadmin_auth_headers, db_ses
     assert ov["addon_revenue"] == [{"addon": "WhatsApp", "amount": 29.0}]
 
 
+def test_platform_overview_includes_invoice_lines(client, world, superadmin_auth_headers, db_session):
+    world["plan"].included_workstations = 2
+    world["plan"].excess_workstation_price = Decimal("13")
+    world["a"].billable_workstations = 4
+    world["b"].status = "suspended"
+    mk_user(db_session, "doc-extra@a.es", "specialist", world["a"], is_medical_professional=True)
+    db_session.commit()
+
+    response = client.get("/api/v1/platform/overview", headers=superadmin_auth_headers)
+    assert response.status_code == 200
+    rows = {row["name"]: row for row in response.json()["rows"]}
+
+    active = rows["A"]
+    assert active["doctors"] == 2
+    assert active["workstations"] == 4
+    assert active["billable"] is True
+    assert active["invoice_lines"] == [
+        {"concept": "Plan T", "qty": 1, "unit": 100.0, "amount": 100.0},
+        {"concept": "Licencias de facultativo extra (incluidas 1)", "qty": 1, "unit": 30.0, "amount": 30.0},
+        {"concept": "Puestos simultáneos extra (incluidos 2)", "qty": 2, "unit": 13.0, "amount": 26.0},
+    ]
+    assert sum(line["amount"] for line in active["invoice_lines"]) == active["total"] == 156.0
+
+    suspended = rows["B"]
+    assert suspended["billable"] is False
+    assert suspended["invoice_lines"] == []
+    assert suspended["total"] == 0.0
+
+
 def test_superadmin_sets_billable_workstations(client, world, superadmin_auth_headers, db_session):
     r = client.patch(
         f"/api/v1/platform/clinics/{world['a'].id}",
