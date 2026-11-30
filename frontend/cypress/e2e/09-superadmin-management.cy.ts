@@ -161,5 +161,61 @@ describe('09 · Backoffice Superadmin: equipo, usuarios y facturación', () => {
     cy.contains('button', '1 intento(s)').click()
     cy.contains('card_declined').should('be.visible')
     cy.contains('4242').should('be.visible')
+
+    cy.contains('button[role="tab"]', 'Datos fiscales').click()
+    cy.contains('Identificación fiscal').should('be.visible')
+    cy.contains('Contacto de facturación').should('be.visible')
+    cy.contains('Numeración de facturas').should('be.visible')
+    cy.contains('Faltan 3 datos obligatorios').should('be.visible')
+    cy.contains('button', 'Editar datos fiscales').click()
+    cy.get('input[name="legal_name"]').should('have.attr', 'required')
+    cy.get('input[name="tax_id"]').should('have.attr', 'required')
+    cy.get('input[name="address"]').should('have.attr', 'required')
+  })
+
+  it('muestra descripción e historial al abrir un ticket de soporte', () => {
+    cy.intercept('GET', '**/support/admin/tickets*', {
+      body: [{
+        id: 88,
+        subject: 'La agenda no carga',
+        category: 'technical',
+        status: 'open',
+        priority: 'high',
+        created_at: '2026-11-30T10:00:00',
+        updated_at: '2026-11-30T10:30:00',
+      }],
+    })
+    cy.intercept('GET', '**/support/admin/stats', {
+      body: { total: 1, by_status: { open: 1 }, by_category: { technical: 1 }, by_priority: { high: 1 } },
+    })
+    cy.intercept('GET', '**/support/tickets/88', {
+      body: {
+        id: 88,
+        clinic_id: 7,
+        user_id: 10,
+        subject: 'La agenda no carga',
+        body: 'Al abrir la agenda aparece una pantalla en blanco desde esta mañana.',
+        category: 'technical',
+        status: 'open',
+        priority: 'high',
+        assigned_to: null,
+        resolved_at: null,
+        closed_at: null,
+        created_at: '2026-11-30T10:00:00',
+        updated_at: '2026-11-30T10:30:00',
+        messages: [
+          { id: 1, ticket_id: 88, user_id: 10, body: 'Hemos reproducido el problema.', is_internal: false, created_at: '2026-11-30T10:20:00' },
+          { id: 2, ticket_id: 88, user_id: 1, body: 'Revisar el despliegue de la clínica.', is_internal: true, created_at: '2026-11-30T10:30:00' },
+        ],
+      },
+    }).as('supportTicketDetail')
+
+    enterAsSuperadmin('/superadmin/support')
+    cy.get('[data-testid="support-ticket-toggle-88"]').click()
+    cy.wait('@supportTicketDetail')
+    cy.contains('Al abrir la agenda aparece una pantalla en blanco desde esta mañana.').should('be.visible')
+    cy.contains('Hemos reproducido el problema.').should('be.visible')
+    cy.contains('Revisar el despliegue de la clínica.').should('be.visible')
+    cy.contains('Nota interna').should('be.visible')
   })
 })
