@@ -3,14 +3,20 @@
 import { useEffect, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { api, fmtDateTime, getToken } from '@/lib/api'
+import { api, fmtDateTime, getToken, money } from '@/lib/api'
 import SidebarLayout from '@/components/ui/layout'
 import ClinicCommercial from '@/components/superadmin/ClinicCommercial'
 import ClinicDeal from '@/components/superadmin/ClinicDeal'
 import ClinicFiscal from '@/components/superadmin/ClinicFiscal'
 import ClinicMembersPanel from '@/components/superadmin/ClinicMembersPanel'
 import ClinicInvoicesPanel from '@/components/superadmin/ClinicInvoicesPanel'
-import { Badge, Card, Alert, Button, ProgressBar, EmptyState } from '@/components/ui/components'
+import { Badge, Card, Alert, Button, Modal, ProgressBar, EmptyState } from '@/components/ui/components'
+import {
+    EMPTY_PENDING_DISCOUNT,
+    type ClinicConfigurationDraft,
+    type ClinicDiscountDraft,
+    type ClinicOverrideDraft,
+} from '@/components/superadmin/clinicConfigurationDraft'
 import {
   IconBuilding,
   IconArrowLeft,
@@ -88,12 +94,66 @@ interface ClinicDetail {
     }>
 }
 
+const FISCAL_FIELDS: Array<[keyof ClinicConfigurationDraft['fiscalData'], string]> = [
+    ['legal_name', 'Razón social'],
+    ['tax_id', 'NIF / CIF'],
+    ['address', 'Dirección fiscal'],
+    ['email', 'Email corporativo'],
+    ['phone', 'Teléfono'],
+    ['invoice_prefix', 'Prefijo de factura'],
+]
+
+function createConfigurationDraft(clinic: ClinicDetail, addons: any[], deal: any): ClinicConfigurationDraft {
+    const override = deal.override || {}
+    const overrideDraft: ClinicOverrideDraft = {
+        monthly_price: override.monthly_price == null ? '' : String(override.monthly_price),
+        included_workstations: override.included_workstations == null ? '' : String(override.included_workstations),
+        doctors_limit: override.doctors_limit == null ? '' : String(override.doctors_limit),
+        included_users: override.included_users == null ? '' : String(override.included_users),
+        excess_workstation_price: override.excess_workstation_price == null ? '' : String(override.excess_workstation_price),
+        excess_doctor_price: override.excess_doctor_price == null ? '' : String(override.excess_doctor_price),
+        excess_user_price: override.excess_user_price == null ? '' : String(override.excess_user_price),
+        notes: override.notes || '',
+    }
+    return {
+        planId: clinic.plan_id == null ? '' : String(clinic.plan_id),
+        billableWorkstations: String(clinic.billable_workstations || 1),
+        fiscalData: {
+            legal_name: clinic.legal_name || '',
+            tax_id: clinic.tax_id || '',
+            address: clinic.address || '',
+            email: clinic.email || '',
+            phone: clinic.phone || '',
+            invoice_prefix: clinic.invoice_prefix || 'F',
+        },
+        addons: (addons || []).map((addon) => ({
+            ...addon,
+            custom_price: addon.custom_price == null ? '' : String(addon.custom_price),
+            quantity: String(addon.quantity || 1),
+            expires_at: addon.expires_at || null,
+            notes: addon.notes || null,
+        })),
+        override: overrideDraft,
+        discounts: (deal.discounts || []) as ClinicDiscountDraft[],
+        discountsToAdd: [],
+        removeDiscountIds: [],
+        discountForm: { ...EMPTY_PENDING_DISCOUNT },
+    }
+}
+
 export default function ClinicDetailPage() {
     const params = useParams()
     const router = useRouter()
     const clinicId = params.id as string
     const [clinic, setClinic] = useState<ClinicDetail | null>(null)
     const [loading, setLoading] = useState(true)
+    const [configurationDraft, setConfigurationDraft] = useState<ClinicConfigurationDraft | null>(null)
+    const [savedConfigurationDraft, setSavedConfigurationDraft] = useState<ClinicConfigurationDraft | null>(null)
+    const [plans, setPlans] = useState<any[]>([])
+    const [reviewOpen, setReviewOpen] = useState(false)
+    const [savingConfiguration, setSavingConfiguration] = useState(false)
+    const [configurationError, setConfigurationError] = useState('')
+    const [configurationMessage, setConfigurationMessage] = useState('')
     const [impersonating, setImpersonating] = useState(false)
     const [impersonateError, setImpersonateError] = useState('')
     const [impersonateSuccess, setImpersonateSuccess] = useState('')
@@ -162,12 +222,177 @@ export default function ClinicDetailPage() {
                 return
             }
 
+            if (!res.ok) throw new Error('No se pudo cargar la clínica')
             const data = await res.json()
+            const [addons, deal, availablePlans] = await Promise.all([
+                api<any[]>(`/platform/clinics/${clinicId}/addons`),
+                api<any>(`/platform/clinics/${clinicId}/deal`),
+                api<any[]>('/billing/plans'),
+            ])
+            const nextDraft = createConfigurationDraft(data, addons, deal)
             setClinic(data)
+            setPlans(availablePlans)
+            setConfigurationDraft(nextDraft)
+            setSavedConfigurationDraft(nextDraft)
         } catch (error) {
             console.error('Error loading clinic:', error)
+            if (clinic) setConfigurationError(error instanceof Error ? error.message : 'Error al cargar la configuración')
         } finally {
             setLoading(false)
+        }
+    }
+
+    const draftChanges = (() => {
+        if (!configurationDraft || !savedConfigurationDraft) return []
+        const changes: Array<{ section: string; detail: string }> = []
+        const draft = configurationDraft
+        const saved = savedConfigurationDraft
+        if (draft.planId !== saved.planId) {
+            const previous = plans.find((plan) => String(plan.id) === saved.planId)?.name || 'Sin plan'
+            const next = plans.find((plan) => String(plan.id) === draft.planId)?.name || 'Sin plan'
+            changes.push({ section: 'Plan', detail: `${previous} → ${next}` })
+        }
+        if (draft.billableWorkstations !== saved.billableWorkstations) {
+            changes.push({ section: 'Puestos', detail: `${saved.billableWorkstations} → ${draft.billableWorkstations}` })
+        }
+        for (const [field, label] of FISCAL_FIELDS) {
+            if (draft.fiscalData[field] !== saved.fiscalData[field]) {
+                changes.push({ section: 'Datos fiscales', detail: `${label}: ${saved.fiscalData[field] || '—'} → ${draft.fiscalData[field] || '—'}` })
+            }
+        }
+        const savedAddons = new Map(saved.addons.map((addon) => [addon.code, addon]))
+        for (const addon of draft.addons) {
+            const previous = savedAddons.get(addon.code)
+            if (!previous) continue
+            if (
+                addon.enabled !== previous.enabled || addon.custom_price !== previous.custom_price ||
+                addon.quantity !== previous.quantity || addon.expires_at !== previous.expires_at || addon.notes !== previous.notes
+            ) {
+                const price = (value: string) => value === '' ? 'precio catálogo' : money(Number(value))
+                const addonChanges = [
+                    `${previous.enabled ? 'activo' : 'inactivo'} → ${addon.enabled ? 'activo' : 'inactivo'}`,
+                    `precio ${price(previous.custom_price)} → ${price(addon.custom_price)}`,
+                ]
+                if (addon.quantity !== previous.quantity) addonChanges.push(`unidades ${previous.quantity} → ${addon.quantity}`)
+                if (addon.expires_at !== previous.expires_at) {
+                    addonChanges.push(`fin de trial ${fmtDateTime(previous.expires_at)} → ${fmtDateTime(addon.expires_at)}`)
+                }
+                if (addon.notes !== previous.notes) addonChanges.push('nota del add-on actualizada')
+                changes.push({
+                    section: 'Add-ons',
+                    detail: `${addon.name}: ${addonChanges.join(' · ')}`,
+                })
+            }
+        }
+        const overrideLabels: Record<string, string> = {
+            monthly_price: 'Precio mensual pactado',
+            included_workstations: 'Puestos incluidos',
+            doctors_limit: 'Profesionales incluidos',
+            included_users: 'Administrativos incluidos',
+            excess_workstation_price: 'Precio puesto extra',
+            excess_doctor_price: 'Precio profesional extra',
+            excess_user_price: 'Precio administrativo extra',
+            notes: 'Nota interna',
+        }
+        for (const [field, label] of Object.entries(overrideLabels)) {
+            const key = field as keyof ClinicOverrideDraft
+            if (draft.override[key] !== saved.override[key]) {
+                changes.push({ section: 'Condiciones especiales', detail: `${label}: ${saved.override[key] || '—'} → ${draft.override[key] || '—'}` })
+            }
+        }
+        for (const discount of draft.discountsToAdd) {
+            const duration = discount.unlimited ? 'sin límite de facturas' : `${discount.invoices} factura(s)`
+            changes.push({
+                section: 'Líneas de factura',
+                detail: `Añadir ${discount.line_type === 'charge' ? 'cargo' : 'descuento'} «${discount.reason}» (${discount.kind === 'percent' ? `${discount.value}%` : money(Number(discount.value))}; ${duration})`,
+            })
+        }
+        for (const id of draft.removeDiscountIds) {
+            const discount = saved.discounts.find((item) => item.id === id)
+            if (discount) changes.push({ section: 'Líneas de factura', detail: `Retirar «${discount.reason}»` })
+        }
+        return changes
+    })()
+
+    const discardConfigurationChanges = () => {
+        if (savedConfigurationDraft) setConfigurationDraft({ ...savedConfigurationDraft, discountForm: { ...EMPTY_PENDING_DISCOUNT } })
+        setConfigurationError('')
+        setConfigurationMessage('')
+        setReviewOpen(false)
+    }
+
+    const saveConfiguration = async () => {
+        if (!configurationDraft || !savedConfigurationDraft || !draftChanges.length) return
+        const workstations = Number(configurationDraft.billableWorkstations)
+        if (!Number.isInteger(workstations) || workstations < 1 || workstations > 500) {
+            setConfigurationError('El número de puestos debe ser un entero entre 1 y 500.')
+            return
+        }
+
+        const draft = configurationDraft
+        const saved = savedConfigurationDraft
+        const payload: Record<string, any> = {}
+        if (draft.planId !== saved.planId) payload.plan_id = draft.planId ? Number(draft.planId) : null
+        if (draft.billableWorkstations !== saved.billableWorkstations) payload.billable_workstations = workstations
+
+        const fiscalChanges = Object.fromEntries(FISCAL_FIELDS
+            .filter(([field]) => draft.fiscalData[field] !== saved.fiscalData[field])
+            .map(([field]) => [field, draft.fiscalData[field].trim() || null]))
+        if (Object.keys(fiscalChanges).length) payload.fiscal_data = fiscalChanges
+
+        const previousAddons = new Map(saved.addons.map((addon) => [addon.code, addon]))
+        const changedAddons = draft.addons.filter((addon) => {
+            const previous = previousAddons.get(addon.code)
+            return previous && (
+                addon.enabled !== previous.enabled || addon.custom_price !== previous.custom_price ||
+                addon.quantity !== previous.quantity || addon.expires_at !== previous.expires_at || addon.notes !== previous.notes
+            )
+        })
+        if (changedAddons.length) {
+            payload.addons = changedAddons.map((addon) => ({
+                code: addon.code,
+                enabled: addon.enabled,
+                custom_price: addon.custom_price === '' ? null : Number(addon.custom_price),
+                quantity: Number(addon.quantity || 1),
+                expires_at: addon.expires_at,
+                notes: addon.notes,
+            }))
+        }
+
+        if (JSON.stringify(draft.override) !== JSON.stringify(saved.override)) {
+            const numericFields: Array<keyof ClinicOverrideDraft> = [
+                'monthly_price', 'included_workstations', 'doctors_limit', 'included_users',
+                'excess_workstation_price', 'excess_doctor_price', 'excess_user_price',
+            ]
+            payload.override = Object.fromEntries([
+                ...numericFields.map((field) => [field, draft.override[field] === '' ? null : Number(draft.override[field])]),
+                ['notes', draft.override.notes || null],
+            ])
+        }
+        if (draft.discountsToAdd.length) {
+            payload.discounts_to_add = draft.discountsToAdd.map((discount) => ({
+                line_type: discount.line_type,
+                kind: discount.line_type === 'charge' ? 'fixed' : discount.kind,
+                value: Number(discount.value),
+                applies_to: discount.applies_to,
+                reason: discount.reason.trim(),
+                invoices: discount.unlimited ? null : Number(discount.invoices),
+            }))
+        }
+        if (draft.removeDiscountIds.length) payload.remove_discount_ids = draft.removeDiscountIds
+
+        setSavingConfiguration(true)
+        setConfigurationError('')
+        setConfigurationMessage('')
+        try {
+            await api(`/platform/clinics/${clinicId}/configuration`, { method: 'PUT', json: payload })
+            setReviewOpen(false)
+            setConfigurationMessage('Cambios guardados correctamente.')
+            await loadClinic()
+        } catch (error) {
+            setConfigurationError(error instanceof Error ? error.message : 'No se pudieron guardar los cambios')
+        } finally {
+            setSavingConfiguration(false)
         }
     }
 
@@ -233,17 +458,27 @@ export default function ClinicDetailPage() {
             navItems={navItems}
             onLogout={logout}
             rightActions={
-                <Button
-                    size="sm"
-                    variant="primary"
-                    onClick={handleImpersonateClinic}
-                    disabled={impersonating || clinic.status === 'suspended'}
-                >
-                    <IconMask className="w-4 h-4" />
-                    {impersonating ? 'Activando acceso...' : 'Entrar como admin (soporte)'}
-                </Button>
+                <div className="flex flex-wrap items-center justify-end gap-2">
+                    {draftChanges.length > 0 && <>
+                        <Button size="sm" variant="secondary" onClick={discardConfigurationChanges}>Descartar cambios</Button>
+                        <Button size="sm" onClick={() => { setConfigurationError(''); setReviewOpen(true) }}>
+                            Revisar y guardar ({draftChanges.length})
+                        </Button>
+                    </>}
+                    <Button
+                        size="sm"
+                        variant="primary"
+                        onClick={handleImpersonateClinic}
+                        disabled={impersonating || clinic.status === 'suspended'}
+                    >
+                        <IconMask className="w-4 h-4" />
+                        {impersonating ? 'Activando acceso...' : 'Entrar como admin (soporte)'}
+                    </Button>
+                </div>
             }
         >
+            {configurationMessage && <div role="status" aria-live="polite" className="mb-6"><Alert variant="success">{configurationMessage}</Alert></div>}
+            {configurationError && <div role="alert" aria-live="assertive" className="mb-6"><Alert variant="error">{configurationError}</Alert></div>}
             {impersonateError && (
                 <Alert variant="error" className="mb-6">{impersonateError}</Alert>
             )}
@@ -461,7 +696,9 @@ export default function ClinicDetailPage() {
             </div>}
 
             {/* Datos Fiscales */}
-            {activeTab === 'fiscal' && <ClinicFiscal clinicId={clinic.clinic_id} clinicDetail={clinic} onChange={loadClinic} />}
+            {activeTab === 'fiscal' && configurationDraft && (
+                <ClinicFiscal draft={configurationDraft.fiscalData} onChange={(fiscalData) => setConfigurationDraft({ ...configurationDraft, fiscalData })} />
+            )}
 
             {/* Uso */}
             {activeTab === 'overview' && <>
@@ -480,8 +717,10 @@ export default function ClinicDetailPage() {
             </>}
 
             {activeTab === 'commercial' && <>
-            <ClinicCommercial clinicId={clinic.clinic_id} planId={clinic.plan_id} billableWorkstations={clinic.billable_workstations} onChange={loadClinic} />
-            <ClinicDeal clinicId={clinic.clinic_id} onChange={loadClinic} />
+            {configurationDraft && <>
+                <ClinicCommercial clinicId={clinic.clinic_id} draft={configurationDraft} onChange={setConfigurationDraft} />
+                <ClinicDeal draft={configurationDraft} onChange={setConfigurationDraft} />
+            </>}
 
             {/* Overrides */}
             {clinic.overrides.length > 0 && (
@@ -517,6 +756,48 @@ export default function ClinicDetailPage() {
 
             {activeTab === 'team' && <ClinicMembersPanel clinicId={clinic.clinic_id} />}
             {activeTab === 'invoices' && <ClinicInvoicesPanel clinicId={clinic.clinic_id} />}
+
+            <Modal open={reviewOpen} onClose={() => !savingConfiguration && setReviewOpen(false)} title="Revisar cambios de la clínica">
+                {configurationDraft && (
+                    <div className="space-y-4" data-testid="clinic-configuration-review">
+                        <p className="text-sm text-surface-600">Comprueba todos los cambios. No se aplicará ninguno hasta que confirmes; se guardarán conjuntamente.</p>
+                        <div className="max-h-[45vh] overflow-y-auto rounded-lg border border-surface-200">
+                            <ul className="divide-y divide-surface-100">
+                                {draftChanges.map((change, index) => (
+                                    <li key={`${change.section}-${index}`} className="grid gap-1 px-4 py-3 sm:grid-cols-[10rem_1fr]">
+                                        <span className="text-xs font-semibold uppercase tracking-wide text-surface-500">{change.section}</span>
+                                        <span className="break-words text-sm text-surface-900">{change.detail}</span>
+                                    </li>
+                                ))}
+                            </ul>
+                        </div>
+                        {(() => {
+                            const selectedPlan = plans.find((plan) => String(plan.id) === configurationDraft.planId)
+                            const paidPlan = selectedPlan && !selectedPlan.is_free && Number(selectedPlan.monthly_price) > 0
+                            const fiscal = configurationDraft.fiscalData
+                            const missing = [
+                                !fiscal.legal_name.trim() && 'razón social',
+                                !fiscal.tax_id.trim() && 'NIF/CIF',
+                                !fiscal.address.trim() && 'dirección fiscal',
+                                !(fiscal.email.trim() || clinic.owner_email) && 'correo corporativo o email del owner',
+                            ].filter(Boolean)
+                            return paidPlan && missing.length > 0 ? (
+                                <Alert variant="warning">No se puede asignar este plan de pago hasta completar: {missing.join(', ')}.</Alert>
+                            ) : null
+                        })()}
+                        {configurationError && <Alert variant="error">{configurationError}</Alert>}
+                        <div className="flex flex-wrap justify-end gap-2 border-t border-surface-200 pt-4">
+                            <Button variant="secondary" onClick={() => setReviewOpen(false)} disabled={savingConfiguration}>Seguir editando</Button>
+                            <Button
+                                onClick={saveConfiguration}
+                                disabled={savingConfiguration || (draftChanges.length === 0)}
+                            >
+                                {savingConfiguration ? 'Guardando…' : 'Confirmar y guardar'}
+                            </Button>
+                        </div>
+                    </div>
+                )}
+            </Modal>
         </SidebarLayout>
     )
 }

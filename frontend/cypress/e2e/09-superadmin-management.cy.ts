@@ -64,11 +64,18 @@ const user = {
 }
 
 const enterAsSuperadmin = (path: string) => {
-  cy.intercept('GET', '**/auth/me', { body: { id: 1, email: 'support@example.test', is_superuser: true, role: 'superuser' } })
+  cy.intercept('**/auth/me*', {
+    statusCode: 200,
+    body: { id: 1, email: 'support@example.test', is_superuser: true, role: 'superuser' },
+  })
   cy.visit(path, { onBeforeLoad: (window) => {
     window.localStorage.setItem('access_token', 'mock-superadmin-token')
     window.localStorage.setItem('cookies_ack', '1')
   } })
+  cy.window().should((window) => {
+    expect(window.localStorage.getItem('access_token')).to.eq('mock-superadmin-token')
+    expect(window.location.pathname).to.eq(path)
+  })
 }
 
 describe('09 · Backoffice Superadmin: equipo, usuarios y facturación', () => {
@@ -90,6 +97,9 @@ describe('09 · Backoffice Superadmin: equipo, usuarios y facturación', () => {
 
   it('organiza ficha, equipo y facturas en tabs; reset de contraseña requiere ticket', () => {
     cy.intercept('GET', '**/billing/clinics/7', { body: clinicDetail })
+    cy.intercept('GET', '**/platform/clinics/7/addons', { body: [] })
+    cy.intercept('GET', '**/platform/clinics/7/deal', { body: { override: null, discounts: [] } })
+    cy.intercept('GET', '**/billing/plans', { body: [{ id: 1, name: 'Starter', monthly_price: 29, included_workstations: 2, doctors_limit: 2 }] })
     cy.intercept('GET', '**/platform/clinics/7/members', {
       body: {
         members: [
@@ -171,6 +181,116 @@ describe('09 · Backoffice Superadmin: equipo, usuarios y facturación', () => {
     cy.get('input[name="legal_name"]').should('have.attr', 'required')
     cy.get('input[name="tax_id"]').should('have.attr', 'required')
     cy.get('input[name="address"]').should('have.attr', 'required')
+  })
+
+  it('previsualiza cambios fiscales y comerciales antes de guardarlos en conjunto', () => {
+    const savedClinic = {
+      ...clinicDetail,
+      legal_name: 'Clínica Demo S.L.',
+      tax_id: 'B12345678',
+      address: 'Calle Mayor 1, Madrid',
+      email: 'facturacion@example.test',
+      phone: '+34 910 000 000',
+    }
+    const addons = [
+      {
+        code: 'patient_portal',
+        name: 'Portal de pacientes',
+        description: 'Portal para pacientes',
+        monthly_price: 19,
+        pricing_model: 'flat',
+        is_active: true,
+        released: true,
+        included_units: 0,
+        unit_price: 0,
+        unit_label: null,
+        enabled: false,
+        custom_price: null,
+        quantity: 1,
+        expires_at: null,
+        notes: null,
+      },
+      {
+        code: 'whatsapp_bulk',
+        name: 'WhatsApp',
+        description: 'Recordatorios por mensaje',
+        monthly_price: 9,
+        pricing_model: 'per_unit',
+        is_active: true,
+        released: true,
+        included_units: 0,
+        unit_price: 0,
+        unit_label: 'mensaje',
+        enabled: false,
+        custom_price: null,
+        quantity: 1,
+        expires_at: null,
+        notes: null,
+      },
+    ]
+
+    cy.intercept('GET', '**/billing/clinics/7', { body: savedClinic })
+    cy.intercept('GET', '**/platform/clinics/7/addons', { body: addons }).as('clinicAddons')
+    cy.intercept('GET', '**/platform/clinics/7/deal', { body: { override: null, discounts: [] } })
+    cy.intercept('GET', '**/billing/plans', {
+      body: [
+          { id: 1, name: 'Starter', monthly_price: 29, included_workstations: 2, doctors_limit: 2, is_free: false },
+        { id: 2, name: 'Professional', monthly_price: 59, included_workstations: 3, doctors_limit: 6, is_free: false },
+      ],
+    })
+    cy.intercept('GET', '**/platform/clinics/7/history', { body: [] })
+    cy.intercept('PUT', '**/platform/clinics/7/configuration', { body: { detail: 'Configuración guardada' } }).as('saveConfiguration')
+    cy.intercept('POST', '**/billing/clinics/7/fiscal-data').as('legacyFiscalSave')
+    cy.intercept('PATCH', '**/platform/clinics/7').as('legacyClinicSave')
+    cy.intercept('PUT', '**/platform/clinics/7/addons/*').as('legacyAddonSave')
+
+    enterAsSuperadmin('/superadmin/clinics/7')
+    cy.contains('button[role="tab"]', 'Plan y condiciones').click()
+    cy.wait('@clinicAddons').its('response.body').should('have.length', 2)
+    cy.get('[data-testid^="clinic-addon-row-"]').should('have.length', 2)
+    cy.get('select').filter(':visible').first().select('2')
+    cy.get('input[aria-label="Puestos simultáneos contratados"]').clear().type('4')
+    cy.get('input[placeholder="Precio pactado"]').first().clear().type('15')
+    cy.get('[data-testid="clinic-addon-row-whatsapp_bulk"]').within(() => {
+      cy.get('input').should('have.length', 2)
+    }).then(($row) => {
+      const style = $row[0].ownerDocument.defaultView!.getComputedStyle($row[0])
+      expect(style.display).to.eq('grid')
+      expect(style.alignItems).to.eq('center')
+    })
+
+    cy.contains('button[role="tab"]', 'Datos fiscales').click()
+    cy.contains('button', 'Editar datos fiscales').click()
+    cy.get('input[name="legal_name"]').clear().type('Clínica Demo Renovada S.L.')
+    cy.contains('button[role="tab"]', 'Plan y condiciones').click()
+    cy.get('select').filter(':visible').first().should('have.value', '2')
+    cy.get('input[aria-label="Puestos simultáneos contratados"]').should('have.value', '4')
+    cy.get('input[placeholder="Precio pactado"]').first().should('have.value', '15')
+
+    cy.get('@saveConfiguration.all').should('have.length', 0)
+    cy.contains('button', 'Revisar y guardar').click()
+    cy.get('[role="dialog"]')
+      .should('contain.text', 'Clínica Demo Renovada S.L.')
+      .and('contain.text', 'Professional')
+      .and('contain.text', '4')
+    cy.get('[role="dialog"]').invoke('text').should('include', '15,00')
+    cy.contains('[role="dialog"] button', 'Confirmar y guardar').click()
+    cy.wait('@saveConfiguration').its('request.body').should((body) => {
+      expect(body.plan_id).to.eq(2)
+      expect(body.billable_workstations).to.eq(4)
+      expect(body.fiscal_data.legal_name).to.eq('Clínica Demo Renovada S.L.')
+      expect(body.addons).to.deep.include({
+        code: 'patient_portal',
+        enabled: false,
+        custom_price: 15,
+        quantity: 1,
+        expires_at: null,
+        notes: null,
+      })
+    })
+    cy.get('@legacyFiscalSave.all').should('have.length', 0)
+    cy.get('@legacyClinicSave.all').should('have.length', 0)
+    cy.get('@legacyAddonSave.all').should('have.length', 0)
   })
 
   it('muestra descripción e historial al abrir un ticket de soporte', () => {
