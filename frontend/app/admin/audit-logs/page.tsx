@@ -8,16 +8,17 @@ import { Card, Badge, Input, Spinner } from '@/components/ui/components';
 
 type AuditLog = {
   id: number;
-  user_id: number;
+  user_id: number | null;
   user_email: string;
   action: string;
   resource_type: string;
-  resource_id: string | null;
+  resource_id: number | string | null;
   patient_id: number | null;
   clinic_id: number | null;
   ip_address: string | null;
   created_at: string;
   details: string | null;
+  support_access_session_id: number | null;
 };
 
 function actionBadge(action: string) {
@@ -25,7 +26,7 @@ function actionBadge(action: string) {
   if (lower.includes('create') || lower.includes('add')) return <Badge variant="success">{action}</Badge>;
   if (lower.includes('update') || lower.includes('edit')) return <Badge variant="info">{action}</Badge>;
   if (lower.includes('delete') || lower.includes('cancel')) return <Badge variant="danger">{action}</Badge>;
-  if (lower.includes('impersonat')) return <Badge variant="warning">{action}</Badge>;
+  if (lower.includes('impersonat') || lower.includes('support_access')) return <Badge variant="warning">{action}</Badge>;
   return <Badge variant="neutral">{action}</Badge>;
 }
 
@@ -59,7 +60,8 @@ export default function AdminAuditLogsPage() {
       (log.user_email || '').toLowerCase().includes(s) ||
       log.action.toLowerCase().includes(s) ||
       (log.resource_type || '').toLowerCase().includes(s) ||
-      (log.details || '').toLowerCase().includes(s)
+      (log.details || '').toLowerCase().includes(s) ||
+      String(log.support_access_session_id || '').includes(s)
     );
   });
 
@@ -118,6 +120,7 @@ export default function AdminAuditLogsPage() {
                     <th className="text-left py-3 px-4 font-medium text-surface-500">Usuario</th>
                     <th className="text-left py-3 px-4 font-medium text-surface-500">Acción</th>
                     <th className="text-left py-3 px-4 font-medium text-surface-500">Recurso</th>
+                    <th className="text-left py-3 px-4 font-medium text-surface-500">Contexto / detalle</th>
                     <th className="text-left py-3 px-4 font-medium text-surface-500">IP</th>
                   </tr>
                 </thead>
@@ -138,6 +141,12 @@ export default function AdminAuditLogsPage() {
                       <td className="py-3 px-4">{actionBadge(log.action)}</td>
                       <td className="py-3 px-4 text-surface-600">
                         {log.resource_type && <span>{log.resource_type}{log.resource_id && ` #${log.resource_id}`}</span>}
+                      </td>
+                      <td className="py-3 px-4 text-surface-600 min-w-64">
+                        {log.support_access_session_id && (
+                          <div className="mb-1"><Badge variant="warning">Acceso de soporte · sesión #{log.support_access_session_id}</Badge></div>
+                        )}
+                        {log.details || '—'}
                       </td>
                       <td className="py-3 px-4 text-surface-500 font-mono text-xs">{log.ip_address || '-'}</td>
                     </tr>

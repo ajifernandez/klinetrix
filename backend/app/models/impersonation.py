@@ -27,6 +27,8 @@ class ImpersonationSession(Base):
 
     # Session tracking
     session_token = Column(String(64), unique=True, nullable=False, index=True)
+    mode = Column(String(24), nullable=False, default="impersonation", server_default="impersonation")
+    expires_at = Column(DateTime, nullable=True)
     is_active = Column(Boolean, default=True, nullable=False)
 
     # Context

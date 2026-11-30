@@ -19,6 +19,9 @@ def create_impersonation_session(
     reason: Optional[str] = None,
     ip_address: Optional[str] = None,
     user_agent: Optional[str] = None,
+    target_clinic_id: Optional[int] = None,
+    mode: str = "impersonation",
+    expires_at: Optional[datetime] = None,
 ) -> ImpersonationSession:
     """Create a new impersonation session and return a session token."""
     session_token = secrets.token_urlsafe(48)
@@ -28,8 +31,10 @@ def create_impersonation_session(
         impersonator_email=impersonator.email,
         target_user_id=target_user.id,
         target_user_email=target_user.email,
-        target_clinic_id=target_user.clinic_id,
+        target_clinic_id=(target_clinic_id if target_clinic_id is not None else target_user.clinic_id),
         session_token=session_token,
+        mode=mode,
+        expires_at=expires_at,
         is_active=True,
         reason=reason,
         ip_address=ip_address,
@@ -60,16 +65,40 @@ def stop_impersonation_session(db: Session, session_token: str) -> bool:
     return True
 
 
-def get_active_session(db: Session, session_token: str) -> Optional[ImpersonationSession]:
+def get_active_session(
+    db: Session, session_token: str, mode: Optional[str] = None
+) -> Optional[ImpersonationSession]:
     """Get an active impersonation session by token."""
-    return (
+    query = db.query(ImpersonationSession).filter(
+        ImpersonationSession.session_token == session_token,
+        ImpersonationSession.is_active.is_(True),
+    )
+    if mode:
+        query = query.filter(ImpersonationSession.mode == mode)
+    return query.first()
+
+
+def get_active_support_access(
+    db: Session, session_token: str, user_id: int
+) -> Optional[ImpersonationSession]:
+    """Resolve an active support grant bound to the superadmin who created it."""
+    session = (
         db.query(ImpersonationSession)
         .filter(
             ImpersonationSession.session_token == session_token,
+            ImpersonationSession.mode == "support_access",
+            ImpersonationSession.impersonator_id == user_id,
+            ImpersonationSession.target_user_id == user_id,
             ImpersonationSession.is_active.is_(True),
         )
         .first()
     )
+    if session and (not session.expires_at or session.expires_at <= datetime.utcnow()):
+        session.is_active = False
+        session.ended_at = datetime.utcnow()
+        db.commit()
+        return None
+    return session
 
 
 def stop_all_impersonations_for_user(db: Session, target_user_id: int) -> int:
@@ -96,8 +125,10 @@ def get_active_impersonations(
     offset: int = 0,
 ) -> list[ImpersonationSession]:
     """Get active impersonation sessions, optionally filtered by impersonator."""
+    now = datetime.utcnow()
     query = db.query(ImpersonationSession).filter(
-        ImpersonationSession.is_active.is_(True)
+        ImpersonationSession.is_active.is_(True),
+        (ImpersonationSession.expires_at.is_(None)) | (ImpersonationSession.expires_at > now),
     )
     if impersonator_id:
         query = query.filter(ImpersonationSession.impersonator_id == impersonator_id)

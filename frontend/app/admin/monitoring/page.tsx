@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { getApiBase, getToken } from '@/lib/api'
+import { api, getToken } from '@/lib/api'
+import { logout as endSession } from '@/lib/session'
 import SidebarLayout from '@/components/ui/layout'
 import { Card, Badge, StatCard } from '@/components/ui/components'
 import {
@@ -46,7 +47,6 @@ type UsageSummary = {
 
 export default function AdminMonitoringPage() {
   const router = useRouter()
-  const apiBase = getApiBase()
   const [metrics, setMetrics] = useState<Metrics | null>(null)
   const [usage, setUsage] = useState<UsageSummary | null>(null)
   const [loading, setLoading] = useState(true)
@@ -54,6 +54,8 @@ export default function AdminMonitoringPage() {
     impersonatorEmail: string
     targetEmail: string
     startedAt: string
+    mode: string
+    clinicName: string
   } | null>(null)
 
   useEffect(() => {
@@ -67,6 +69,8 @@ export default function AdminMonitoringPage() {
           impersonatorEmail: parsed.impersonator_email,
           targetEmail: parsed.target_user_email,
           startedAt: parsed.started_at,
+          mode: parsed.mode || 'impersonation',
+          clinicName: parsed.clinic_name || '',
         })
       } catch {
         // ignore
@@ -79,20 +83,12 @@ export default function AdminMonitoringPage() {
     const token = getToken()
     if (!token) return
     try {
-      const [metricsRes, usageRes] = await Promise.all([
-        fetch(`${apiBase}/monitoring/metrics`, {
-          headers: { Authorization: `Bearer ${token}` },
-        }),
-        fetch(`${apiBase}/monitoring/usage/summary?days=30`, {
-          headers: { Authorization: `Bearer ${token}` },
-        }),
+      const [metricsData, usageData] = await Promise.all([
+        api<Metrics>('/monitoring/metrics'),
+        api<UsageSummary>('/monitoring/usage/summary?days=30'),
       ])
-      if (metricsRes.ok) {
-        setMetrics(await metricsRes.json())
-      }
-      if (usageRes.ok) {
-        setUsage(await usageRes.json())
-      }
+      setMetrics(metricsData)
+      setUsage(usageData)
     } catch {
       // ignore
     } finally {
@@ -101,30 +97,14 @@ export default function AdminMonitoringPage() {
   }
 
   const handleStopImpersonation = async () => {
-    const token = getToken()
-    if (!token) return
-    try {
-      await fetch(`${apiBase}/impersonation/stop-impersonation`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-      })
-    } catch {
-      // ignore
-    }
-    localStorage.removeItem('impersonation_token')
-    localStorage.removeItem('impersonation_info')
-    setImpersonationInfo(null)
-    window.location.href = '/superadmin'
+    await endSession(true)
   }
 
-  const logout = () => {
+  const logoutFromPage = () => {
     if (impersonationInfo) {
       handleStopImpersonation()
     } else {
-      localStorage.removeItem('admin_token')
-      localStorage.removeItem('impersonation_token')
-      localStorage.removeItem('impersonation_info')
-      router.push('/login')
+      endSession()
     }
   }
 
@@ -145,7 +125,7 @@ export default function AdminMonitoringPage() {
         title="Administración Clínica"
         subtitle="Monitorización"
         navItems={navItems}
-        onLogout={logout}
+        onLogout={logoutFromPage}
       >
         <div className="flex items-center justify-center py-12">
           <div className="animate-spin rounded-full h-8 w-8 border-2 border-brand-600 border-t-transparent"></div>
@@ -159,7 +139,7 @@ export default function AdminMonitoringPage() {
       title="Administración Clínica"
       subtitle="Monitorización del sistema"
       navItems={navItems}
-      onLogout={logout}
+      onLogout={logoutFromPage}
       impersonationBanner={impersonationInfo ? {
         impersonatorEmail: impersonationInfo.impersonatorEmail,
         targetEmail: impersonationInfo.targetEmail,

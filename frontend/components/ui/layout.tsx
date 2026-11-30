@@ -28,13 +28,21 @@ type SidebarLayoutProps = {
   impersonationBanner?: unknown
 }
 
-function readImpersonation(): { impersonator: string; target: string } | null {
+type ImpersonationInfo = { mode: string; impersonator: string; target: string; clinicName: string; expiresAt: string }
+
+function readImpersonation(): ImpersonationInfo | null {
   if (typeof window === 'undefined' || !localStorage.getItem('impersonation_token')) return null
   try {
     const i = JSON.parse(localStorage.getItem('impersonation_info') || '{}')
-    return { impersonator: i.impersonator_email, target: i.target_user_email }
+    return {
+      mode: i.mode || 'impersonation',
+      impersonator: i.impersonator_email,
+      target: i.target_user_email,
+      clinicName: i.clinic_name || '',
+      expiresAt: i.expires_at || '',
+    }
   } catch {
-    return { impersonator: '', target: '' }
+    return { mode: 'impersonation', impersonator: '', target: '', clinicName: '', expiresAt: '' }
   }
 }
 
@@ -53,7 +61,7 @@ export default function SidebarLayout({ children, title, subtitle, rightActions 
   const sectionTitles = sections.flatMap((section) => section.title ? [section.title] : [])
   const sectionKey = sections.filter((section) => section.title).map((section) => section.title).join('|')
   const activeSection = sections.find((section) => section.title && section.items.some((item) => isActive(pathname, item, flat)))?.title
-  const imp = readImpersonation()
+  const [imp, setImp] = useState<ImpersonationInfo | null>(null)
   const guard = guardFor(pathname)
   const allowed = !session || (can(session, guard?.perm) && (!guard?.addon || session.addons.includes(guard.addon) || session.is_superuser))
   const brand = session?.clinic?.name || 'Telemed'
@@ -66,6 +74,10 @@ export default function SidebarLayout({ children, title, subtitle, rightActions 
   const readOnlyUntil = session?.clinic?.read_only_until
     ? new Date(session.clinic.read_only_until.endsWith('Z') ? session.clinic.read_only_until : `${session.clinic.read_only_until}Z`).toLocaleString('es-ES')
     : null
+
+  useEffect(() => {
+    setImp(readImpersonation())
+  }, [])
 
   useEffect(() => {
     const updateViewport = () => setShortViewport(window.innerHeight < 1300)
@@ -169,7 +181,9 @@ export default function SidebarLayout({ children, title, subtitle, rightActions 
             <div className="px-2 pb-2">
               <div className="text-sm font-medium truncate">{session.full_name || session.email}</div>
               <div className="text-xs text-surface-400 truncate">
-                {session.is_superuser ? 'Superadmin' : ROLE_LABEL[session.role || ''] || session.role}
+                {session.support_access
+                  ? 'Superadmin · Acceso de soporte'
+                  : session.is_superuser ? 'Superadmin' : ROLE_LABEL[session.role || ''] || session.role}
               </div>
             </div>
           )}
@@ -230,7 +244,9 @@ export default function SidebarLayout({ children, title, subtitle, rightActions 
               className="flex items-center gap-2 px-3 py-2 text-sm text-surface-600 dark:text-surface-300 hover:text-surface-900 dark:hover:text-surface-100 hover:bg-surface-100 dark:hover:bg-surface-800 rounded-lg transition-colors"
             >
               <IconLogOut className="w-4 h-4" />
-              <span className="hidden sm:inline">{imp ? 'Salir de la emulación' : 'Cerrar sesión'}</span>
+              <span className="hidden sm:inline">
+                {imp?.mode === 'support_access' ? 'Finalizar acceso' : imp ? 'Salir de la suplantación' : 'Cerrar sesión'}
+              </span>
             </button>
           </div>
         </header>
@@ -239,13 +255,22 @@ export default function SidebarLayout({ children, title, subtitle, rightActions 
           <div className="bg-warning-100 dark:bg-warning-900/30 border-b border-warning-500/20 px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 text-sm min-w-0">
               <IconMask className="w-5 h-5 text-warning-600 dark:text-warning-400 flex-shrink-0" />
-              <span className="font-medium text-warning-800 dark:text-warning-200">Emulación activa</span>
+              <span className="font-medium text-warning-800 dark:text-warning-200">
+                {imp.mode === 'support_access' ? 'Acceso de soporte activo' : 'Suplantación de usuario activa'}
+              </span>
               <span className="text-warning-700 dark:text-warning-300 truncate">
-                Actúas como <strong>{imp.target}</strong>
+                {imp.mode === 'support_access'
+                  ? <>Clínica <strong>{imp.clinicName}</strong> · Operador <strong>{imp.impersonator}</strong>. Los cambios quedan auditados con tu identidad{imp.expiresAt ? ` hasta ${new Date(imp.expiresAt.endsWith('Z') ? imp.expiresAt : `${imp.expiresAt}Z`).toLocaleString('es-ES')}` : ''}.</>
+                  : <>Actúas como <strong>{imp.target}</strong></>}
               </span>
             </div>
-            <Button size="sm" onClick={() => logout(true)} className="bg-warning-600 hover:bg-warning-700 focus:ring-warning-500">
-              Detener emulación
+            <Button
+              size="sm"
+              onClick={() => logout(true)}
+              aria-label={imp.mode === 'support_access' ? 'Finalizar acceso de soporte' : 'Detener suplantación'}
+              className="bg-warning-600 hover:bg-warning-700 focus:ring-warning-500"
+            >
+              {imp.mode === 'support_access' ? 'Finalizar acceso' : 'Detener suplantación'}
             </Button>
           </div>
         )}

@@ -36,6 +36,7 @@ from app.schemas.user import (
     UserMe,
 )
 from app.services.email import get_email_service
+from app.services.impersonation import get_active_support_access
 from app.services.membership_service import active_memberships, resolve_active_membership
 from app.services.workstation_sessions import (
     WORKSTATION_LEASE_MINUTES,
@@ -168,7 +169,25 @@ def get_current_user(
     if user is None or not user.is_active:
         raise credentials_exception
 
-    context_user = _user_context(db, user, payload)
+    support_access_token = payload.get("support_access_session")
+    if support_access_token:
+        if not user.is_superuser:
+            raise credentials_exception
+        support_session = get_active_support_access(db, support_access_token, user.id)
+        clinic = db.get(Clinic, support_session.target_clinic_id) if support_session else None
+        if not support_session or not clinic:
+            raise credentials_exception
+        context_user = AuthenticatedUser(
+            user,
+            clinic=clinic,
+            role_override="owner",
+            clinic_id_override=clinic.id,
+            support_access_session_id=support_session.id,
+        )
+        db.info["support_access_session_id"] = support_session.id
+        request.state.support_access_session_id = support_session.id
+    else:
+        context_user = _user_context(db, user, payload)
     workstation_session_key = payload.get("workstation_session")
     if context_user.clinic_id and not get_active_workstation_session(
         db, context_user.clinic_id, user.id, workstation_session_key
@@ -688,7 +707,7 @@ def get_current_user_info(
         "addons": enabled_addons(db, current_user.clinic_id),
         "home": home_for(current_user),
         "membership_id": current_user.membership_id,
-        "memberships": [
+        "memberships": [] if current_user.support_access else [
             {
                 "membership_id": membership.id,
                 "clinic_id": membership.clinic_id,
@@ -698,6 +717,7 @@ def get_current_user_info(
             }
             for membership in active_memberships(db, current_user.id)
         ],
+        "support_access": current_user.support_access,
         "clinic": {
             "id": clinic.id,
             "name": clinic.name,
