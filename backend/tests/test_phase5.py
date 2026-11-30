@@ -51,6 +51,20 @@ def test_agenda_create_conflict_and_week_query(client, world):
     assert client.patch(f"/api/v1/agenda/appointments/{second}", json={"start": start.isoformat()}, headers=H(world["owner_a"])).status_code == 200
 
 
+def test_agenda_create_with_payment_method_and_no_service_does_not_500(client, world):
+    response = client.post(
+        "/api/v1/agenda/appointments",
+        headers=H(world["doc_a"]),
+        json={
+            "patient_id": world["pat_a"].id,
+            "start": next_monday_10().isoformat(),
+            "payment_method": "cash",
+        },
+    )
+
+    assert response.status_code == 201, response.text
+
+
 def test_free_slots_exclude_busy(client, world):
     start = next_monday_10()
     client.post("/api/v1/agenda/appointments", headers=H(world["owner_a"]),
