@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Optional
 
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel
 
 from app.schemas.history import ClinicalRecord
 
@@ -9,7 +9,7 @@ from app.schemas.history import ClinicalRecord
 class DoctorPatient(BaseModel):
     id: int
     full_name: Optional[str] = None
-    email: Optional[EmailStr] = None
+    email: Optional[str] = None
     phone: Optional[str] = None
     created_at: datetime
     latest_record: Optional[ClinicalRecord] = None
