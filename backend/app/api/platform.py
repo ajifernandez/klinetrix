@@ -251,6 +251,8 @@ def overview(db: Session = Depends(get_db), _: User = Depends(_require_superadmi
             "workstations": bill["workstations"], "excess_workstations": bill["excess_workstations"],
             "plan_price": bill["plan_base_price"],
             "excess": bill["excess_charges"], "addons": bill["addons_charges"],
+            "billable": billable,
+            "invoice_lines": bill["lines"] if billable else [],
             "total": bill["total_amount"] if billable else 0.0,
             "addon_list": [l["concept"].removeprefix("Add-on: ") for l in bill["lines"] if l["concept"].startswith("Add-on:")],
         })

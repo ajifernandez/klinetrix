@@ -45,8 +45,11 @@ export default function SuperadminPage() {
           </div>
 
           <Card padding={false} className="mb-6">
-            <div className="px-6 py-4 border-b border-surface-200"><h2 className="text-base font-semibold text-surface-900">Lo que factura cada clínica este mes</h2></div>
-            <Table head={['Clínica', 'Plan', { label: 'Profes. / Admin', right: true }, { label: 'Puestos contratados', right: true }, { label: 'Plan', right: true }, { label: 'Extras', right: true }, { label: 'Add-ons', right: true }, { label: 'Total mes', right: true }, { label: 'Estado', center: true }]}
+            <div className="px-6 py-4 border-b border-surface-200">
+              <h2 className="text-base font-semibold text-surface-900">Previsión de factura por clínica · {d.month}</h2>
+              <p className="text-xs text-surface-500 mt-1">Desglose neto calculado: concepto, cantidad × precio unitario e importe. El IVA se añade al emitir la factura.</p>
+            </div>
+            <Table head={['Clínica', 'Plan', { label: 'Médicos / Admin', right: true }, { label: 'Puestos contratados', right: true }, 'Líneas de factura', { label: 'Total mes', right: true }, { label: 'Estado', center: true }]}
               empty={<EmptyState title="Sin clínicas" description="Crea la primera clínica cliente." />}>
               {d.rows.map((r: any) => (
                 <Tr key={r.clinic_id}>
@@ -55,9 +58,20 @@ export default function SuperadminPage() {
                   <Td>{r.plan || <span className="text-warning-700">Sin plan</span>}</Td>
                   <Td right>{r.doctors} / {r.admins}</Td>
                   <Td right>{r.workstations}{r.excess_workstations > 0 ? <span className="text-xs text-warning-700"> (+{r.excess_workstations})</span> : null}</Td>
-                  <Td right>{money(r.plan_price)}</Td>
-                  <Td right>{money(r.excess)}</Td>
-                  <Td right>{money(r.addons)}</Td>
+                  <Td>
+                    <div className="min-w-[280px] space-y-1" data-testid={`invoice-lines-${r.clinic_id}`}>
+                      {!r.billable ? <span className="text-xs text-surface-500">{r.status === 'suspended' ? 'Clínica suspendida: no se factura.' : 'Sin plan asignado: no se genera factura.'}</span> :
+                        r.invoice_lines?.length ? r.invoice_lines.map((line: any, index: number) => (
+                          <div key={`${line.concept}-${index}`} className="flex items-start justify-between gap-4 text-xs">
+                            <div className="min-w-0">
+                              <div className="text-surface-700 dark:text-surface-300">{line.concept}</div>
+                              <div className="text-[11px] text-surface-500">{line.qty} × {money(line.unit)}</div>
+                            </div>
+                            <strong className="whitespace-nowrap text-surface-900 dark:text-surface-100">{money(line.amount)}</strong>
+                          </div>
+                        )) : <span className="text-xs text-surface-500">Sin líneas calculadas.</span>}
+                    </div>
+                  </Td>
                   <Td right className="font-semibold text-surface-900">{money(r.total)}</Td>
                   <Td center>{r.access_mode === 'read_only' ? <Badge variant="warning">Solo lectura</Badge> : <StatusBadge status={r.access_mode || r.status} />}</Td>
                 </Tr>

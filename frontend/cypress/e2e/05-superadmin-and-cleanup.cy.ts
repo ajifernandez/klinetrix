@@ -16,6 +16,13 @@ describe('05 · Super Admin y limpieza aislada', () => {
       cy.loginAsCredentials(superadminEmail, superadminPassword, 'superadmin')
       cy.visit('/superadmin')
       cy.contains('Resumen de la plataforma').should('be.visible')
+      cy.contains('th', 'Líneas de factura').should('be.visible')
+      cy.apiCall('GET', '/platform/overview').then(({ body: overview }) => {
+        const clinic = overview.rows.find((row: any) => row.name.includes(e2ePrefix))
+        expect(clinic, 'tenant E2E in billing overview').to.exist
+        expect(clinic.invoice_lines, 'preview invoice lines').to.be.an('array').and.not.be.empty
+        cy.get(`[data-testid="invoice-lines-${clinic.clinic_id}"]`).should('contain.text', clinic.invoice_lines[0].concept)
+      })
       cy.visit('/superadmin/dpo-register')
       cy.get('aside').should('exist')
       cy.visit('/superadmin/status')
