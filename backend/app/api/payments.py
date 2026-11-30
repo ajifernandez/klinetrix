@@ -2,6 +2,7 @@ import os
 from decimal import Decimal
 from datetime import datetime
 from typing import Optional
+from urllib.parse import urlsplit
 
 import stripe
 from fastapi import APIRouter, Depends, HTTPException, Request, status
@@ -52,6 +53,31 @@ def _require_stripe_payments_enabled() -> None:
         )
 
 
+def _is_frontend_return_url(url: str) -> bool:
+    def origin(value: str) -> tuple[str, str, int] | None:
+        try:
+            parsed = urlsplit(value)
+            scheme = parsed.scheme.lower()
+            hostname = parsed.hostname
+            port = parsed.port
+        except ValueError:
+            return None
+        if (
+            scheme not in {"http", "https"}
+            or not hostname
+            or parsed.username is not None
+            or parsed.password is not None
+        ):
+            return None
+        effective_port = (
+            port if port is not None else (443 if scheme == "https" else 80)
+        )
+        return scheme, hostname.lower(), effective_port
+
+    expected_origin = origin(get_settings().PUBLIC_APP_URL)
+    return expected_origin is not None and origin(str(url)) == expected_origin
+
+
 @router.post("/checkout-session", response_model=CheckoutSessionResponse)
 def create_checkout_session(
     checkout_data: CheckoutSessionCreate,
@@ -67,7 +93,7 @@ def create_checkout_session(
     )
     # Return URLs must point at our own frontend (no open redirect via Stripe)
     for url in (checkout_data.success_url, checkout_data.cancel_url):
-        if not any(url == o or url.startswith(o.rstrip("/") + "/") for o in get_settings().CORS_ORIGINS):
+        if not _is_frontend_return_url(str(url)):
             raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Invalid return URL")
 
     # Create or get payment record

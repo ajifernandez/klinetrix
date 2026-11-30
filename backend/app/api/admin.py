@@ -107,6 +107,18 @@ def update_medical_professional(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
     if payload.role is not None and payload.role not in {"owner", "medical_admin", "administration", "reception", "specialist"}:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid clinic role")
+    can_grant_privileged_clinic_access = current_user.is_superuser or current_user.role in {
+        "owner",
+        "medical_admin",
+    }
+    if (
+        payload.is_medical_professional is True
+        or payload.role in {"owner", "medical_admin", "administration", "specialist"}
+    ) and not can_grant_privileged_clinic_access:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only a clinic owner or medical administrator can grant clinical or administrative roles",
+        )
     if payload.role in {"owner", "medical_admin"} and current_user.role != "owner" and not current_user.is_superuser:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only an owner can grant this role")
     if user_id == current_user.id:

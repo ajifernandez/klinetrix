@@ -68,7 +68,6 @@ services:
     container_name: telemed_frontend
     restart: unless-stopped
     environment:
-      - NEXT_PUBLIC_API_URL=/api
       - NEXT_PUBLIC_JITSI_DOMAIN=${JITSI_DOMAIN:-meet.familia-jimenez.es}
       - NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=${STRIPE_PUBLISHABLE_KEY}
     depends_on:

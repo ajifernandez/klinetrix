@@ -36,6 +36,10 @@ let cleanupComplete = false
 
 function cleanupE2E(): string {
   if (cleanupComplete) return 'already-clean'
+  if (!accountReady) {
+    cleanupComplete = true
+    return 'no-e2e-account-created'
+  }
   const output = runBackendScript('cleanup_e2e.py', [e2ePrefix])
   cleanupComplete = true
   return output.trim() || 'clean'

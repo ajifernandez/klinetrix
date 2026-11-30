@@ -45,6 +45,8 @@ from app.services.workstation_sessions import (
 )
 
 router = APIRouter()
+
+_DUMMY_TEMPORARY_PASSWORD_HASH = get_password_hash("unused-temporary-password-hash")
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login")
 
 settings = get_settings()
@@ -296,31 +298,30 @@ def login_with_temporary_password(
 
     user = db.query(User).filter(User.email == credentials.email).first()
 
-    if not user:
-        _record_login_failure(ip)
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED, detail="Email not found"
-        )
-
-    # Check temporary password
-    if not user.temporary_password or not user.temporary_password_expires:
-        _record_login_failure(ip)
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST, detail="No temporary password set"
-        )
-
-    if datetime.utcnow() > user.temporary_password_expires:
-        _record_login_failure(ip)
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST, detail="Temporary password expired"
-        )
-
-    if not verify_password(credentials.temporary_password, user.temporary_password):
+    def reject_login() -> None:
         _record_login_failure(ip)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid temporary password",
+            detail="Incorrect email or temporary password",
+            headers={"WWW-Authenticate": "Bearer"},
         )
+
+    has_temporary_password = bool(user and user.temporary_password)
+    candidate_hash = (
+        user.temporary_password
+        if has_temporary_password
+        else _DUMMY_TEMPORARY_PASSWORD_HASH
+    )
+    password_matches = verify_password(credentials.temporary_password, candidate_hash)
+    if (
+        not user
+        or not user.is_active
+        or not has_temporary_password
+        or not user.temporary_password_expires
+        or datetime.utcnow() > user.temporary_password_expires
+        or not password_matches
+    ):
+        reject_login()
 
     context_user = _user_context(db, user, allow_fallback=True)
     workstation_session = reserve_workstation_session(
@@ -339,6 +340,7 @@ def login_with_temporary_password(
         "token_type": "bearer",
         "user": context_user,
         "requires_password_change": True,
+        "dashboard_url": home_for(context_user),
     }
 
 
