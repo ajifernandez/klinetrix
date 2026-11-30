@@ -58,6 +58,7 @@ class UserMe(User):
     home: str = "/"
     billing: Optional[dict] = None
     memberships: list[dict] = Field(default_factory=list)
+    support_access: bool = False
 
 
 class UserLogin(BaseModel):

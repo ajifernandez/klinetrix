@@ -89,6 +89,9 @@ NEW_COLUMNS = [
     ("clinic_discounts", "line_type", "VARCHAR(10) DEFAULT 'discount'"),
     ("invoices", "discount_total", "NUMERIC(10,2) DEFAULT 0"),
     ("clinical_documents", "patient_signature", "TEXT"),
+    ("impersonation_sessions", "mode", "VARCHAR(24) DEFAULT 'impersonation'"),
+    ("impersonation_sessions", "expires_at", "TIMESTAMP"),
+    ("audit_logs", "support_access_session_id", "INTEGER"),
 ]
 
 

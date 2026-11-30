@@ -2,8 +2,12 @@
 import pytest
 from datetime import datetime
 from unittest.mock import MagicMock, patch
+import jwt
 
+from app.core.config import get_settings
+from app.models.audit import AuditLog
 from app.models.impersonation import ImpersonationSession
+from app.models.membership import ClinicMembership
 from app.models.user import User
 from app.models.clinic import Clinic
 from app.services.impersonation import (
@@ -613,8 +617,10 @@ class TestClinicImpersonationAPI:
         )
         assert resp.status_code == 400
 
-    def test_impersonate_clinic_with_no_users(self, client, db_session, superadmin_auth_headers):
-        """Cannot impersonate a clinic with no users."""
+    def test_clinic_support_access_does_not_require_clinic_users(
+        self, client, db_session, superadmin_auth_headers
+    ):
+        """Support can access an empty clinic without impersonating a clinic user."""
         clinic = Clinic(id=1, name="Empty Clinic", is_active=True)
         db_session.add(clinic)
         db_session.commit()
@@ -622,13 +628,18 @@ class TestClinicImpersonationAPI:
         resp = client.post(
             "/api/v1/impersonation/impersonate-clinic",
             json={"clinic_id": clinic.id},
-            headers=superadmin_auth_headers,
+            headers={**superadmin_auth_headers, "X-Workstation-ID": "support-access-empty-clinic-0001"},
         )
-        assert resp.status_code == 404
+        assert resp.status_code == 200, resp.text
+        assert resp.json()["mode"] == "support_access"
+        assert resp.json()["target_clinic_id"] == clinic.id
 
-    def test_successful_clinic_impersonation(self, client, db_session, superadmin_auth_headers):
-        """Successful clinic impersonation returns token as the clinic admin."""
+    def test_clinic_support_access_keeps_superadmin_identity_and_is_auditable(
+        self, client, db_session, superadmin_auth_headers, test_admin
+    ):
+        """Clinic support access grants owner-level scope without impersonating its owner."""
         clinic = Clinic(id=1, name="Test Clinic", is_active=True)
+        other_clinic = Clinic(id=2, name="Other Clinic", is_active=True)
         admin = User(
             email="admin@testclinic.com",
             hashed_password="hashed",
@@ -637,7 +648,7 @@ class TestClinicImpersonationAPI:
             clinic_id=1,
             full_name="Clinic Admin",
         )
-        db_session.add_all([clinic, admin])
+        db_session.add_all([clinic, other_clinic, admin])
         db_session.commit()
 
         resp = client.post(
@@ -650,14 +661,119 @@ class TestClinicImpersonationAPI:
         )
         assert resp.status_code == 200, resp.text
         data = resp.json()
-        assert "access_token" in data
-        assert data["target_user_email"] == "admin@testclinic.com"
+        assert data["mode"] == "support_access"
+        assert data["target_user_id"] == test_admin.id
+        assert data["target_user_email"] == test_admin.email
+        assert data["target_user_role"] == "owner"
         assert data["target_clinic_id"] == clinic.id
 
-    def test_clinic_impersonation_falls_back_to_first_user(
+        token_payload = jwt.decode(
+            data["access_token"], get_settings().SECRET_KEY, algorithms=[get_settings().ALGORITHM]
+        )
+        assert token_payload["sub"] == str(test_admin.id)
+        assert token_payload["support_access_session"]
+
+        me = client.get(
+            "/api/v1/auth/me",
+            headers={"Authorization": f"Bearer {data['access_token']}"},
+        )
+        assert me.status_code == 200, me.text
+        me_data = me.json()
+        assert me_data["id"] == test_admin.id
+        assert me_data["email"] == test_admin.email
+        assert me_data["role"] == "owner"
+        assert me_data["is_superuser"] is False
+        assert me_data["clinic"]["id"] == clinic.id
+        assert "billing.manage" in me_data["permissions"]
+        assert me_data["support_access"] is True
+
+        spoofed_context = client.get(
+            "/api/v1/auth/me",
+            headers={
+                "Authorization": f"Bearer {data['access_token']}",
+                "X-Clinic-ID": str(other_clinic.id),
+            },
+        )
+        assert spoofed_context.status_code == 200
+        assert spoofed_context.json()["clinic"]["id"] == clinic.id
+
+        metrics = client.get(
+            "/api/v1/monitoring/metrics",
+            headers={"Authorization": f"Bearer {data['access_token']}"},
+        )
+        assert metrics.status_code == 200, metrics.text
+        assert metrics.json()["clinics"] == {"total": 1, "active": 1}
+
+        global_billing = client.post(
+            "/api/v1/admin/billing/run",
+            json={},
+            headers={"Authorization": f"Bearer {data['access_token']}"},
+        )
+        assert global_billing.status_code == 403
+
+        assert db_session.query(ClinicMembership).filter_by(
+            user_id=test_admin.id, clinic_id=clinic.id
+        ).count() == 0
+        session = db_session.query(ImpersonationSession).filter_by(
+            session_token=token_payload["support_access_session"]
+        ).one()
+        assert session.mode == "support_access"
+        start_log = db_session.query(AuditLog).filter_by(
+            action="START_SUPPORT_ACCESS", clinic_id=clinic.id
+        ).one()
+        assert start_log.user_id == test_admin.id
+        assert start_log.support_access_session_id == session.id
+        assert session.expires_at is not None
+
+        changed = client.patch(
+            "/api/v1/clinic/settings",
+            json={"name": "Actualizada por soporte"},
+            headers={"Authorization": f"Bearer {data['access_token']}"},
+        )
+        assert changed.status_code == 200, changed.text
+        assert changed.json()["name"] == "Actualizada por soporte"
+        change_log = db_session.query(AuditLog).filter_by(
+            action="SUPPORT_ACCESS_CHANGE", clinic_id=clinic.id
+        ).one()
+        assert change_log.user_id == test_admin.id
+        assert change_log.user_email == test_admin.email
+        assert change_log.support_access_session_id == session.id
+
+        audit_response = client.get(
+            "/api/v1/rgpd/audit/logs?limit=200",
+            headers={"Authorization": f"Bearer {data['access_token']}"},
+        )
+        assert audit_response.status_code == 200, audit_response.text
+        visible_change = next(
+            log for log in audit_response.json() if log["action"] == "SUPPORT_ACCESS_CHANGE"
+        )
+        assert visible_change["user_id"] == test_admin.id
+        assert visible_change["user_email"] == test_admin.email
+        assert visible_change["support_access_session_id"] == session.id
+
+        stopped = client.post(
+            "/api/v1/impersonation/stop-impersonation",
+            headers={"Authorization": f"Bearer {data['access_token']}"},
+        )
+        assert stopped.status_code == 200, stopped.text
+        db_session.expire_all()
+        assert db_session.query(ImpersonationSession).filter_by(id=session.id).one().is_active is False
+        stop_log = db_session.query(AuditLog).filter_by(
+            action="STOP_SUPPORT_ACCESS", clinic_id=clinic.id
+        ).one()
+        assert stop_log.user_id == test_admin.id
+        assert stop_log.support_access_session_id == session.id
+
+        expired = client.get(
+            "/api/v1/auth/me",
+            headers={"Authorization": f"Bearer {data['access_token']}"},
+        )
+        assert expired.status_code == 401
+
+    def test_clinic_support_access_does_not_impersonate_clinic_users(
         self, client, db_session, superadmin_auth_headers
     ):
-        """If no admin exists, falls back to first active user."""
+        """Clinic support access retains the superadmin identity regardless of its staff."""
         clinic = Clinic(id=1, name="Test Clinic", is_active=True)
         doctor = User(
             email="doctor@testclinic.com",
@@ -676,7 +792,9 @@ class TestClinicImpersonationAPI:
         )
         assert resp.status_code == 200, resp.text
         data = resp.json()
-        assert data["target_user_email"] == "doctor@testclinic.com"
+        assert data["mode"] == "support_access"
+        assert data["target_user_email"] == "admin@test.com"
+        assert data["target_user_role"] == "owner"
 
     def test_non_superadmin_cannot_impersonate_clinic(
         self, client, db_session, auth_headers

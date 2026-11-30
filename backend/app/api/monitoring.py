@@ -313,11 +313,11 @@ def get_metrics(
 
     total_patients = clinic_scoped(db.query(Patient), Patient, current_user).count()
 
-    total_clinics = db.query(Clinic).count()
-
-    active_clinics = db.query(Clinic).filter(
-        Clinic.status == "active"
-    ).count()
+    clinic_query = db.query(Clinic)
+    if not current_user.is_superuser:
+        clinic_query = clinic_query.filter(Clinic.id == current_user.clinic_id)
+    total_clinics = clinic_query.count()
+    active_clinics = clinic_query.filter(Clinic.status == "active").count()
 
     return {
         "timestamp": now.isoformat(),
