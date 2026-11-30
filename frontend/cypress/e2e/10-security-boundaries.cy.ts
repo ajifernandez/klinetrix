@@ -75,7 +75,8 @@ describe('10 · Límites de seguridad del frontend', () => {
         role: 'owner',
         is_superuser: false,
         home: '/admin',
-        permissions: ['settings.manage'],
+        permissions: ['settings.manage', 'subscription.view'],
+        addons: [],
       },
     })
     cy.intercept('GET', '**/api/v1/admin/pending-emails', {

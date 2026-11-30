@@ -2,10 +2,10 @@
 
 import SidebarLayout from '@/components/ui/layout'
 import { useState, useEffect, useCallback } from 'react'
-import { getToken } from '@/lib/api'
+import { getApiBase, getToken } from '@/lib/api'
 import { confirmDialog } from '@/components/ui/confirm'
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://192.168.1.136:8000/api/v1'
+const API_BASE = getApiBase()
 
 const DEFAULT_ENTRY = {
   processing_name: '',

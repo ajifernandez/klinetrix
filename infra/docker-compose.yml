@@ -45,7 +45,6 @@ services:
     container_name: telemed_frontend
     restart: always
     environment:
-      - NEXT_PUBLIC_API_URL=/api
       - NEXT_PUBLIC_JITSI_DOMAIN=${JITSI_DOMAIN}
       - NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=${STRIPE_PUBLISHABLE_KEY}
     depends_on:

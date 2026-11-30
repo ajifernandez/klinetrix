@@ -68,10 +68,11 @@ def test_it_admin_cannot_grant_clinical_membership_access(
         for payload in (
             {"is_medical_professional": True},
             {"role": "specialist"},
+            {"role": "administration"},
         )
     ]
 
-    assert [response.status_code for response in responses] == [403, 403]
+    assert [response.status_code for response in responses] == [403, 403, 403]
     target_membership = db_session.query(ClinicMembership).filter_by(
         user_id=target.id,
         clinic_id=test_clinic.id,
@@ -264,4 +265,6 @@ def test_checkout_return_url_must_match_exact_frontend_origin(monkeypatch):
         "https://telemed.familia-jimenez.es@evil.test/payment/success"
     )
     assert not payments._is_frontend_return_url("//telemed.familia-jimenez.es/payment/success")
-    assert not payments._is_frontend_return_url("https://telemed.familia-jimenez.es:0/payment/success")
+    assert not payments._is_frontend_return_url(
+        "https://telemed.familia-jimenez.es:0/payment/success"
+    )

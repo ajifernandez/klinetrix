@@ -265,7 +265,7 @@ IT_ADMIN_PASSWORD=password_segura
 IT_ADMIN_FULL_NAME=IT Administrator
 
 # Frontend
-NEXT_PUBLIC_API_URL=http://localhost:8080/api
+# Opcional en desarrollo local con Next.js; por defecto usa /api/v1 relativo a través de Nginx.
 NEXT_PUBLIC_API_BASE=http://localhost:8000/api/v1
 NEXT_PUBLIC_JITSI_DOMAIN=meet.yourdomain.com
 NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=pk_test_...
