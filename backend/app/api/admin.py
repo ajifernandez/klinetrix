@@ -492,15 +492,11 @@ def run_billing_manual(
     payload: BillingRunRequest = BillingRunRequest(),
     current_user: User = Depends(get_current_user),
 ):
-    """Manually trigger SaaS billing for a specific month.
-
-    Only accessible to it_admin, owner, or superuser.
-    Runs idempotently: safe to call multiple times for the same month.
-    """
-    if not (current_user.is_superuser or current_user.role in ("it_admin", "owner")):
+    """Manually trigger platform-wide SaaS billing for a specific month."""
+    if not current_user.is_superuser:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Only IT admin, owner, or superuser can trigger billing"
+            detail="Only superadmins can trigger platform-wide billing",
         )
 
     from app.services.reminder_scheduler import run_billing_manual as scheduler_run

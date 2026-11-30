@@ -9,10 +9,17 @@ from starlette.status import HTTP_403_FORBIDDEN
 from app.api.auth import get_impersonation_info
 from app.models.clinic import Clinic
 from app.models.user import User
+from app.services.audit import log_access
+from app.services.impersonation import get_active_support_access
 
 
 # A locked clinic must still be able to log in, see why, and PAY (add a card / pay the invoice) to unlock itself.
-SUSPENDED_ALLOWED = ("/api/v1/auth/", "/api/v1/clinic/billing/", "/api/v1/clinic/subscription")
+SUSPENDED_ALLOWED = (
+    "/api/v1/auth/",
+    "/api/v1/clinic/billing/",
+    "/api/v1/clinic/subscription",
+    "/api/v1/impersonation/stop-impersonation",
+)
 
 
 class TenantMiddleware(BaseHTTPMiddleware):
@@ -61,27 +68,39 @@ class TenantMiddleware(BaseHTTPMiddleware):
                         request.state.impersonated_by = impersonation_info["impersonated_by"]
                         request.state.impersonation_session = impersonation_info["impersonation_session"]
 
-                    if user.is_superuser and not impersonation_info:
+                    support_access_token = payload.get("support_access_session")
+                    if support_access_token:
+                        support_session = get_active_support_access(db, support_access_token, user.id)
+                        if not support_session or not support_session.target_clinic_id:
+                            return JSONResponse(
+                                status_code=401,
+                                content={"detail": "Support access session is no longer active."},
+                            )
+                        clinic_id = str(support_session.target_clinic_id)
+                        request.state.is_support_access = True
+                        request.state.support_access_session_id = support_session.id
+                        request.state.current_user = user
+                    elif user.is_superuser and not impersonation_info:
                         request.state.is_superuser = True
                         request.state.current_user = user
                         return await call_next(request)
+                    else:
+                        from app.services.membership_service import resolve_active_membership
 
-                    from app.services.membership_service import resolve_active_membership
-
-                    membership_id = payload.get("membership_id")
-                    token_clinic_id = payload.get("clinic_id")
-                    membership = resolve_active_membership(
-                        db,
-                        user,
-                        membership_id=int(membership_id) if membership_id is not None and str(membership_id).isdigit() else None,
-                        clinic_id=int(token_clinic_id) if token_clinic_id is not None and str(token_clinic_id).isdigit() else None,
-                    )
-                    if membership:
-                        clinic_id = str(membership.clinic_id)
-                        request.state.membership_id = membership.id
-                        request.state.clinic_id = membership.clinic_id
-                    elif user.clinic_id or membership_id is not None or token_clinic_id is not None:
-                        request.state.membership_invalid = True
+                        membership_id = payload.get("membership_id")
+                        token_clinic_id = payload.get("clinic_id")
+                        membership = resolve_active_membership(
+                            db,
+                            user,
+                            membership_id=int(membership_id) if membership_id is not None and str(membership_id).isdigit() else None,
+                            clinic_id=int(token_clinic_id) if token_clinic_id is not None and str(token_clinic_id).isdigit() else None,
+                        )
+                        if membership:
+                            clinic_id = str(membership.clinic_id)
+                            request.state.membership_id = membership.id
+                            request.state.clinic_id = membership.clinic_id
+                        elif user.clinic_id or membership_id is not None or token_clinic_id is not None:
+                            request.state.membership_invalid = True
 
             # An unauthenticated caller may identify a tenant only so its
             # payment-state restrictions can reject the request; route-level
@@ -147,6 +166,28 @@ class TenantMiddleware(BaseHTTPMiddleware):
                     pass
 
             response = await call_next(request)
+            if (
+                getattr(request.state, "is_support_access", False)
+                and request.method in {"POST", "PUT", "PATCH", "DELETE"}
+                and response.status_code < 400
+                and not request_path.endswith("/stop-impersonation")
+            ):
+                user = request.state.current_user
+                clinic = request.state.clinic
+                log_access(
+                    db,
+                    "SUPPORT_ACCESS_CHANGE",
+                    "Clinic",
+                    clinic.id,
+                    user_id=user.id,
+                    user_email=user.email,
+                    clinic_id=clinic.id,
+                    request=request,
+                    details=(
+                        f"{request.method} {request_path} completed successfully "
+                        f"during clinic support access (HTTP {response.status_code})"
+                    ),
+                )
             return response
 
         finally:

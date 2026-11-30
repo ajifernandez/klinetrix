@@ -124,25 +124,21 @@ export default function ImpersonatePage() {
 
             localStorage.setItem('impersonation_token', data.access_token)
             localStorage.setItem('impersonation_info', JSON.stringify({
+                mode: data.mode,
                 impersonator_email: data.impersonator_email,
                 target_user_id: data.target_user_id,
                 target_user_email: data.target_user_email,
                 target_user_role: data.target_user_role,
                 target_clinic_id: data.target_clinic_id,
+                clinic_name: data.clinic_name,
+                expires_at: data.expires_at,
                 started_at: data.started_at,
             }))
 
-            setSuccess(`Ahora emulas a ${data.target_user_email}. Redirigiendo...`)
+            setSuccess(`Acceso de soporte a ${data.clinic_name} activado para ${data.impersonator_email}. Los cambios se registrarán con tu identidad.`)
 
             setTimeout(() => {
-                // Redirect to the appropriate dashboard based on the impersonated user's role
-                const role = data.target_user_role
-                if (role === 'specialist' || role === 'doctor') {
-                    router.push('/doctor')
-                } else {
-                    // owner, medical_admin, reception, administration
-                    router.push('/admin')
-                }
+                router.push('/admin')
             }, 1500)
 
         } catch (err) {
@@ -297,8 +293,8 @@ export default function ImpersonatePage() {
 
     return (
         <SidebarLayout
-            title="Emulación"
-            subtitle="Customer success — emular usuario o clínica"
+            title="Acceso de soporte"
+            subtitle="Permisos temporales de propietario sin suplantar la cuenta del cliente"
             navItems={navItems}
             onLogout={logout}
         >
@@ -307,10 +303,11 @@ export default function ImpersonatePage() {
                 <div className="flex items-start gap-3">
                     <IconShield className="w-5 h-5 mt-0.5 flex-shrink-0" />
                     <div>
-                        <h3 className="font-semibold">Modo de emulación</h3>
+                        <h3 className="font-semibold">Acceso de soporte auditado</h3>
                         <p className="text-sm mt-1 opacity-90">
-                            Al emular un usuario, actuarás con los permisos de ese usuario dentro de su clínica.
-                            Todas las acciones se registran en el audit log con tu identidad como superadmin.
+                            El acceso por clínica conserva tu cuenta e identidad, y te concede permisos de propietario solo en esa clínica.
+                            No modifica al propietario ni crea una membresía. Las escrituras se registran con tu usuario y la sesión de soporte;
+                            el acceso caduca automáticamente a las 8 horas y puedes finalizarlo antes.
                         </p>
                     </div>
                 </div>
@@ -323,14 +320,14 @@ export default function ImpersonatePage() {
                     onClick={() => setTab('clinics')}
                 >
                     <IconBuilding className="w-4 h-4" />
-                    Emular por Clínica
+                    Acceso de soporte por clínica
                 </Button>
                 <Button
                     variant={tab === 'users' ? 'primary' : 'secondary'}
                     onClick={() => setTab('users')}
                 >
                     <IconUsers className="w-4 h-4" />
-                    Emular por Usuario
+                    Suplantar usuario
                 </Button>
             </div>
 
@@ -395,8 +392,8 @@ export default function ImpersonatePage() {
                                 )}
 
                                 {!clinic.admin_user && (
-                                    <Alert variant="error" className="mb-4">
-                                        Sin usuarios activos
+                                    <Alert variant="info" className="mb-4">
+                                        Sin usuarios activos. El acceso de soporte no depende de una cuenta de la clínica.
                                     </Alert>
                                 )}
 
@@ -404,13 +401,13 @@ export default function ImpersonatePage() {
                                     variant="primary"
                                     className="w-full"
                                     size="sm"
-                                    onClick={() => clinic.admin_user && handleImpersonateClinic(clinic.id)}
-                                    disabled={!clinic.admin_user || impersonating}
+                                    onClick={() => handleImpersonateClinic(clinic.id)}
+                                    disabled={impersonating}
                                 >
-                                    <IconMask className="w-4 h-4" />
+                                    <IconBuilding className="w-4 h-4" />
                                     {impersonating && impersonatingClinicId === clinic.id
-                                        ? 'Emulando...'
-                                        : 'Emular como admin'
+                                        ? 'Activando acceso...'
+                                        : 'Entrar como admin (soporte)'
                                     }
                                 </Button>
                             </Card>

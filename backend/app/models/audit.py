@@ -35,6 +35,7 @@ class AuditLog(Base):
 
     # Multi-tenancy
     clinic_id = Column(Integer, ForeignKey("clinics.id"), nullable=True, index=True)
+    support_access_session_id = Column(Integer, ForeignKey("impersonation_sessions.id"), nullable=True, index=True)
 
     # Context
     ip_address = Column(String(45), nullable=True)

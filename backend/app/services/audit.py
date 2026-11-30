@@ -44,6 +44,11 @@ def log_access(
         resource_id=resource_id,
         patient_id=patient_id,
         clinic_id=clinic_id,
+        support_access_session_id=(
+            getattr(request.state, "support_access_session_id", None)
+            if request is not None
+            else db.info.get("support_access_session_id")
+        ),
         ip_address=ip_address,
         user_agent=user_agent,
         details=details,

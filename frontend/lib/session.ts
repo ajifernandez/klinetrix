@@ -17,6 +17,7 @@ export type Session = {
   clinic: { id: number; name: string; logo_url?: string | null; primary_color?: string | null; status?: string | null; plan_name?: string | null; access_mode?: string | null; read_only_until?: string | null } | null
   membership_id: number | null
   memberships: { membership_id: number; clinic_id: number; clinic_name: string; role: string; is_current: boolean }[]
+  support_access?: boolean
 }
 
 const CACHE_KEY = 'session_cache'

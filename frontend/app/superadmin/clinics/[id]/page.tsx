@@ -113,23 +113,19 @@ export default function ClinicDetailPage() {
 
             localStorage.setItem('impersonation_token', data.access_token)
             localStorage.setItem('impersonation_info', JSON.stringify({
+                mode: data.mode,
                 impersonator_email: data.impersonator_email,
                 target_user_id: data.target_user_id,
                 target_user_email: data.target_user_email,
                 target_user_role: data.target_user_role,
                 target_clinic_id: data.target_clinic_id,
+                clinic_name: data.clinic_name,
+                expires_at: data.expires_at,
                 started_at: data.started_at,
             }))
 
-            setImpersonateSuccess(`Ahora emulas a ${data.target_user_email}. Redirigiendo...`)
-            setTimeout(() => {
-                const role = data.target_user_role
-                if (role === 'specialist' || role === 'doctor') {
-                    router.push('/doctor')
-                } else {
-                    router.push('/admin')
-                }
-            }, 1500)
+            setImpersonateSuccess(`Acceso de soporte activado para ${data.clinic_name}. Los cambios se registrarán con tu identidad.`)
+            setTimeout(() => router.push('/admin'), 1500)
 
         } catch (err) {
             console.error('Error impersonating clinic:', err)
@@ -239,7 +235,7 @@ export default function ClinicDetailPage() {
                         disabled={impersonating || clinic.status === 'suspended'}
                     >
                         <IconMask className="w-4 h-4" />
-                        {impersonating ? 'Emulando...' : 'Emular como admin'}
+                        {impersonating ? 'Activando acceso...' : 'Entrar como admin (soporte)'}
                     </Button>
                 </div>
             }
