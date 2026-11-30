@@ -19,6 +19,14 @@ def _patient_room_link(consultation) -> str:
 
     return waiting_room_url(consultation.id)
 
+
+class PostmarkEmailError(RuntimeError):
+    def __init__(self, error_code: int, provider_status: int | None = None):
+        super().__init__("Postmark rejected the email")
+        self.provider_code = error_code
+        self.provider_status = provider_status
+
+
 class EmailService:
     """Unified email service supporting Postmark (primary), SMTP (Gmail, Brevo, etc.), SendGrid, and dev mode.
 
@@ -84,11 +92,23 @@ class EmailService:
             },
             timeout=15,
         )
-        response.raise_for_status()
+        try:
+            response.raise_for_status()
+        except httpx.HTTPStatusError as exc:
+            try:
+                result = response.json()
+            except ValueError:
+                raise exc
+            if isinstance(result, dict) and result.get("ErrorCode"):
+                raise PostmarkEmailError(
+                    int(result["ErrorCode"]), response.status_code
+                ) from exc
+            raise exc
         result = response.json()
         if result.get("ErrorCode", 0):
-            message = result.get("Message", "unknown error")
-            raise RuntimeError(f"Postmark rejected the email: {message}")
+            raise PostmarkEmailError(
+                int(result["ErrorCode"]), response.status_code
+            )
         return result.get("MessageID")
 
     def _send_smtp(
