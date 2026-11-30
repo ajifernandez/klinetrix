@@ -128,6 +128,34 @@ def test_redis_health_distinguishes_unconfigured_and_unavailable_fallback():
     assert healthy["status"] == "operational"
 
 
+def test_startup_configures_the_imported_store_singleton(monkeypatch):
+    import sys
+    from types import SimpleNamespace
+
+    from app.services import redis_store
+
+    class RedisClient:
+        @staticmethod
+        def ping():
+            return True
+
+    monkeypatch.setitem(
+        sys.modules,
+        "redis",
+        SimpleNamespace(from_url=lambda *args, **kwargs: RedisClient()),
+    )
+    initial_store = redis_store.RedisStore()
+    monkeypatch.setattr(redis_store, "_store", initial_store)
+    monkeypatch.setattr(redis_store, "store", initial_store)
+
+    configured_store = redis_store.get_store("redis://redis:6379/0")
+
+    assert configured_store is initial_store
+    assert redis_store.store is configured_store
+    assert configured_store.is_redis
+    assert configured_store.health_status()["status"] == "operational"
+
+
 def test_request_id_header_is_generated_and_echoed(client):
     r = client.get("/api/v1/version")
     assert len(r.headers["x-request-id"]) == 12
