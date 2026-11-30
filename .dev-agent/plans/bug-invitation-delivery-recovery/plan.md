@@ -1,6 +1,6 @@
 # Bug: recover clinic invitations when email delivery fails
 
-**Status**: IN PROGRESS
+**Status**: DONE
 **Started**: 2026-11-30
 **Last updated**: 2026-11-30
 **Branch**: chore/telemed-invitation-resend-copy
@@ -27,7 +27,7 @@ Creating a clinic staff invitation returns HTTP 502 when the email provider reje
 - [x] Persist invitations before attempting email; keep a valid single-use token and return a safe copy link if delivery fails.
 - [x] Add resend and copy-link actions that rotate the token and invalidate older links; enforce active clinic-manager scope.
 - [x] Add Cypress coverage for resend/copy feedback and run focused backend/frontend checks.
-- [ ] Review the diff, update this plan, commit, push, and open a PR against `main`.
+- [x] Review the diff, update this plan, commit, push, and open PR #67 against `main`.
 
 ## Regression Tests
 
