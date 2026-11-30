@@ -150,6 +150,14 @@ def test_new_user_accepts_invitation_without_duplicate_membership(
     ).count()
     assert membership_count == 1
 
+    login = client.post(
+        "/api/v1/auth/login",
+        headers={"X-Workstation-ID": "new-invitee-browser-profile"},
+        json={"email": user.email, "password": "new-password-123"},
+    )
+    assert login.status_code == 200, login.text
+    assert login.json()["requires_password_change"] is False
+
 
 def test_existing_user_accepts_invitation_without_recreating_identity(client: TestClient, db_session: Session):
     clinic_a, clinic_b = _clinic("Clínica A", "clinic-a"), _clinic("Clínica B", "clinic-b")
