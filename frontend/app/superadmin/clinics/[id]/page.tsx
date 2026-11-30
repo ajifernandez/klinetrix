@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { getToken } from '@/lib/api'
+import { api, getToken } from '@/lib/api'
 import SidebarLayout from '@/components/ui/layout'
 import ClinicCommercial from '@/components/superadmin/ClinicCommercial'
 import ClinicDeal from '@/components/superadmin/ClinicDeal'
@@ -103,27 +103,13 @@ export default function ClinicDetailPage() {
         setImpersonating(true)
 
         try {
-            const token = getToken()
-            if (!token) return
-
-            const res = await fetch('/api/v1/impersonation/impersonate-clinic', {
+            const data = await api('/impersonation/impersonate-clinic', {
                 method: 'POST',
-                headers: {
-                    'Authorization': `Bearer ${token}`,
-                    'Content-Type': 'application/json',
-                },
-                body: JSON.stringify({
+                json: {
                     clinic_id: clinic.clinic_id,
                     reason: `Soporte desde detalle de clínica ${clinic.name}`,
-                }),
+                },
             })
-
-            const data = await res.json()
-
-            if (!res.ok) {
-                setImpersonateError(data.detail || 'Error al emular clínica')
-                return
-            }
 
             localStorage.setItem('impersonation_token', data.access_token)
             localStorage.setItem('impersonation_info', JSON.stringify({
@@ -147,7 +133,7 @@ export default function ClinicDetailPage() {
 
         } catch (err) {
             console.error('Error impersonating clinic:', err)
-            setImpersonateError('Error de conexión')
+            setImpersonateError(err instanceof Error ? err.message : 'Error al emular clínica')
         } finally {
             setImpersonating(false)
         }

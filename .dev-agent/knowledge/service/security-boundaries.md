@@ -25,7 +25,13 @@ Last validated: 2026-11-30
 - `RouteAuthGuard` should redirect authenticated non-superusers away from `/superadmin` before rendering the privileged shell. This client-side check complements, but never replaces, backend authorization.
 - Superadmin pages should use the shared API base helper (`getApiBase()`), whose default is relative `/api/v1` behind Nginx. Avoid hard-coded LAN backend addresses and unused `NEXT_PUBLIC_API_URL` settings.
 
+## Superadmin clinic emulation
+
+- Use the shared `api()` helper for authenticated clinic-emulation requests. It attaches the access token and required `X-Workstation-ID`; raw `fetch` calls can be rejected by workstation reservation.
+- Treat API error details as untrusted structured data. Render a string message (for example, `Error.message` from `api()`), never the `{code, message}` object itself as a React child.
+
 ## Regression coverage
 
 - `backend/tests/test_security_hardening.py` covers privilege grants, inactive and ambiguous temporary login, timing-equivalent password verification, Postmark secret comparison, tenant suspension, and Checkout origin parsing.
 - `frontend/cypress/e2e/10-security-boundaries.cy.ts` covers Superadmin role redirection, same-origin API requests from Superadmin status/DPO pages, and sandboxed email preview.
+- `frontend/cypress/e2e/11-clinic-impersonation.cy.ts` checks that both clinic-emulation entry points send the workstation ID and that structured API errors remain readable without crashing React.
