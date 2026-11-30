@@ -29,7 +29,14 @@ class EmailService:
 
     def __init__(self):
         self.provider = os.getenv("EMAIL_PROVIDER", "dev").lower()
-        self.from_email = os.getenv("SENDGRID_FROM_EMAIL", "noreply@tuclinica.com")
+        self.from_email = (
+            os.getenv("PLATFORM_INFO_EMAIL") or "info@telemed.familia-jimenez.es"
+        ).strip()
+        self.billing_from_email = (
+            os.getenv("PLATFORM_BILLING_EMAIL")
+            or os.getenv("SENDGRID_FROM_EMAIL")
+            or "facturacion@telemed.familia-jimenez.es"
+        ).strip()
         self.from_name = os.getenv("FROM_NAME", "Tu Clínica Médica")
 
         # Postmark settings (central infrastructure)
@@ -45,12 +52,14 @@ class EmailService:
         # SendGrid settings (legacy)
         self.sendgrid_api_key = os.getenv("SENDGRID_API_KEY", "")
 
-    def _send_postmark(self, to_email: str, subject: str, html: str, pdf: bytes = None):
+    def _send_postmark(
+        self, to_email: str, subject: str, html: str, pdf: bytes = None, sender_email: str | None = None
+    ):
         """Send email via Postmark API (central infrastructure)."""
         import postmark
 
         payload = {
-            "sender": f"{self.from_name} <{self.from_email}>",
+            "sender": f"{self.from_name} <{sender_email or self.from_email}>",
             "to": to_email,
             "subject": subject,
             "html_body": html,
@@ -65,10 +74,13 @@ class EmailService:
         client = postmark.ServerClient(self.postmark_server_token)
         client.outbound.send(payload)
 
-    def _send_smtp(self, to_email: str, subject: str, html: str, pdf: bytes = None):
+    def _send_smtp(
+        self, to_email: str, subject: str, html: str, pdf: bytes = None, sender_email: str | None = None
+    ):
         """Send email via SMTP (Gmail, Brevo, etc.)."""
+        sender_email = sender_email or self.from_email
         msg = MIMEMultipart()
-        msg["From"] = f"{self.from_name} <{self.from_email}>"
+        msg["From"] = f"{self.from_name} <{sender_email}>"
         msg["To"] = to_email
         msg["Subject"] = subject
         msg.attach(MIMEText(html, "html"))
@@ -83,14 +95,21 @@ class EmailService:
         with smtplib.SMTP(self.smtp_host, self.smtp_port) as server:
             server.starttls()
             server.login(self.smtp_user, self.smtp_password)
-            server.sendmail(self.from_email, to_email, msg.as_string())
+            server.sendmail(sender_email, to_email, msg.as_string())
 
-    def _send_sendgrid(self, to_email: str, subject: str, html: str, pdf: bytes = None):
+    def _send_sendgrid(
+        self, to_email: str, subject: str, html: str, pdf: bytes = None, sender_email: str | None = None
+    ):
         """Send email via SendGrid API (legacy)."""
         from sendgrid import SendGridAPIClient
         from sendgrid.helpers.mail import Mail, Attachment, Disposition, FileContent, FileName, FileType
 
-        msg = Mail(from_email=(self.from_email, self.from_name), to_emails=to_email, subject=subject, html_content=html)
+        msg = Mail(
+            from_email=(sender_email or self.from_email, self.from_name),
+            to_emails=to_email,
+            subject=subject,
+            html_content=html,
+        )
         if pdf:
             msg.attachment = Attachment(
                 FileContent(base64.b64encode(pdf).decode()),
@@ -100,22 +119,30 @@ class EmailService:
             )
         SendGridAPIClient(self.sendgrid_api_key).send(msg)
 
-    def _send(self, to_email: str, subject: str, html: str, pdf: bytes = None):
+    def _send(
+        self,
+        to_email: str,
+        subject: str,
+        html: str,
+        pdf: bytes = None,
+        sender_email: str | None = None,
+    ):
         """Route to the configured provider."""
+        sender_email = sender_email or self.from_email
         if self.provider == "postmark" and self.postmark_server_token:
-            self._send_postmark(to_email, subject, html, pdf)
+            self._send_postmark(to_email, subject, html, pdf, sender_email=sender_email)
         elif self.provider == "smtp" and self.smtp_user and self.smtp_password:
-            self._send_smtp(to_email, subject, html, pdf)
+            self._send_smtp(to_email, subject, html, pdf, sender_email=sender_email)
         elif self.provider == "sendgrid" and self.sendgrid_api_key:
-            self._send_sendgrid(to_email, subject, html, pdf)
+            self._send_sendgrid(to_email, subject, html, pdf, sender_email=sender_email)
         else:
             if os.getenv("ENV", "development").lower() == "production":
                 raise RuntimeError(f"Email provider '{self.provider}' is not configured; refusing development fallback.")
             # Fallback: try Postmark, then SendGrid, then dev mode
             if self.postmark_server_token:
-                self._send_postmark(to_email, subject, html, pdf)
+                self._send_postmark(to_email, subject, html, pdf, sender_email=sender_email)
             elif self.sendgrid_api_key:
-                self._send_sendgrid(to_email, subject, html, pdf)
+                self._send_sendgrid(to_email, subject, html, pdf, sender_email=sender_email)
             else:
                 DevEmailService._print_dev(to_email, subject, html, pdf)
 
@@ -169,7 +196,13 @@ class EmailService:
         from app.services import email_templates as et
 
         html = et.patient_invoice(clinic_name, full_name, number, total)
-        self._send(to_email, f"Factura {number} de {clinic_name}", html, pdf)
+        self._send(
+            to_email,
+            f"Factura {number} de {clinic_name}",
+            html,
+            pdf,
+            sender_email=self.billing_from_email,
+        )
 
     def send_clinic_invitation(self, to_email: str, clinic_name: str, inviter_name: str, role: str, invite_url: str):
         from app.services import email_templates as et
@@ -191,7 +224,7 @@ class EmailService:
             cn, full_name, d["invoice_number"], d["amount"], d["reason"], d["attempts"], locked,
             read_only=read_only,
         )
-        self._send(to_email, subject, html)
+        self._send(to_email, subject, html, sender_email=self.billing_from_email)
 
     def send_portal_link(self, to_email: str, full_name: str, url: str, clinic_name: str):
         from app.services import email_templates as et
@@ -224,7 +257,12 @@ class EmailService:
         cn = invoice_data.get("clinic_name", self.from_name)
         amount = float(invoice_data.get("amount", 0))
         html = et.invoice_saaS(cn, full_name, invoice_data.get("invoice_number", ""), amount)
-        self._send(to_email, f"Factura {invoice_data.get('invoice_number', '')}", html)
+        self._send(
+            to_email,
+            f"Factura {invoice_data.get('invoice_number', '')}",
+            html,
+            sender_email=self.billing_from_email,
+        )
         return {"success": True}
 
     def send_trial_reminder_email(self, to_email: str, full_name: str, days_left: int, clinic_name: str = ""):
@@ -361,7 +399,7 @@ def get_email_service():
     if production:
         if not email_provider_ready():
             if provider == "postmark":
-                raise RuntimeError("Postmark is selected but its server token or verified sender is missing.")
+                raise RuntimeError("Postmark is selected but its server token or sender address is missing.")
             raise RuntimeError("A real, explicitly selected email provider is required in production.")
         return EmailService()
 
@@ -410,11 +448,23 @@ def email_provider_ready() -> bool:
     smtp_password = os.getenv("SMTP_PASSWORD", "").strip()
     sendgrid = os.getenv("SENDGRID_API_KEY", "").strip()
     sender = os.getenv("SENDGRID_FROM_EMAIL", "").strip()
+    info_sender = (
+        os.getenv("PLATFORM_INFO_EMAIL") or "info@telemed.familia-jimenez.es"
+    ).strip()
+    billing_sender = (
+        os.getenv("PLATFORM_BILLING_EMAIL")
+        or os.getenv("SENDGRID_FROM_EMAIL")
+        or "facturacion@telemed.familia-jimenez.es"
+    ).strip()
     placeholders = ("change_me", "your_", "example.", "yourdomain", "tuclinica.com")
     sender_configured = "@" in sender and not any(value in sender.lower() for value in placeholders)
+    platform_senders_configured = all(
+        "@" in value and not any(marker in value.lower() for marker in placeholders)
+        for value in (info_sender, billing_sender)
+    )
     postmark_configured = bool(token and not any(value in token.lower() for value in placeholders))
     if provider == "postmark":
-        return postmark_configured and sender_configured
+        return postmark_configured and platform_senders_configured
     if provider == "smtp":
         return bool(smtp_user and smtp_password and sender_configured)
     if provider == "sendgrid":

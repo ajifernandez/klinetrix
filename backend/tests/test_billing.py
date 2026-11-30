@@ -3,6 +3,7 @@ from datetime import datetime
 
 from app.models.clinic import Clinic
 from app.models.plan import Plan
+from app.models.saas import ClinicBilling
 
 
 class TestListPlans:
@@ -152,12 +153,41 @@ class TestAssignPlan:
         db_session.commit()
         db_session.refresh(plan)
         db_session.refresh(clinic)
+        db_session.add(ClinicBilling(clinic_id=clinic.id, email="facturacion@test.example"))
+        db_session.commit()
 
         resp = client.post(
             f"/api/v1/billing/clinics/{clinic.id}/assign-plan?plan_id={plan.id}",
             headers=superadmin_auth_headers,
         )
         assert resp.status_code == 200
+
+    def test_assign_paid_plan_requires_billing_contact(
+        self, client, superadmin_auth_headers, db_session
+    ):
+        plan = Plan(
+            name="Paid", monthly_price=49.99, currency="EUR", doctors_limit=5,
+            rooms_limit=3, is_active=True,
+        )
+        clinic = Clinic(
+            name="Test Clinic",
+            status="active",
+            legal_name="Test SL",
+            tax_id="B12345678",
+            address="Calle 1",
+        )
+        db_session.add_all([plan, clinic])
+        db_session.commit()
+        db_session.refresh(plan)
+        db_session.refresh(clinic)
+
+        response = client.post(
+            f"/api/v1/billing/clinics/{clinic.id}/assign-plan?plan_id={plan.id}",
+            headers=superadmin_auth_headers,
+        )
+
+        assert response.status_code == 422
+        assert "correo corporativo o email del owner" in response.json()["detail"]
 
 
 class TestListInvoices:

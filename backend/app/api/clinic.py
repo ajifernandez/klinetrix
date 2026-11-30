@@ -7,7 +7,7 @@ from decimal import Decimal
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile, status
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import func, text
 from sqlalchemy.orm import Session, joinedload
 
@@ -1459,13 +1459,16 @@ class BillingInfoIn(BaseModel):
     city: str | None = None
     zip_code: str | None = None
     country: str | None = None
-    email: str | None = None
+    email: EmailStr | None = None
 
 
-def _billing_out(b: ClinicBilling) -> dict:
+def _billing_out(
+    b: ClinicBilling, effective_email: str | None = None, email_source: str = "missing"
+) -> dict:
     return {
         "company_name": b.company_name, "vat_name": b.vat_name, "address": b.address, "city": b.city,
-        "zip_code": b.zip_code, "country": b.country or "ES", "email": b.email, "vat_excluded": bool(b.vat_excluded),
+        "zip_code": b.zip_code, "country": b.country or "ES", "email": b.email,
+        "effective_email": effective_email, "email_source": email_source, "vat_excluded": bool(b.vat_excluded),
         "card": {"brand": b.card_brand, "last4": b.card_last4, "exp": b.card_exp} if b.payment_method_id else None,
         "gateway_live": __import__("app.services.gateway", fromlist=["is_live"]).is_live(),
     }
@@ -1473,22 +1476,27 @@ def _billing_out(b: ClinicBilling) -> dict:
 
 @router.get("/billing/info")
 def billing_info(user: User = Depends(require_perm("subscription.view")), db: Session = Depends(get_db)):
-    from app.services.saas_billing import get_billing
+    from app.services.saas_billing import get_billing, resolve_billing_contact
 
-    return _billing_out(get_billing(db, _my_clinic(db, user).id))
+    clinic = _my_clinic(db, user)
+    billing = get_billing(db, clinic.id)
+    effective_email, email_source = resolve_billing_contact(db, clinic.id, billing)
+    return _billing_out(billing, effective_email, email_source)
 
 
 @router.put("/billing/info")
 def set_billing_info(
     payload: BillingInfoIn, user: User = Depends(require_perm("settings.manage")), db: Session = Depends(get_db)
 ):
-    from app.services.saas_billing import get_billing
+    from app.services.saas_billing import get_billing, resolve_billing_contact
 
-    b = get_billing(db, _my_clinic(db, user).id)
+    clinic = _my_clinic(db, user)
+    b = get_billing(db, clinic.id)
     for k, v in payload.model_dump(exclude_unset=True).items():
-        setattr(b, k, v)
+        setattr(b, k, str(v) if k == "email" and v else v)
     db.commit()
-    return _billing_out(b)
+    effective_email, email_source = resolve_billing_contact(db, clinic.id, b)
+    return _billing_out(b, effective_email, email_source)
 
 
 @router.get("/onboarding")
@@ -1498,6 +1506,9 @@ def onboarding(user: User = Depends(require_perm("settings.manage")), db: Sessio
 
     c = _my_clinic(db, user)
     b = get_billing(db, c.id)
+    from app.services.saas_billing import resolve_billing_contact
+
+    billing_email, _ = resolve_billing_contact(db, c.id, b)
     from app.models.membership import ClinicMembership
 
     doctors = (
@@ -1514,7 +1525,7 @@ def onboarding(user: User = Depends(require_perm("settings.manage")), db: Sessio
     free = bool(c.plan and c.plan.is_free)
     steps = ([] if free else [
         {"key": "card", "label": "Añade la tarjeta de la clínica (con ella cobramos la suscripción)", "done": bool(b.payment_method_id), "href": "/admin/subscription"},
-        {"key": "billing", "label": "Completa tus datos de facturación (razón social y CIF)", "done": bool(b.company_name and b.vat_name), "href": "/admin/subscription"},
+        {"key": "billing", "label": "Completa tus datos de facturación y correo de contacto", "done": bool(b.company_name and b.vat_name and billing_email), "href": "/admin/subscription"},
     ]) + [
         {"key": "clinic", "label": "Datos de la clínica para tus facturas (dirección, teléfono)", "done": bool(c.tax_id and c.address), "href": "/admin/settings"},
         {"key": "logo", "label": "Sube el logo de la clínica", "done": bool(c.logo_data), "href": "/admin/settings"},
@@ -1612,7 +1623,13 @@ def change_plan(p: ChangePlanIn, user: User = Depends(require_perm("settings.man
     from app.models.saas import ClinicDiscount, ClinicPlanOverride
     from app.services.billing import active_discounts, clinic_licenses, effective_terms, monthly_plan_charge, prorate_amount
     from app.services.plan_history import log_change
-    from app.services.saas_billing import charge_invoice, credit_note, get_billing, register_invoice
+    from app.services.saas_billing import (
+        charge_invoice,
+        credit_note,
+        get_billing,
+        register_invoice,
+        resolve_billing_contact,
+    )
 
     clinic = _my_clinic(db, user)
     new = db.query(PlanModel).filter(PlanModel.id == p.plan_id, PlanModel.is_active.is_(True)).first()
@@ -1622,6 +1639,7 @@ def change_plan(p: ChangePlanIn, user: User = Depends(require_perm("settings.man
         return {"plan": new.name, "prorate": 0.0}
     if db.query(ClinicPlanOverride).filter(ClinicPlanOverride.clinic_id == clinic.id).first() or active_discounts(clinic.id, db):
         raise HTTPException(status.HTTP_409_CONFLICT, detail="Tu clínica tiene condiciones especiales: contacta con nosotros para cambiar de plan.")
+    billing = get_billing(db, clinic.id)
     # Validate fiscal data for paid plans
     if not new.is_free and new.monthly_price > 0:
         missing = []
@@ -1631,6 +1649,9 @@ def change_plan(p: ChangePlanIn, user: User = Depends(require_perm("settings.man
             missing.append("NIF/CIF")
         if not clinic.address:
             missing.append("dirección fiscal")
+        billing_email, _ = resolve_billing_contact(db, clinic.id, billing)
+        if not billing_email:
+            missing.append("correo corporativo o email del owner")
         if missing:
             raise HTTPException(
                 status.HTTP_422_UNPROCESSABLE_ENTITY,
@@ -1641,7 +1662,7 @@ def change_plan(p: ChangePlanIn, user: User = Depends(require_perm("settings.man
         lic = clinic_licenses(clinic.id, db)
         if lic["doctors"] > (new.doctors_limit or 0) or lic["admins"] > (new.included_users or 0):
             raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=f"El plan gratuito admite {new.doctors_limit} facultativos y {new.included_users} administrativos: desactiva usuarios antes de bajar de plan.")
-    elif not get_billing(db, clinic.id).payment_method_id:
+    elif not billing.payment_method_id:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Añade primero la tarjeta de la clínica: es el medio de pago de los planes de pago.")
 
     # Calculate prorate
@@ -1685,7 +1706,6 @@ def change_plan(p: ChangePlanIn, user: User = Depends(require_perm("settings.man
         db.flush()
         prorate_inv = register_invoice(db, prorate_inv)
         # Try to charge immediately if card is on file
-        billing = get_billing(db, clinic.id)
         if billing.payment_method_id:
             try:
                 att = charge_invoice(db, prorate_inv)

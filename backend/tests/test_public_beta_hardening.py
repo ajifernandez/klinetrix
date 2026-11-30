@@ -149,6 +149,8 @@ def test_beta_compose_wires_explicit_public_signup_and_postmark(compose_name):
             else "${CORS_ORIGINS:-https://telemed.familia-jimenez.es}"
         ),
         "JITSI_DOMAIN": "${JITSI_DOMAIN:-meet.familia-jimenez.es}",
+        "PLATFORM_INFO_EMAIL": "${PLATFORM_INFO_EMAIL:-info@telemed.familia-jimenez.es}",
+        "PLATFORM_BILLING_EMAIL": "${PLATFORM_BILLING_EMAIL:-facturacion@telemed.familia-jimenez.es}",
         "PUBLIC_APP_URL": (
             "https://telemed.familia-jimenez.es"
             if dockge_pins_defaults

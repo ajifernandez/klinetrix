@@ -137,5 +137,7 @@ def test_compose_seed_demo_off_by_default_and_email_vars_wired(name):
         "0" if name == "docker-compose.dockge.yml" else "${SEED_DEMO_DATA:-0}"
     )
     assert pairs["SEED_DEMO_DATA"] == expected_seed_demo
+    assert pairs["PLATFORM_INFO_EMAIL"] == "${PLATFORM_INFO_EMAIL:-info@telemed.familia-jimenez.es}"
+    assert pairs["PLATFORM_BILLING_EMAIL"] == "${PLATFORM_BILLING_EMAIL:-facturacion@telemed.familia-jimenez.es}"
     for k in ("EMAIL_PROVIDER", "POSTMARK_SERVER_TOKEN", "SMTP_HOST", "SMTP_USER", "SMTP_PASSWORD"):
         assert k in pairs, f"{k} not passed to backend in {name}"

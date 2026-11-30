@@ -447,6 +447,12 @@ def assign_plan_to_clinic(
             missing.append("NIF/CIF")
         if not clinic.address:
             missing.append("dirección fiscal")
+        from app.services.saas_billing import get_billing, resolve_billing_contact
+
+        billing = get_billing(db, clinic.id)
+        billing_email, _ = resolve_billing_contact(db, clinic.id, billing)
+        if not billing_email:
+            missing.append("correo corporativo o email del owner")
         if missing:
             raise HTTPException(
                 status_code=422,
