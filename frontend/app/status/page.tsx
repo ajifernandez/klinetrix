@@ -12,16 +12,25 @@ type BuildInfo = {
   built_at: string | null
 }
 
+type ServiceStatus = {
+  name: string
+  status: string
+  detail?: string
+  recommendation?: string
+}
+
 const STATUS_LABEL: Record<string, string> = {
   operational: 'Operativo',
   degraded: 'Degradado',
   error: 'Error',
+  disabled: 'Desactivado',
 }
 
 const STATUS_COLOR: Record<string, string> = {
   operational: 'bg-success-500',
   degraded: 'bg-warning-500',
   error: 'bg-danger-500',
+  disabled: 'bg-surface-400',
 }
 
 const OVERALL_LABEL: Record<string, string> = {
@@ -186,14 +195,26 @@ export default function StatusPage() {
           </div>
         ) : (
           <div className="space-y-3">
-            {status?.services?.map((svc: any) => (
-              <div key={svc.name} className="flex items-center justify-between p-4 rounded-lg border border-surface-200 dark:border-surface-700 bg-white dark:bg-surface-800">
-                <span className="text-sm font-medium text-surface-700 dark:text-surface-200">{svc.name}</span>
-                <div className="flex items-center gap-2">
-                  <div className={`w-2.5 h-2.5 rounded-full ${STATUS_COLOR[svc.status] || 'bg-surface-300'}`} />
-                  <span className="text-sm text-surface-500 dark:text-surface-400">
-                    {STATUS_LABEL[svc.status] || svc.status}
-                  </span>
+            {status?.services?.map((svc: ServiceStatus) => (
+              <div key={svc.name} data-testid={`status-service-${svc.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`} className="p-4 rounded-lg border border-surface-200 dark:border-surface-700 bg-white dark:bg-surface-800">
+                <div className="flex items-start justify-between gap-4">
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium text-surface-700 dark:text-surface-200">{svc.name}</p>
+                    {svc.detail && (
+                      <p className="mt-1 text-sm text-surface-600 dark:text-surface-300">{svc.detail}</p>
+                    )}
+                    {svc.recommendation && (
+                      <p className="mt-2 text-sm text-surface-500 dark:text-surface-400">
+                        <span className="font-semibold">Qué revisar:</span> {svc.recommendation}
+                      </p>
+                    )}
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <div className={`w-2.5 h-2.5 rounded-full ${STATUS_COLOR[svc.status] || 'bg-surface-300'}`} />
+                    <span className="text-sm text-surface-500 dark:text-surface-400">
+                      {STATUS_LABEL[svc.status] || svc.status}
+                    </span>
+                  </div>
                 </div>
               </div>
             ))}

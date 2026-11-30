@@ -84,10 +84,15 @@ def get_system_status(db: Session = Depends(get_db)):
     # Redis
     try:
         from app.services.redis_store import store
-        redis_status = "operational" if store.is_redis else "degraded"
-        services.append({"name": "Redis", "status": redis_status})
+
+        services.append({"name": "Redis", **store.health_status()})
     except Exception:
-        services.append({"name": "Redis", "status": "degraded"})
+        services.append({
+            "name": "Redis",
+            "status": "degraded",
+            "detail": "No se pudo comprobar el estado de Redis.",
+            "recommendation": "Revisa los registros del backend y la configuración del servicio.",
+        })
 
     # Email (check if provider is configured)
     from app.services.email import email_provider_ready
@@ -96,10 +101,32 @@ def get_system_status(db: Session = Depends(get_db)):
     services.append({"name": "Email", "status": "operational" if email_configured else "degraded"})
 
     # Stripe
-    stripe_key = os.getenv("STRIPE_SECRET_KEY", "")
-    payments_enabled = os.getenv("PAYMENTS_ENABLED", "1") == "1"
-    stripe_status = "operational" if payments_enabled and stripe_key.startswith("sk_test_") else "degraded"
-    services.append({"name": "Pagos (Stripe)", "status": stripe_status})
+    stripe_key = os.getenv("STRIPE_SECRET_KEY", "").strip()
+    payments_enabled = os.getenv("PAYMENTS_ENABLED", "1").strip() == "1"
+    if not payments_enabled:
+        stripe_service = {
+            "status": "disabled",
+            "detail": "Los pagos están desactivados intencionadamente en esta beta; Stripe no procesa cargos.",
+            "recommendation": "Para probar pagos, habilita PAYMENTS_ENABLED con una clave de Stripe de prueba.",
+        }
+    elif not stripe_key:
+        stripe_service = {
+            "status": "degraded",
+            "detail": "Los pagos están activados, pero no hay una clave de Stripe configurada.",
+            "recommendation": "Configura una clave de prueba o mantén los pagos desactivados.",
+        }
+    elif stripe_key.startswith("sk_test_") and "placeholder" not in stripe_key.lower():
+        stripe_service = {
+            "status": "operational",
+            "detail": "Clave de prueba configurada; no se realizan cobros reales. La conectividad no se comprueba aquí.",
+        }
+    else:
+        stripe_service = {
+            "status": "degraded",
+            "detail": "La configuración de Stripe no es válida para el entorno de pruebas de esta beta.",
+            "recommendation": "Usa una clave Stripe de prueba o desactiva los pagos.",
+        }
+    services.append({"name": "Pagos (Stripe)", **stripe_service})
 
     # Jitsi
     jitsi_domain = os.getenv("JITSI_DOMAIN", "")

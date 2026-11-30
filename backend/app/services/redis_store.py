@@ -38,8 +38,10 @@ class RedisStore:
 
     def __init__(self, redis_url: str | None = None):
         self._redis = None
+        self._redis_configured = bool(redis_url)
         self._in_memory: dict[str, Any] = {}
         self._in_memory_expiry: dict[str, float] = {}
+        self._health_cache: tuple[float, dict[str, str]] | None = None
 
         if redis_url:
             try:
@@ -66,6 +68,44 @@ class RedisStore:
     def is_redis(self) -> bool:
         """Whether Redis is actually connected."""
         return self._redis is not None
+
+    def health_status(self, cache_seconds: int = 10) -> dict[str, str]:
+        """Return a safe, human-readable Redis status without exposing its URL or credentials."""
+        now = time.monotonic()
+        if self._health_cache and now - self._health_cache[0] < cache_seconds:
+            return self._health_cache[1].copy()
+
+        if not self._redis_configured:
+            result = {
+                "status": "degraded",
+                "detail": "Redis no está configurado; la aplicación usa memoria local.",
+                "recommendation": (
+                    "Configura REDIS_URL para compartir límites y estado entre instancias; "
+                    "los datos en memoria se pierden al reiniciar."
+                ),
+            }
+        elif self._redis is None:
+            result = {
+                "status": "degraded",
+                "detail": "Redis está configurado, pero no se pudo establecer la conexión.",
+                "recommendation": "Revisa que Redis esté activo y accesible desde la red del backend.",
+            }
+        else:
+            try:
+                self._redis.ping()
+                result = {
+                    "status": "operational",
+                    "detail": "Redis responde y el estado compartido está disponible.",
+                }
+            except Exception:
+                result = {
+                    "status": "degraded",
+                    "detail": "Redis está configurado, pero no responde; se usa memoria local temporal.",
+                    "recommendation": "Revisa el estado de Redis, la red del backend y sus credenciales.",
+                }
+
+        self._health_cache = (now, result)
+        return result.copy()
 
     # --- Rate limiting helpers ---
 
