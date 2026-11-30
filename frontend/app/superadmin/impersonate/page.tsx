@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { getToken } from '@/lib/api'
+import { api, getToken } from '@/lib/api'
 import SidebarLayout from '@/components/ui/layout'
 import { Badge, Card, Alert, Input, Button, EmptyState } from '@/components/ui/components'
 import {
@@ -114,27 +114,13 @@ export default function ImpersonatePage() {
         setImpersonatingClinicId(clinicId)
 
         try {
-            const token = getToken()
-            if (!token) return
-
-            const res = await fetch('/api/v1/impersonation/impersonate-clinic', {
+            const data = await api('/impersonation/impersonate-clinic', {
                 method: 'POST',
-                headers: {
-                    'Authorization': `Bearer ${token}`,
-                    'Content-Type': 'application/json',
-                },
-                body: JSON.stringify({
+                json: {
                     clinic_id: clinicId,
                     reason: reason || undefined,
-                }),
+                },
             })
-
-            const data = await res.json()
-
-            if (!res.ok) {
-                setError(data.detail || 'Error al emular clínica')
-                return
-            }
 
             localStorage.setItem('impersonation_token', data.access_token)
             localStorage.setItem('impersonation_info', JSON.stringify({
@@ -161,7 +147,7 @@ export default function ImpersonatePage() {
 
         } catch (err) {
             console.error('Error impersonating clinic:', err)
-            setError('Error de conexión')
+            setError(err instanceof Error ? err.message : 'Error al emular clínica')
         } finally {
             setImpersonating(false)
             setImpersonatingClinicId(null)
