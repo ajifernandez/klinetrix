@@ -1,7 +1,7 @@
 import httpx
 import pytest
 
-from app.services.email import EmailService
+from app.services.email import EmailService, PostmarkEmailError
 
 
 def test_postmark_email_uses_sync_api_and_includes_attachment(monkeypatch):
@@ -51,37 +51,32 @@ def test_postmark_email_uses_sync_api_and_includes_attachment(monkeypatch):
 
 def test_postmark_http_errors_are_not_reported_as_success(monkeypatch):
     request = httpx.Request("POST", "https://api.postmarkapp.com/email")
-    response = httpx.Response(401, request=request)
+    response = httpx.Response(401, content=b"Unauthorized", request=request)
 
-    class ErrorResponse:
-        def raise_for_status(self):
-            raise httpx.HTTPStatusError(
-                "Postmark rejected the request", request=request, response=response
-            )
-
-    monkeypatch.setattr(
-        httpx,
-        "post",
-        lambda *args, **kwargs: ErrorResponse(),
-    )
+    monkeypatch.setattr(httpx, "post", lambda *args, **kwargs: response)
     service = EmailService()
     service.postmark_server_token = "server-token"
 
-    with pytest.raises(httpx.HTTPStatusError):
+    with pytest.raises(httpx.HTTPStatusError) as exc_info:
         service._send_postmark("recipient@example.test", "Test", "<p>test</p>")
+
+    assert exc_info.value.response.status_code == 401
 
 
 def test_postmark_api_error_code_is_not_reported_as_success(monkeypatch):
-    class Response:
-        def raise_for_status(self):
-            return None
-
-        def json(self):
-            return {"ErrorCode": 300, "Message": "Sender signature is not verified"}
-
-    monkeypatch.setattr(httpx, "post", lambda *args, **kwargs: Response())
+    request = httpx.Request("POST", "https://api.postmarkapp.com/email")
+    response = httpx.Response(
+        200,
+        json={"ErrorCode": 300, "Message": "Sender signature is not verified"},
+        request=request,
+    )
+    monkeypatch.setattr(httpx, "post", lambda *args, **kwargs: response)
     service = EmailService()
     service.postmark_server_token = "server-token"
 
-    with pytest.raises(RuntimeError, match="Sender signature is not verified"):
+    with pytest.raises(PostmarkEmailError) as exc_info:
         service._send_postmark("recipient@example.test", "Test", "<p>test</p>")
+
+    assert exc_info.value.provider_code == 300
+    assert exc_info.value.provider_status == 200
+    assert "Sender signature is not verified" not in str(exc_info.value)

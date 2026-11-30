@@ -2,11 +2,13 @@ import json
 from datetime import datetime
 from decimal import Decimal
 
+import pytest
+
 from app.models.plan import Invoice
 from app.models.saas import ClinicBilling
 from app.models.user import User
 from app.services import postmark
-from app.services.email import EmailService, email_provider_ready
+from app.services.email import EmailService, PostmarkEmailError, email_provider_ready
 from app.services.saas_billing import (
     get_billing,
     register_invoice,
@@ -83,6 +85,49 @@ def test_postmark_readiness_uses_platform_senders(monkeypatch):
     )
 
     assert email_provider_ready()
+
+
+def test_postmark_email_error_preserves_provider_code_without_message(monkeypatch):
+    class Response:
+        status_code = 200
+
+        @staticmethod
+        def raise_for_status():
+            return None
+
+        @staticmethod
+        def json():
+            return {"ErrorCode": 406, "Message": "Sensitive provider response text"}
+
+    monkeypatch.setattr("app.services.email.httpx.post", lambda *args, **kwargs: Response())
+    service = EmailService()
+    service.postmark_server_token = "test-token"
+
+    with pytest.raises(PostmarkEmailError) as error:
+        service._send_postmark("doctor@example.test", "Subject", "<p>Body</p>")
+
+    assert error.value.provider_code == 406
+    assert str(error.value) == "Postmark rejected the email"
+
+
+def test_postmark_http_error_preserves_provider_code_and_status(monkeypatch):
+    import httpx
+
+    response = httpx.Response(
+        422,
+        json={"ErrorCode": 406, "Message": "Sensitive provider response text"},
+        request=httpx.Request("POST", "https://api.postmarkapp.com/email"),
+    )
+    monkeypatch.setattr("app.services.email.httpx.post", lambda *args, **kwargs: response)
+    service = EmailService()
+    service.postmark_server_token = "test-token"
+
+    with pytest.raises(PostmarkEmailError) as error:
+        service._send_postmark("doctor@example.test", "Subject", "<p>Body</p>")
+
+    assert error.value.provider_code == 406
+    assert error.value.provider_status == 422
+    assert str(error.value) == "Postmark rejected the email"
 
 
 def test_postmark_patient_invoice_uses_billing_sender_and_respects_clinic_override(

@@ -254,3 +254,160 @@ def test_clinic_owner_invites_existing_cross_clinic_user(client: TestClient, db_
     assert db_session.query(ClinicMembership).filter_by(
         user_id=existing.id, clinic_id=clinic_a.id, role="specialist", status="active"
     ).count() == 1
+
+
+def _owner_request_context(db_session: Session, clinic: Clinic) -> tuple[User, dict[str, str]]:
+    owner = User(
+        email="invitation.owner@test.com",
+        full_name="Invitation Owner",
+        hashed_password=get_password_hash("password123"),
+        role="owner",
+        clinic_id=clinic.id,
+        is_active=True,
+        is_first_login=False,
+    )
+    db_session.add(owner)
+    db_session.commit()
+    db_session.refresh(owner)
+    membership = db_session.query(ClinicMembership).filter_by(
+        user_id=owner.id, clinic_id=clinic.id, status="active"
+    ).one()
+    user_context = AuthenticatedUser(owner, membership, clinic)
+    workstation_id = "invitation-owner-browser-profile"
+    workstation = reserve_workstation_session(db_session, user_context, workstation_id)
+    db_session.commit()
+    token = create_access_token(data=_token_data(user_context, workstation))
+    return owner, {
+        "Authorization": f"Bearer {token}",
+        "X-Workstation-ID": workstation_id,
+    }
+
+
+def test_invitation_email_failure_keeps_invitation_and_returns_copyable_link(
+    client: TestClient, db_session: Session, monkeypatch
+):
+    from urllib.parse import parse_qs, urlparse
+
+    clinic = _clinic("Invitation Recovery Clinic", "invitation-recovery-clinic")
+    db_session.add(clinic)
+    db_session.commit()
+    _, headers = _owner_request_context(db_session, clinic)
+
+    class FailedEmailService:
+        def send_clinic_invitation(self, *args, **kwargs):
+            raise RuntimeError("Postmark unavailable")
+
+    monkeypatch.setattr("app.api.memberships.get_email_service", lambda: FailedEmailService())
+    response = client.post(
+        "/api/v1/clinic/memberships/invitations",
+        headers=headers,
+        json={"email": "invitee@test.com", "role": "specialist"},
+    )
+
+    assert response.status_code == 201, response.text
+    result = response.json()
+    assert result["email_sent"] is False
+    token = parse_qs(urlparse(result["invite_url"]).query)["token"][0]
+    invitation = db_session.query(ClinicInvitation).filter_by(id=result["id"]).one()
+    assert invitation.status == "pending"
+    assert invitation.token_hash == hashlib.sha256(token.encode()).hexdigest()
+
+
+def test_resending_invitation_rotates_token_and_returns_delivery_status(
+    client: TestClient, db_session: Session, monkeypatch
+):
+    from urllib.parse import parse_qs, urlparse
+
+    clinic = _clinic("Resend Clinic", "resend-clinic")
+    db_session.add(clinic)
+    db_session.commit()
+    owner, headers = _owner_request_context(db_session, clinic)
+    old_token = secrets.token_urlsafe(48)
+    old_hash = hashlib.sha256(old_token.encode()).hexdigest()
+    invitation = ClinicInvitation(
+        clinic_id=clinic.id,
+        email="resend@test.com",
+        role="specialist",
+        token_hash=old_hash,
+        invited_by_user_id=owner.id,
+        expires_at=datetime.utcnow() + timedelta(days=1),
+    )
+    db_session.add(invitation)
+    db_session.commit()
+    invitation_id = invitation.id
+    original_expiry = invitation.expires_at
+
+    class CapturingEmailService:
+        invite_url = ""
+
+        def send_clinic_invitation(self, to_email, clinic_name, inviter_name, role, invite_url):
+            self.invite_url = invite_url
+
+    email_service = CapturingEmailService()
+    monkeypatch.setattr("app.api.memberships.get_email_service", lambda: email_service)
+    response = client.post(
+        f"/api/v1/clinic/memberships/invitations/{invitation_id}/resend",
+        headers=headers,
+    )
+
+    assert response.status_code == 200, response.text
+    result = response.json()
+    assert result["email_sent"] is True
+    assert result["invite_url"] == email_service.invite_url
+    new_token = parse_qs(urlparse(result["invite_url"]).query)["token"][0]
+    db_session.refresh(invitation)
+    assert invitation.token_hash == hashlib.sha256(new_token.encode()).hexdigest()
+    assert invitation.token_hash != old_hash
+    assert invitation.expires_at > original_expiry
+
+
+def test_copy_link_rotates_token_without_sending_email_and_is_clinic_scoped(
+    client: TestClient, db_session: Session, monkeypatch
+):
+    from urllib.parse import parse_qs, urlparse
+
+    clinic_a = _clinic("Copy Link Clinic", "copy-link-clinic")
+    clinic_b = _clinic("Other Clinic", "other-clinic")
+    db_session.add_all([clinic_a, clinic_b])
+    db_session.commit()
+    owner, headers = _owner_request_context(db_session, clinic_a)
+    old_token = secrets.token_urlsafe(48)
+    invitation_a = ClinicInvitation(
+        clinic_id=clinic_a.id,
+        email="copy@test.com",
+        role="specialist",
+        token_hash=hashlib.sha256(old_token.encode()).hexdigest(),
+        invited_by_user_id=owner.id,
+        expires_at=datetime.utcnow() + timedelta(days=3),
+    )
+    invitation_b = ClinicInvitation(
+        clinic_id=clinic_b.id,
+        email="other@test.com",
+        role="specialist",
+        token_hash=hashlib.sha256(secrets.token_urlsafe(48).encode()).hexdigest(),
+        expires_at=datetime.utcnow() + timedelta(days=3),
+    )
+    db_session.add_all([invitation_a, invitation_b])
+    db_session.commit()
+    invitation_a_id, invitation_b_id = invitation_a.id, invitation_b.id
+
+    class UnexpectedEmailService:
+        def send_clinic_invitation(self, *args, **kwargs):
+            raise AssertionError("Copying a link must not send email")
+
+    monkeypatch.setattr("app.api.memberships.get_email_service", lambda: UnexpectedEmailService())
+    response = client.post(
+        f"/api/v1/clinic/memberships/invitations/{invitation_a_id}/link",
+        headers=headers,
+    )
+    assert response.status_code == 200, response.text
+    token = parse_qs(urlparse(response.json()["invite_url"]).query)["token"][0]
+    db_session.refresh(invitation_a)
+    assert invitation_a.token_hash == hashlib.sha256(token.encode()).hexdigest()
+    assert invitation_a.token_hash != hashlib.sha256(old_token.encode()).hexdigest()
+
+    cross_clinic = client.post(
+        f"/api/v1/clinic/memberships/invitations/{invitation_b_id}/link",
+        headers=headers,
+    )
+    assert cross_clinic.status_code == 404
