@@ -7,6 +7,12 @@ import { api } from '@/lib/api'
 import { useAction, useLoad } from '@/lib/hooks'
 import { confirmDialog } from '@/components/ui/confirm'
 
+function buildEmailPreview(html: string): string {
+  return `<!doctype html>
+<html><head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; style-src 'unsafe-inline'"></head>
+<body>${html}</body></html>`
+}
+
 export default function PendingEmailsPage() {
   const { data, loading, reload } = useLoad<any>('/admin/pending-emails')
   const act = useAction()
@@ -103,9 +109,11 @@ export default function PendingEmailsPage() {
                         </div>
                         <div>
                           <span className="text-xs font-medium text-surface-500 uppercase">Contenido</span>
-                          <div
-                            className="mt-1 text-sm text-surface-700 bg-white border border-surface-200 rounded p-3 max-h-60 overflow-y-auto"
-                            dangerouslySetInnerHTML={{ __html: email.html || '<em>Sin contenido</em>' }}
+                          <iframe
+                            title="Vista previa del email"
+                            sandbox=""
+                            srcDoc={buildEmailPreview(email.html || '<em>Sin contenido</em>')}
+                            className="mt-1 w-full h-60 text-sm bg-white border border-surface-200 rounded"
                           />
                         </div>
                         <div className="flex gap-2">

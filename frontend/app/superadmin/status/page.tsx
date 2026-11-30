@@ -2,8 +2,9 @@
 
 import SidebarLayout from '@/components/ui/layout'
 import { useState, useEffect, useCallback } from 'react'
+import { getApiBase, getToken } from '@/lib/api'
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://192.168.1.136:8000/api/v1'
+const API_BASE = getApiBase()
 
 const STATUS_LABEL: Record<string, string> = {
   operational: 'Operativo',
@@ -81,7 +82,7 @@ export default function SuperadminStatusPage() {
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState('')
 
-  const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null
+  const token = getToken()
 
   const fetchAll = useCallback(async () => {
     try {

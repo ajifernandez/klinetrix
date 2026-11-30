@@ -55,9 +55,14 @@ export default function RouteAuthGuard({ children }: { children: React.ReactNode
     }
 
     setFailedPath(null)
-    api('/auth/me')
-      .then(() => {
-        if (active) setVerified({ pathname, token: currentToken })
+    api<any>('/auth/me')
+      .then((currentUser) => {
+        if (!active) return
+        if (pathname.startsWith('/superadmin') && !currentUser.is_superuser) {
+          router.replace(currentUser.home || '/admin')
+          return
+        }
+        setVerified({ pathname, token: currentToken })
       })
       .catch(() => {
         if (!active) return

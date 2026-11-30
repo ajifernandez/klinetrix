@@ -1,11 +1,12 @@
 # Service knowledge index
 
-Last validated: 2026-11-26
+Last validated: 2026-11-30
 
 - `../branch_and_MR_name_generation.md` — Branch/PR naming and the default commit, push, and pull request delivery workflow.
 - `api-routing.md` — Trailing-slash compatibility for API endpoints behind Nginx and public-path middleware.
 - `cypress-e2e-and-schema-compat.md` — Local Cypress safety, isolated fixtures/cleanup, FakeGateway, and compatibility guidance for existing PostgreSQL schemas and appointment timestamps.
 - `payment-failure-access.md` — SaaS billing retries, the 48-hour read-only grace period, suspension, recovery, and user-facing notices.
+- `security-boundaries.md` — Clinic-role grants, temporary-password login, Checkout return URL validation, Postmark webhook secrets, email-preview isolation, and Superadmin route/API boundaries.
 - `clinic-invitations.md` — Invitation acceptance for new and existing accounts, including the automatically-created initial membership edge case.
 - `frontend-route-auth.md` — Root-level frontend route guard, explicit public routes, patient portal exception, and regression coverage.
 - `frontend-theme-and-sidebar.md` — Light theme as the first-visit default, persisted user preference, and readable sidebar section headings.
