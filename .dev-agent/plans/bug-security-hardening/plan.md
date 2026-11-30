@@ -34,7 +34,7 @@ A review lists authorization, payment, webhook, session, stored-XSS, reset, and 
 
 ## Verification
 
-- Backend: 23 focused security/auth/payment tests and 25 configuration/beta-hardening tests passed.
+- Backend: 41 focused security/auth/payment/configuration tests passed in the final run.
 - Frontend: TypeScript and production build passed; Cypress security-boundary spec passed 4/4.
 - Deployment configuration: all three Compose files rendered successfully; `git diff --check` passed.
 - Cypress emitted only its existing Electron deprecation warning. Compose rendering without a local `.env` reports unset-variable warnings; no stack was launched or deployed.
