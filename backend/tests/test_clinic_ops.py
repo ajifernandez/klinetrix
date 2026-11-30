@@ -220,6 +220,15 @@ def test_doctor_patient_list_accepts_demo_invalid_email(client, world):
     assert response.json()[0]["email"] == "dra.demo.1@demo.invalid"
 
 
+def test_saas_analytics_includes_patient_count_for_superadmin(client, world):
+    superadmin = mk_user(world["db"], "platform@example.test", "superuser", None, is_superuser=True)
+
+    response = client.get("/api/v1/platform/analytics", headers=H(superadmin))
+
+    assert response.status_code == 200, response.text
+    assert response.json()["summary"]["total_patients"] == 2
+
+
 def test_me_returns_menu_inputs(client, world, db_session):
     db_session.add(Addon(code="whatsapp_reminders", name="WA", monthly_price=Decimal("29")))
     db_session.add(ClinicAddon(clinic_id=world["a"].id, addon_code="whatsapp_reminders", enabled=True))
