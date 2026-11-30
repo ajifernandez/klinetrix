@@ -414,6 +414,7 @@ def accept_clinic_invitation(payload: InvitationAccept, db: Session = Depends(ge
             role=invitation.role,
             clinic_id=invitation.clinic_id,
             is_medical_professional=invitation.role == "specialist",
+            is_first_login=False,
         )
         db.add(user)
         db.flush()
