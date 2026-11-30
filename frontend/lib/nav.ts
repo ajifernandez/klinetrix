@@ -1,7 +1,7 @@
 import type { ComponentType } from 'react'
 import {
   IconActivity, IconBarChart, IconBuilding, IconCalendar, IconClipboard, IconDollarSign,
-  IconFileText, IconHome, IconMail, IconMask, IconSettings, IconShield, IconStethoscope,
+  IconFileText, IconHome, IconMail, IconSettings, IconShield, IconStethoscope,
   IconTrendingUp, IconUsers,
 } from '@/components/ui/icons'
 import { can, type Session } from './session'
@@ -90,7 +90,6 @@ const PLATFORM: NavSection[] = [
       { label: 'Planes', href: '/superadmin/plans', icon: IconBarChart },
       { label: 'Add-ons', href: '/superadmin/addons', icon: IconSettings },
       { label: 'Datos fiscales', href: '/superadmin/issuer', icon: IconBuilding },
-      { label: 'Emulación', href: '/superadmin/impersonate', icon: IconMask },
       { label: 'Registro DPO (RGPD)', href: '/superadmin/dpo-register', icon: IconShield },
       { label: 'Tickets soporte', href: '/superadmin/support', icon: IconMail },
       { label: 'Estado del sistema', href: '/superadmin/status', icon: IconActivity },

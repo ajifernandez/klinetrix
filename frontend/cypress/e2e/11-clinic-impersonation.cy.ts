@@ -55,23 +55,15 @@ function authenticateSuperadmin() {
 }
 
 describe('11 · Emulación de clínicas', () => {
-  it('activa acceso de soporte con identidad propia desde el listado', () => {
+  it('oculta emulación del menú y activa soporte desde la ficha de clínica', () => {
     authenticateSuperadmin()
-    cy.intercept('GET', '**/api/v1/impersonation/clinics*', {
-      body: [{
-        id: clinic.clinic_id,
-        name: clinic.name,
-        status: clinic.status,
-        plan_name: clinic.plan_name,
-        admin_user: {
-          id: 2,
-          email: 'owner@example.test',
-          full_name: 'Owner Demo',
-          role: 'owner',
-        },
-        user_count: 1,
-      }],
+    cy.intercept('GET', '**/api/v1/platform/overview', {
+      body: { month: '2026-11', mrr: 0, active_clinics: 0, clinics: 0, seats: 0, addons_mrr: 0, unpaid: 0, rows: [], addon_revenue: [] },
     })
+    cy.intercept('GET', '**/api/v1/billing/plans', { body: [] })
+    cy.intercept('GET', '**/api/v1/platform/dev-reset', { body: { enabled: false, phrase: 'BORRAR TODO' } })
+    cy.intercept('GET', '**/api/v1/platform/demo-requests', { body: [] })
+    cy.intercept('GET', '**/api/v1/billing/clinics/1', { body: clinic })
     cy.intercept('POST', '**/api/v1/impersonation/impersonate-clinic', {
       statusCode: 200,
       body: {
@@ -90,7 +82,17 @@ describe('11 · Emulación de clínicas', () => {
       },
     }).as('impersonateClinic')
 
-    cy.visit('/superadmin/impersonate', {
+    cy.visit('/superadmin', {
+      onBeforeLoad(win) {
+        win.localStorage.setItem('access_token', 'superadmin-test-token')
+        win.localStorage.setItem('telemed_workstation_id', workstationId)
+      },
+    })
+    cy.get('aside').should('contain.text', superadmin.email)
+    cy.contains('a', 'Emulación').should('not.exist')
+    cy.get('a[href="/superadmin/impersonate"]').should('not.exist')
+
+    cy.visit('/superadmin/clinics/1', {
       onBeforeLoad(win) {
         win.localStorage.setItem('access_token', 'superadmin-test-token')
         win.localStorage.setItem('telemed_workstation_id', workstationId)
@@ -101,7 +103,8 @@ describe('11 · Emulación de clínicas', () => {
     cy.wait('@impersonateClinic').then(({ request }) => {
       expect(request.headers['x-workstation-id']).to.equal(workstationId)
     })
-    cy.contains(`Acceso de soporte a ${clinic.name} activado para ${superadmin.email}`).should('be.visible')
+    cy.contains(`Acceso de soporte activado para ${clinic.name}.`).should('be.visible')
+    cy.contains('Los cambios se registrarán con tu identidad.').should('be.visible')
   })
 
   it('muestra errores estructurados de la API sin bloquear la página', () => {
@@ -131,7 +134,7 @@ describe('11 · Emulación de clínicas', () => {
       expect(request.headers['x-workstation-id']).to.equal(workstationId)
     })
     cy.contains('No se pudo identificar este navegador. Recarga la página e inicia sesión de nuevo.').should('be.visible')
-    cy.contains('h1', clinic.name).should('be.visible')
+    cy.get('[data-testid="clinic-context-summary"]').should('contain.text', clinic.name)
   })
 
   it('muestra el acceso de soporte y lo revoca desde monitorización', () => {
