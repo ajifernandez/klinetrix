@@ -8,6 +8,8 @@ import SidebarLayout from '@/components/ui/layout'
 import ClinicCommercial from '@/components/superadmin/ClinicCommercial'
 import ClinicDeal from '@/components/superadmin/ClinicDeal'
 import ClinicFiscal from '@/components/superadmin/ClinicFiscal'
+import ClinicMembersPanel from '@/components/superadmin/ClinicMembersPanel'
+import ClinicInvoicesPanel from '@/components/superadmin/ClinicInvoicesPanel'
 import { Badge, Card, Alert, Button, ProgressBar, EmptyState } from '@/components/ui/components'
 import {
   IconBuilding,
@@ -91,6 +93,7 @@ export default function ClinicDetailPage() {
     const [impersonating, setImpersonating] = useState(false)
     const [impersonateError, setImpersonateError] = useState('')
     const [impersonateSuccess, setImpersonateSuccess] = useState('')
+    const [activeTab, setActiveTab] = useState<'overview' | 'commercial' | 'fiscal' | 'team' | 'invoices'>('overview')
 
     useEffect(() => {
         loadClinic()
@@ -252,7 +255,31 @@ export default function ClinicDetailPage() {
                 </Alert>
             )}
 
+            <div className="mb-6 overflow-x-auto border-b border-surface-200" role="tablist" aria-label="Secciones de la clínica">
+                <div className="flex min-w-max gap-2">
+                    {([
+                        ['overview', 'Resumen'],
+                        ['commercial', 'Plan y condiciones'],
+                        ['fiscal', 'Datos fiscales'],
+                        ['team', 'Equipo'],
+                        ['invoices', 'Facturas y cobros'],
+                    ] as const).map(([tab, label]) => (
+                        <button
+                            key={tab}
+                            type="button"
+                            role="tab"
+                            aria-selected={activeTab === tab}
+                            onClick={() => setActiveTab(tab)}
+                            className={`border-b-2 px-4 py-3 text-sm font-medium transition-colors ${activeTab === tab ? 'border-brand-600 text-brand-700' : 'border-transparent text-surface-500 hover:text-surface-800'}`}
+                        >
+                            {label}
+                        </button>
+                    ))}
+                </div>
+            </div>
+
             {/* Info General */}
+            {activeTab === 'overview' && <div className="space-y-6">
             <Card className="mb-6">
                 <div className="flex items-center gap-2 mb-4">
                     <IconBuilding className="w-5 h-5 text-surface-500 dark:text-surface-400" />
@@ -374,11 +401,13 @@ export default function ClinicDetailPage() {
                     </div>
                 </div>
             </Card>
+            </div>}
 
             {/* Datos Fiscales */}
-            <ClinicFiscal clinicId={clinic.clinic_id} clinicDetail={clinic} onChange={loadClinic} />
+            {activeTab === 'fiscal' && <ClinicFiscal clinicId={clinic.clinic_id} clinicDetail={clinic} onChange={loadClinic} />}
 
             {/* Uso */}
+            {activeTab === 'overview' && <>
             <Card className="mb-6">
                 <div className="flex items-center gap-2 mb-4">
                     <IconActivity className="w-5 h-5 text-surface-500 dark:text-surface-400" />
@@ -391,7 +420,9 @@ export default function ClinicDetailPage() {
                     <div><div className="text-xs text-surface-500">Almacenamiento</div><div className="text-xl font-semibold">{clinic.storage_mb} MB</div></div>
                 </div>
             </Card>
+            </>}
 
+            {activeTab === 'commercial' && <>
             <ClinicCommercial clinicId={clinic.clinic_id} planId={clinic.plan_id} billableWorkstations={clinic.billable_workstations} onChange={loadClinic} />
             <ClinicDeal clinicId={clinic.clinic_id} onChange={loadClinic} />
 
@@ -425,44 +456,10 @@ export default function ClinicDetailPage() {
                     </div>
                 </Card>
             )}
+            </>}
 
-            {/* Facturas */}
-            {clinic.invoices.length > 0 && (
-                <Card padding={false}>
-                    <div className="px-6 py-4 border-b border-surface-200">
-                        <h2 className="text-base font-semibold text-surface-900">Historial de Facturas</h2>
-                    </div>
-                    <div className="overflow-x-auto">
-                        <table className="min-w-full">
-                            <thead>
-                                <tr className="bg-surface-50">
-                                    <th className="px-6 py-3 text-left text-xs font-medium text-surface-500 uppercase tracking-wider">Mes</th>
-                                    <th className="px-6 py-3 text-left text-xs font-medium text-surface-500 uppercase tracking-wider">Monto</th>
-                                    <th className="px-6 py-3 text-left text-xs font-medium text-surface-500 uppercase tracking-wider">Estado</th>
-                                    <th className="px-6 py-3 text-left text-xs font-medium text-surface-500 uppercase tracking-wider">Vence</th>
-                                    <th className="px-6 py-3 text-left text-xs font-medium text-surface-500 uppercase tracking-wider">Pagada</th>
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y divide-surface-100">
-                                {clinic.invoices.map(inv => (
-                                    <tr key={inv.id} className="hover:bg-surface-50 transition-colors">
-                                        <td className="px-6 py-3 text-sm">{inv.month}</td>
-                                        <td className="px-6 py-3 text-sm font-medium text-surface-900">{inv.total_amount.toFixed(2)}€</td>
-                                        <td className="px-6 py-3">
-                                            {inv.status === 'paid' ? <Badge variant="success">Pagada</Badge> :
-                                             inv.status === 'pending' ? <Badge variant="warning">Pendiente</Badge> :
-                                             inv.status === 'overdue' ? <Badge variant="danger">Vencida</Badge> :
-                                             <Badge variant="neutral">{inv.status}</Badge>}
-                                        </td>
-                                        <td className="px-6 py-3 text-sm text-surface-500">{new Date(inv.due_date).toLocaleDateString('es-ES')}</td>
-                                        <td className="px-6 py-3 text-sm text-surface-500">{inv.paid_at ? new Date(inv.paid_at).toLocaleDateString('es-ES') : '—'}</td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    </div>
-                </Card>
-            )}
+            {activeTab === 'team' && <ClinicMembersPanel clinicId={clinic.clinic_id} />}
+            {activeTab === 'invoices' && <ClinicInvoicesPanel clinicId={clinic.clinic_id} />}
         </SidebarLayout>
     )
 }
