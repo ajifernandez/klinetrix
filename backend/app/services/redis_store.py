@@ -38,31 +38,45 @@ class RedisStore:
 
     def __init__(self, redis_url: str | None = None):
         self._redis = None
-        self._redis_configured = bool(redis_url)
+        self._redis_configured = False
+        self._redis_url: str | None = None
         self._in_memory: dict[str, Any] = {}
         self._in_memory_expiry: dict[str, float] = {}
         self._health_cache: tuple[float, dict[str, str]] | None = None
+        self.configure(redis_url)
 
-        if redis_url:
-            try:
-                import redis as redis_lib
+    def configure(self, redis_url: str | None = None) -> None:
+        """Configure this instance in place so existing imports keep the same store."""
+        self._redis_url = redis_url or None
+        self._redis_configured = bool(redis_url)
+        self._health_cache = None
 
-                self._redis = redis_lib.from_url(
-                    redis_url,
-                    decode_responses=True,
-                    socket_connect_timeout=2,
-                    socket_timeout=2,
-                    retry_on_timeout=True,
-                )
-                # Test connection
-                self._redis.ping()
-                logger.info("Redis store connected to %s", redis_url)
-            except Exception as e:
-                logger.warning("Redis connection failed, falling back to in-memory: %s", e)
-                self._redis = None
+        if not redis_url:
+            self._redis = None
+            return
+
+        try:
+            import redis as redis_lib
+
+            redis_client = redis_lib.from_url(
+                redis_url,
+                decode_responses=True,
+                socket_connect_timeout=2,
+                socket_timeout=2,
+                retry_on_timeout=True,
+            )
+            redis_client.ping()
+            self._redis = redis_client
+            logger.info("Redis store connected")
+        except Exception as e:
+            self._redis = None
+            logger.warning(
+                "Redis connection failed, falling back to in-memory: %s",
+                type(e).__name__,
+            )
 
         if self._redis is None:
-            logger.info("Redis store running in in-memory mode (no Redis configured)")
+            logger.info("Redis store running in in-memory mode")
 
     @property
     def is_redis(self) -> bool:
@@ -322,16 +336,18 @@ _store: RedisStore | None = None
 
 
 def get_store(redis_url: str | None = None) -> RedisStore:
-    """Get or create the RedisStore singleton.
+    """Get or create the RedisStore singleton, configuring it in place when needed.
 
-    If redis_url is None, falls back to in-memory mode.
-    Call this once at startup with the actual Redis URL from config.
+    The module-level ``store`` may already have been imported by API modules before
+    application startup. Reconfigure that same object so those references also use Redis.
     """
     global _store
     if _store is None:
         _store = RedisStore(redis_url)
+    elif redis_url and _store._redis_url != redis_url:
+        _store.configure(redis_url)
     return _store
 
 
-# Convenience: auto-initialize with None (in-memory) — callers can reinitialize
+# Initialize a shared instance at import; startup configures it with the runtime URL.
 store = get_store(None)
