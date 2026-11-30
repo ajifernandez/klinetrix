@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { api, getToken } from '@/lib/api'
+import { api, fmtDateTime, getToken } from '@/lib/api'
 import SidebarLayout from '@/components/ui/layout'
 import ClinicCommercial from '@/components/superadmin/ClinicCommercial'
 import ClinicDeal from '@/components/superadmin/ClinicDeal'
@@ -33,6 +33,10 @@ interface ClinicDetail {
     clinic_id: number
     name: string
     domain: string | null
+    owner_name: string | null
+    owner_email: string | null
+    created_at: string | null
+    updated_at: string | null
     status: string
     plan_name: string | null
     plan_id: number | null
@@ -224,23 +228,20 @@ export default function ClinicDetailPage() {
 
     return (
         <SidebarLayout
-            title={clinic.name}
-            subtitle={`Clínica · ${clinic.clinic_id}`}
+            title="Detalle de clínica"
+            subtitle={`Gestión de cuenta · Clínica #${clinic.clinic_id}`}
             navItems={navItems}
             onLogout={logout}
             rightActions={
-                <div className="flex items-center gap-3">
-                    {getStatusBadge(clinic.billing_access_mode || clinic.status)}
-                    <Button
-                        size="sm"
-                        variant="primary"
-                        onClick={handleImpersonateClinic}
-                        disabled={impersonating || clinic.status === 'suspended'}
-                    >
-                        <IconMask className="w-4 h-4" />
-                        {impersonating ? 'Activando acceso...' : 'Entrar como admin (soporte)'}
-                    </Button>
-                </div>
+                <Button
+                    size="sm"
+                    variant="primary"
+                    onClick={handleImpersonateClinic}
+                    disabled={impersonating || clinic.status === 'suspended'}
+                >
+                    <IconMask className="w-4 h-4" />
+                    {impersonating ? 'Activando acceso...' : 'Entrar como admin (soporte)'}
+                </Button>
             }
         >
             {impersonateError && (
@@ -254,6 +255,62 @@ export default function ClinicDetailPage() {
                     Solo lectura por impago hasta {clinic.read_only_until ? new Date(`${clinic.read_only_until}Z`).toLocaleString('es-ES') : 'el fin del plazo de gracia'}. Después se suspenderá el acceso si la deuda continúa pendiente.
                 </Alert>
             )}
+
+            <section data-testid="clinic-context-summary" aria-label="Resumen de clínica" className="mb-6">
+                <Card>
+                    <div className="flex flex-col gap-5 md:flex-row md:items-center md:justify-between">
+                        <div className="flex min-w-0 items-center gap-4">
+                            <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-700 dark:bg-brand-900/30 dark:text-brand-300">
+                                <IconBuilding className="h-7 w-7" />
+                            </div>
+                            <div className="min-w-0">
+                                <div className="text-xs font-semibold uppercase tracking-wide text-surface-500">Ficha de clínica</div>
+                                <h2 className="truncate text-xl font-semibold text-surface-900">{clinic.name}</h2>
+                                <p className="truncate text-sm text-surface-500">
+                                    Clínica #{clinic.clinic_id}{clinic.domain ? ` · ${clinic.domain}` : ''}
+                                </p>
+                            </div>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                            {getStatusBadge(clinic.billing_access_mode || clinic.status)}
+                            <Badge variant="info">{clinic.plan_name || 'Sin plan'}</Badge>
+                        </div>
+                    </div>
+                    <div className="mt-4 grid gap-3 border-t border-surface-200 pt-4 text-xs sm:grid-cols-3">
+                        <div>
+                            <div className="text-surface-500">Propietario</div>
+                            <div className="mt-1 font-medium text-surface-800">{clinic.owner_name || clinic.owner_email || 'Sin propietario activo'}</div>
+                            {clinic.owner_name && clinic.owner_email && <div className="mt-0.5 text-surface-500">{clinic.owner_email}</div>}
+                        </div>
+                        <div>
+                            <div className="text-surface-500">Creada</div>
+                            <div className="mt-1 font-medium text-surface-800">{clinic.created_at ? fmtDateTime(clinic.created_at) : '—'}</div>
+                        </div>
+                        <div>
+                            <div className="text-surface-500">Última modificación</div>
+                            <div className="mt-1 font-medium text-surface-800">{clinic.updated_at ? fmtDateTime(clinic.updated_at) : '—'}</div>
+                        </div>
+                    </div>
+                    <div className="mt-5 grid grid-cols-2 gap-4 border-t border-surface-200 pt-4 sm:grid-cols-4">
+                        <div>
+                            <div className="text-xs text-surface-500">Profesionales activos</div>
+                            <div className="mt-1 text-sm font-semibold text-surface-900">{clinic.doctors_used}</div>
+                        </div>
+                        <div>
+                            <div className="text-xs text-surface-500">Puestos contratados</div>
+                            <div className="mt-1 text-sm font-semibold text-surface-900">{clinic.billable_workstations}</div>
+                        </div>
+                        <div>
+                            <div className="text-xs text-surface-500">Fallos de pago</div>
+                            <div className="mt-1 text-sm font-semibold text-surface-900">{clinic.payment_failures}</div>
+                        </div>
+                        <div>
+                            <div className="text-xs text-surface-500">Add-ons activos</div>
+                            <div className="mt-1 text-sm font-semibold text-surface-900">{clinic.active_addons.length}</div>
+                        </div>
+                    </div>
+                </Card>
+            </section>
 
             <div className="mb-6 overflow-x-auto border-b border-surface-200" role="tablist" aria-label="Secciones de la clínica">
                 <div className="flex min-w-max gap-2">
@@ -270,7 +327,7 @@ export default function ClinicDetailPage() {
                             role="tab"
                             aria-selected={activeTab === tab}
                             onClick={() => setActiveTab(tab)}
-                            className={`border-b-2 px-4 py-3 text-sm font-medium transition-colors ${activeTab === tab ? 'border-brand-600 text-brand-700' : 'border-transparent text-surface-500 hover:text-surface-800'}`}
+                            className={`border-b-2 px-4 py-3 text-xs font-semibold uppercase tracking-wide transition-colors ${activeTab === tab ? 'border-brand-600 bg-surface-100 text-brand-700' : 'border-transparent text-surface-500 hover:bg-surface-50 hover:text-surface-800'}`}
                         >
                             {label}
                         </button>

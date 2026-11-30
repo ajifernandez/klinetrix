@@ -4,6 +4,7 @@ from datetime import datetime
 from app.models.clinic import Clinic
 from app.models.plan import Plan
 from app.models.saas import ClinicBilling
+from app.models.user import User
 
 
 class TestListPlans:
@@ -64,6 +65,34 @@ class TestGetClinicDetail:
     def test_get_clinic_detail_not_found(self, client, superadmin_auth_headers):
         resp = client.get("/api/v1/billing/clinics/99999", headers=superadmin_auth_headers)
         assert resp.status_code == 404
+
+    def test_get_clinic_detail_includes_owner_and_lifecycle_dates(
+        self, client, superadmin_auth_headers, db_session, test_clinic
+    ):
+        owner = User(
+            email="owner@test.com",
+            full_name="Clinic Owner",
+            hashed_password="hashed-test-password",
+            is_active=True,
+            role="owner",
+            is_first_login=False,
+            clinic_id=test_clinic.id,
+        )
+        db_session.add(owner)
+        db_session.commit()
+        db_session.refresh(test_clinic)
+
+        response = client.get(
+            f"/api/v1/billing/clinics/{test_clinic.id}",
+            headers=superadmin_auth_headers,
+        )
+
+        assert response.status_code == 200
+        data = response.json()
+        assert data["owner_name"] == "Clinic Owner"
+        assert data["owner_email"] == "owner@test.com"
+        assert data["created_at"] is not None
+        assert data["updated_at"] is not None
 
 
 class TestSuspendClinic:
