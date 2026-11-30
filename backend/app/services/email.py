@@ -7,6 +7,8 @@ from email.mime.multipart import MIMEMultipart
 from email.mime.base import MIMEBase
 from email import encoders
 
+import httpx
+
 
 
 def _patient_room_link(consultation) -> str:
@@ -56,23 +58,38 @@ class EmailService:
         self, to_email: str, subject: str, html: str, pdf: bytes = None, sender_email: str | None = None
     ):
         """Send email via Postmark API (central infrastructure)."""
-        import postmark
-
         payload = {
-            "sender": f"{self.from_name} <{sender_email or self.from_email}>",
-            "to": to_email,
-            "subject": subject,
-            "html_body": html,
+            "From": f"{self.from_name} <{sender_email or self.from_email}>",
+            "To": to_email,
+            "Subject": subject,
+            "HtmlBody": html,
+            "MessageStream": "outbound",
         }
         if pdf:
-            payload["attachments"] = [{
-                "name": f"{subject.split()[-1] if subject.split() else 'factura'}.pdf",
-                "content": base64.b64encode(pdf).decode(),
-                "contentType": "application/pdf",
-            }]
+            payload["Attachments"] = [
+                {
+                    "Name": f"{subject.split()[-1] if subject.split() else 'factura'}.pdf",
+                    "Content": base64.b64encode(pdf).decode(),
+                    "ContentType": "application/pdf",
+                }
+            ]
 
-        client = postmark.ServerClient(self.postmark_server_token)
-        client.outbound.send(payload)
+        response = httpx.post(
+            "https://api.postmarkapp.com/email",
+            json=payload,
+            headers={
+                "Accept": "application/json",
+                "Content-Type": "application/json",
+                "X-Postmark-Server-Token": self.postmark_server_token,
+            },
+            timeout=15,
+        )
+        response.raise_for_status()
+        result = response.json()
+        if result.get("ErrorCode", 0):
+            message = result.get("Message", "unknown error")
+            raise RuntimeError(f"Postmark rejected the email: {message}")
+        return result.get("MessageID")
 
     def _send_smtp(
         self, to_email: str, subject: str, html: str, pdf: bytes = None, sender_email: str | None = None
