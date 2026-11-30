@@ -20,6 +20,7 @@ from app.models.clinic import Clinic, ClinicWorkstationSession
 from app.models.membership import ClinicInvitation, ClinicMembership
 from app.models.plan import Invoice, Plan
 from app.models.saas import ClinicBilling, ClinicDiscount, ClinicPlanOverride, InvoicePaymentAttempt
+from app.schemas.plan import ClinicFiscalDataIn
 from app.models.support import SupportTicket
 from app.models.user import User
 from app.services.billing import calculate_monthly_bill, clinic_seats
@@ -797,6 +798,26 @@ class DiscountIn(BaseModel):
     valid_to: datetime | None = None
 
 
+class ClinicAddonConfigurationIn(BaseModel):
+    code: str = Field(pattern=r"^[a-z0-9_]{2,60}$")
+    enabled: bool
+    custom_price: float | None = Field(None, ge=0)
+    quantity: int = Field(1, ge=1, le=1000)
+    expires_at: datetime | None = None
+    notes: str | None = None
+    config: dict | None = None
+
+
+class ClinicConfigurationIn(BaseModel):
+    plan_id: int | None = None
+    billable_workstations: int | None = Field(None, ge=1, le=500)
+    fiscal_data: ClinicFiscalDataIn | None = None
+    addons: list[ClinicAddonConfigurationIn] = Field(default_factory=list)
+    override: OverrideIn | None = None
+    discounts_to_add: list[DiscountIn] = Field(default_factory=list)
+    remove_discount_ids: list[int] = Field(default_factory=list)
+
+
 @router.post("/clinics/{clinic_id}/discounts", status_code=201)
 def add_discount(clinic_id: int, p: DiscountIn, db: Session = Depends(get_db), admin: User = Depends(_require_superadmin)):
     """E.g. 100% for 1 invoice after a serious incident, 20% for 12 months as a launch offer, 50 EUR off once."""
@@ -823,6 +844,184 @@ def remove_discount(clinic_id: int, discount_id: int, db: Session = Depends(get_
     db.commit()
     log_change(db, clinic_id, admin, "discount_removed", d.reason)
     return {"detail": "deactivated"}
+
+
+@router.put("/clinics/{clinic_id}/configuration")
+def update_clinic_configuration(
+    clinic_id: int,
+    payload: ClinicConfigurationIn,
+    db: Session = Depends(get_db),
+    admin: User = Depends(_require_superadmin),
+):
+    """Apply the clinic detail's reviewed draft in a single transaction."""
+    clinic = _clinic_or_404(db, clinic_id)
+    changes = payload.model_dump(exclude_unset=True)
+    fiscal_data = payload.fiscal_data.model_dump(exclude_unset=True) if payload.fiscal_data else {}
+    plan = None
+
+    if "plan_id" in changes and payload.plan_id is not None:
+        plan = db.query(Plan).filter(Plan.id == payload.plan_id).first()
+        if not plan:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Plan not found")
+
+    addon_codes = [item.code for item in payload.addons]
+    if len(addon_codes) != len(set(addon_codes)):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, detail="No se puede incluir el mismo add-on más de una vez")
+    if addon_codes:
+        known_addons = {
+            code for (code,) in db.query(Addon.code).filter(Addon.code.in_(addon_codes)).all()
+        }
+        unknown_addons = set(addon_codes) - known_addons
+        if unknown_addons:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, detail=f"Add-ons no encontrados: {', '.join(sorted(unknown_addons))}")
+
+    discount_ids = set(payload.remove_discount_ids)
+    if discount_ids:
+        discounts_to_remove = db.query(ClinicDiscount).filter(
+            ClinicDiscount.clinic_id == clinic_id,
+            ClinicDiscount.id.in_(discount_ids),
+        ).all()
+        if {discount.id for discount in discounts_to_remove} != discount_ids:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Una o más líneas de factura no existen para esta clínica")
+    else:
+        discounts_to_remove = []
+
+    if plan and not (plan.is_free or plan.monthly_price == 0):
+        fiscal_values = {
+            field: fiscal_data.get(field, getattr(clinic, field, None))
+            for field in ("legal_name", "tax_id", "address")
+        }
+        missing = [
+            label for field, label in (
+                ("legal_name", "razón social"),
+                ("tax_id", "NIF/CIF"),
+                ("address", "dirección fiscal"),
+            ) if not fiscal_values[field]
+        ]
+        billing = db.query(ClinicBilling).filter(ClinicBilling.clinic_id == clinic_id).first()
+        effective_billing = billing or ClinicBilling(clinic_id=clinic_id)
+        if "email" in fiscal_data:
+            effective_billing.email = fiscal_data["email"]
+        from app.services.saas_billing import resolve_billing_contact
+
+        billing_email, _ = resolve_billing_contact(db, clinic_id, effective_billing)
+        if not billing_email:
+            missing.append("correo corporativo o email del owner")
+        if missing:
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"No se puede asignar un plan de pago sin datos fiscales completos. Faltan: {', '.join(missing)}.",
+            )
+
+    audit_events: list[tuple[str, str]] = []
+
+    try:
+        if "plan_id" in changes and clinic.plan_id != payload.plan_id:
+            previous = db.query(Plan).filter(Plan.id == clinic.plan_id).first() if clinic.plan_id else None
+            clinic.plan_id = payload.plan_id
+            next_name = plan.name if plan else "Sin plan"
+            audit_events.append(("plan_assigned", f"{previous.name if previous else '—'} → {next_name}"))
+
+        if "billable_workstations" in changes and clinic.billable_workstations != payload.billable_workstations:
+            previous_workstations = clinic.billable_workstations
+            clinic.billable_workstations = payload.billable_workstations
+            audit_events.append(("workstations_updated", f"{previous_workstations} → {payload.billable_workstations}"))
+
+        if fiscal_data:
+            billing = db.query(ClinicBilling).filter(ClinicBilling.clinic_id == clinic_id).first()
+            if not billing:
+                billing = ClinicBilling(clinic_id=clinic_id)
+                db.add(billing)
+            billing_fields = {
+                "legal_name": "company_name",
+                "tax_id": "vat_name",
+                "address": "address",
+                "email": "email",
+            }
+            for field, value in fiscal_data.items():
+                setattr(clinic, field, value)
+                billing_field = billing_fields.get(field)
+                if billing_field:
+                    setattr(billing, billing_field, value)
+            audit_events.append(("fiscal_data_updated", f"Fields: {', '.join(sorted(fiscal_data))}"))
+
+        for addon_draft in payload.addons:
+            addon = db.query(ClinicAddon).filter(
+                ClinicAddon.clinic_id == clinic_id,
+                ClinicAddon.addon_code == addon_draft.code,
+            ).first()
+            if not addon:
+                addon = ClinicAddon(clinic_id=clinic_id, addon_code=addon_draft.code)
+                db.add(addon)
+                db.flush()
+            before = (addon.enabled, addon.custom_price, addon.quantity, addon.expires_at, addon.notes)
+            addon.enabled = addon_draft.enabled
+            addon.custom_price = addon_draft.custom_price
+            addon.quantity = addon_draft.quantity
+            addon.expires_at = addon_draft.expires_at
+            addon.notes = addon_draft.notes
+            if addon_draft.config is not None:
+                addon.config = json.dumps(addon_draft.config)
+            if addon.enabled and not addon.activated_at:
+                addon.activated_at = datetime.utcnow()
+            after = (addon.enabled, addon.custom_price, addon.quantity, addon.expires_at, addon.notes)
+            if before != after:
+                action = "addon_enabled" if addon.enabled else "addon_disabled"
+                audit_events.append((action, f"{addon_draft.code} · configuración actualizada"))
+
+        if payload.override is not None:
+            override = db.query(ClinicPlanOverride).filter(ClinicPlanOverride.clinic_id == clinic_id).first()
+            override_data = payload.override.model_dump()
+            custom = {key: value for key, value in override_data.items() if key != "notes" and value is not None}
+            if not custom:
+                if override:
+                    db.delete(override)
+                    audit_events.append(("deal_removed", "Condiciones estándar del plan"))
+            else:
+                if not override:
+                    override = ClinicPlanOverride(clinic_id=clinic_id)
+                    db.add(override)
+                for key, value in override_data.items():
+                    setattr(override, key, value)
+                audit_events.append(("deal_set", ", ".join(f"{key}={value}" for key, value in custom.items())))
+
+        for discount in discounts_to_remove:
+            if discount.is_active:
+                discount.is_active = False
+                audit_events.append(("discount_removed", discount.reason))
+
+        for draft in payload.discounts_to_add:
+            if draft.kind == "percent" and draft.value > 100:
+                raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="El porcentaje no puede superar 100")
+            if draft.line_type == "charge" and draft.kind != "fixed":
+                raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Un cargo extra es siempre un importe fijo")
+            db.add(ClinicDiscount(
+                clinic_id=clinic_id,
+                line_type=draft.line_type,
+                kind=draft.kind,
+                value=draft.value,
+                applies_to=draft.applies_to,
+                reason=draft.reason,
+                remaining_uses=draft.invoices,
+                valid_to=draft.valid_to,
+                created_by_email=admin.email,
+            ))
+            audit_events.append(("charge_added" if draft.line_type == "charge" else "discount_added", draft.reason))
+
+        for action, detail in audit_events:
+            db.add(PlanChangeLog(
+                clinic_id=clinic_id,
+                user_id=admin.id,
+                user_email=admin.email,
+                action=action,
+                detail=detail,
+            ))
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+
+    return {"detail": "Configuración de clínica guardada", "changes": len(audit_events)}
 
 
 @router.post("/clinics/{clinic_id}/seed-demo")
