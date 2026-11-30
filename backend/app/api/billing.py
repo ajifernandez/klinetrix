@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from app.api.auth import get_current_user
 from app.db.session import get_db
 from app.models.clinic import Clinic
+from app.models.membership import ClinicMembership
 from app.services.plan_history import log_change
 from app.models.consultation import Consultation
 from app.models.plan import (
@@ -179,6 +180,17 @@ def get_clinic_detail(
         raise HTTPException(status_code=404, detail="Clinic not found")
 
     plan = clinic.plan
+    owner = (
+        db.query(User)
+        .join(ClinicMembership, ClinicMembership.user_id == User.id)
+        .filter(
+            ClinicMembership.clinic_id == clinic.id,
+            ClinicMembership.role == "owner",
+            ClinicMembership.status == "active",
+        )
+        .order_by(ClinicMembership.created_at.asc(), ClinicMembership.id.asc())
+        .first()
+    )
     usage = get_current_month_usage(clinic.id, db)
 
     # Update active doctors count
@@ -266,6 +278,10 @@ def get_clinic_detail(
         clinic_id=clinic.id,
         name=clinic.name,
         domain=clinic.domain,
+        owner_name=owner.full_name if owner else None,
+        owner_email=owner.email if owner else None,
+        created_at=clinic.created_at,
+        updated_at=clinic.updated_at,
         status=clinic.status,
         plan_name=plan.name if plan else None,
         plan_id=plan.id if plan else None,

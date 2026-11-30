@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { api, getToken } from '@/lib/api'
+import { api, fmtDateTime, getToken } from '@/lib/api'
 import SidebarLayout from '@/components/ui/layout'
 import ClinicCommercial from '@/components/superadmin/ClinicCommercial'
 import ClinicDeal from '@/components/superadmin/ClinicDeal'
@@ -33,6 +33,10 @@ interface ClinicDetail {
     clinic_id: number
     name: string
     domain: string | null
+    owner_name: string | null
+    owner_email: string | null
+    created_at: string | null
+    updated_at: string | null
     status: string
     plan_name: string | null
     plan_id: number | null
@@ -270,6 +274,21 @@ export default function ClinicDetailPage() {
                         <div className="flex flex-wrap items-center gap-2">
                             {getStatusBadge(clinic.billing_access_mode || clinic.status)}
                             <Badge variant="info">{clinic.plan_name || 'Sin plan'}</Badge>
+                        </div>
+                    </div>
+                    <div className="mt-4 grid gap-3 border-t border-surface-200 pt-4 text-xs sm:grid-cols-3">
+                        <div>
+                            <div className="text-surface-500">Propietario</div>
+                            <div className="mt-1 font-medium text-surface-800">{clinic.owner_name || clinic.owner_email || 'Sin propietario activo'}</div>
+                            {clinic.owner_name && clinic.owner_email && <div className="mt-0.5 text-surface-500">{clinic.owner_email}</div>}
+                        </div>
+                        <div>
+                            <div className="text-surface-500">Creada</div>
+                            <div className="mt-1 font-medium text-surface-800">{clinic.created_at ? fmtDateTime(clinic.created_at) : '—'}</div>
+                        </div>
+                        <div>
+                            <div className="text-surface-500">Última modificación</div>
+                            <div className="mt-1 font-medium text-surface-800">{clinic.updated_at ? fmtDateTime(clinic.updated_at) : '—'}</div>
                         </div>
                     </div>
                     <div className="mt-5 grid grid-cols-2 gap-4 border-t border-surface-200 pt-4 sm:grid-cols-4">
