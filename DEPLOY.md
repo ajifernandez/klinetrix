@@ -29,82 +29,109 @@ git commit -m "descripción del cambio" --trailer "Co-authored-by: Junie <junie@
 git push
 ```
 
-### 2. Sincronizar repositorio en el servidor
+### 2. Preparar un checkout limpio sin tocar la fuente de Dockge
+
+Primero inspecciona el checkout que usa Dockge:
 
 ```bash
-ssh root@192.168.1.136 "cd /mnt/pool/stacks/telemed && git fetch origin && git reset --hard origin/main"
+ssh root@192.168.1.136 "git -C /mnt/pool/stacks/telemed status --short --branch"
 ```
 
-**Importante:** No usar `git pull` solo. Usar `git fetch + git reset --hard origin/main` para garantizar que el servidor esté en el mismo commit que `origin/main`. `git pull` puede no detectar cambios si el estado del repositorio está en un estado intermedio.
-
-### 3. Reconstruir contenedores
-
-**Opción A — Deploy normal (recomendado, usa cache):**
+Dockge puede reescribir y dejar modificado `compose.yaml`. **No ejecutes `git reset --hard` si el checkout tiene cambios locales.** En ese caso conserva `/mnt/pool/stacks/telemed` y crea un worktree limpio para el despliegue:
 
 ```bash
-ssh root@192.168.1.136 "cd /mnt/pool/stacks/telemed && sh scripts/compose-versioned.sh build frontend backend && sh scripts/compose-versioned.sh up -d frontend backend"
+ssh root@192.168.1.136 "git -C /mnt/pool/stacks/telemed fetch origin && git -C /mnt/pool/stacks/telemed worktree add --detach /mnt/pool/stacks/telemed-deploy-YYYYMMDD origin/main"
 ```
 
-Sin `--no-cache`, Docker reutiliza las capas que no cambiaron. Si solo modificaste código Python o TypeScript, las capas de `pip install` / `npm ci` se reutilizan y el build es mucho más rápido.
+Si ya existe un checkout de despliegue, comprueba que esté limpio antes de moverlo a `origin/main`; no sobrescribas cambios sin revisarlos. Define en tu terminal los paths que se usarán en los comandos siguientes (sustituye la fecha por el directorio real):
+
+```bash
+DEPLOY_DIR=/mnt/pool/stacks/telemed-deploy-YYYYMMDD
+ENV_FILE=/mnt/pool/stacks/telemed/.env
+```
+
+Para actualizar un worktree de despliegue existente, primero verifica que no tenga cambios; solo si está limpio, ejecuta:
+
+```bash
+ssh root@192.168.1.136 "git -C /mnt/pool/stacks/telemed fetch origin && git -C $DEPLOY_DIR status --short --branch"
+# Si el estado anterior está limpio:
+ssh root@192.168.1.136 "git -C $DEPLOY_DIR checkout --detach origin/main"
+```
+
+El `.env` privado permanece en el checkout de Dockge y no se copia al worktree ni se versiona.
+
+### 3. Validar Compose y guardar un backup
+
+Renderiza Compose sin mostrar valores de secretos:
+
+```bash
+ssh root@192.168.1.136 "cd $DEPLOY_DIR && docker compose --env-file $ENV_FILE -p telemed -f compose.yaml config --quiet"
+```
+
+Antes de una migración de esquema, guarda y verifica un backup de PostgreSQL:
+
+```bash
+ssh root@192.168.1.136 "docker exec telemed_db pg_dump -U telemed_user -Fc telemed_db > /mnt/pool/stacks/telemed/backups/pre-deploy-YYYYMMDDTHHMMSS.dump && test -s /mnt/pool/stacks/telemed/backups/pre-deploy-YYYYMMDDTHHMMSS.dump && sha256sum /mnt/pool/stacks/telemed/backups/pre-deploy-YYYYMMDDTHHMMSS.dump"
+```
+
+Usa un nombre nuevo para cada backup; nunca borres el volumen de PostgreSQL ni ejecutes `docker compose down -v` para desplegar.
+
+### 4. Construir y aplicar migraciones
+
+Construye solo los servicios que cambiaron. El build normal usa caché; añade `--no-cache` únicamente si cambiaron `pyproject.toml` o `package.json`:
+
+```bash
+ssh root@192.168.1.136 "cd $DEPLOY_DIR && sh scripts/compose-versioned.sh --env-file $ENV_FILE -p telemed -f compose.yaml build backend frontend"
+```
+
+Si la versión incluye una migración, ejecútala **antes de recrear la aplicación**, con una instancia temporal de la imagen nueva. Sustituye el nombre del contenedor de migración por uno único si ya existe:
+
+```bash
+ssh root@192.168.1.136 "cd $DEPLOY_DIR && docker compose --env-file $ENV_FILE -p telemed -f compose.yaml run --rm --no-deps --name telemed_migration backend alembic upgrade head"
+```
+
+Esto usa la base de datos existente sin iniciar dependencias adicionales ni detener el backend que está atendiendo tráfico. Si no hay migración, omite este comando.
+
+### 5. Recrear los servicios y reiniciar Nginx
+
+```bash
+ssh root@192.168.1.136 "cd $DEPLOY_DIR && sh scripts/compose-versioned.sh --env-file $ENV_FILE -p telemed -f compose.yaml up -d backend frontend && docker restart telemed_nginx"
+```
+
+Reiniciar Nginx es necesario después de recrear frontend/backend: Docker puede asignarles nuevas IPs internas mientras Nginx conserva las antiguas y devuelve `502`.
+
 El wrapper toma el tag exacto de Git si el checkout está limpio y etiquetado; de lo contrario, inyecta `dev-<commit-corto>` (y `-dirty` si hay cambios locales), el hash y la fecha UTC.
 
-**Opción B — Solo cuando cambian dependencias:**
+Para un cambio de un solo servicio, construye y recrea solo `backend` o `frontend` en los comandos anteriores. No reconstruyas DB, Jitsi ni WhatsApp salvo que el cambio los requiera.
 
-Usa `--no-cache` **únicamente** cuando hayas modificado `pyproject.toml` (backend) o `package.json` (frontend):
-
-```bash
-ssh root@192.168.1.136 "cd /mnt/pool/stacks/telemed && sh scripts/compose-versioned.sh build --no-cache frontend backend && sh scripts/compose-versioned.sh up -d frontend backend"
-```
-
-**Opción C — Deploy granular (solo el servicio cambiado):**
+Verifica la migración después del despliegue con:
 
 ```bash
-# Solo backend
-ssh root@192.168.1.136 "cd /mnt/pool/stacks/telemed && sh scripts/compose-versioned.sh build backend && sh scripts/compose-versioned.sh up -d backend"
-
-# Solo frontend
-ssh root@192.168.1.136 "cd /mnt/pool/stacks/telemed && sh scripts/compose-versioned.sh build frontend && sh scripts/compose-versioned.sh up -d frontend"
+ssh root@192.168.1.136 "cd $DEPLOY_DIR && docker compose --env-file $ENV_FILE -p telemed -f compose.yaml exec backend alembic current"
 ```
 
-### 3.5. Reiniciar nginx (obligatorio después de rebuild)
+### 6. Verificar rutas
 
 ```bash
-ssh root@192.168.1.136 "docker restart telemed_nginx"
+curl -sS -o /dev/null -w "http=%{http_code}\n" http://telemed.familia-jimenez.es/
+curl -sS -o /dev/null -w "https=%{http_code}\n" https://telemed.familia-jimenez.es/login
+curl -fsS https://telemed.familia-jimenez.es/api/health
+curl -fsS https://telemed.familia-jimenez.es/api/v1/version/
 ```
 
-**Importante:** Al recrear los contenedores frontend/backend, Docker les asigna nuevas IPs en la red interna. Nginx mantiene las IPs antiguas en caché y devuelve 502 Bad Gateway hasta que se reinicia. Este paso es obligatorio después de cualquier `docker compose up -d frontend backend`.
-
-### 4. Aplicar migraciones de base de datos (si hay cambios en modelos)
-
-```bash
-ssh root@192.168.1.136 "cd /mnt/pool/stacks/telemed && docker compose exec backend alembic upgrade head"
-```
-
-Verificar con:
-```bash
-ssh root@192.168.1.136 "cd /mnt/pool/stacks/telemed && docker compose exec backend alembic current"
-```
-
-### 5. Verificar rutas
-
-```bash
-curl -s -o /dev/null -w "%{http_code}" http://192.168.1.136:8080/login
-curl -s -o /dev/null -w "%{http_code}" http://192.168.1.136:8080/api/v1/monitoring/health
-curl -s http://192.168.1.136:8080/api/v1/version
-```
-
-Las rutas nuevas o modificadas deben responder HTTP 200. `/api/v1/version` devuelve el tag (si se construyó desde un tag) o `dev-<commit>`, junto con el commit y la fecha UTC; también se muestra en el pie de `/status`. `/api/health` permanece sin cambios para Docker y CI.
+La primera petición debe redirigir a HTTPS y las rutas HTTPS deben responder `200`. `/api/v1/version/` devuelve el tag (si se construyó desde un tag) o `dev-<commit>`, junto con el commit y la fecha UTC; también se muestra en el pie de `/status`. `/api/health` permanece sin cambios para Docker y CI.
 
 ## Reglas clave
 
-1. **Nunca modificar archivos directamente en el servidor.** Todos los cambios se hacen localmente, se commitean y se pushan.
-2. **Usar cache por defecto.** Docker reutiliza las capas sin cambios. Solo usar `--no-cache` cuando cambien `pyproject.toml` o `package.json`.
-3. **Hard refresh del navegador.** El usuario debe hacer `Ctrl+Shift+R` para cargar la nueva versión del frontend.
-4. **Migraciones Alembic después de cambios en modelos.** Si se añaden/modifican modelos SQLAlchemy, hay que crear y aplicar la migración.
-5. **Contenedor DB no se reconstruye** salvo que cambie la imagen base o la configuración de PostgreSQL.
-6. **Contenedores Jitsi no se reconstruyen** salvo que cambie la configuración de video.
-7. **Nginx no se reconstruye** salvo que cambie `nginx.conf`.
-8. **Reiniciar nginx después de rebuild.** Al recrear frontend/backend, Docker asigna nuevas IPs internas. Nginx mantiene las IPs antiguas en caché y devuelve 502 hasta que se reinicia.
+1. **Nunca editar el código directamente en el servidor.** Los cambios se hacen localmente, se commitean y se pushan. El worktree remoto solo es para checkout/build.
+2. **No descartar cambios de Dockge.** Inspecciona el checkout antes de actualizarlo; usa un worktree limpio si está modificado.
+3. **Usar caché por defecto.** Docker reutiliza las capas sin cambios. Solo usar `--no-cache` cuando cambien `pyproject.toml` o `package.json`.
+4. **Backup antes de migrar.** Verifica que el dump exista y no esté vacío; conserva PostgreSQL y sus volúmenes.
+5. **Aplicar migraciones antes de recrear la app.** Construye la imagen nueva, ejecuta `alembic upgrade head` en un contenedor temporal y luego actualiza los servicios.
+6. **Hard refresh del navegador.** El usuario debe hacer `Ctrl+Shift+R` para cargar la nueva versión del frontend.
+7. **Contenedor DB no se reconstruye** salvo que cambie la imagen base o la configuración de PostgreSQL.
+8. **Contenedores Jitsi/WhatsApp no se reconstruyen** salvo que cambie su código o configuración.
+9. **Nginx no se reconstruye** salvo que cambie `nginx.conf`; reinícialo después de recrear backend/frontend para refrescar las IPs internas.
 
 ## Optimizaciones de build
 
@@ -152,5 +179,7 @@ ssh root@192.168.1.136 "docker exec telemed_db psql -U telemed_user -d telemed_d
 ## Paths importantes
 
 - Repositorio en servidor: `/mnt/pool/stacks/telemed`
-- Docker Compose: `/mnt/pool/stacks/telemed/docker-compose.yml`
+- Fuente de Dockge y `.env` privado: `/mnt/pool/stacks/telemed`
+- Worktree limpio de despliegue: `/mnt/pool/stacks/telemed-deploy-YYYYMMDD` (`DEPLOY_DIR`)
+- Docker Compose de despliegue: `$DEPLOY_DIR/compose.yaml`
 - Logs: `docker compose logs -f <servicio>`
