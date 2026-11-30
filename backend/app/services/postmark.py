@@ -135,7 +135,7 @@ def send_invoice_email(
         return None
 
     # Resolve from_email and from_name
-    sender_email = from_email or DEFAULT_FROM_EMAIL
+    sender_email = from_email or os.getenv("PLATFORM_BILLING_EMAIL") or DEFAULT_FROM_EMAIL
     sender_name = from_name or "Clínica - Facturación"
     sender = f"{sender_name} <{sender_email}>"
 

@@ -9,7 +9,7 @@ import { useAction, useLoad } from '@/lib/hooks'
 import { can, useSession } from '@/lib/session'
 import { confirmDialog } from '@/components/ui/confirm'
 
-const FIELDS: [string, string][] = [['company_name', 'Razón social'], ['vat_name', 'CIF / NIF'], ['address', 'Dirección'], ['city', 'Ciudad'], ['zip_code', 'Código postal'], ['email', 'Email de facturación']]
+const FIELDS: [string, string, string?][] = [['company_name', 'Razón social'], ['vat_name', 'CIF / NIF'], ['address', 'Dirección'], ['city', 'Ciudad'], ['zip_code', 'Código postal'], ['email', 'Correo corporativo de facturación', 'email']]
 
 export default function SubscriptionPage() {
   const { session } = useSession()
@@ -38,7 +38,7 @@ export default function SubscriptionPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  const saveInfo = () => act.run(async () => { await api('/clinic/billing/info', { method: 'PUT', json: Object.fromEntries(FIELDS.map(([k]) => [k, form[k] || null])) }); setMsg('Datos de facturación guardados.') })
+  const saveInfo = () => act.run(async () => { await api('/clinic/billing/info', { method: 'PUT', json: Object.fromEntries(FIELDS.map(([k]) => [k, form[k] || null])) }); await info.reload(); setMsg('Datos de facturación guardados.') })
   const addCard = () => act.run(async () => { const r = await api<any>(`/clinic/billing/card/setup?return_url=${encodeURIComponent(window.location.origin + '/admin/subscription')}`, { method: 'POST' }); window.location.href = r.url })
   const demoAddCard = () => act.run(async () => { await api('/clinic/billing/card/demo-setup', { method: 'POST' }); setMsg('Tarjeta de prueba guardada (Visa 4242).'); info.reload(); sessionStorage.removeItem('session_cache') })
   const choosePlan = (p: any) => act.run(async () => {
@@ -103,8 +103,10 @@ export default function SubscriptionPage() {
             <Card>
               <h2 className="text-base font-semibold text-surface-900 mb-3">Datos de facturación</h2>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {FIELDS.map(([k, label]) => <Input key={k} label={label} disabled={!owner} value={form[k] ?? ''} onChange={(e) => setForm({ ...form, [k]: e.target.value })} />)}
+                {FIELDS.map(([k, label, type]) => <Input key={k} label={label} type={type || 'text'} disabled={!owner} value={form[k] ?? ''} onChange={(e) => setForm({ ...form, [k]: e.target.value })} />)}
               </div>
+              <p className="mt-3 text-xs text-surface-500">Las facturas y avisos de cobro de Telemed se envían a este correo corporativo. Si lo dejas vacío, se usa el email del owner de la clínica.</p>
+              {info.data?.email_source === 'owner' && <Alert variant="warning" className="mt-3">No hay un correo corporativo configurado. Las notificaciones de facturación se enviarán al owner: <strong>{info.data.effective_email}</strong>.</Alert>}
               {owner && <div className="mt-4"><Button onClick={saveInfo} disabled={act.busy}>Guardar</Button></div>}
             </Card>
           </div>

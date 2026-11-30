@@ -39,6 +39,38 @@ def get_issuer(db: Session) -> InvoiceIssuer:
     return issuer
 
 
+def resolve_billing_contact(
+    db: Session, clinic_id: int, billing: ClinicBilling | None = None
+) -> tuple[str | None, str]:
+    """Resolve where SaaS invoices and payment notices should be sent.
+
+    An explicitly configured corporate billing address wins; otherwise, use the
+    active owner membership's address.
+    """
+    billing = billing or db.query(ClinicBilling).filter(ClinicBilling.clinic_id == clinic_id).first()
+    if billing and billing.email and billing.email.strip():
+        return billing.email.strip(), "corporate"
+
+    from app.models.membership import ClinicMembership
+    from app.models.user import User
+
+    owner_email = (
+        db.query(User.email)
+        .join(ClinicMembership, ClinicMembership.user_id == User.id)
+        .filter(
+            ClinicMembership.clinic_id == clinic_id,
+            ClinicMembership.role == "owner",
+            ClinicMembership.status == "active",
+            User.is_active.is_(True),
+        )
+        .order_by(ClinicMembership.id.asc())
+        .first()
+    )
+    if owner_email and owner_email[0] and owner_email[0].strip():
+        return owner_email[0].strip(), "owner"
+    return None, "missing"
+
+
 def get_billing(db: Session, clinic_id: int) -> ClinicBilling:
     b = db.query(ClinicBilling).filter(ClinicBilling.clinic_id == clinic_id).first()
     if not b:
@@ -46,7 +78,6 @@ def get_billing(db: Session, clinic_id: int) -> ClinicBilling:
         b = ClinicBilling(
             clinic_id=clinic_id, company_name=clinic.legal_name or clinic.name if clinic else None,
             vat_name=clinic.tax_id if clinic else None, address=clinic.address if clinic else None,
-            email=clinic.email if clinic else None,
         )
         db.add(b)
         db.commit()
@@ -79,7 +110,12 @@ def register_invoice(db: Session, inv: Invoice) -> Invoice:
     inv.net_total, inv.vat_rate, inv.vat_total = net, rate, vat
     inv.total_amount = net + vat
     inv.seller_info = _party(issuer, ["company_name", "vat_name", "address", "city", "zip_code", "country", "email", "phone", "bank_details"])
-    inv.buyer_info = _party(billing, ["company_name", "vat_name", "address", "city", "zip_code", "country", "email"])
+    buyer_info = {
+        field: getattr(billing, field, None)
+        for field in ["company_name", "vat_name", "address", "city", "zip_code", "country", "email"]
+    }
+    buyer_info["email"], _ = resolve_billing_contact(db, inv.clinic_id, billing)
+    inv.buyer_info = json.dumps(buyer_info)
     inv.billing_date = datetime.utcnow()
     inv.status = "sent"
     inv.due_date = datetime.utcnow() + timedelta(days=issuer.grace_days)
@@ -94,11 +130,12 @@ def _notify(db: Session, inv: Invoice) -> None:
     from app.services.email import get_email_service
 
     billing = get_billing(db, inv.clinic_id)
-    if not billing.email:
+    to_email, _ = resolve_billing_contact(db, inv.clinic_id, billing)
+    if not to_email:
         return
     try:
         get_email_service().send_invoice_email(
-            billing.email, billing.company_name or "", {
+            to_email, billing.company_name or "", {
                 "invoice_number": inv.name, "amount": float(inv.total_amount),
                 "date": inv.billing_date.strftime("%d/%m/%Y") if inv.billing_date else "",
             })
@@ -111,12 +148,13 @@ def _dunning(db: Session, inv: Invoice, stage: str) -> None:
     from app.services.email import get_email_service
 
     billing = get_billing(db, inv.clinic_id)
-    if not billing.email:
+    to_email, _ = resolve_billing_contact(db, inv.clinic_id, billing)
+    if not to_email:
         return
     svc = get_email_service()
     try:
         if hasattr(svc, "send_dunning_email"):
-            svc.send_dunning_email(billing.email, billing.company_name or "", {
+            svc.send_dunning_email(to_email, billing.company_name or "", {
                 "invoice_number": inv.name, "amount": float(inv.total_amount), "stage": stage,
                 "attempts": inv.payment_attempts or 0, "reason": inv.gateway_status or "",
             })

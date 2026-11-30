@@ -31,6 +31,8 @@ services:
       - STRIPE_WEBHOOK_SECRET=${STRIPE_WEBHOOK_SECRET:-}
       - SENDGRID_API_KEY=${SENDGRID_API_KEY:-}
       - SENDGRID_FROM_EMAIL=${SENDGRID_FROM_EMAIL:-}
+      - PLATFORM_INFO_EMAIL=${PLATFORM_INFO_EMAIL:-info@telemed.familia-jimenez.es}
+      - PLATFORM_BILLING_EMAIL=${PLATFORM_BILLING_EMAIL:-facturacion@telemed.familia-jimenez.es}
       - FROM_NAME=${FROM_NAME:-Telemed}
       - EMAIL_PROVIDER=${EMAIL_PROVIDER:-postmark}
       - POSTMARK_SERVER_TOKEN=${POSTMARK_SERVER_TOKEN:-}
