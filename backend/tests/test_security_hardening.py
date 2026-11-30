@@ -118,7 +118,7 @@ def test_temporary_login_returns_required_dashboard_url(client: TestClient, db_s
     )
 
     assert response.status_code == 200, response.text
-    assert response.json()["dashboard_url"] == "/"
+    assert response.json()["dashboard_url"] == "/doctor"
 
 
 def test_temporary_login_failures_do_not_disclose_account_state(
@@ -128,6 +128,14 @@ def test_temporary_login_failures_do_not_disclose_account_state(
 
     monkeypatch.setattr(auth, "_login_rate_limit", lambda _ip: None)
     monkeypatch.setattr(auth, "_record_login_failure", lambda _ip: None)
+    original_verify_password = auth.verify_password
+    verification_hashes: list[str] = []
+
+    def track_password_verification(password: str, password_hash: str) -> bool:
+        verification_hashes.append(password_hash)
+        return original_verify_password(password, password_hash)
+
+    monkeypatch.setattr(auth, "verify_password", track_password_verification)
 
     now = datetime.utcnow()
     users = [
@@ -190,6 +198,7 @@ def test_temporary_login_failures_do_not_disclose_account_state(
     assert {response.json()["detail"] for response in responses} == {
         "Incorrect email or temporary password"
     }
+    assert len(verification_hashes) == len(responses)
 
 
 def test_suspended_clinic_cannot_be_bypassed_with_another_clinic_header(
@@ -255,3 +264,4 @@ def test_checkout_return_url_must_match_exact_frontend_origin(monkeypatch):
         "https://telemed.familia-jimenez.es@evil.test/payment/success"
     )
     assert not payments._is_frontend_return_url("//telemed.familia-jimenez.es/payment/success")
+    assert not payments._is_frontend_return_url("https://telemed.familia-jimenez.es:0/payment/success")
