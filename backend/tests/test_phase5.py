@@ -51,6 +51,48 @@ def test_agenda_create_conflict_and_week_query(client, world):
     assert client.patch(f"/api/v1/agenda/appointments/{second}", json={"start": start.isoformat()}, headers=H(world["owner_a"])).status_code == 200
 
 
+def test_agenda_create_rejects_payment_method_without_service_price(client, world):
+    consultations_before = world["db"].query(Consultation).count()
+    response = client.post(
+        "/api/v1/agenda/appointments",
+        headers=H(world["doc_a"]),
+        json={
+            "patient_id": world["pat_a"].id,
+            "start": next_monday_10().isoformat(),
+            "payment_method": "cash",
+        },
+    )
+
+    assert response.status_code == 422, response.text
+    assert "sin un servicio con precio" in response.json()["detail"]
+    assert world["db"].query(Consultation).count() == consultations_before
+
+
+def test_register_payment_requires_amount_when_consultation_has_no_price(client, world):
+    consultation = Consultation(
+        patient_id=world["pat_a"].id,
+        doctor_id=world["doc_a"].id,
+        clinic_id=world["a"].id,
+        specialty="General",
+        scheduled_at=datetime.utcnow() + timedelta(days=1),
+        status="confirmed",
+        price=None,
+    )
+    world["db"].add(consultation)
+    world["db"].commit()
+    world["db"].refresh(consultation)
+
+    response = client.post(
+        f"/api/v1/payments/consultations/{consultation.id}/register-payment",
+        headers=H(world["doc_a"]),
+        json={"method": "cash"},
+    )
+
+    assert response.status_code == 422, response.text
+    assert "importe positivo" in response.json()["detail"]
+    assert world["db"].query(Payment).filter(Payment.consultation_id == consultation.id).first() is None
+
+
 def test_free_slots_exclude_busy(client, world):
     start = next_monday_10()
     client.post("/api/v1/agenda/appointments", headers=H(world["owner_a"]),

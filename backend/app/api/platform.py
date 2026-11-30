@@ -22,7 +22,7 @@ from app.models.plan import Invoice, Plan
 from app.models.saas import ClinicBilling, ClinicDiscount, ClinicPlanOverride, InvoicePaymentAttempt
 from app.schemas.plan import ClinicFiscalDataIn
 from app.models.support import SupportTicket
-from app.models.user import User
+from app.models.user import Patient, User
 from app.services.billing import calculate_monthly_bill, clinic_seats
 from app.services.audit import log_access
 

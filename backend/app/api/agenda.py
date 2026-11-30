@@ -269,6 +269,13 @@ def create(p: NewAppointment, user: User = Depends(_agenda), db: Session = Depen
     _check_type(db, user, p.type)
     _check_wa(db, user, p.remind_whatsapp)
 
+    svc = clinic_scoped(db.query(ClinicService), ClinicService, user).filter(ClinicService.id == p.service_id).first() if p.service_id else None
+    if p.payment_method and (svc is None or svc.price is None or svc.price <= 0):
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="No se puede registrar un pago sin un servicio con precio. Crea la cita y registra el cobro después.",
+        )
+
     patient = None
     if p.patient_id:
         patient = clinic_scoped(db.query(Patient), Patient, user).filter(Patient.id == p.patient_id).first()
@@ -280,7 +287,6 @@ def create(p: NewAppointment, user: User = Depends(_agenda), db: Session = Depen
     if not patient:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Patient not provided")
 
-    svc = clinic_scoped(db.query(ClinicService), ClinicService, user).filter(ClinicService.id == p.service_id).first() if p.service_id else None
     minutes = p.duration or (svc.duration_minutes if svc else None) or clinic_hours(db, user.clinic_id)["slot_minutes"]
     assert_free(db, doctor.id, p.start, minutes, allow_overlap=p.overlap, clinic_id=user.clinic_id)
 

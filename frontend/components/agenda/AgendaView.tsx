@@ -300,27 +300,35 @@ function Details({ item, doctors, addons, onClose, onChanged, onReload }: { item
         )}
 
         {/* Payment method */}
-        <div className="border-t border-surface-200 pt-3">
-          <div className="font-medium text-surface-800 mb-2">Método de pago</div>
-          <div className="flex flex-wrap gap-2">
-            {PAYMENT_METHODS.map(([m, label, emoji]) => (
-              <Button
-                key={m}
-                size="sm"
-                variant={paymentMethod === m ? 'primary' : 'ghost'}
-                disabled={act.busy}
-                aria-pressed={paymentMethod === m}
-                onClick={() => setPaymentMethod(m)}
-              >{emoji} {label}</Button>
-            ))}
-          </div>
-          {paymentMethod && (
-            <div className="mt-1 text-xs text-surface-500">
-              {paymentChanged ? 'Pendiente de guardar: ' : 'Pagado con: '}
-              {PAYMENT_METHODS.find(([m]) => m === paymentMethod)?.[1] || paymentMethod}
+        {item.price != null && item.price > 0 ? (
+          <div className="border-t border-surface-200 pt-3">
+            <div className="font-medium text-surface-800 mb-2">Método de pago</div>
+            <div className="flex flex-wrap gap-2">
+              {PAYMENT_METHODS.map(([m, label, emoji]) => (
+                <Button
+                  key={m}
+                  size="sm"
+                  variant={paymentMethod === m ? 'primary' : 'ghost'}
+                  disabled={act.busy}
+                  aria-pressed={paymentMethod === m}
+                  onClick={() => setPaymentMethod(m)}
+                >{emoji} {label}</Button>
+              ))}
             </div>
-          )}
-        </div>
+            {paymentMethod && (
+              <div className="mt-1 text-xs text-surface-500">
+                {paymentChanged ? 'Pendiente de guardar: ' : 'Pagado con: '}
+                {PAYMENT_METHODS.find(([m]) => m === paymentMethod)?.[1] || paymentMethod}
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="border-t border-surface-200 pt-3 text-xs text-surface-500">
+            {paymentMethod
+              ? `Método registrado: ${PAYMENT_METHODS.find(([m]) => m === paymentMethod)?.[1] || paymentMethod}`
+              : 'Para registrar un pago, la cita debe tener un importe configurado.'}
+          </div>
+        )}
 
         {/* Invoicing */}
         {can(session, 'billing.manage') && !item.invoiced && item.price != null && (
@@ -357,7 +365,7 @@ function Details({ item, doctors, addons, onClose, onChanged, onReload }: { item
 
 function Create({ init, doctors, addons, defaultDoctor, manage, onClose, onDone }: { init: { date: string; time: string }; doctors: any[]; addons: any; defaultDoctor: string; manage: boolean; onClose: () => void; onDone: () => void }) {
   const patients = useLoad<any[]>('/admin/patients')
-  const [f, setF] = useState({ patient_id: '', name: '', email: '', phone: '', doctor_id: defaultDoctor || String(doctors[0]?.id || ''), date: init.date, time: init.time, duration: '', overlap: false, type: 'in_person', reason: '', wa: !!addons.whatsapp, payment_method: '' })
+  const [f, setF] = useState({ patient_id: '', name: '', email: '', phone: '', doctor_id: defaultDoctor || String(doctors[0]?.id || ''), date: init.date, time: init.time, duration: '', overlap: false, type: 'in_person', reason: '', wa: !!addons.whatsapp })
   const [newPatient, setNewPatient] = useState(false)
   const [spec, setSpec] = useState('')
   const specs = Array.from(new Set(doctors.map((d) => d.specialty).filter(Boolean))) as string[]
@@ -372,7 +380,6 @@ function Create({ init, doctors, addons, defaultDoctor, manage, onClose, onDone 
       doctor_id: manage ? Number(f.doctor_id) : undefined, patient_id: newPatient ? undefined : Number(f.patient_id),
       patient_name: newPatient ? f.name : undefined, patient_email: newPatient ? f.email : undefined, patient_phone: newPatient ? f.phone || undefined : undefined,
       start: startUtc, duration: f.duration ? Number(f.duration) : undefined, overlap: f.overlap, type: f.type, reason: f.reason || undefined, remind_whatsapp: addons.whatsapp && f.wa,
-      payment_method: f.payment_method || undefined,
     } })
     onDone()
   })
@@ -408,15 +415,7 @@ function Create({ init, doctors, addons, defaultDoctor, manage, onClose, onDone 
           <Select label="Tipo" value={f.type} onChange={(e) => setF({ ...f, type: e.target.value })} options={[{ value: 'in_person', label: 'Presencial' }, { value: 'phone', label: 'Teléfono' }]} />
         </div>
         <Input label="Motivo" value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} />
-        <div>
-          <label className="block text-sm font-medium text-surface-700 mb-1">Método de pago (opcional)</label>
-          <div className="flex flex-wrap gap-2">
-            {PAYMENT_METHODS.map(([m, label, emoji]) => (
-              <Button key={m} size="sm" variant={f.payment_method === m ? 'primary' : 'ghost'}
-                onClick={() => setF({ ...f, payment_method: f.payment_method === m ? '' : m })}>{emoji} {label}</Button>
-            ))}
-          </div>
-        </div>
+        <p className="text-xs text-surface-500">El cobro se registra cuando la cita tenga un importe configurado.</p>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.overlap} onChange={(e) => setF({ ...f, overlap: e.target.checked })} />Encajar aunque se solape con otra cita del médico</label>
         {addons.whatsapp && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.wa} onChange={(e) => setF({ ...f, wa: e.target.checked })} />Recordar por WhatsApp</label>}
         <div className="flex justify-end gap-2"><Button variant="secondary" onClick={onClose}>Cancelar</Button>

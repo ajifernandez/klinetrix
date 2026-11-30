@@ -485,9 +485,17 @@ def register_payment(
         if not payment.completed_at:
             payment.completed_at = datetime.utcnow()
     else:
+        amount = payload.amount
+        if amount is None:
+            if consultation.price is None or Decimal(str(consultation.price)) <= 0:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail="Se necesita un importe positivo para registrar el pago.",
+                )
+            amount = Decimal(str(consultation.price))
         payment = Payment(
             consultation_id=consultation_id,
-            amount=payload.amount if payload.amount is not None else (Decimal(str(consultation.price)) if consultation.price else Decimal("0")),
+            amount=amount,
             clinic_id=consultation.clinic_id,
             method=payload.method,
             currency="EUR",
