@@ -1,5 +1,6 @@
 """Clinic membership management and single-use staff invitations."""
 import hashlib
+import logging
 import secrets
 from datetime import datetime, timedelta
 
@@ -21,6 +22,7 @@ from app.services.audit import log_access
 from app.services.email import get_email_service
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 INVITATION_TTL_DAYS = 7
 INVITABLE_ROLES = {"specialist", "medical_admin", "administration", "reception"}
 
@@ -59,6 +61,52 @@ def _membership_payload(membership: ClinicMembership) -> dict:
         "commission_pct": float(membership.commission_pct) if membership.commission_pct is not None else None,
         "created_at": membership.created_at.isoformat() if membership.created_at else None,
     }
+
+
+def _invitation_link(token: str) -> str:
+    base_url = get_settings().PUBLIC_APP_URL.rstrip("/")
+    return f"{base_url}/invitations/accept?token={token}"
+
+
+def _send_invitation_email(
+    invitation: ClinicInvitation,
+    clinic: Clinic,
+    inviter,
+    invite_url: str,
+) -> bool:
+    try:
+        result = get_email_service().send_clinic_invitation(
+            invitation.email,
+            clinic.name,
+            inviter.full_name or inviter.email,
+            invitation.role,
+            invite_url,
+        )
+        return not (isinstance(result, dict) and result.get("success") is False)
+    except Exception as exc:
+        response = getattr(exc, "response", None)
+        provider_status = getattr(exc, "provider_status", None) or getattr(
+            response, "status_code", None
+        )
+        provider_code = getattr(exc, "provider_code", None)
+        logger.warning(
+            "Clinic invitation email delivery failed: invitation_id=%s clinic_id=%s "
+            "error_type=%s provider_status=%s provider_code=%s",
+            invitation.id,
+            invitation.clinic_id,
+            type(exc).__name__,
+            provider_status,
+            provider_code,
+        )
+        return False
+
+
+def _rotate_invitation_token(db: Session, invitation: ClinicInvitation) -> str:
+    raw_token = secrets.token_urlsafe(48)
+    invitation.token_hash = hashlib.sha256(raw_token.encode()).hexdigest()
+    invitation.expires_at = datetime.utcnow() + timedelta(days=INVITATION_TTL_DAYS)
+    db.commit()
+    return raw_token
 
 
 @router.get("/clinic/memberships")
@@ -146,20 +194,100 @@ def create_clinic_invitation(
     )
     db.add(invitation)
     db.flush()
-    invite_url = f"{get_settings().PUBLIC_APP_URL}/invitations/accept?token={raw_token}"
-    try:
-        get_email_service().send_clinic_invitation(email, clinic.name, user.full_name or user.email, role, invite_url)
-    except Exception as exc:
-        db.rollback()
-        raise HTTPException(status.HTTP_502_BAD_GATEWAY, detail="No se pudo enviar la invitación") from exc
-
     db.commit()
+    invite_url = _invitation_link(raw_token)
+    email_sent = _send_invitation_email(invitation, clinic, user, invite_url)
     log_access(
         db, "CLINIC_MEMBER_INVITED", "ClinicInvitation", invitation.id,
         user_id=user.id, user_email=user.email, clinic_id=user.clinic_id,
-        request=request, details=f"Invitación enviada a {email} con rol {role}",
+        request=request,
+        details=f"Invitación creada para {email} con rol {role}; email_sent={email_sent}",
     )
-    return {"id": invitation.id, "email": email, "role": role, "expires_at": invitation.expires_at.isoformat()}
+    return {
+        "id": invitation.id,
+        "email": email,
+        "role": role,
+        "expires_at": invitation.expires_at.isoformat(),
+        "email_sent": email_sent,
+        "invite_url": invite_url,
+    }
+
+
+@router.post("/clinic/memberships/invitations/{invitation_id}/resend")
+def resend_clinic_invitation(
+    invitation_id: int,
+    request: Request,
+    user=Depends(require_perm("staff.manage")),
+    db: Session = Depends(get_db),
+):
+    _require_clinic_manager(user)
+    invitation = db.query(ClinicInvitation).filter(
+        ClinicInvitation.id == invitation_id,
+        ClinicInvitation.clinic_id == user.clinic_id,
+        ClinicInvitation.status == "pending",
+    ).first()
+    if not invitation:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Invitación no encontrada")
+
+    token = _rotate_invitation_token(db, invitation)
+    invite_url = _invitation_link(token)
+    clinic = db.get(Clinic, user.clinic_id)
+    email_sent = _send_invitation_email(invitation, clinic, user, invite_url)
+    log_access(
+        db,
+        "CLINIC_INVITATION_RESENT",
+        "ClinicInvitation",
+        invitation.id,
+        user_id=user.id,
+        user_email=user.email,
+        clinic_id=user.clinic_id,
+        request=request,
+        details=f"Reenvío solicitado; email_sent={email_sent}",
+    )
+    return {
+        "id": invitation.id,
+        "email": invitation.email,
+        "expires_at": invitation.expires_at.isoformat(),
+        "email_sent": email_sent,
+        "invite_url": invite_url,
+    }
+
+
+@router.post("/clinic/memberships/invitations/{invitation_id}/link")
+def create_clinic_invitation_link(
+    invitation_id: int,
+    request: Request,
+    user=Depends(require_perm("staff.manage")),
+    db: Session = Depends(get_db),
+):
+    _require_clinic_manager(user)
+    invitation = db.query(ClinicInvitation).filter(
+        ClinicInvitation.id == invitation_id,
+        ClinicInvitation.clinic_id == user.clinic_id,
+        ClinicInvitation.status == "pending",
+    ).first()
+    if not invitation:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Invitación no encontrada")
+
+    token = _rotate_invitation_token(db, invitation)
+    invite_url = _invitation_link(token)
+    log_access(
+        db,
+        "CLINIC_INVITATION_LINK_GENERATED",
+        "ClinicInvitation",
+        invitation.id,
+        user_id=user.id,
+        user_email=user.email,
+        clinic_id=user.clinic_id,
+        request=request,
+        details="Se generó un enlace de invitación nuevo; el anterior quedó invalidado",
+    )
+    return {
+        "id": invitation.id,
+        "email": invitation.email,
+        "expires_at": invitation.expires_at.isoformat(),
+        "invite_url": invite_url,
+    }
 
 
 @router.delete("/clinic/memberships/invitations/{invitation_id}")

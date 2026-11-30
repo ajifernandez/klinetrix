@@ -31,17 +31,69 @@ export default function StaffPage() {
   const [form, setForm] = useState({ email: '', role: 'specialist' })
   const [temp, setTemp] = useState<{ email: string; password: string } | null>(null)
   const [fiscal, setFiscal] = useState<any>(null)
-  const [invitationSent, setInvitationSent] = useState('')
+  const [invitationNotice, setInvitationNotice] = useState<{
+    id: number
+    email: string
+    inviteUrl: string
+    emailSent: boolean | null
+    source: 'created' | 'resent' | 'link'
+    copied: boolean
+    copyFailed: boolean
+  } | null>(null)
   const act = useAction()
   const isOwner = session?.role === 'owner' || session?.is_superuser
 
   const patch = (u: any, body: any) => act.run(async () => { await api(`/clinic/staff/${u.id}`, { method: 'PATCH', json: body }); reload() })
   const create = () => act.run(async () => {
-    await api('/clinic/memberships/invitations', { method: 'POST', json: form })
-    setInvitationSent(form.email)
+    const result = await api<any>('/clinic/memberships/invitations', { method: 'POST', json: form })
+    setInvitationNotice({
+      id: result.id,
+      email: result.email,
+      inviteUrl: result.invite_url,
+      emailSent: result.email_sent,
+      source: 'created',
+      copied: false,
+      copyFailed: false,
+    })
     setCreating(false)
     setForm({ email: '', role: 'specialist' })
     reloadMemberships()
+  })
+  const resendInvitation = (invite: any) => act.run(async () => {
+    const result = await api<any>(`/clinic/memberships/invitations/${invite.id}/resend`, { method: 'POST' })
+    setInvitationNotice({
+      id: invite.id,
+      email: invite.email,
+      inviteUrl: result.invite_url,
+      emailSent: result.email_sent,
+      source: 'resent',
+      copied: false,
+      copyFailed: false,
+    })
+    reloadMemberships()
+  })
+  const copyInvitationLink = (invite: any) => act.run(async () => {
+    let notice = invitationNotice?.id === invite.id ? invitationNotice : null
+    if (!notice) {
+      const result = await api<any>(`/clinic/memberships/invitations/${invite.id}/link`, { method: 'POST' })
+      notice = {
+        id: invite.id,
+        email: invite.email,
+        inviteUrl: result.invite_url,
+        emailSent: null,
+        source: 'link',
+        copied: false,
+        copyFailed: false,
+      }
+      setInvitationNotice(notice)
+      reloadMemberships()
+    }
+    try {
+      await navigator.clipboard.writeText(notice.inviteUrl)
+      setInvitationNotice({ ...notice, copied: true, copyFailed: false })
+    } catch {
+      setInvitationNotice({ ...notice, copied: false, copyFailed: true })
+    }
   })
   const reset = async (u: any) => (await confirmDialog(`¿Generar nueva contraseña temporal para ${u.email}?`)) && act.run(async () => {
     const r = await api<any>(`/clinic/staff/${u.id}/reset-password`, { method: 'POST' })
@@ -50,9 +102,27 @@ export default function StaffPage() {
 
   return (
     <SidebarLayout title="Equipo" subtitle="Usuarios, roles y comisiones de tu clínica"
-      rightActions={can(session, 'staff.manage') && <Button size="sm" onClick={() => { setInvitationSent(''); setCreating(true) }}><IconPlus className="w-4 h-4" />Invitar usuario</Button>}>
+      rightActions={can(session, 'staff.manage') && <Button size="sm" onClick={() => { setInvitationNotice(null); setCreating(true) }}><IconPlus className="w-4 h-4" />Invitar usuario</Button>}>
       {act.error && !creating && <Alert variant="error" className="mb-4">{act.error}</Alert>}
-      {invitationSent && <Alert variant="success" className="mb-4">Invitación enviada a {invitationSent}. Caduca en 7 días.</Alert>}
+      {invitationNotice && (
+        <Alert variant={invitationNotice.emailSent === false ? 'warning' : 'success'} className="mb-4">
+          <p>
+            {invitationNotice.emailSent === false
+              ? `No se pudo enviar el correo a ${invitationNotice.email}, pero la invitación sigue activa. Copia el enlace para compartirlo por otro medio.`
+              : invitationNotice.source === 'link'
+                ? `Se generó un enlace nuevo para ${invitationNotice.email}; los enlaces anteriores ya no son válidos.`
+                : `${invitationNotice.source === 'resent' ? 'Invitación reenviada' : 'Invitación enviada'} a ${invitationNotice.email}. El enlace caduca en 7 días.`}
+          </p>
+          <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+            <Input aria-label="Enlace de invitación" readOnly value={invitationNotice.inviteUrl} className="font-mono text-xs" />
+            <Button size="sm" variant="secondary" onClick={() => copyInvitationLink({ id: invitationNotice.id, email: invitationNotice.email })}>
+              {invitationNotice.copied ? 'Copiado' : 'Copiar enlace'}
+            </Button>
+          </div>
+          {invitationNotice.copyFailed && <p role="status" className="mt-2 text-sm">No se pudo copiar automáticamente. Selecciona el enlace y cópialo manualmente.</p>}
+          <p className="mt-2 text-xs">Por seguridad, generar un enlace nuevo invalida el anterior. No compartas este enlace públicamente.</p>
+        </Alert>
+      )}
       <Card padding={false}>
         {loading ? <Spinner /> : (
           <Table head={['Usuario', 'Rol', 'Especialidad', { label: '% comisión', right: true }, 'Último acceso', { label: 'Estado', center: true }, '']}>
@@ -119,11 +189,16 @@ export default function StaffPage() {
       {(membershipData?.invitations || []).length > 0 && (
         <Card className="mt-5">
           <h2 className="text-base font-semibold text-surface-900 dark:text-surface-100 mb-3">Invitaciones pendientes</h2>
+          <p className="text-xs text-surface-500 mb-3">Reenviar o generar un enlace nuevo invalida el enlace anterior. Los enlaces caducan a los 7 días.</p>
           <div className="divide-y divide-surface-200 dark:divide-surface-700">
             {membershipData.invitations.map((invite: any) => (
               <div key={invite.id} className="py-3 flex items-center justify-between gap-3">
                 <div><div className="text-sm font-medium">{invite.email}</div><div className="text-xs text-surface-500">{ROLE_HELP[invite.role] || invite.role} · Caduca {fmtDateTime(invite.expires_at)}</div></div>
-                <Button size="sm" variant="secondary" onClick={() => act.run(async () => { await api(`/clinic/memberships/invitations/${invite.id}`, { method: 'DELETE' }); reloadMemberships() })}>Revocar</Button>
+                <div className="flex flex-wrap justify-end gap-2">
+                  <Button size="sm" variant="secondary" disabled={act.busy} onClick={() => resendInvitation(invite)}>Reenviar</Button>
+                  <Button size="sm" variant="ghost" disabled={act.busy} onClick={() => copyInvitationLink(invite)}>Copiar enlace</Button>
+                  <Button size="sm" variant="secondary" disabled={act.busy} onClick={() => act.run(async () => { await api(`/clinic/memberships/invitations/${invite.id}`, { method: 'DELETE' }); reloadMemberships() })}>Revocar</Button>
+                </div>
               </div>
             ))}
           </div>
