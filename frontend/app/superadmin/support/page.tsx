@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react';
 import { useSession } from '@/lib/session';
 import { api } from '@/lib/api';
 import SidebarLayout from '@/components/ui/layout';
-import { Card, Button, Badge, Spinner } from '@/components/ui/components';
+import { Alert, Card, Button, Badge, Spinner } from '@/components/ui/components';
 
 type Ticket = {
   id: number;
@@ -14,6 +14,21 @@ type Ticket = {
   priority: string;
   created_at: string;
   updated_at: string;
+};
+
+type TicketMessage = {
+  id: number;
+  user_id: number;
+  body: string;
+  is_internal: boolean;
+  created_at: string;
+};
+
+type TicketDetail = Ticket & {
+  clinic_id: number;
+  user_id: number;
+  body: string;
+  messages: TicketMessage[];
 };
 
 type Stats = {
@@ -56,6 +71,9 @@ export default function SuperadminSupportPage() {
   const [priorityFilter, setPriorityFilter] = useState('');
   const [loading, setLoading] = useState(true);
   const [expanded, setExpanded] = useState<number | null>(null);
+  const [ticketDetails, setTicketDetails] = useState<Record<number, TicketDetail>>({});
+  const [detailLoading, setDetailLoading] = useState<Record<number, boolean>>({});
+  const [detailErrors, setDetailErrors] = useState<Record<number, string>>({});
 
   async function load() {
     setLoading(true);
@@ -82,6 +100,31 @@ export default function SuperadminSupportPage() {
       await api(`/support/tickets/${ticketId}`, { method: 'PATCH', json: { status } });
       load();
     } catch (err) { console.error(err); }
+  }
+
+  async function loadTicketDetail(ticketId: number) {
+    setDetailLoading((current) => ({ ...current, [ticketId]: true }));
+    setDetailErrors((current) => ({ ...current, [ticketId]: '' }));
+    try {
+      const detail = await api<TicketDetail>(`/support/tickets/${ticketId}`);
+      setTicketDetails((current) => ({ ...current, [ticketId]: detail }));
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'No se pudo cargar el detalle del ticket.';
+      setDetailErrors((current) => ({ ...current, [ticketId]: message }));
+    } finally {
+      setDetailLoading((current) => ({ ...current, [ticketId]: false }));
+    }
+  }
+
+  function toggleTicket(ticketId: number) {
+    if (expanded === ticketId) {
+      setExpanded(null);
+      return;
+    }
+    setExpanded(ticketId);
+    if (!ticketDetails[ticketId] && !detailLoading[ticketId]) {
+      loadTicketDetail(ticketId);
+    }
   }
 
   if (!session) return <Spinner />;
@@ -131,23 +174,101 @@ export default function SuperadminSupportPage() {
             <div className="space-y-2">
               {tickets.map((t) => (
                 <div key={t.id} className="p-4 border border-surface-200 rounded-lg">
-                  <div className="flex items-center justify-between cursor-pointer" onClick={() => setExpanded(expanded === t.id ? null : t.id)}>
-                    <div className="flex-1">
-                      <p className="font-medium">{t.subject}</p>
+                  <button
+                    type="button"
+                    data-testid={`support-ticket-toggle-${t.id}`}
+                    aria-expanded={expanded === t.id}
+                    aria-controls={expanded === t.id ? `support-ticket-detail-${t.id}` : undefined}
+                    onClick={() => toggleTicket(t.id)}
+                    className="flex w-full items-center justify-between gap-4 text-left"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="font-medium text-surface-900 dark:text-surface-100">{t.subject}</p>
                       <p className="text-sm text-surface-500">#{t.id} · {t.category} · {new Date(t.created_at).toLocaleDateString('es-ES')}</p>
+                      {ticketDetails[t.id] && (
+                        <p className="mt-1 line-clamp-2 text-sm text-surface-600 dark:text-surface-300">
+                          {ticketDetails[t.id].body}
+                        </p>
+                      )}
                     </div>
-                    <div className="flex gap-2 ml-4">
+                    <div className="flex shrink-0 items-center gap-2">
                       <Badge className={STATUS_COLORS[t.status] || ''}>{statusLabel(t.status)}</Badge>
                       <Badge className={PRIORITY_COLORS[t.priority] || ''}>{priorityLabel(t.priority)}</Badge>
+                      <span className="text-xs font-medium text-brand-700 dark:text-brand-300">
+                        {expanded === t.id ? 'Ocultar detalle' : 'Ver detalle'}
+                      </span>
                     </div>
-                  </div>
+                  </button>
                   {expanded === t.id && (
-                    <div className="mt-3 pt-3 border-t border-surface-200 flex gap-2">
-                      <Button variant="secondary" size="sm" onClick={() => updateStatus(t.id, 'in_progress')}>En progreso</Button>
-                      <Button variant="secondary" size="sm" onClick={() => updateStatus(t.id, 'waiting_customer')}>Esperando cliente</Button>
-                      <Button variant="secondary" size="sm" onClick={() => updateStatus(t.id, 'resolved')}>Resuelto</Button>
-                      <Button variant="secondary" size="sm" onClick={() => updateStatus(t.id, 'closed')}>Cerrar</Button>
-                    </div>
+                    <section id={`support-ticket-detail-${t.id}`} aria-label={`Detalle del ticket ${t.id}`} className="mt-4 border-t border-surface-200 pt-4 dark:border-surface-700">
+                      {detailLoading[t.id] && (
+                        <p role="status" className="flex items-center gap-2 text-sm text-surface-500">
+                          <Spinner /> Cargando descripción y conversación…
+                        </p>
+                      )}
+                      {detailErrors[t.id] && (
+                        <Alert variant="error" className="mb-4">
+                          <div className="flex flex-wrap items-center justify-between gap-3">
+                            <span>{detailErrors[t.id]}</span>
+                            <Button size="sm" variant="secondary" onClick={() => loadTicketDetail(t.id)}>Reintentar</Button>
+                          </div>
+                        </Alert>
+                      )}
+                      {ticketDetails[t.id] && (
+                        <div className="space-y-4">
+                          <div className="rounded-lg bg-surface-50 p-4 dark:bg-surface-900/60">
+                            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                              <h4 className="text-sm font-semibold text-surface-900 dark:text-surface-100">Descripción</h4>
+                              <span className="text-xs text-surface-500">
+                                Clínica #{ticketDetails[t.id].clinic_id} · Usuario #{ticketDetails[t.id].user_id}
+                              </span>
+                            </div>
+                            <p className="whitespace-pre-wrap break-words text-sm text-surface-700 dark:text-surface-300">
+                              {ticketDetails[t.id].body || 'El ticket no incluye una descripción.'}
+                            </p>
+                          </div>
+                          <div>
+                            <h4 className="mb-3 text-sm font-semibold text-surface-900 dark:text-surface-100">
+                              Conversación ({ticketDetails[t.id].messages?.length || 0})
+                            </h4>
+                            {ticketDetails[t.id].messages?.length ? (
+                              <div className="space-y-3">
+                                {[...ticketDetails[t.id].messages]
+                                  .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime())
+                                  .map((message) => (
+                                    <article
+                                      key={message.id}
+                                      className={`rounded-lg border p-3 ${message.is_internal
+                                        ? 'border-warning-200 bg-warning-50/70 dark:border-warning-800 dark:bg-warning-900/20'
+                                        : 'border-surface-200 bg-white dark:border-surface-700 dark:bg-surface-800'}`}
+                                    >
+                                      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                                        <span className={`text-xs font-semibold ${message.is_internal ? 'text-warning-800 dark:text-warning-300' : 'text-surface-600 dark:text-surface-300'}`}>
+                                          {message.is_internal ? 'Nota interna' : 'Respuesta'} · Usuario #{message.user_id}
+                                        </span>
+                                        <time className="text-xs text-surface-500" dateTime={message.created_at}>
+                                          {new Date(message.created_at).toLocaleString('es-ES')}
+                                        </time>
+                                      </div>
+                                      <p className="whitespace-pre-wrap break-words text-sm text-surface-700 dark:text-surface-300">{message.body}</p>
+                                    </article>
+                                  ))}
+                              </div>
+                            ) : (
+                              <p className="rounded-lg bg-surface-50 px-4 py-3 text-sm text-surface-500 dark:bg-surface-900/60 dark:text-surface-400">
+                                Aún no hay respuestas ni notas internas.
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                      )}
+                      <div className="mt-4 flex flex-wrap gap-2 border-t border-surface-200 pt-4 dark:border-surface-700">
+                        <Button variant="secondary" size="sm" onClick={() => updateStatus(t.id, 'in_progress')}>En progreso</Button>
+                        <Button variant="secondary" size="sm" onClick={() => updateStatus(t.id, 'waiting_customer')}>Esperando cliente</Button>
+                        <Button variant="secondary" size="sm" onClick={() => updateStatus(t.id, 'resolved')}>Resuelto</Button>
+                        <Button variant="secondary" size="sm" onClick={() => updateStatus(t.id, 'closed')}>Cerrar</Button>
+                      </div>
+                    </section>
                   )}
                 </div>
               ))}
