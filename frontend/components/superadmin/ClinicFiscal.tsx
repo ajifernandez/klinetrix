@@ -1,13 +1,12 @@
 "use client"
 
 import { useState } from 'react'
-import { Alert, Badge, Button, Card, Input, Spinner } from '@/components/ui/components'
+import { Alert, Badge, Button, Card, Input } from '@/components/ui/components'
 import { IconFileText, IconCheck, IconX } from '@/components/ui/icons'
-import { api } from '@/lib/api'
-import { useAction } from '@/lib/hooks'
+import type { ClinicFiscalDraft } from './clinicConfigurationDraft'
 
 /** Check which fiscal fields are complete. */
-function fiscalStatus(clinic: ClinicFiscalData | null) {
+function fiscalStatus(clinic: ClinicFiscalDraft | null) {
   if (!clinic) return { complete: false, missing: ['razón social', 'NIF/CIF', 'dirección fiscal'] }
   const missing: string[] = []
   if (!clinic.legal_name?.trim()) missing.push('razón social')
@@ -16,65 +15,12 @@ function fiscalStatus(clinic: ClinicFiscalData | null) {
   return { complete: missing.length === 0, missing }
 }
 
-interface ClinicFiscalData {
-  legal_name: string | null
-  tax_id: string | null
-  address: string | null
-  phone: string | null
-  email: string | null
-  invoice_prefix: string | null
-}
-
-export default function ClinicFiscal({ clinicId, clinicDetail, onChange }: { clinicId: number; clinicDetail: any; onChange?: () => void }) {
+export default function ClinicFiscal({ draft, onChange }: { draft: ClinicFiscalDraft; onChange: (draft: ClinicFiscalDraft) => void }) {
   const [editing, setEditing] = useState(false)
-  const [form, setForm] = useState<ClinicFiscalData>({
-    legal_name: clinicDetail.legal_name || '',
-    tax_id: clinicDetail.tax_id || '',
-    address: clinicDetail.address || '',
-    phone: clinicDetail.phone || '',
-    email: clinicDetail.email || '',
-    invoice_prefix: clinicDetail.invoice_prefix || 'F',
-  })
-  const [saved, setSaved] = useState(false)
-  const act = useAction()
-
-  const { complete, missing } = fiscalStatus(clinicDetail)
-
-  const save = (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    act.run(async () => {
-      await api(`/billing/clinics/${clinicId}/fiscal-data`, {
-        method: 'POST',
-        json: {
-          legal_name: form.legal_name || null,
-          tax_id: form.tax_id || null,
-          address: form.address || null,
-          phone: form.phone || null,
-          email: form.email || null,
-          invoice_prefix: form.invoice_prefix || null,
-        },
-      })
-      setSaved(true)
-      setTimeout(() => setSaved(false), 3000)
-      setEditing(false)
-      onChange?.()
-    })
-  }
-
-  const cancel = () => {
-    setForm({
-      legal_name: clinicDetail.legal_name || '',
-      tax_id: clinicDetail.tax_id || '',
-      address: clinicDetail.address || '',
-      phone: clinicDetail.phone || '',
-      email: clinicDetail.email || '',
-      invoice_prefix: clinicDetail.invoice_prefix || 'F',
-    })
-    setEditing(false)
-  }
+  const { complete, missing } = fiscalStatus(draft)
 
   return (
-    <Card className="mb-6">
+    <Card className="mb-6 w-full max-w-none">
       <div className="flex flex-col gap-4 border-b border-surface-200 pb-4 dark:border-surface-700 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-start gap-3">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-700 dark:bg-brand-900/30 dark:text-brand-300">
@@ -94,11 +40,9 @@ export default function ClinicFiscal({ clinicId, clinicDetail, onChange }: { cli
           <span className="text-xs font-medium text-surface-500 dark:text-surface-400" data-testid="fiscal-completion">
             {3 - missing.length} de 3 datos obligatorios
           </span>
-          {!editing && (
-            <Button size="sm" variant="secondary" onClick={() => setEditing(true)}>
-              Editar datos fiscales
-            </Button>
-          )}
+          <Button size="sm" variant="secondary" onClick={() => setEditing(!editing)}>
+            {editing ? 'Finalizar edición' : 'Editar datos fiscales'}
+          </Button>
         </div>
       </div>
 
@@ -109,15 +53,9 @@ export default function ClinicFiscal({ clinicId, clinicDetail, onChange }: { cli
         </Alert>
       )}
 
-      {saved && (
-        <div role="status" aria-live="polite" className="mb-4">
-          <Alert variant="success">✓ Datos fiscales actualizados correctamente.</Alert>
-        </div>
-      )}
-
       {editing ? (
-        <form onSubmit={save} className="mt-5 space-y-4">
-          <div className="grid gap-4 lg:grid-cols-2">
+        <div className="mt-5 w-full space-y-4">
+          <div className="grid w-full gap-4 xl:grid-cols-3">
             <FiscalSection title="Identificación fiscal" description="Campos obligatorios para contratar un plan de pago.">
               <div className="grid gap-4 sm:grid-cols-2">
                 <Input
@@ -125,18 +63,18 @@ export default function ClinicFiscal({ clinicId, clinicDetail, onChange }: { cli
                   name="legal_name"
                   label="Razón social *"
                   required
-                  value={form.legal_name || ''}
+                  value={draft.legal_name}
                   placeholder="Ej.: Clínica San Juan S.L."
-                  onChange={(e) => setForm({ ...form, legal_name: e.target.value })}
+                  onChange={(e) => onChange({ ...draft, legal_name: e.target.value })}
                 />
                 <Input
                   id="clinic-fiscal-tax-id"
                   name="tax_id"
                   label="NIF / CIF *"
                   required
-                  value={form.tax_id || ''}
+                  value={draft.tax_id}
                   placeholder="Ej.: B12345678"
-                  onChange={(e) => setForm({ ...form, tax_id: e.target.value })}
+                  onChange={(e) => onChange({ ...draft, tax_id: e.target.value })}
                 />
                 <div className="sm:col-span-2">
                   <Input
@@ -144,9 +82,9 @@ export default function ClinicFiscal({ clinicId, clinicDetail, onChange }: { cli
                     name="address"
                     label="Dirección fiscal *"
                     required
-                    value={form.address || ''}
+                    value={draft.address}
                     placeholder="Calle, número, código postal y localidad"
-                    onChange={(e) => setForm({ ...form, address: e.target.value })}
+                    onChange={(e) => onChange({ ...draft, address: e.target.value })}
                   />
                 </div>
               </div>
@@ -159,18 +97,18 @@ export default function ClinicFiscal({ clinicId, clinicDetail, onChange }: { cli
                   name="email"
                   label="Email corporativo"
                   type="email"
-                  value={form.email || ''}
+                  value={draft.email}
                   placeholder="Ej.: facturacion@clinica.com"
-                  onChange={(e) => setForm({ ...form, email: e.target.value })}
+                  onChange={(e) => onChange({ ...draft, email: e.target.value })}
                 />
                 <Input
                   id="clinic-fiscal-phone"
                   name="phone"
                   label="Teléfono"
                   type="tel"
-                  value={form.phone || ''}
+                  value={draft.phone}
                   placeholder="Ej.: +34 912 345 678"
-                  onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                  onChange={(e) => onChange({ ...draft, phone: e.target.value })}
                 />
               </div>
             </FiscalSection>
@@ -182,42 +120,34 @@ export default function ClinicFiscal({ clinicId, clinicDetail, onChange }: { cli
                 label="Prefijo"
                 className="max-w-40"
                 maxLength={12}
-                value={form.invoice_prefix || ''}
+                value={draft.invoice_prefix}
                 placeholder="F"
-                onChange={(e) => setForm({ ...form, invoice_prefix: e.target.value })}
+                onChange={(e) => onChange({ ...draft, invoice_prefix: e.target.value })}
               />
             </FiscalSection>
           </div>
 
-          <div className="flex items-center gap-3 pt-2">
-            <Button size="sm" type="submit" disabled={act.busy}>
-              {act.busy && <Spinner />}
-              Guardar
-            </Button>
-            <Button size="sm" variant="secondary" onClick={cancel} disabled={act.busy}>
-              Cancelar
-            </Button>
-          </div>
-        </form>
+          <p className="text-sm text-surface-500 dark:text-surface-400">Los cambios quedan en borrador. Usa «Revisar y guardar» en la ficha para verlos y aplicarlos junto con las condiciones comerciales.</p>
+        </div>
       ) : (
-        <div className="mt-5 grid gap-4 lg:grid-cols-2">
+        <div className="mt-5 grid w-full gap-4 xl:grid-cols-3">
           <FiscalSection title="Identificación fiscal" description="Datos legales de la clínica.">
             <div className="grid gap-4 sm:grid-cols-2">
-              <FiscalField label="Razón social" value={clinicDetail.legal_name} required />
-              <FiscalField label="NIF / CIF" value={clinicDetail.tax_id} required />
+              <FiscalField label="Razón social" value={draft.legal_name} required />
+              <FiscalField label="NIF / CIF" value={draft.tax_id} required />
               <div className="sm:col-span-2">
-                <FiscalField label="Dirección fiscal" value={clinicDetail.address} required />
+                <FiscalField label="Dirección fiscal" value={draft.address} required />
               </div>
             </div>
           </FiscalSection>
           <FiscalSection title="Contacto de facturación" description="Canales de contacto administrativo de la clínica.">
             <div className="grid gap-4 sm:grid-cols-2">
-              <FiscalField label="Email corporativo" value={clinicDetail.email} />
-              <FiscalField label="Teléfono" value={clinicDetail.phone} />
+              <FiscalField label="Email corporativo" value={draft.email} />
+              <FiscalField label="Teléfono" value={draft.phone} />
             </div>
           </FiscalSection>
           <FiscalSection title="Numeración de facturas" description="Identificador para las facturas de la clínica.">
-            <FiscalField label="Prefijo" value={clinicDetail.invoice_prefix} />
+            <FiscalField label="Prefijo" value={draft.invoice_prefix} />
           </FiscalSection>
         </div>
       )}
