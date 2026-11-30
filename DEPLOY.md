@@ -10,6 +10,7 @@ Antes de abrir el registro en `https://telemed.familia-jimenez.es`, configura lo
 - `EMAIL_PROVIDER=postmark` y `POSTMARK_SERVER_TOKEN`. `PLATFORM_INFO_EMAIL=info@telemed.familia-jimenez.es` es el remitente de invitaciones, recuperación y comunicaciones generales; `PLATFORM_BILLING_EMAIL=facturacion@telemed.familia-jimenez.es` es el remitente de facturas y avisos de cobro. Verifica ambos remitentes en Postmark. El correo corporativo de facturación se configura en `/admin/subscription`; si no se indica, se usa el email del owner de la clínica. `SENDGRID_FROM_EMAIL` queda como compatibilidad heredada y fallback para el remitente de facturación. En producción, el backend no arranca con `DevEmailService` ni con un proveedor implícito. El plan Free/sandbox puede limitar destinatarios; valida los flujos con cuentas autorizadas.
 - `TURNSTILE_REQUIRED=1`, `TURNSTILE_SITE_KEY` y `TURNSTILE_SECRET_KEY` de la misma integración. La site key se inyecta en el build del frontend; la secret key solo llega al backend. Con alta pública habilitada, la aplicación no arranca si falta cualquiera de las dos.
 - `PAYMENTS_ENABLED=0` para simular los cobros sin contactar con Stripe. Si se habilita el gateway durante esta beta, utiliza exclusivamente una clave `sk_test_`; la configuración de producción rechaza claves live.
+- Redis se ejecuta como servicio privado del stack. `REDIS_URL=redis://redis:6379/0` conecta el backend al contenedor interno; no publiques el puerto `6379`. Los datos se conservan en el volumen Docker `redis_data`.
 - `FRONTEND_BASE_URL=https://telemed.familia-jimenez.es` y `CORS_ORIGINS=https://telemed.familia-jimenez.es`.
 
 `compose.yaml` y `docker-compose.dockge.yml` declaran valores beta seguros por defecto, pero Dockge puede conservar variables anteriores. Revisa los valores efectivos del servicio antes de recrearlo y no compartas ni imprimas tokens para comprobarlos.
@@ -102,7 +103,13 @@ Reiniciar Nginx es necesario después de recrear frontend/backend: Docker puede 
 
 El wrapper toma el tag exacto de Git si el checkout está limpio y etiquetado; de lo contrario, inyecta `dev-<commit-corto>` (y `-dirty` si hay cambios locales), el hash y la fecha UTC.
 
-Para un cambio de un solo servicio, construye y recrea solo `backend` o `frontend` en los comandos anteriores. No reconstruyas DB, Jitsi ni WhatsApp salvo que el cambio los requiera.
+Para un cambio de configuración de Redis, valida Compose, descarga la imagen y recrea solo Redis y backend; no publiques el puerto Redis ni borres volúmenes:
+
+```bash
+ssh root@192.168.1.136 "cd $DEPLOY_DIR && docker compose --env-file $ENV_FILE -p telemed -f compose.yaml pull redis && docker compose --env-file $ENV_FILE -p telemed -f compose.yaml up -d redis backend && docker restart telemed_nginx"
+```
+
+Para un cambio de un solo servicio de aplicación, construye y recrea solo `backend` o `frontend` en los comandos anteriores. No reconstruyas DB, Jitsi ni WhatsApp salvo que el cambio los requiera.
 
 Verifica la migración después del despliegue con:
 
@@ -160,6 +167,7 @@ Para desarrollo local con Docker (no aplican al deploy remoto por SSH):
 | `telemed_frontend` | `telemed-frontend` | Cualquier archivo de `frontend/` |
 | `telemed_backend` | `telemed-backend` | Cualquier archivo de `backend/` |
 | `telemed_db` | `postgres:15` | Solo si cambia la imagen base |
+| `telemed_redis` | `redis:7.4-alpine` | Cambio de configuración/imagen de Redis; estado en `redis_data` |
 | `telemed_nginx` | `nginx` | Solo si cambia `nginx.conf` |
 | `telemed_jvb` | Jitsi JVB | Solo si cambia la config de Jitsi |
 | `telemed_jicofo` | Jitsi Jicofo | Solo si cambia la config de Jitsi |
