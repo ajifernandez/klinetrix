@@ -206,6 +206,10 @@ class BillingClinicDetail(BaseModel):
     clinic_id: int
     name: str
     domain: Optional[str] = None
+    owner_name: Optional[str] = None
+    owner_email: Optional[str] = None
+    created_at: Optional[datetime] = None
+    updated_at: Optional[datetime] = None
     status: str
     plan_name: Optional[str] = None
     plan_id: Optional[int] = None

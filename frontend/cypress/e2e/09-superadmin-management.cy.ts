@@ -4,6 +4,10 @@ const clinicDetail = {
   clinic_id: 7,
   name: 'Clínica Demo E2E',
   domain: null,
+  owner_name: 'Owner E2E',
+  owner_email: 'owner@example.test',
+  created_at: '2026-11-01T10:00:00',
+  updated_at: '2026-11-28T15:00:00',
   status: 'active',
   plan_name: 'Starter',
   plan_id: 1,
@@ -61,7 +65,10 @@ const user = {
 
 const enterAsSuperadmin = (path: string) => {
   cy.intercept('GET', '**/auth/me', { body: { id: 1, email: 'support@example.test', is_superuser: true, role: 'superuser' } })
-  cy.visit(path, { onBeforeLoad: (window) => { window.localStorage.setItem('access_token', 'mock-superadmin-token') } })
+  cy.visit(path, { onBeforeLoad: (window) => {
+    window.localStorage.setItem('access_token', 'mock-superadmin-token')
+    window.localStorage.setItem('cookies_ack', '1')
+  } })
 }
 
 describe('09 · Backoffice Superadmin: equipo, usuarios y facturación', () => {
@@ -130,8 +137,15 @@ describe('09 · Backoffice Superadmin: equipo, usuarios y facturación', () => {
     cy.intercept('POST', '**/platform/users/42/password-reset', { statusCode: 202, body: { message: 'accepted' } }).as('passwordReset')
 
     enterAsSuperadmin('/superadmin/clinics/7')
+    cy.get('[data-testid="clinic-context-summary"]')
+      .should('be.visible')
+      .and('contain.text', 'Clínica Demo E2E')
+      .and('contain.text', 'owner@example.test')
+      .and('contain.text', 'Última modificación')
+      .and('contain.text', 'Puestos contratados')
     cy.contains('button[role="tab"]', 'Resumen').should('have.attr', 'aria-selected', 'true')
     cy.contains('button[role="tab"]', 'Equipo').click()
+    cy.get('[data-testid="clinic-context-summary"]').should('be.visible')
     cy.contains('Equipo registrado').should('be.visible')
     cy.contains('Propietario (protegido)').should('be.visible')
     cy.get('[data-testid="clinic-member-10"]').find('select').should('not.exist')
@@ -141,7 +155,9 @@ describe('09 · Backoffice Superadmin: equipo, usuarios y facturación', () => {
     cy.wait('@passwordReset').its('request.body.support_ticket_id').should('eq', 987)
 
     cy.contains('button[role="tab"]', 'Facturas y cobros').click()
+    cy.get('[data-testid="clinic-context-summary"]').should('be.visible')
     cy.contains('TM-E2E-2026-11').should('be.visible')
+    cy.get('main').last().scrollTo('bottom')
     cy.contains('button', '1 intento(s)').click()
     cy.contains('card_declined').should('be.visible')
     cy.contains('4242').should('be.visible')

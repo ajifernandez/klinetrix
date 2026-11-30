@@ -36,7 +36,12 @@ describe('12 · Gestión de clínicas y directorio global de usuarios', () => {
 
   it('muestra miembros e invitaciones y protege al propietario de cambios de rol', () => {
     cy.visit(`/superadmin/clinics/${clinicId}`)
+    cy.get('[data-testid="clinic-context-summary"]')
+      .should('be.visible')
+      .and('contain.text', `${e2ePrefix} Clínica E2E`)
+      .and('contain.text', 'Puestos contratados')
     cy.contains('button[role="tab"]', 'Equipo').click()
+    cy.get('[data-testid="clinic-context-summary"]').should('be.visible')
     cy.contains('Equipo registrado').should('be.visible')
     cy.get(`[data-testid="clinic-member-${specialistId}"]`).should('contain.text', specialistEmail)
     cy.get(`[data-testid="clinic-member-${ownerId}"]`).should('contain.text', 'Propietario (protegido)')
@@ -99,6 +104,7 @@ describe('12 · Gestión de clínicas y directorio global de usuarios', () => {
     cy.visit(`/superadmin/clinics/${clinicId}`)
     cy.contains('button[role="tab"]', 'Facturas y cobros').click()
     cy.wait('@invoices')
+    cy.get('[data-testid="clinic-context-summary"]').should('be.visible')
     cy.contains('TM-E2E-2026-11').should('be.visible')
     cy.contains('button', '1 intento(s)').click()
     cy.wait('@attempts')
