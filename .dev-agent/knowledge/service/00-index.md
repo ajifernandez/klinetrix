@@ -12,4 +12,6 @@ Last validated: 2026-11-30
 - `frontend-route-auth.md` — Root-level frontend route guard, explicit public routes, patient portal exception, and regression coverage.
 - `frontend-theme-and-sidebar.md` — Light theme as the first-visit default, persisted user preference, and readable sidebar section headings.
 - `superadmin-layout.md` — Shared sidebar shell requirements and regression coverage for Super Admin pages.
+- `superadmin-fiscal-data.md` — Fiscal-data groups and upgrade-required fields in the Superadmin clinic record.
+- `superadmin-support-tickets.md` — Lazy-loaded Superadmin ticket details, conversation rendering, and internal-note visibility.
 - `whatsapp-link-state.md` — WhatsApp QR pairing lifecycle: `authenticated` hides the QR, `ready` enables the session, and both connection phases remain bounded by timeouts.

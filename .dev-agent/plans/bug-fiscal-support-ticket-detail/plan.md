@@ -1,6 +1,6 @@
 # Bug: Improve Superadmin fiscal data and support ticket details
 
-**Status**: IN PROGRESS
+**Status**: DONE
 **Started**: 2026-11-30
 **Last updated**: 2026-11-30
 **Branch**: chore/telemed-fiscal-support-ticket-details
@@ -32,3 +32,4 @@ The Superadmin ticket list uses a summary response and its expansion only render
 - No related plan existed before this change.
 - Engineering standards/testing-patterns/git-workflow documents referenced by the fix-bug skill are absent; follow the repository's available `.dev-agent/knowledge/branch_and_MR_name_generation.md`.
 - A production build was not run locally because a Next.js dev server is already active against this checkout and both use the same `.next` output directory.
+- Superadmin fiscal-data and ticket-detail conventions were added to `.dev-agent/knowledge/service/` after user confirmation.
