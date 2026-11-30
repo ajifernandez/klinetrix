@@ -5,10 +5,10 @@ import re
 from datetime import datetime, timedelta
 from decimal import Decimal
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, EmailStr, Field
-from sqlalchemy import case, func
-from sqlalchemy.orm import Session
+from sqlalchemy import case, func, or_
+from sqlalchemy.orm import Session, joinedload
 
 from app.api.auth import generate_temporary_password
 from app.api.billing import _require_superadmin
@@ -16,11 +16,14 @@ from app.core.security import get_password_hash
 from app.db.session import get_db
 from app.models.addon import Addon, ClinicAddon, PlanChangeLog
 from app.services.plan_history import log_change
-from app.models.clinic import Clinic
+from app.models.clinic import Clinic, ClinicWorkstationSession
+from app.models.membership import ClinicInvitation, ClinicMembership
 from app.models.plan import Invoice, Plan
 from app.models.saas import ClinicBilling, ClinicDiscount, ClinicPlanOverride, InvoicePaymentAttempt
+from app.models.support import SupportTicket
 from app.models.user import User
 from app.services.billing import calculate_monthly_bill, clinic_seats
+from app.services.audit import log_access
 
 router = APIRouter()
 
@@ -109,6 +112,303 @@ def _clinic_or_404(db: Session, clinic_id: int) -> Clinic:
     if not c:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Clinic not found")
     return c
+
+
+# ─── Global user directory and clinic staff support ─────────────────────────
+
+PLATFORM_MANAGED_ROLES = {"specialist", "medical_admin", "admin", "administration", "reception"}
+
+
+class PlatformMembershipUpdate(BaseModel):
+    role: str | None = None
+    status: str | None = None
+
+
+class PlatformPasswordResetRequest(BaseModel):
+    support_ticket_id: int = Field(gt=0)
+
+
+def _platform_user_out(user: User, memberships: list[ClinicMembership]) -> dict:
+    return {
+        "id": user.id,
+        "email": user.email,
+        "full_name": user.full_name,
+        "is_active": bool(user.is_active),
+        "is_superuser": bool(user.is_superuser),
+        "is_first_login": bool(user.is_first_login),
+        "created_at": user.created_at,
+        "last_login": user.last_login,
+        "memberships": [
+            {
+                "membership_id": membership.id,
+                "clinic_id": membership.clinic_id,
+                "clinic_name": membership.clinic.name,
+                "clinic_status": membership.clinic.status,
+                "role": membership.role,
+                "status": membership.status,
+                "is_medical_professional": bool(membership.is_medical_professional),
+            }
+            for membership in memberships
+        ],
+    }
+
+
+@router.get("/users")
+def list_platform_users(
+    q: str | None = None,
+    clinic_id: int | None = None,
+    role: str | None = None,
+    account_status: str = "all",
+    limit: int = 50,
+    offset: int = 0,
+    db: Session = Depends(get_db),
+    _: User = Depends(_require_superadmin),
+):
+    """Search global accounts and return their clinic memberships, without credential fields."""
+    if limit < 1 or limit > 200 or offset < 0:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Invalid pagination parameters")
+    if q and len(q) > 100:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Search query is too long")
+    if account_status not in {"all", "active", "disabled"}:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Invalid account status")
+    if role and role != "all" and role not in PLATFORM_MANAGED_ROLES | {"owner", "superuser"}:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Invalid role")
+
+    query = (
+        db.query(User)
+        .outerjoin(ClinicMembership, ClinicMembership.user_id == User.id)
+        .outerjoin(Clinic, Clinic.id == ClinicMembership.clinic_id)
+    )
+    if q and q.strip():
+        term = f"%{q.strip().lower()}%"
+        query = query.filter(
+            or_(
+                func.lower(User.email).like(term),
+                func.lower(func.coalesce(User.full_name, "")).like(term),
+                func.lower(func.coalesce(Clinic.name, "")).like(term),
+            )
+        )
+    if clinic_id is not None:
+        query = query.filter(ClinicMembership.clinic_id == clinic_id)
+    if role and role != "all":
+        query = query.filter(ClinicMembership.role == role) if role != "superuser" else query.filter(User.is_superuser.is_(True))
+    if account_status == "active":
+        query = query.filter(User.is_active.is_(True))
+    elif account_status == "disabled":
+        query = query.filter(User.is_active.is_(False))
+
+    total = query.with_entities(User.id).distinct().count()
+    user_ids = [
+        row[0]
+        for row in query.with_entities(User.id, User.created_at)
+        .distinct()
+        .order_by(User.created_at.desc(), User.id.desc())
+        .offset(offset)
+        .limit(limit)
+        .all()
+    ]
+    users = db.query(User).filter(User.id.in_(user_ids)).all() if user_ids else []
+    users_by_id = {user.id: user for user in users}
+    memberships = (
+        db.query(ClinicMembership)
+        .options(joinedload(ClinicMembership.clinic))
+        .join(Clinic, Clinic.id == ClinicMembership.clinic_id)
+        .filter(ClinicMembership.user_id.in_(user_ids))
+        .order_by(Clinic.name, ClinicMembership.id)
+        .all()
+        if user_ids else []
+    )
+    memberships_by_user: dict[int, list[ClinicMembership]] = {}
+    for membership in memberships:
+        memberships_by_user.setdefault(membership.user_id, []).append(membership)
+
+    return {
+        "items": [
+            _platform_user_out(users_by_id[user_id], memberships_by_user.get(user_id, []))
+            for user_id in user_ids
+            if user_id in users_by_id
+        ],
+        "total": total,
+        "limit": limit,
+        "offset": offset,
+    }
+
+
+@router.get("/users/{user_id}")
+def get_platform_user(
+    user_id: int,
+    db: Session = Depends(get_db),
+    _: User = Depends(_require_superadmin),
+):
+    user = db.query(User).filter(User.id == user_id).first()
+    if not user:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="User not found")
+    memberships = (
+        db.query(ClinicMembership)
+        .join(Clinic, Clinic.id == ClinicMembership.clinic_id)
+        .filter(ClinicMembership.user_id == user_id)
+        .order_by(Clinic.name, ClinicMembership.id)
+        .all()
+    )
+    return _platform_user_out(user, memberships)
+
+
+@router.get("/clinics/{clinic_id}/members")
+def list_platform_clinic_members(
+    clinic_id: int,
+    db: Session = Depends(get_db),
+    _: User = Depends(_require_superadmin),
+):
+    _clinic_or_404(db, clinic_id)
+    memberships = (
+        db.query(ClinicMembership)
+        .options(joinedload(ClinicMembership.clinic), joinedload(ClinicMembership.user))
+        .join(User, User.id == ClinicMembership.user_id)
+        .filter(ClinicMembership.clinic_id == clinic_id)
+        .order_by(ClinicMembership.role, User.full_name, User.email)
+        .all()
+    )
+    now = datetime.utcnow()
+    invitations = db.query(ClinicInvitation).filter(ClinicInvitation.clinic_id == clinic_id).order_by(
+        ClinicInvitation.created_at.desc()
+    ).all()
+    return {
+        "members": [
+            {
+                **_platform_user_out(membership.user, [membership]),
+                "membership_id": membership.id,
+                "membership_role": membership.role,
+                "membership_status": membership.status,
+                "is_medical_professional": bool(membership.is_medical_professional),
+            }
+            for membership in memberships
+        ],
+        "invitations": [
+            {
+                "id": invitation.id,
+                "email": invitation.email,
+                "role": invitation.role,
+                "status": "expired" if invitation.status == "pending" and invitation.expires_at <= now else invitation.status,
+                "created_at": invitation.created_at,
+                "expires_at": invitation.expires_at,
+            }
+            for invitation in invitations
+        ],
+    }
+
+
+@router.patch("/clinics/{clinic_id}/members/{membership_id}")
+def update_platform_clinic_member(
+    clinic_id: int,
+    membership_id: int,
+    payload: PlatformMembershipUpdate,
+    request: Request,
+    db: Session = Depends(get_db),
+    admin: User = Depends(_require_superadmin),
+):
+    _clinic_or_404(db, clinic_id)
+    membership = db.query(ClinicMembership).filter(
+        ClinicMembership.id == membership_id,
+        ClinicMembership.clinic_id == clinic_id,
+    ).first()
+    if not membership:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Membership not found")
+    if membership.role == "owner" or membership.user.is_superuser:
+        raise HTTPException(status.HTTP_409_CONFLICT, detail="Owner and platform accounts cannot be changed here")
+
+    changes = payload.model_dump(exclude_unset=True)
+    if not changes:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, detail="At least one change is required")
+    if "role" in changes:
+        if changes["role"] not in PLATFORM_MANAGED_ROLES:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Role is not allowed")
+        membership.role = changes["role"]
+        membership.is_medical_professional = changes["role"] in {"specialist", "medical_admin", "admin"}
+    if "status" in changes:
+        if changes["status"] not in {"active", "inactive"}:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Status is not allowed")
+        membership.status = changes["status"]
+    if "role" in changes or ("status" in changes and membership.status != "active"):
+        db.query(ClinicWorkstationSession).filter(
+            ClinicWorkstationSession.clinic_id == clinic_id,
+            ClinicWorkstationSession.user_id == membership.user_id,
+        ).delete(synchronize_session=False)
+    membership.updated_at = datetime.utcnow()
+    db.commit()
+    log_access(
+        db,
+        "SUPERADMIN_CLINIC_MEMBERSHIP_UPDATED",
+        "ClinicMembership",
+        membership.id,
+        user_id=admin.id,
+        user_email=admin.email,
+        clinic_id=clinic_id,
+        request=request,
+        details=f"Cambios de acceso/rol: {changes}",
+    )
+    db.refresh(membership)
+    return {
+        "membership_id": membership.id,
+        "user_id": membership.user_id,
+        "clinic_id": membership.clinic_id,
+        "role": membership.role,
+        "status": membership.status,
+        "is_medical_professional": bool(membership.is_medical_professional),
+    }
+
+
+@router.post("/users/{user_id}/password-reset", status_code=status.HTTP_202_ACCEPTED)
+def request_platform_user_password_reset(
+    user_id: int,
+    payload: PlatformPasswordResetRequest,
+    request: Request,
+    background: BackgroundTasks,
+    db: Session = Depends(get_db),
+    admin: User = Depends(_require_superadmin),
+):
+    user = db.query(User).filter(User.id == user_id).first()
+    if not user:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="User not found")
+    if user.is_superuser:
+        raise HTTPException(status.HTTP_409_CONFLICT, detail="Platform accounts use the standard password recovery flow")
+    if not user.is_active:
+        raise HTTPException(status.HTTP_409_CONFLICT, detail="Cannot send a reset link to a disabled account")
+    ticket = db.query(SupportTicket).filter(
+        SupportTicket.id == payload.support_ticket_id,
+        SupportTicket.status.in_(["open", "in_progress", "waiting_customer"]),
+    ).first()
+    if not ticket:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Open support ticket not found")
+    if not db.query(ClinicMembership.id).filter(
+        ClinicMembership.user_id == user.id,
+        ClinicMembership.clinic_id == ticket.clinic_id,
+        ClinicMembership.status == "active",
+    ).first():
+        raise HTTPException(status.HTTP_409_CONFLICT, detail="The ticket is not associated with a clinic membership of this user")
+
+    from app.api.auth import RESET_TOKEN_EXPIRE_HOURS, _send_reset_email, generate_reset_token, hash_reset_token
+
+    raw_token = generate_reset_token()
+    user.password_reset_token = hash_reset_token(raw_token)
+    user.password_reset_expires = datetime.utcnow() + timedelta(hours=RESET_TOKEN_EXPIRE_HOURS)
+    user.updated_at = datetime.utcnow()
+    db.query(ClinicWorkstationSession).filter(ClinicWorkstationSession.user_id == user.id).delete(
+        synchronize_session=False
+    )
+    db.commit()
+    log_access(
+        db,
+        "SUPERADMIN_PASSWORD_RESET_REQUESTED",
+        "User",
+        user.id,
+        user_id=admin.id,
+        user_email=admin.email,
+        request=request,
+        clinic_id=ticket.clinic_id,
+        details=f"Restablecimiento solicitado desde ticket de soporte #{ticket.id}",
+    )
+    background.add_task(_send_reset_email, user.id, user.email, user.full_name, raw_token)
+    return {"message": "Se ha solicitado el envío de un enlace de restablecimiento al usuario."}
 
 
 @router.get("/clinics/{clinic_id}/addons")
