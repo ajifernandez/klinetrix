@@ -30,3 +30,8 @@
 
 - In the agenda appointment detail, selecting a payment method is a pending form change; do not register the payment until the user clicks `Guardar cambios`.
 - The selected method should remain visibly selected, enable the save button, and be included in the dirty-state comparison. E2E coverage should assert no payment request occurs before saving and exactly one request follows a successful save.
+
+## Superadmin clinic emulation
+
+- Stub `/auth/me` and clinic data in Cypress, then assert clinic-emulation requests include the stable `X-Workstation-ID` header.
+- Exercise a structured `400` response with a `{code, message}` detail and verify the message is shown as text while the page remains mounted; never rely on rendering the detail object directly.
