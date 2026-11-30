@@ -1,6 +1,6 @@
 # Bug: Clinic emulation fails on workstation reservation
 
-**Status**: PR OPEN (CI pending)
+**Status**: PR OPEN (CI passed)
 **Started**: 2026-11-30
 **Last updated**: 2026-11-30
 **Branch**: chore/telemed-impersonation-session-errors
@@ -31,5 +31,5 @@ Both clinic-emulation screens use raw `fetch` without the required `X-Workstatio
 ## Notes / Dead Ends
 - No server, database, or clinic data will be touched; Cypress will intercept API calls and use synthetic fixtures.
 - Against the unmodified handlers, both regressions failed: the request lacked the workstation ID and React threw for the structured detail object.
-- PR #55: https://github.com/ajifernandez/telemed/pull/55 (open, mergeable; pytest, Cypress, and typecheck checks pending at handoff).
+- PR #55: https://github.com/ajifernandez/telemed/pull/55 (open, mergeable; latest CI passed pytest, Cypress, typecheck, and Gitleaks).
 - Engineering knowledge files referenced by the fix-bug workflow are absent in this checkout; service security guidance and branch/PR rules are present and were reviewed.
