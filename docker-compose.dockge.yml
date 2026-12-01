@@ -164,6 +164,8 @@ services:
     environment:
       - ENABLE_AUTH=0
       - ENABLE_GUESTS=1
+      - ENABLE_COLIBRI_WEBSOCKET=1
+      - COLIBRI_WEBSOCKET_PORT=9090
       - ENABLE_LETSENCRYPT=0
       - ENABLE_HTTP_REDIRECT=0
       - ENABLE_HSTS=0
@@ -233,6 +235,9 @@ services:
     environment:
       - JVB_AUTH_USER=jvb
       - JVB_AUTH_PASSWORD=${JVB_AUTH_PASSWORD}
+      - ENABLE_COLIBRI_WEBSOCKET=1
+      - JVB_WS_DOMAIN=${JITSI_DOMAIN:-meet.familia-jimenez.es}
+      - JVB_WS_SERVER_ID=jvb
       - JICOFO_AUTH_USER=focus
       - XMPP_SERVER=prosody
       - JVB_STUN_SERVERS=meet-jit-si-turnrelay.jitsi.net:443
