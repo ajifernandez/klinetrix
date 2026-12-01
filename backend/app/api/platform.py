@@ -14,7 +14,7 @@ from app.api.auth import generate_temporary_password
 from app.api.billing import _require_superadmin
 from app.core.security import get_password_hash
 from app.db.session import get_db
-from app.models.addon import Addon, ClinicAddon, PlanChangeLog
+from app.models.addon import Addon, ClinicAddon, PlanChangeLog, RETIRED_ADDON_CODES
 from app.services.plan_history import log_change
 from app.models.clinic import Clinic, ClinicWorkstationSession
 from app.models.membership import ClinicInvitation, ClinicMembership
@@ -76,6 +76,8 @@ def list_addons(db: Session = Depends(get_db), _: User = Depends(_require_supera
 
 @router.post("/addons", status_code=201)
 def create_addon(payload: AddonIn, db: Session = Depends(get_db), _: User = Depends(_require_superadmin)):
+    if payload.code in RETIRED_ADDON_CODES:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="This add-on is no longer offered")
     if db.query(Addon).filter(Addon.code == payload.code).first():
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Addon code already exists")
     a = Addon(**payload.model_dump())
@@ -90,7 +92,10 @@ def update_addon(code: str, payload: AddonUpdate, db: Session = Depends(get_db),
     a = db.query(Addon).filter(Addon.code == code).first()
     if not a:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Addon not found")
-    for k, v in payload.model_dump(exclude_unset=True).items():
+    changes = payload.model_dump(exclude_unset=True)
+    if code in RETIRED_ADDON_CODES and (changes.get("is_active") is True or changes.get("released") is True):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="This add-on is permanently retired")
+    for k, v in changes.items():
         setattr(a, k, v)
     db.commit()
     db.refresh(a)
@@ -439,8 +444,13 @@ def set_clinic_addon(
 ):
     admin = _
     _clinic_or_404(db, clinic_id)
-    if not db.query(Addon).filter(Addon.code == code).first():
+    addon = db.query(Addon).filter(Addon.code == code).first()
+    if not addon:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Addon not found")
+    if payload.enabled and (
+        code in RETIRED_ADDON_CODES or not addon.is_active or addon.released is False
+    ):
+        raise HTTPException(status.HTTP_409_CONFLICT, detail="Este add-on no está disponible para activación")
     r = db.query(ClinicAddon).filter(ClinicAddon.clinic_id == clinic_id, ClinicAddon.addon_code == code).first()
     if not r:
         r = ClinicAddon(clinic_id=clinic_id, addon_code=code)
@@ -867,13 +877,27 @@ def update_clinic_configuration(
     addon_codes = [item.code for item in payload.addons]
     if len(addon_codes) != len(set(addon_codes)):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, detail="No se puede incluir el mismo add-on más de una vez")
+    addons_by_code = {}
     if addon_codes:
-        known_addons = {
-            code for (code,) in db.query(Addon.code).filter(Addon.code.in_(addon_codes)).all()
+        addons_by_code = {
+            addon.code: addon for addon in db.query(Addon).filter(Addon.code.in_(addon_codes)).all()
         }
-        unknown_addons = set(addon_codes) - known_addons
+        unknown_addons = set(addon_codes) - set(addons_by_code)
         if unknown_addons:
             raise HTTPException(status.HTTP_404_NOT_FOUND, detail=f"Add-ons no encontrados: {', '.join(sorted(unknown_addons))}")
+        unavailable = [
+            item.code for item in payload.addons
+            if item.enabled and (
+                item.code in RETIRED_ADDON_CODES
+                or not addons_by_code[item.code].is_active
+                or addons_by_code[item.code].released is False
+            )
+        ]
+        if unavailable:
+            raise HTTPException(
+                status.HTTP_409_CONFLICT,
+                detail=f"No se pueden activar add-ons retirados o no publicados: {', '.join(sorted(unavailable))}",
+            )
 
     discount_ids = set(payload.remove_discount_ids)
     if discount_ids:

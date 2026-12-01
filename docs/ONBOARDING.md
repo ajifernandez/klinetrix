@@ -6,13 +6,13 @@ Bienvenido a Telemed. Esta guía te llevará paso a paso desde el registro hasta
 
 ## Paso 1: Registro y activación
 
-1. Ve a [telemed.es/signup](/signup) y rellena el formulario.
-2. Recibirás un email de confirmación. Haz clic en el enlace para activar tu cuenta.
-3. Inicia sesión con tu email y contraseña temporal. Se te pedirá cambiarla.
+1. Ve a la página de registro de Telemed y rellena el formulario.
+2. Completa la verificación de correo si se solicita.
+3. Inicia sesión con el email y contraseña que configuraste al registrarte.
 
 **Tu clínica viene con:**
 - 14 días de prueba gratuita con el plan Professional
-- Datos de ejemplo para explorar la plataforma
+- Datos sintéticos solo si el entorno de demo los tiene habilitados
 - 3 puestos simultáneos incluidos
 - Hasta 6 profesionales con cuenta nominativa incluidos
 - El propietario y 2 usuarios administrativos incluidos
@@ -42,7 +42,7 @@ Ve a **Clínica → Equipo** y haz clic en "Invitar usuario":
    - **Owner** — acceso total (solo uno por clínica)
 3. El invitado recibirá un email con un enlace para crear su cuenta.
 
-**Nota:** Cada profesional clínico debe tener una cuenta individual; no compartas credenciales. Professional incluye 6 profesionales y 3 puestos simultáneos. Los puestos contratados se configuran con soporte y **se limitan técnicamente por concurrencia**: si todos están en uso, el siguiente inicio de sesión recibe «Todos los puestos están en uso» hasta que se cierre una sesión o caduque por inactividad. Excedentes en Professional: 6€/mes por profesional, 14€/mes por puesto y 5€/mes por administrativo.
+**Nota:** Cada profesional clínico debe tener una cuenta individual; no compartas credenciales. Professional incluye 6 profesionales y 3 puestos simultáneos. Los puestos contratados se limitan técnicamente por sesiones de navegador activas; si todos están en uso, el siguiente inicio de sesión recibe «Todos los puestos están en uso» hasta que se cierre una sesión o caduque por inactividad. Excedentes en Professional: 6€/mes por profesional, 14€/mes por puesto y 5€/mes por administrativo.
 
 ---
 
@@ -69,7 +69,7 @@ Si ya tienes pacientes en otro sistema, puedes importarlos desde CSV:
    - `email_paciente` — debe coincidir con un paciente importado
    - `doctor` — email o nombre del médico de la clínica
    - `fecha` — formato YYYY-MM-DD o YYYY-MM-DD HH:MM
-   - `tipo` — presencial o video
+   - `tipo` — presencial; el valor `video` solo conserva el tipo de una consulta histórica y no habilita una llamada
    - `motivo` y `observaciones` — opcionales
 4. Sube el archivo CSV
 
@@ -104,10 +104,10 @@ Para continuar después de los 14 días de prueba:
 
 1. Ve a **Agenda**
 2. Haz clic en "Nueva cita"
-3. Selecciona paciente, médico, fecha, hora y tipo (presencial o video)
+3. Selecciona paciente, médico, fecha, hora y tipo presencial
 4. Guarda la cita
 
-El paciente recibirá un email de confirmación con los detalles y, si es videoconsulta, el enlace a la sala.
+El paciente recibirá un email de confirmación con los detalles de la cita.
 
 ---
 
@@ -116,8 +116,8 @@ El paciente recibirá un email de confirmación con los detalles y, si es videoc
 | Función | Dónde | Descripción |
 |---------|-------|-------------|
 | **Historia clínica** | Pacientes → [nombre] → Historia | Registra notas, diagnósticos, alergias |
-| **Recetas electrónicas** | Pacientes → [nombre] → Recetas | Genera recetas con tu firma |
-| **Videoconsultas** | Agenda → [cita] → Iniciar video | Sala Jitsi integrada |
+| **Recetas/documentos** | Pacientes → [nombre] → Recetas | Genera documentos de receta disponibles; no es una integración homologada con un servicio oficial |
+| **Videoconsultas** | — | No disponible en esta beta hasta validar llamadas desde redes externas |
 | **Portal del paciente** | Pacientes → [nombre] → Portal | Enlace temporal para que el paciente vea sus datos |
 | **Facturación** | Pacientes → [nombre] → Facturar | Genera factura y envíala por email |
 | **Documentos** | Pacientes → [nombre] → Documentos | Informes clínicos, certificados, bajas |
@@ -131,13 +131,15 @@ Telemed ofrece funciones extra que puedes activar contactando a soporte o desde 
 
 - **WhatsApp** — recordatorios de citas por WhatsApp
 - **Portal del paciente** — acceso web para que los pacientes vean sus datos
-- **Laboratorios** — integración con resultados de análisis
-- **Imágenes médicas** — almacenamiento de radiografías y resonancias
-- **Calendario iCal** — sincronización con Google Calendar, Outlook, etc.
-- **Export FHIR** — exportación de datos en formato FHIR R4
-- **Firma biométrica** — firma digital de documentos clínicos
+- **Resultados de laboratorio** — carga manual y recepción por API con clave de clínica; no hay conectores preconfigurados
+- **Adjuntos de imagen clínica** — PNG/JPG/WebP de hasta 4 MB; no es PACS ni visor DICOM
+- **Calendario iCal privado** — feed de agenda unidireccional y revocable; no importa cambios desde Google Calendar/Outlook
+- **Exportación FHIR R4** — exportación unidireccional; no se garantiza compatibilidad con un receptor concreto
+- **Videoconsulta** — no disponible comercialmente mientras se completan pruebas externas
 
-**Nota:** Durante los 14 días de trial, todos los add-ons están disponibles gratis para que los pruebes.
+No ofrecemos pasarela de conexión directa con aseguradoras ni hardware/tabletas de firma. La facturación a pacientes es funcionalidad base, no un add-on. La firma electrónica continúa en desarrollo y no se ofrece como firma con validez legal.
+
+**Nota:** Durante el trial de 14 días solo están disponibles sin coste los add-ons publicados; no se cobran excesos de consumo. Al finalizar, cada complemento requiere contratación para seguir activo. Consulta el [catálogo comercial](./ADDONS_CATALOG.md).
 
 ---
 

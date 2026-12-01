@@ -2,16 +2,43 @@
 
 import Link from 'next/link'
 import { useState, useEffect } from 'react'
+import { getApiBase } from '@/lib/api'
+
+type PublicAddon = {
+  code: string
+  name: string
+  description: string | null
+  monthly_price: number
+  pricing_model: string
+  included_units: number
+  unit_price: number
+  unit_label: string | null
+}
 
 export default function Home() {
   const [openFaq, setOpenFaq] = useState<number | null>(null)
   const [showCookies, setShowCookies] = useState(false)
   const [quoteDoctors, setQuoteDoctors] = useState(3)
   const [quoteWorkstations, setQuoteWorkstations] = useState(2)
+  const [addonCatalog, setAddonCatalog] = useState<PublicAddon[] | null>(null)
+  const [catalogLoading, setCatalogLoading] = useState(true)
 
   useEffect(() => {
     const accepted = localStorage.getItem('cookies-accepted')
     if (!accepted) setShowCookies(true)
+  }, [])
+
+  useEffect(() => {
+    let active = true
+    fetch(`${getApiBase()}/addons/catalog`)
+      .then((response) => {
+        if (!response.ok) throw new Error('No se pudo cargar el catálogo')
+        return response.json()
+      })
+      .then((items: PublicAddon[]) => { if (active) setAddonCatalog(items) })
+      .catch(() => { if (active) setAddonCatalog([]) })
+      .finally(() => { if (active) setCatalogLoading(false) })
+    return () => { active = false }
   }, [])
 
   const acceptCookies = () => {
@@ -42,16 +69,16 @@ export default function Home() {
       ),
     },
     {
-      title: 'Videoconsulta integrada',
-      desc: 'Salas seguras con un clic. Actívala solo si la necesitas; es un add-on opcional con minutos incluidos.',
+      title: 'Videoconsulta en validación',
+      desc: 'La videoconsulta no está disponible para contratación en esta beta mientras completamos las pruebas de audio y vídeo desde redes externas.',
       color: 'warning',
       icon: (
         <><path d="M23 7l-7 5 7 5V7z" /><rect x="1" y="5" width="15" height="14" rx="2" /></>
       ),
     },
     {
-      title: 'Facturación automática',
-      desc: 'Registra cobros y facturas de pacientes, seguros y copagos desde la plataforma.',
+      title: 'Facturación clínica',
+      desc: 'Gestiona facturas de pacientes y copagos y registra los cobros. No ofrecemos una pasarela ni conexión automática con aseguradoras.',
       color: 'brand',
       icon: (
         <><line x1="12" y1="1" x2="12" y2="23" /><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" /></>
@@ -86,7 +113,7 @@ export default function Home() {
       admins: 2,
       consultations: '∞',
       storage: '10 GB',
-      video: 'Opcional',
+      video: 'No disponible en beta',
       portal: 'Opcional',
       reminders: 'Email',
       billing: 'Esencial',
@@ -105,7 +132,7 @@ export default function Home() {
       admins: 2,
       consultations: '∞',
       storage: '50 GB',
-      video: 'Opcional',
+      video: 'No disponible en beta',
       portal: 'Opcional',
       reminders: 'Email',
       billing: 'Esencial',
@@ -124,7 +151,7 @@ export default function Home() {
       admins: 2,
       consultations: '∞',
       storage: '200 GB',
-      video: 'Opcional',
+      video: 'No disponible en beta',
       portal: 'Opcional',
       reminders: 'Email',
       billing: 'Esencial',
@@ -175,7 +202,7 @@ export default function Home() {
     },
     {
       q: '¿Puedo migrar mis datos desde otro software?',
-      a: 'La importación disponible cubre pacientes y consultas CSV. Revisamos el formato y el alcance antes de acordar una migración.',
+      a: 'La importación disponible cubre pacientes y consultas CSV. Podemos revisar el formato y el volumen antes de cotizar una puesta en marcha asistida; no es una migración universal de historias clínicas.',
     },
     {
       q: '¿Mis datos están seguros?',
@@ -183,7 +210,7 @@ export default function Home() {
     },
     {
       q: '¿Qué pasa con la videoconsulta? ¿Necesito instalar algo?',
-      a: 'No. Las salas de video se generan automáticamente con un clic. Tus pacientes entran con un enlace — sin instalar nada.',
+      a: 'La videoconsulta todavía no está habilitada para contratar en esta beta. La publicaremos cuando validemos audio, vídeo y reconexión desde redes externas.',
     },
     {
       q: '¿Puedo cancelar en cualquier momento?',
@@ -206,6 +233,23 @@ export default function Home() {
     'Tus médicos pierden tiempo reescribiendo lo mismo en cada historia clínica',
     'No tienes visibilidad real de cómo va la clínica: ingresos, gastos, rendimiento',
   ]
+
+  const addons = addonCatalog || []
+  const addonByCode = new Map(addons.map((addon) => [addon.code, addon]))
+  const bookingAddon = addonByCode.get('online_booking')
+  const portalAddon = addonByCode.get('patient_portal')
+  const whatsappAddon = addonByCode.get('whatsapp_reminders')
+  const euro = (amount: number) => new Intl.NumberFormat('es-ES', {
+    style: 'currency', currency: 'EUR', maximumFractionDigits: 2,
+  }).format(amount)
+  const addonPriceDetails = (addon: PublicAddon) => {
+    if (addon.pricing_model === 'metered') {
+      return `${euro(addon.monthly_price)}/mes · ${addon.included_units} ${addon.unit_label || 'unidades'} incluidos; después ${euro(addon.unit_price)}/${(addon.unit_label || 'unidad').replace(/s$/, '')}`
+    }
+    if (addon.pricing_model === 'per_user') return `${euro(addon.monthly_price)}/mes por usuario`
+    if (addon.pricing_model === 'per_unit') return `${euro(addon.monthly_price)}/mes por unidad licenciada`
+    return `${euro(addon.monthly_price)}/mes por clínica`
+  }
 
   return (
     <div className="min-h-screen bg-white">
@@ -431,15 +475,46 @@ export default function Home() {
           <p className="mt-4 text-center text-xs text-surface-500">Precios antes de IVA; no incluye add-ons ni usuarios administrativos extra (5€/mes). Puestos contractuales, sin bloqueo técnico de sesiones simultáneas.</p>
         </div>
 
-        <div className="mt-10 max-w-4xl mx-auto">
-          <h3 className="text-center text-lg font-semibold text-surface-900">Add-ons opcionales</h3>
-          <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-sm">
-            <div className="rounded-lg border border-surface-200 p-4"><strong>Videoconsulta</strong><p className="mt-1 text-surface-600">35€/mes · 600 min incluidos, luego 0,03€/min</p></div>
-            <div className="rounded-lg border border-surface-200 p-4"><strong>Portal del paciente</strong><p className="mt-1 text-surface-600">39€/mes</p></div>
-            <div className="rounded-lg border border-surface-200 p-4"><strong>Reserva online</strong><p className="mt-1 text-surface-600">19€/mes</p></div>
-            <div className="rounded-lg border border-surface-200 p-4"><strong>Recordatorios WhatsApp</strong><p className="mt-1 text-surface-600">29€/mes · 300 mensajes incluidos, luego 0,06€/mensaje</p></div>
+        <div className="mt-10 max-w-6xl mx-auto">
+          <h3 className="text-center text-lg font-semibold text-surface-900">Complementos con precio transparente</h3>
+          <p className="mt-2 text-center text-sm text-surface-600">Precios de catálogo mensuales sin IVA; cualquier condición especial se confirma antes de activar.</p>
+          {catalogLoading ? (
+            <p className="mt-6 text-center text-sm text-surface-500">Cargando catálogo vigente…</p>
+          ) : addonCatalog?.length ? (
+            <>
+              {bookingAddon && portalAddon && (
+                <div className="mt-6 rounded-xl border border-brand-200 bg-brand-50 p-5 text-center">
+                  <h4 className="font-semibold text-surface-900">Pack Autoservicio del paciente</h4>
+                  <p className="mt-1 text-sm text-surface-600">Reserva online + portal del paciente, en una cuota total de {euro(bookingAddon.monthly_price + portalAddon.monthly_price)}/mes.</p>
+                  <Link href="/contact" className="mt-3 inline-block text-sm font-medium text-brand-700 hover:underline">Solicitar una prueba del pack →</Link>
+                </div>
+              )}
+              {whatsappAddon && (
+                <div className="mt-4 rounded-xl border border-surface-200 p-5">
+                  <h4 className="font-semibold text-surface-900">{whatsappAddon.name}</h4>
+                  <p className="mt-1 text-sm text-surface-600">{addonPriceDetails(whatsappAddon)}. Requiere vincular una cuenta mediante QR; funciona con automatización de WhatsApp Web, no con la API oficial de Meta.</p>
+                </div>
+              )}
+              <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-sm">
+                {addons.map((addon) => (
+                  <div key={addon.code} className="rounded-lg border border-surface-200 p-4">
+                    <strong>{addon.name}</strong>
+                    <p className="mt-1 text-surface-600">{addon.description}</p>
+                    <p className="mt-2 font-medium text-surface-800">{addonPriceDetails(addon)}</p>
+                  </div>
+                ))}
+              </div>
+            </>
+          ) : (
+            <p className="mt-6 text-center text-sm text-surface-500">No se pudo cargar el catálogo. Solicita el precio vigente antes de contratar.</p>
+          )}
+          <div className="mt-4 rounded-lg border border-warning-200 bg-warning-50 p-4 text-sm text-surface-700">
+            <strong>Videoconsulta:</strong> temporalmente no disponible en esta beta; se habilitará comercialmente cuando completemos las pruebas desde redes externas.
           </div>
-          <p className="mt-3 text-center text-xs text-surface-500">El catálogo y los precios de add-ons pueden variar por condiciones comerciales; confirma el importe vigente antes de contratar.</p>
+          <div className="mt-4 rounded-lg border border-surface-200 p-4 text-sm text-surface-700">
+            <strong>Puesta en marcha y migración asistida:</strong> podemos revisar un CSV de pacientes y consultas para estimar el trabajo. No es una migración universal de historias clínicas ni de archivos. <Link href="/contact" className="font-medium text-brand-600 hover:underline">Consultar alcance →</Link>
+          </div>
+          <p className="mt-3 text-center text-xs text-surface-500">Los complementos publicados se incluyen durante los 14 días de prueba; al terminar, solo continúan si la clínica los contrata.</p>
         </div>
 
         <div className="mt-12 text-center">

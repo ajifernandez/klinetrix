@@ -1,6 +1,6 @@
 # RESUMEN EJECUTIVO Y VIABILIDAD COMERCIAL
 
-**Fecha:** 24 de noviembre de 2026 (actualizado con tarifa híbrida v2, 41 tareas completadas)
+**Fecha:** 1 de diciembre de 2026 (catálogo comercial de add-ons revisado)
 **Producto:** Telemed — Plataforma SaaS de gestión clínica y telemedicina
 **Auditor:** IA (Senior PM + Auditor QA + Director Ventas B2B)
 
@@ -8,7 +8,7 @@
 
 ## VEREDICTO: SÍ — Listo para demos comerciales
 
-Tras implementar las 41 tareas documentadas, el producto es **demo-ready y tiene una propuesta de precio híbrida**: cuota por clínica con puestos simultáneos contratados y cuentas profesionales nominativas, sin compartir credenciales. Video y portal se mantienen como add-ons; el cobro de puestos es contractual y todavía no se aplica un límite técnico de concurrencia.
+Tras implementar las 41 tareas documentadas, el producto es **demo-ready y tiene una propuesta de precio híbrida**: cuota por clínica con puestos simultáneos contratados y cuentas profesionales nominativas, sin compartir credenciales. Portal, reservas y recordatorios se ofrecen como add-ons; la videoconsulta no está disponible comercialmente. El cobro de puestos es contractual y todavía no se aplica un límite técnico de concurrencia.
 
 **Puntuación global: 9/10 para demos** — No equivale a aprobación para producción; sigue pendiente completar los controles de infraestructura, seguridad y cumplimiento del checklist.
 
@@ -17,18 +17,19 @@ Tras implementar las 41 tareas documentadas, el producto es **demo-ready y tiene
 - **Stripe test mode:** Tarjeta 4242 guardable sin redirigir a Stripe. Webhook SaaS con 5 handlers. Scheduler automático. Self-service plan change con prorate.
 - **Seed comercial:** 5 pacientes estrella con historias clínicas completas, recetas, facturas, consentimientos, seguros.
 - **Email demo:** Panel de emails pendientes en el admin con auto-refresh y botones de copiar.
-- **Videoconsulta demo:** Consulta IN_PROGRESS con sala Jitsi activa.
+- **Videoconsulta:** Jitsi existe para demos técnicas, pero queda fuera de venta y del trial hasta completar la prueba externa de audio, vídeo y reconexión.
 - **Trial de 14 días:** Signup crea clínicas en trial con plan Professional.
 - **Seguridad:** Login rate limiting, OpenAPI docs deshabilitado en producción.
 - **RGPD:** Export ZIP con datos del paciente, borrado con confirmación en dos pasos.
 - **Analytics:** Dashboard con 5 métricas clave y gráfico de tendencia.
-- **Pasarela paciente:** Stripe Payment Links para pagos sin cuenta.
-- **Add-ons:** Gating a nivel de router para 6 add-ons (catálogo completo), tracking de uso con overage.
+- **Pagos de pacientes:** existe soporte técnico para Payment Links, pero el procesamiento externo está desactivado en la beta.
+- **Add-ons:** ocho publicados, dos no disponibles y tres códigos retirados; gating y catálogo público alineados con lo que se vende.
 - **Redis:** RedisStore centralizado para rate limiting, tokens RGPD, idempotencia de webhooks y log de emails — compartido entre réplicas con fallback a memoria.
 - **Conversión de trial:** Emails automáticos a los días 10, 12 y 14 del trial para maximizar la conversión a pago.
-- **Add-ons en trial:** Durante los 14 días de trial, las clínicas tienen acceso a TODOS los add-ons sin gating — maximizan la experiencia de prueba.
-- **Trial individual por add-on:** El superadmin puede activar cualquier add-on durante 14 días desde `/superadmin/clinics/{id}` — útil para demos de add-ons específicos (ej. firma biométrica) sin activar el trial completo de la clínica.
-- **Modelo modular:** Videoconsulta y portal del paciente son add-ons opcionales. El plan base incluye solo lo esencial (historia clínica, agenda, recetas, facturación). La clínica que no usa video ni portal no los paga.
+- **Add-ons en trial:** Se incluyen sin coste solo los complementos activos y publicados. Los de roadmap y retirados siguen bloqueados; al finalizar el trial, el acceso continúa únicamente con los que se contraten.
+- **Trial individual por add-on:** El superadmin puede conceder 14 días para un complemento publicado desde `/superadmin/clinics/{id}`; no se pueden probar productos retirados ni los que siguen en validación.
+- **Modelo modular:** Reserva online, portal y recordatorios se ofrecen aparte. La videoconsulta no está disponible comercialmente hasta validar su uso externo.
+- **Catálogo revisado:** 8 complementos publicados, 2 en desarrollo/no disponibles y 3 códigos retirados (sin pasarela de aseguradoras, hardware de firma ni add-on de facturación a pacientes).
 - **Transparencia de consumo:** Barras de progreso y resumen de overage en la UI de add-ons del admin.
 - **Soporte visible:** Sección de contacto en la landing con email, teléfono y chat en vivo.
 - **Migración de datos:** Importación CSV de pacientes y consultas con plantillas descargables.
@@ -127,14 +128,14 @@ Tras implementar las 41 tareas documentadas, el producto es **demo-ready y tiene
 
 1. **Arquitectura multi-tenant sólida:** Aislamiento por `clinic_id` en todos los modelos, middleware de tenant, y RBAC bien definido (6 roles, 22 permisos).
 2. **Sistema de facturación SaaS completo:** Invoices, credit notes, dunning, retry, suspensión por impago, trials con grace period, webhook Stripe SaaS, scheduler automático.
-3. **Catálogo de add-ons con gating real:** 13 add-ons definidos. 6 con gating a nivel de router (defensa en profundidad — `patient_portal`, `lab_integration`, `medical_imaging`, `whatsapp_reminders`, `calendar_sync`, `fhir_export`), tracking de uso con overage charges.
+3. **Catálogo de add-ons controlado:** 8 complementos publicados y 2 no disponibles; 3 códigos retirados y bloqueados. Los add-ons no publicados no se muestran en la oferta, el trial ni la facturación.
 4. **Cifrado de datos sensibles:** campos protegidos mediante Fernet; no anunciar AES-256 específico sin validar implementación/configuración.
 5. **Integración Stripe profesional:** Checkout sessions, cobros off-session, refunds, Payment Links para pacientes, FakeGateway para dev, webhook SaaS con 5 handlers.
 6. **Email multi-provider:** Postmark, SMTP, SendGrid con fallback a dev mode + panel de emails pendientes para demos.
 7. **Portal del paciente:** Acceso por enlace temporal con verificación.
 8. **Impersonation:** Superadmin puede impersonar usuarios para soporte.
 9. **Seed comercial completo:** 5 pacientes estrella con historias clínicas coherentes, recetas, facturas, consentimientos, seguros.
-10. **Video Jitsi self-hosted:** Integración completa con salas seguras + consulta IN_PROGRESS para demo.
+10. **Video Jitsi self-hosted:** Integración técnica disponible; queda pendiente la prueba de llamada desde redes externas antes de ofrecerla.
 11. **RGPD compliance:** Export ZIP con datos del paciente, borrado con confirmación en dos pasos, banner de cookies.
 12. **Analytics dashboard:** 5 métricas clave con gráfico de tendencia para el cliente.
 13. **Landing page profesional:** Copywriting orientado a dolor, tabla de precios, testimonios, FAQ, Schema.org.

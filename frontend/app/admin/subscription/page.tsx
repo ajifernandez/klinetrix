@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import Link from 'next/link'
 import SidebarLayout from '@/components/ui/layout'
 import { Alert, Badge, Button, Card, Input, ProgressBar, Spinner, StatCard, StatusBadge, Table, Td, Tr } from '@/components/ui/components'
 import { IconLock } from '@/components/ui/icons'
@@ -71,8 +72,9 @@ export default function SubscriptionPage() {
         <div className="space-y-6">
           {act.error && <Alert variant="error">{act.error}</Alert>}
           {msg && <Alert variant="info">{msg}</Alert>}
-          {!isImpersonating && owner && info.data && !info.data.gateway_live && <Alert variant="warning">El cobro con tarjeta está en <strong>modo simulado</strong> (Stripe no está configurado en este servidor): la tarjeta no se valida ni se cobra nada. El administrador de la plataforma debe configurar <code>STRIPE_SECRET_KEY</code>.</Alert>}
-          {!isImpersonating && owner && !info.data?.card && <Alert variant="warning"><strong>Falta la tarjeta de la clínica.</strong> Es el único método de pago: la usamos para cobrar la suscripción cada mes. Añádela abajo (el formulario seguro lo gestiona Stripe; nosotros no vemos el número).</Alert>}
+          {!isImpersonating && owner && info.data && !info.data.gateway_live && <Alert variant="warning">El cobro con tarjeta está en <strong>modo simulado</strong>: en esta beta la tarjeta no se valida ni se procesa ningún pago real.</Alert>}
+          {s.clinic.status === 'trial' && <Alert variant="info">Tu prueba termina el <strong>{fmtDate(s.clinic.trial_ends_at)}</strong>. Los add-ons publicados están incluidos sin coste durante el trial; al terminar, solo continuarás usando los que se contraten. Para solicitar una prórroga o resolver dudas, <Link href="/admin/support" className="font-medium underline">abre un ticket de soporte</Link>.</Alert>}
+          {!isImpersonating && owner && s.clinic.status !== 'trial' && !info.data?.card && <Alert variant="warning"><strong>Falta la tarjeta de la clínica.</strong> Es el único método de pago: la usamos para cobrar la suscripción cada mes. Añádela abajo (el formulario seguro lo gestiona Stripe; nosotros no vemos el número).</Alert>}
           {!isImpersonating && pending.length > 0 && <Alert variant="warning">Tienes {pending.length} factura(s) pendiente(s) de pago por {money(pending.reduce((t, i) => t + i.total_amount, 0))}.</Alert>}
 
           <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
@@ -169,13 +171,14 @@ export default function SubscriptionPage() {
 
           <Card>
             <h2 className="text-base font-semibold text-surface-900 mb-1">Add-ons</h2>
-            <p className="text-sm text-surface-500 mb-4">Funciones extra que activa nuestro equipo para tu clínica. Para contratar uno nuevo, contacta con nosotros.</p>
+            <p className="text-sm text-surface-500 mb-4">Los complementos publicados se activan desde nuestro equipo. Los elementos en desarrollo no se pueden contratar. {owner && <Link href="/admin/support" className="font-medium text-brand-600 hover:underline">Solicitar activación o prórroga →</Link>}</p>
 
             {/* Usage summary for active metered add-ons */}
             {(() => {
               const activeMetered = (s.addons || []).filter((a: any) => a.enabled && a.pricing_model === 'metered' && a.used_units != null)
               if (activeMetered.length === 0) return null
-              const totalOverage = activeMetered.reduce((t: number, a: any) => {
+              const isTrial = s.clinic.status === 'trial'
+              const totalOverage = isTrial ? 0 : activeMetered.reduce((t: number, a: any) => {
                 const over = Math.max(0, (a.used_units || 0) - (a.included_units || 0))
                 return t + over * (a.unit_price || 0)
               }, 0)
@@ -186,7 +189,7 @@ export default function SubscriptionPage() {
                     {totalOverage > 0 ? (
                       <span className="text-sm font-bold text-warning-700">+{money(totalOverage)} en exceso</span>
                     ) : (
-                      <span className="text-sm text-success-700">Sin consumo extra</span>
+                      <span className="text-sm text-success-700">{isTrial ? 'Sin cargos por add-ons durante el trial' : 'Sin consumo extra'}</span>
                     )}
                   </div>
                 </div>
@@ -198,10 +201,10 @@ export default function SubscriptionPage() {
                 <div key={a.code} className={`border rounded-lg p-4 ${a.enabled ? 'border-success-200 bg-success-50' : 'border-surface-200'}`}>
                   <div className="flex items-center justify-between gap-2">
                     <div className="font-medium text-surface-900">{a.name}</div>
-                    {a.enabled ? <Badge variant="success">Activo</Badge> : !a.released ? <Badge variant="warning">Próximamente</Badge> : <Badge><IconLock className="w-3 h-3 mr-1" />No contratado</Badge>}
+                    {a.trial_included ? <Badge variant="info">Incluido en prueba</Badge> : a.enabled ? <Badge variant="success">Activo</Badge> : !a.released ? <Badge variant="warning">En desarrollo</Badge> : <Badge><IconLock className="w-3 h-3 mr-1" />No contratado</Badge>}
                   </div>
                   <p className="text-sm text-surface-600 mt-1">{a.description}</p>
-                  <p className="text-sm font-medium text-surface-800 mt-2">{money(a.price)} / mes{a.pricing_model === 'per_user' ? ' por usuario administrativo' : a.pricing_model === 'per_unit' ? ' por unidad' : ''}</p>
+                  {a.released && <p className="text-sm font-medium text-surface-800 mt-2">{money(a.price)} / mes{a.pricing_model === 'per_user' ? ' por usuario' : a.pricing_model === 'per_unit' ? ' por unidad' : ''}{a.trial_included ? ' · tarifa posterior a la prueba' : ''}</p>}
 
                   {/* Metered usage with progress bar */}
                   {a.pricing_model === 'metered' && a.enabled && a.used_units != null && (
@@ -227,6 +230,7 @@ export default function SubscriptionPage() {
                       {(() => {
                         const over = Math.max(0, a.used_units - (a.included_units || 0))
                         if (over > 0) {
+                          if (a.trial_included) return <p className="text-xs text-surface-500 mt-1">Sin cargo durante la prueba. Después solo se factura si contratas este add-on.</p>
                           return <p className="text-xs text-warning-700 mt-1">{money(over * (a.unit_price || 0))} en exceso ({money(a.unit_price)} por {a.unit_label?.replace(/s$/, '')})</p>
                         }
                         return null

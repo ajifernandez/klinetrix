@@ -57,8 +57,8 @@ Aislamiento: toda consulta se filtra por `clinic_id` del usuario; acceder por id
 * **Pacientes y consultas ilimitados** en todos los planes: no hay límites ni cargos por consulta.
 * **Licencia de facultativo** (usuarios con acceso a historia clínica: especialistas, admin médico, cualquier profesional marcado): plan base incluye *N* (`doctors_limit`); cada uno extra se cobra (`excess_doctor_price`).
 * **Usuarios administrativos** (recepción, administración, propietarios adicionales): **el propietario + 2 administrativos son gratis**; el resto, `excess_user_price`/mes.
-* **Add-ons** con 4 modelos de precio: fijo por clínica · por usuario administrativo · por unidad/licencia (p. ej. tabletas de firma) · **por consumo** (precio mensual con bono incluido + exceso: WhatsApp 300 mensajes y vídeo 600 minutos de serie).
-* El consumo se mide solo (mensajes enviados, minutos de videoconsulta) y aparece en la factura como línea de exceso.
+* **Add-ons** con modelos de precio por clínica, por usuario/licencia o por consumo. Actualmente iCal tiene una cuota fija por clínica; WhatsApp incluye 300 mensajes y cobra el exceso según catálogo.
+* El consumo facturable se mide y aparece como línea de exceso. La videoconsulta está temporalmente fuera de venta y del trial hasta completar una prueba externa.
 
 ## Agenda
 
@@ -70,8 +70,8 @@ clic en un hueco = nueva cita, arrastrar = mover, avisos de solape (409), línea
 
 1. `/superadmin/addons` → catálogo (código, precio, fijo por clínica o por usuario). Para vender uno nuevo basta una fila nueva.
 2. `/superadmin/clinics/{id}` → interruptor por clínica (+ precio pactado opcional).
-3. Código gated con `require_addon("codigo")` (backend) y `addon` en `lib/nav.ts` (menú). Sin el add-on: API 402 y sin menú.
-4. Catálogo sembrado (`main.py → ADDON_CATALOG`; los marcados *próximamente* se pueden activar y facturar igual):
+3. Código gated con `require_addon("codigo")` (backend) y `addon` en `lib/nav.ts` (menú). Los productos retirados o no publicados no se activan ni se facturan.
+4. Catálogo sembrado (`main.py → ADDON_CATALOG`):
 
 | Código | Qué desbloquea | Estado |
 |---|---|---|
@@ -79,28 +79,29 @@ clic en un hueco = nueva cita, arrastrar = mover, avisos de solape (409), línea
 | `online_booking` | Reserva online con huecos libres (`/booking?clinic=slug`) | disponible |
 | `waiting_room` | Sala de espera virtual (cola, posición, tiempo estimado) | disponible |
 | `patient_portal` | Portal del paciente (`/portal`): acceso por enlace de email, sus citas (puede anular con >2 h), recetas, documentos en PDF y facturas | disponible |
-| `video_consultation` | Citas de tipo vídeo con sala Jitsi | disponible |
-| `lab_integration` | Pestaña *Analíticas*: tendencias por parámetro, alta manual y recepción de resultados del laboratorio (`POST /api/v1/labs/import` con clave de API) | disponible |
-| `medical_imaging` | Pestaña *Imágenes*: subir y ver radiografías, ecografías, fotos (PNG/JPG ≤ 4 MB, accesos auditados) | disponible |
-| `calendar_sync` | Enlace iCal privado de la agenda (Google/Apple/Outlook), revocable | disponible |
-| `fhir_export` | Exportar paciente como Bundle FHIR R4 (Patient, Encounter, MedicationRequest, Consent) | disponible |
-| `insurer_gateway` | Pasarela de aseguradoras: validar tarjeta y facturar automáticamente | 59€/mes (próximamente) |
-| `signature_pad` | Firma biométrica: licencia por tableta de firma en recepción | 9€/mes por tableta (próximamente) |
-| `e_signature` | Firma electrónica con validez legal | 19€/mes (próximamente) |
-| `patient_invoicing` | Facturación al paciente con VeriFactu | Incluido (funcionalidad base) |
+| `video_consultation` | Citas de tipo vídeo con sala Jitsi | no disponible para venta/trial hasta validar desde redes externas |
+| `lab_integration` | Carga manual de resultados y recepción mediante API por clave de clínica; no hay conectores preconfigurados | disponible |
+| `medical_imaging` | Adjuntos y vista básica de imágenes PNG/JPG/WebP de hasta 4 MB; no es PACS/DICOM | disponible |
+| `calendar_sync` | Feed iCal privado, unidireccional y revocable de la agenda profesional | disponible; tarifa plana por clínica |
+| `fhir_export` | Exportación unidireccional de un Bundle FHIR R4; receptor no validado | disponible |
+| `e_signature` | Firma electrónica en desarrollo; sin promesa de validez legal | no disponible |
+
+No se comercializa una pasarela de conexión directa con aseguradoras ni hardware/tabletas de firma. La facturación al paciente es funcionalidad base, no un add-on vendible.
+
+Las clínicas en trial acceden sin coste únicamente a los add-ons activos y publicados. Los complementos de roadmap y retirados quedan bloqueados; al terminar el trial, el acceso continúa solo si se contrata.
 
 ## Facturación (dos niveles)
 
-* **La clínica → aseguradoras/médicos:** `/admin/insurers` (liquidación por mutua), `/admin/settlements` (% de cada médico, CSV).
+* **La clínica → aseguradoras/médicos:** existen herramientas de gestión manual de aseguradoras y liquidaciones por profesional. No hay pasarela de conexión directa con sistemas de aseguradoras.
 * **La clínica → médicos (autofacturas):** `/admin/self-invoices`: una por profesional y mes con lo cobrado × su %, IRPF configurable (datos fiscales en Equipo), PDF con logo.
 * **Nosotros → clínica (modelo Plytix, solo tarjeta):** plan base + asientos + extras + add-ons, + IVA. Factura registrada con nº correlativo (`TM-2026-000001`), datos de emisor/cliente congelados, email, cobro off-session con la tarjeta guardada en Stripe (Checkout en modo `setup`), 3 reintentos diarios, vencimiento → morosidad → suspensión, abonos (reembolso + nota de crédito), recibo en PDF. Superadmin: `/superadmin/billing` (ejecutar, cobrar, abonar, intentos) y `/superadmin/issuer` (datos fiscales nuestros). Clínica: `/admin/subscription` (tarjeta, datos fiscales, facturas, pagar ahora). Sin `STRIPE_SECRET_KEY` real usa un gateway simulado. El cron diario se activa con `SAAS_BILLING_AUTO=1`; mientras tanto se lanza a mano.
 
 ## Facturación al paciente *(funcionalidad base)*
 
-Incluida sin coste. Permite emitir facturas a pacientes privados con número fiscal, cadena hash VeriFactu y envío por email.
+Incluida en el producto base, no es un add-on. Permite emitir facturas a pacientes privados. No presentar la cadena hash como certificación o conformidad VeriFactu.
 
 * **Facturar y cobrar** — En el modal de cada cita, el botón "Facturar y cobrar" genera la factura y registra el cobro en un paso. Método: efectivo, tarjeta o transferencia.
-* **Facturación a aseguradoras** — Siempre disponible sin add-on. Se factura desde la cita o manualmente.
+* **Facturación/gestión de aseguradoras** — Se puede registrar manualmente; no implica conexión automática ni validación de tarjeta en sus sistemas.
 * **Cobros** (`/admin/payments`) — Dinero que entra: efectivo, tarjeta, transferencia.
 * **Facturas** (`/admin/invoices`) — Documentos fiscales emitidos a aseguradoras o pacientes.
 
@@ -109,11 +110,10 @@ Incluida sin coste. Permite emitir facturas a pacientes privados con número fis
 * **Factura por email**: botón *Enviar por email* (PDF adjunto) o automático para todas con la opción de *Datos de la clínica*. PDF propio de cada factura.
 * **Página pública** de la clínica en `/c/{slug}`: servicios y tarifas, equipo, contacto y botones de reserva/portal si tiene esos add-ons.
 
-## Plan gratuito y alta autoservicio
+## Alta autoservicio y trial
 
-* `/signup` («Probar gratis» en la home y el login): el prospecto crea su clínica en el plan **Free** y entra directamente, con **datos de ejemplo** (4 pacientes y citas ficticios, tarifas, una doctora demo). Sin tarjeta, sin facturas.
-* Free tiene **topes duros**: 2 facultativos y 2 usuarios administrativos (al intentar más: «Mejora tu plan»). El propietario ve un aviso con *Ver planes*.
-* Mejora autoservicio en *Facturación y tarjeta → Planes*: para un plan de pago exige tarjeta; bajar a Free exige encajar en los topes.
+* `/signup` («Probar gratis» en la home y el login): el prospecto crea su clínica en prueba de 14 días, sin tarjeta. Los add-ons publicados se incluyen durante la prueba; los de roadmap no están disponibles.
+* Al terminar el trial, solo continúan los add-ons contratados; la UI de suscripción indica el estado y permite abrir un ticket para pedir activación o prórroga.
 * Antiabuso: honeypot, 5 altas/hora por IP, email único. `SELF_SIGNUP=0` desactiva el registro.
 * Planes editables en `/superadmin/plans` (precio, facultativos incluidos, precios extra, marcar como gratuito).
 

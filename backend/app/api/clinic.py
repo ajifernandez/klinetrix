@@ -22,7 +22,7 @@ from app.core.permissions import (
 )
 from app.core.security import get_password_hash
 from app.db.session import get_db
-from app.models.addon import Addon, ClinicAddon
+from app.models.addon import Addon, ClinicAddon, RETIRED_ADDON_CODES
 from app.models.clinic import Clinic, ClinicWorkstationSession
 from app.models.clinic_ops import ClinicService, InsuranceCollection, InsuranceProvider, PatientInvoice, PatientInvoiceLine, PatientPackage, PrivateConsultationRate
 from app.models.consultation import Consultation, Payment
@@ -1371,7 +1371,9 @@ def my_subscription(
     bill = calculate_monthly_bill(clinic.id, month, db)
     plan = clinic.plan
     terms = effective_terms(clinic, db) if plan else {}
-    catalog = db.query(Addon).filter(Addon.is_active.is_(True)).order_by(Addon.name).all()
+    catalog = db.query(Addon).filter(
+        Addon.is_active.is_(True), Addon.code.notin_(RETIRED_ADDON_CODES)
+    ).order_by(Addon.name).all()
     mine = {a.addon_code: a for a in db.query(ClinicAddon).filter(ClinicAddon.clinic_id == clinic.id).all()}
     invoices = (
         db.query(Invoice).filter(Invoice.clinic_id == clinic.id).order_by(Invoice.month.desc()).limit(24).all()
@@ -1393,7 +1395,8 @@ def my_subscription(
         "estimate": {"month": month, **bill},
         "addons": [
             {"code": a.code, "name": a.name, "description": a.description,
-             "enabled": bool(mine.get(a.code) and mine[a.code].enabled),
+             "enabled": clinic_has_addon(db, clinic.id, a.code),
+             "trial_included": clinic.status == "trial" and clinic_has_addon(db, clinic.id, a.code),
              "price": float(mine[a.code].custom_price if mine.get(a.code) and mine[a.code].custom_price is not None
                             else a.monthly_price),
              "pricing_model": a.pricing_model, "released": a.released is not False,

@@ -26,7 +26,7 @@ export default function TermsPage() {
       <main className="max-w-4xl mx-auto px-6 py-16">
         <h1 className="text-3xl font-bold text-surface-900 dark:text-white mb-2">Términos y Condiciones</h1>
         <p className="text-sm text-surface-500 dark:text-surface-400 mb-12">
-          Última actualización: 23 de noviembre de 2026
+          Última actualización: 1 de diciembre de 2026
         </p>
 
         <section className="mb-10">
@@ -50,11 +50,11 @@ export default function TermsPage() {
             <ul className="list-disc pl-6 space-y-1">
               <li>Gestión de pacientes y historia clínica electrónica.</li>
               <li>Agenda de citas y recordatorios automáticos.</li>
-              <li>Videoconsultas seguras mediante Jitsi Meet auto-alojado.</li>
-              <li>Recetas electrónicas e informes clínicos.</li>
-              <li>Facturación y gestión de pagos.</li>
+              <li>Documentos clínicos y de receta disponibles en la plataforma, sin afirmar integración homologada con un servicio oficial.</li>
+              <li>Gestión de facturas y registro de cobros; los pagos online dependen de la configuración y no están habilitados en esta beta.</li>
               <li>Gestión de consentimientos RGPD.</li>
-              <li>Módulos opcionales (add-ons): laboratorios, imágenes médicas, WhatsApp, firma biométrica, etc.</li>
+              <li>Add-ons publicados como reserva online, portal del paciente, recordatorios, resultados, adjuntos de imagen, iCal privado y exportación FHIR R4.</li>
+              <li>La videoconsulta no está disponible comercialmente en esta beta; no se ofrece pasarela directa con aseguradoras ni hardware de firma.</li>
             </ul>
             <p className="mt-2">
               El servicio está dirigido a clínicas y profesionales sanitarios registrados. No está destinado al uso 
@@ -85,11 +85,12 @@ export default function TermsPage() {
           <div className="prose prose-sm dark:prose-invert text-surface-700 dark:text-surface-300 space-y-2">
             <p>
               Al registrarse, su clínica accede a un período de prueba de <strong>14 días</strong> con el plan 
-              Professional y todos los add-ons disponibles. Durante el trial:
+              Professional y los add-ons activos y publicados. Los complementos de desarrollo o retirados no están incluidos. Durante el trial:
             </p>
             <ul className="list-disc pl-6 space-y-1">
               <li>No se requiere tarjeta de pago.</li>
-              <li>Tiene acceso completo a todas las funcionalidades.</li>
+              <li>Los add-ons publicados se incluyen sin coste; no se cobran excesos de consumo medido durante la prueba.</li>
+              <li>Al terminar el trial, un add-on solo continúa activo si la clínica lo contrata.</li>
               <li>Al expirar el trial, si no ha añadido una tarjeta de pago, la clínica será suspendida tras 7 días de gracia.</li>
               <li>Si ha añadido una tarjeta, se activará automáticamente el plan contratado.</li>
             </ul>

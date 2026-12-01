@@ -1,7 +1,7 @@
 # MEJORAS DE LA LANDING PAGE
 
-**Fecha:** 24 de noviembre de 2026 (tarifa híbrida v2, P2-29)
-**Estado:** ✅ ACTUALIZADO — La tabla de precios y el copy fueron alineados con el modelo híbrido. Se usan ejemplos de tarifas, no testimonios ficticios.
+**Fecha:** 1 de diciembre de 2026 (catálogo dinámico y claims comerciales revisados)
+**Estado:** ✅ ACTUALIZADO — La landing carga add-ons/precios desde la API y aclara las funciones no disponibles.
 
 ---
 
@@ -85,9 +85,9 @@ Telemed resuelve todo esto en una sola plataforma.
 | Card | Título | Descripción |
 |------|--------|-------------|
 | 1 | **Agenda inteligente** | Gestiona citas y añade reserva online o recordatorios por WhatsApp solo si los necesitas. |
-| 2 | **Historia clínica organizada** | Templates reutilizables, recetas electrónicas y notas clínicas para mantener la información organizada. |
-| 3 | **Videoconsulta opcional** | Activa el add-on de videoconsulta cuando aporte valor a tu clínica. |
-| 4 | **Facturación clínica** | Registra cobros, facturas, seguros y copagos desde la plataforma; consulta el alcance disponible antes de contratar. |
+| 2 | **Historia clínica organizada** | Templates reutilizables, documentos de receta disponibles y notas clínicas; no se afirma integración homologada con un servicio oficial. |
+| 3 | **Videoconsulta en validación** | No ofrecerla comercialmente en esta beta hasta validar audio, vídeo y reconexión desde redes externas. |
+| 4 | **Facturación clínica** | Gestiona facturas de pacientes y copagos; no hay pasarela ni conexión automática con aseguradoras. |
 | 5 | **Portal del paciente opcional** | Añádelo para ofrecer acceso a citas, recetas y documentos desde el navegador. |
 | 6 | **Controles de acceso y consentimiento** | Cuentas individuales, registro de acciones clínicas y herramientas de consentimiento; no sustituye una auditoría legal. |
 
@@ -108,7 +108,7 @@ Telemed resuelve todo esto en una sola plataforma.
 │ Profesional extra│   8€    │      6€      │    5€    │
 │ Consultaciones  │  ∞       │      ∞       │    ∞     │
 │ Storage         │  10 GB   │    50 GB     │  200 GB  │
-│ Videoconsulta   │  Add-on  │   Add-on     │ Add-on   │
+│ Videoconsulta   │ No disponible │ No disponible │ No disponible │
 │ Portal paciente │  Add-on  │   Add-on     │ Add-on   │
 │                 │          │              │          │
 │ [Probar gratis] │ [Probar] │  [Probar]    │ [Contact]│
@@ -122,7 +122,7 @@ Precios mensuales en euros, antes de IVA. Cada profesional usa una cuenta indivi
 
 Todos los planes incluyen:
 ✓ Historial clínico electrónico con templates
-✓ Recetas electrónicas
+✓ Documentos de receta disponibles (sin afirmar homologación oficial)
 ✓ Agenda y gestión de citas
 ✓ Herramientas de privacidad y consentimiento
 ✓ Actualizaciones incluidas
@@ -136,7 +136,7 @@ Todos los planes incluyen:
 
 - 3 profesionales y 2 puestos: 52€/mes en Starter o 59€/mes en Professional.
 - 15 profesionales y 8 puestos: 160€/mes en Business.
-- Video, portal y otros add-ons se cobran aparte; no incluye administrativos extra.
+- Portal y otros add-ons publicados se cobran aparte; la videoconsulta no está disponible en esta beta.
 
 No publicar testimonios ni métricas de resultados hasta contar con clientes reales y autorización expresa.
 ```
@@ -147,16 +147,16 @@ No publicar testimonios ni métricas de resultados hasta contar con clientes rea
 ## Preguntas frecuentes
 
 **¿Necesito tarjeta de crédito para probar?**
-No. Tienes 14 días para probar Professional y los add-ons disponibles, sin tarjeta ni compromiso.
+No. Tienes 14 días para probar Professional y los add-ons publicados, sin tarjeta; los productos en desarrollo o retirados no están disponibles.
 
 **¿Puedo migrar mis datos desde otro software?**
-La importación disponible cubre pacientes y consultas CSV. Revisamos el formato y el alcance antes de acordar una migración.
+La importación cubre pacientes y consultas CSV. Podemos revisar un archivo de muestra y cotizar una puesta en marcha asistida; no es una migración universal de historias, adjuntos o integraciones.
 
 **¿Mis datos están seguros?**
 Telemed dispone de controles de acceso, funciones de consentimiento y exportación. Revisa la política de privacidad y el acuerdo de tratamiento para conocer los servicios y ubicaciones concretas.
 
 **¿Qué pasa con la videoconsulta? ¿Necesito instalar algo?**
-No. Las salas de video se generan automáticamente con un clic. Tus pacientes entran con un enlace — sin instalar nada.
+La videoconsulta todavía no está habilitada para contratar en esta beta. La ofreceremos cuando validemos audio, vídeo y reconexión desde redes externas.
 
 **¿Puedo cancelar en cualquier momento?**
 Sí. Sin permanencia, sin penalizaciones. Tus datos los puedes exportar cuando quieras.
