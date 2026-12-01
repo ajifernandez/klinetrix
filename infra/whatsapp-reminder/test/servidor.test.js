@@ -57,6 +57,26 @@ const enviadosDe = (dir) => {
 const cita = (nombre, telefono, extra = {}) => ({ nombre, telefono, fecha: '2026-11-05', hora: '10:30', especialidad: 'Dermatología', ...extra });
 
 (async () => {
+  let healthServer = await arrancar({ env: { WHATSAPP_API_KEY: 'internal-test-key', WHATSAPP_TENANT_MODE: '1' } });
+  try {
+    let healthResponse;
+    for (let i = 0; i < 60; i++) {
+      try {
+        healthResponse = await fetch(healthServer.base + '/api/health', { headers: { 'X-API-Key': 'internal-test-key' } });
+        if (healthResponse.status === 200) break;
+      } catch (_) { /* servidor iniciando */ }
+      await pausa(100);
+    }
+    assert.equal(healthResponse.status, 200);
+    const health = await healthResponse.json();
+    assert.equal(health.status, 'operational');
+    assert.equal(health.session_manager_ready, true);
+    assert.ok(health.uptime_seconds >= 0);
+    const unauthorized = await fetch(healthServer.base + '/api/health');
+    assert.equal(unauthorized.status, 401);
+    ok('salud interna multi-sesión disponible solo con API key');
+  } finally { await healthServer.cerrar(); }
+
   let s = await arrancar();
   try {
     await s.esperarEstado('conectado');
