@@ -28,7 +28,7 @@ export default function IssuerPage() {
   return (
     <SidebarLayout title="Datos fiscales del emisor" subtitle="Aparecen como vendedor en todas las facturas a las clínicas">
       {loading ? <Spinner /> : (
-        <Card className="max-w-3xl">
+        <Card className="w-full">
           {act.error && <Alert variant="error" className="mb-4">{act.error}</Alert>}
           {ok && <Alert variant="success" className="mb-4">Guardado. Las facturas ya emitidas conservan los datos con los que se emitieron.</Alert>}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
