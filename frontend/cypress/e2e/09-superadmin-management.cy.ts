@@ -338,4 +338,65 @@ describe('09 · Backoffice Superadmin: equipo, usuarios y facturación', () => {
     cy.contains('Revisar el despliegue de la clínica.').should('be.visible')
     cy.contains('Nota interna').should('be.visible')
   })
+
+  it('permite responder al creador desde el detalle del ticket', () => {
+    cy.intercept('GET', '**/support/admin/tickets*', {
+      body: [{
+        id: 88,
+        subject: 'La agenda no carga',
+        category: 'technical',
+        status: 'open',
+        priority: 'high',
+        created_at: '2026-11-30T10:00:00',
+        updated_at: '2026-11-30T10:30:00',
+      }],
+    })
+    cy.intercept('GET', '**/support/admin/stats', {
+      body: { total: 1, by_status: { open: 1 }, by_category: { technical: 1 }, by_priority: { high: 1 } },
+    })
+    cy.intercept('GET', '**/support/tickets/88', {
+      body: {
+        id: 88,
+        clinic_id: 7,
+        user_id: 10,
+        subject: 'La agenda no carga',
+        body: 'Al abrir la agenda aparece una pantalla en blanco desde esta mañana.',
+        category: 'technical',
+        status: 'open',
+        priority: 'high',
+        assigned_to: null,
+        resolved_at: null,
+        closed_at: null,
+        created_at: '2026-11-30T10:00:00',
+        updated_at: '2026-11-30T10:30:00',
+        messages: [],
+      },
+    }).as('supportTicketDetail')
+    cy.intercept('POST', '**/support/tickets/88/messages', (request) => {
+      request.reply({
+        statusCode: 200,
+        body: {
+          id: 3,
+          ticket_id: 88,
+          user_id: 1,
+          body: request.body.body,
+          is_internal: request.body.is_internal,
+          created_at: '2026-11-30T10:45:00',
+        },
+      })
+    }).as('sendSupportReply')
+
+    enterAsSuperadmin('/superadmin/support')
+    cy.get('[data-testid="support-ticket-toggle-88"]').click()
+    cy.wait('@supportTicketDetail')
+    cy.get('[data-testid="support-reply-input"]').type('Ya estamos revisando el problema.')
+    cy.get('[data-testid="support-reply-submit"]').click()
+
+    cy.wait('@sendSupportReply').its('request.body').should('deep.equal', {
+      body: 'Ya estamos revisando el problema.',
+      is_internal: false,
+    })
+    cy.contains('Ya estamos revisando el problema.').should('be.visible')
+    cy.get('[data-testid="support-reply-input"]').should('have.value', '')
+  })
 })

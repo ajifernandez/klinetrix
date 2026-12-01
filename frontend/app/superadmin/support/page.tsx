@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react';
 import { useSession } from '@/lib/session';
 import { api } from '@/lib/api';
 import SidebarLayout from '@/components/ui/layout';
-import { Alert, Card, Button, Badge, Spinner } from '@/components/ui/components';
+import { Alert, Card, Button, Badge, Spinner, Textarea } from '@/components/ui/components';
 
 type Ticket = {
   id: number;
@@ -63,6 +63,62 @@ function priorityLabel(p: string) {
   return labels[p] || p;
 }
 
+function TicketReplyForm({ ticketId, onSent }: { ticketId: number; onSent: (message: TicketMessage) => void }) {
+  const [body, setBody] = useState('');
+  const [isInternal, setIsInternal] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState('');
+
+  async function sendMessage(event: React.FormEvent) {
+    event.preventDefault();
+    if (!body.trim()) return;
+
+    setSending(true);
+    setError('');
+    try {
+      const message = await api<TicketMessage>(`/support/tickets/${ticketId}/messages`, {
+        method: 'POST',
+        json: { body: body.trim(), is_internal: isInternal },
+      });
+      onSent(message);
+      setBody('');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo enviar la respuesta. Inténtalo de nuevo.');
+    } finally {
+      setSending(false);
+    }
+  }
+
+  return (
+    <form onSubmit={sendMessage} className="space-y-3 rounded-lg border border-surface-200 p-4 dark:border-surface-700" data-testid={`support-reply-form-${ticketId}`}>
+      <h4 className="text-sm font-semibold text-surface-900 dark:text-surface-100">Responder al creador del ticket</h4>
+      <Textarea
+        label="Mensaje"
+        aria-label="Respuesta al ticket"
+        data-testid="support-reply-input"
+        value={body}
+        onChange={(event) => setBody(event.target.value)}
+        rows={3}
+        placeholder="Escribe una respuesta para la clínica..."
+        required
+      />
+      <label className="flex items-center gap-2 text-sm text-surface-700 dark:text-surface-300">
+        <input
+          type="checkbox"
+          checked={isInternal}
+          onChange={(event) => setIsInternal(event.target.checked)}
+          data-testid="support-reply-internal"
+        />
+        Nota interna (solo visible para Telemed)
+      </label>
+      {error && <Alert variant="error">{error}</Alert>}
+      <Button type="submit" disabled={sending || !body.trim()} data-testid="support-reply-submit">
+        {sending ? 'Enviando…' : isInternal ? 'Añadir nota interna' : 'Enviar respuesta'}
+      </Button>
+    </form>
+  );
+}
+
 export default function SuperadminSupportPage() {
   const session = useSession();
   const [tickets, setTickets] = useState<Ticket[]>([]);
@@ -113,6 +169,28 @@ export default function SuperadminSupportPage() {
       setDetailErrors((current) => ({ ...current, [ticketId]: message }));
     } finally {
       setDetailLoading((current) => ({ ...current, [ticketId]: false }));
+    }
+  }
+
+  function appendTicketMessage(ticketId: number, message: TicketMessage) {
+    const detail = ticketDetails[ticketId];
+    if (!detail) return;
+
+    const shouldMoveToProgress = detail.status === 'open' || detail.status === 'waiting_customer';
+    const nextStatus = shouldMoveToProgress ? 'in_progress' : detail.status;
+    setTicketDetails((current) => ({
+      ...current,
+      [ticketId]: { ...current[ticketId], status: nextStatus, messages: [...current[ticketId].messages, message] },
+    }));
+    setTickets((current) => current.map((ticket) => ticket.id === ticketId ? { ...ticket, status: nextStatus } : ticket));
+    if (shouldMoveToProgress) {
+      setStats((current) => {
+        if (!current) return current;
+        const byStatus = { ...current.by_status };
+        byStatus[detail.status] = Math.max(0, (byStatus[detail.status] || 0) - 1);
+        byStatus.in_progress = (byStatus.in_progress || 0) + 1;
+        return { ...current, by_status: byStatus };
+      });
     }
   }
 
@@ -260,6 +338,7 @@ export default function SuperadminSupportPage() {
                               </p>
                             )}
                           </div>
+                          <TicketReplyForm ticketId={t.id} onSent={(message) => appendTicketMessage(t.id, message)} />
                         </div>
                       )}
                       <div className="mt-4 flex flex-wrap gap-2 border-t border-surface-200 pt-4 dark:border-surface-700">
