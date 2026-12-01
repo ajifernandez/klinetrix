@@ -244,6 +244,10 @@ services:
       - JIBRI_RECORDER_PASSWORD=${JIBRI_RECORDER_PASSWORD}
       - JIBRI_XMPP_USER=jibri
       - JIBRI_XMPP_PASSWORD=${JIBRI_XMPP_PASSWORD}
+      - TURN_HOST=${JITSI_DOMAIN:-meet.familia-jimenez.es}
+      - TURN_PORT=3478
+      - TURN_TRANSPORT=tcp,udp
+      - TURN_CREDENTIALS=${TURN_SECRET}
       - TZ=Europe/Madrid
     networks:
       telemed_net:
@@ -268,6 +272,38 @@ services:
       - prosody
     networks:
       - telemed_net
+
+  # TURN relay so clients that cannot reach UDP 10000 (mobile data) connect over TCP 3478.
+  # Host network: relay must reach JVB on the LAN IP. Peers to private ranges are denied
+  # except this host, so the relay cannot be used to scan the LAN.
+  coturn:
+    image: coturn/coturn:4.6
+    container_name: telemed_coturn
+    logging: *default-logging
+    restart: unless-stopped
+    network_mode: host
+    command:
+      - -n
+      - --realm=${JITSI_DOMAIN:-meet.familia-jimenez.es}
+      - --use-auth-secret
+      - --static-auth-secret=${TURN_SECRET}
+      - --listening-port=3478
+      - --listening-ip=${TURN_LAN_IP}
+      - --relay-ip=${TURN_LAN_IP}
+      - --external-ip=${TURN_PUBLIC_IP}/${TURN_LAN_IP}
+      - --min-port=49160
+      - --max-port=49200
+      - --no-tls
+      - --no-dtls
+      - --fingerprint
+      - --no-cli
+      - --allowed-peer-ip=${TURN_LAN_IP}
+      - --denied-peer-ip=0.0.0.0-0.255.255.255
+      - --denied-peer-ip=10.0.0.0-10.255.255.255
+      - --denied-peer-ip=127.0.0.0-127.255.255.255
+      - --denied-peer-ip=169.254.0.0-169.254.255.255
+      - --denied-peer-ip=172.16.0.0-172.31.255.255
+      - --denied-peer-ip=192.168.0.0-192.168.255.255
 
   jvb:
     image: jitsi/jvb:stable-11031
