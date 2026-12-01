@@ -10,6 +10,8 @@ describe('13 · Catálogo comercial de add-ons', () => {
 
     cy.visit('/')
     cy.wait('@addonCatalog')
+    cy.get('main').should('have.length', 1)
+    cy.get('#main-content').should('exist')
     cy.contains('Pack Autoservicio del paciente').should('be.visible')
     cy.contains('Reserva online + portal del paciente, en una cuota total de').should('contain', '58,00')
     cy.contains('temporalmente no disponible en esta beta').should('be.visible')

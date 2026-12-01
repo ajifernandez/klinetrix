@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { useState, useEffect } from 'react'
 import { getApiBase } from '@/lib/api'
+import { IconArrowRight, IconCalendar, IconCheck, IconChevronRight, IconClock, IconUsers } from '@/components/ui/icons'
 
 type PublicAddon = {
   code: string
@@ -17,16 +18,10 @@ type PublicAddon = {
 
 export default function Home() {
   const [openFaq, setOpenFaq] = useState<number | null>(null)
-  const [showCookies, setShowCookies] = useState(false)
   const [quoteDoctors, setQuoteDoctors] = useState(3)
   const [quoteWorkstations, setQuoteWorkstations] = useState(2)
   const [addonCatalog, setAddonCatalog] = useState<PublicAddon[] | null>(null)
   const [catalogLoading, setCatalogLoading] = useState(true)
-
-  useEffect(() => {
-    const accepted = localStorage.getItem('cookies-accepted')
-    if (!accepted) setShowCookies(true)
-  }, [])
 
   useEffect(() => {
     let active = true
@@ -41,21 +36,10 @@ export default function Home() {
     return () => { active = false }
   }, [])
 
-  const acceptCookies = () => {
-    localStorage.setItem('cookies-accepted', 'true')
-    setShowCookies(false)
-  }
-
-  const declineCookies = () => {
-    localStorage.setItem('cookies-accepted', 'declined')
-    setShowCookies(false)
-  }
-
   const features = [
     {
       title: 'Agenda inteligente',
       desc: 'Gestiona la agenda y añade reserva online o recordatorios por WhatsApp solo si los necesitas.',
-      color: 'brand',
       icon: (
         <><rect x="3" y="4" width="18" height="18" rx="2" /><line x1="16" y1="2" x2="16" y2="6" /><line x1="8" y1="2" x2="8" y2="6" /><line x1="3" y1="10" x2="21" y2="10" /></>
       ),
@@ -63,7 +47,6 @@ export default function Home() {
     {
       title: 'Historia clínica en segundos',
       desc: 'Templates reutilizables, recetas electrónicas y notas clínicas para mantener la información organizada.',
-      color: 'success',
       icon: (
         <><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><polyline points="14,2 14,8 20,8" /><line x1="16" y1="13" x2="8" y2="13" /><line x1="16" y1="17" x2="8" y2="17" /></>
       ),
@@ -71,7 +54,6 @@ export default function Home() {
     {
       title: 'Videoconsulta en validación',
       desc: 'La videoconsulta no está disponible para contratación en esta beta mientras completamos las pruebas de audio y vídeo desde redes externas.',
-      color: 'warning',
       icon: (
         <><path d="M23 7l-7 5 7 5V7z" /><rect x="1" y="5" width="15" height="14" rx="2" /></>
       ),
@@ -79,7 +61,6 @@ export default function Home() {
     {
       title: 'Facturación clínica',
       desc: 'Gestiona facturas de pacientes y copagos y registra los cobros. No ofrecemos una pasarela ni conexión automática con aseguradoras.',
-      color: 'brand',
       icon: (
         <><line x1="12" y1="1" x2="12" y2="23" /><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" /></>
       ),
@@ -87,7 +68,6 @@ export default function Home() {
     {
       title: 'Portal del paciente',
       desc: 'Actívalo como add-on para que tus pacientes accedan a citas, recetas y documentos desde el navegador.',
-      color: 'brand',
       icon: (
         <><rect x="4" y="2" width="16" height="20" rx="2" /><path d="M9 22v-4h6v4" /></>
       ),
@@ -95,7 +75,6 @@ export default function Home() {
     {
       title: 'Acceso y trazabilidad',
       desc: 'Controles de acceso por usuario, registro de acciones clínicas y gestión del consentimiento.',
-      color: 'success',
       icon: (
         <><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /></>
       ),
@@ -181,17 +160,20 @@ export default function Home() {
     {
       detail: 'Starter cubre hasta 2 profesionales y 1 puesto. Un puesto y profesional adicionales se facturan aparte.',
       name: '3 profesionales · 2 puestos',
-      role: 'Starter · 52€/mes antes de IVA',
+      plan: 'Starter',
+      amount: 52,
     },
     {
       detail: 'Business incluye 12 profesionales y 6 puestos. Se añaden 3 profesionales y 2 puestos.',
       name: '15 profesionales · 8 puestos',
-      role: 'Business · 160€/mes antes de IVA',
+      plan: 'Business',
+      amount: 160,
     },
     {
       detail: 'El plan de entrada incluye una cuenta para el propietario y hasta 2 usuarios clínicos nominativos.',
       name: '1 profesional · 1 puesto',
-      role: 'Starter · 29€/mes antes de IVA',
+      plan: 'Starter',
+      amount: 29,
     },
   ]
 
@@ -227,11 +209,11 @@ export default function Home() {
   ]
 
   const painPoints = [
-    'Tus pacientes olvidan las citas y pierdes ingresos por no-shows',
-    'Pasas horas cada semana con facturas, papeleo y seguimiento telefónico',
-    'Necesitas ajustar el coste a los puestos compartidos y a la identidad de cada profesional',
-    'Tus médicos pierden tiempo reescribiendo lo mismo en cada historia clínica',
-    'No tienes visibilidad real de cómo va la clínica: ingresos, gastos, rendimiento',
+    'Las ausencias sin aviso dejan huecos difíciles de reasignar',
+    'La gestión de facturas y el seguimiento de citas te obliga a cambiar entre herramientas',
+    'Necesitas ajustar el coste a los puestos compartidos y mantener una cuenta por profesional',
+    'Las notas repetidas añaden trabajo en cada historia clínica',
+    'Consultar los ingresos y la actividad de la clínica requiere reunir información de varios sitios',
   ]
 
   const addons = addonCatalog || []
@@ -244,15 +226,18 @@ export default function Home() {
   }).format(amount)
   const addonPriceDetails = (addon: PublicAddon) => {
     if (addon.pricing_model === 'metered') {
-      return `${euro(addon.monthly_price)}/mes · ${addon.included_units} ${addon.unit_label || 'unidades'} incluidos; después ${euro(addon.unit_price)}/${(addon.unit_label || 'unidad').replace(/s$/, '')}`
+      return `${euro(addon.monthly_price)} / mes · ${addon.included_units} ${addon.unit_label || 'unidades'} incluidos; después ${euro(addon.unit_price)} / ${(addon.unit_label || 'unidad').replace(/s$/, '')}`
     }
-    if (addon.pricing_model === 'per_user') return `${euro(addon.monthly_price)}/mes por usuario`
-    if (addon.pricing_model === 'per_unit') return `${euro(addon.monthly_price)}/mes por unidad licenciada`
-    return `${euro(addon.monthly_price)}/mes por clínica`
+    if (addon.pricing_model === 'per_user') return `${euro(addon.monthly_price)} / mes por usuario`
+    if (addon.pricing_model === 'per_unit') return `${euro(addon.monthly_price)} / mes por unidad licenciada`
+    return `${euro(addon.monthly_price)} / mes por clínica`
   }
 
   return (
     <div className="min-h-screen bg-white">
+      <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-white focus:px-4 focus:py-3 focus:text-brand-800 focus:shadow-lg">
+        Saltar al contenido
+      </a>
       {/* Schema.org JSON-LD */}
       <script
         type="application/ld+json"
@@ -273,8 +258,8 @@ export default function Home() {
       />
 
       {/* Navigation */}
-      <nav className="border-b border-surface-200">
-        <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between">
+      <nav aria-label="Navegación principal" className="border-b border-surface-200">
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6">
           <div className="flex items-center gap-3">
             <div className="w-8 h-8 bg-brand-600 rounded-lg flex items-center justify-center">
               <svg className="w-5 h-5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
@@ -285,102 +270,155 @@ export default function Home() {
             </div>
             <span className="text-lg font-semibold text-surface-900">Telemed</span>
           </div>
-          <div className="flex items-center gap-4">
-            <Link href="/portal" className="text-sm text-surface-600 hover:text-surface-900 transition-colors">
+          <div className="flex items-center gap-2 sm:gap-4">
+            <Link href="/portal" className="hidden text-sm text-surface-600 transition-colors hover:text-surface-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2 motion-reduce:transition-none md:inline-flex">
               Soy paciente
             </Link>
-            <Link href="/login" className="text-sm text-surface-600 hover:text-surface-900 transition-colors">
+            <Link href="/login" className="text-sm text-surface-600 transition-colors hover:text-surface-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2 motion-reduce:transition-none">
               Iniciar sesión
             </Link>
             <Link
               href="/signup"
-              className="inline-flex items-center px-4 py-2 bg-brand-600 text-white text-sm font-medium rounded-lg hover:bg-brand-700 transition-colors"
+              className="inline-flex items-center rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2 motion-reduce:transition-none"
             >
-              Probar gratis
+              Probar 14 días
             </Link>
           </div>
         </div>
       </nav>
 
       {/* Hero */}
-      <section className="relative overflow-hidden">
-        <div className="absolute inset-0 bg-gradient-to-br from-brand-50 via-white to-surface-50" />
-        <div className="relative max-w-7xl mx-auto px-6 py-24 lg:py-32">
-          <div className="max-w-3xl">
+      <section id="main-content" className="bg-white">
+        <div className="mx-auto grid max-w-7xl grid-cols-1 items-center gap-12 px-6 py-16 lg:grid-cols-[minmax(0,0.95fr)_minmax(26rem,1.05fr)] lg:gap-16 lg:py-20">
+          <div className="max-w-2xl">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-brand-50 text-brand-700 text-sm font-medium mb-6">
               <span className="w-2 h-2 rounded-full bg-success-500" />
-              14 días gratis · Sin tarjeta
+              Prueba de 14 días · Sin tarjeta
             </div>
-            <h1 className="text-4xl lg:text-5xl font-bold text-surface-900 leading-tight tracking-tight">
-              Tu clínica, gestionada en la nube.
-              <br />
-              <span className="text-brand-600">Tus pacientes, más cerca que nunca.</span>
+            <h1 className="text-4xl sm:text-5xl lg:text-6xl font-semibold text-surface-900 leading-tight">
+              Agenda, historia clínica y cobros para clínicas con equipos compartidos.
             </h1>
             <p className="mt-6 text-lg text-surface-600 leading-relaxed max-w-2xl">
-              Organiza agenda, historias clínicas y cobros con cuentas individuales
-              para cada profesional y módulos opcionales cuando los necesites.
+              Cada profesional accede con su propia cuenta. Configura los puestos simultáneos de tu clínica y añade módulos solo cuando los necesites.
             </p>
             <div className="mt-10 flex flex-col sm:flex-row gap-4">
               <Link
                 href="/signup"
-                className="inline-flex items-center justify-center px-8 py-3.5 bg-brand-600 text-white font-medium rounded-lg hover:bg-brand-700 transition-colors text-base"
+                className="inline-flex items-center justify-center rounded-lg bg-brand-600 px-8 py-3.5 text-base font-medium text-white transition-colors hover:bg-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2 motion-reduce:transition-none"
               >
                 Probar 14 días gratis
               </Link>
               <Link
                 href="/contact"
-                className="inline-flex items-center justify-center px-8 py-3.5 bg-white text-surface-700 font-medium rounded-lg border border-surface-300 hover:bg-surface-50 transition-colors text-base"
+                className="inline-flex items-center justify-center rounded-lg border border-surface-300 bg-white px-8 py-3.5 text-base font-medium text-surface-700 transition-colors hover:bg-surface-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2 motion-reduce:transition-none"
               >
                 Solicitar demo
               </Link>
             </div>
             <p className="mt-4 text-sm text-surface-500">
-              Sin tarjeta de crédito · 14 días de prueba
+              Sin tarjeta · Prueba de 14 días
             </p>
+          </div>
+          <div className="relative mx-auto w-full max-w-xl lg:ml-auto">
+            <div className="relative rounded-xl border border-surface-200 bg-white p-5 shadow-md shadow-surface-900/5 sm:p-6">
+              <div className="flex items-start justify-between gap-4 border-b border-surface-100 pb-4">
+                <div>
+                  <p className="text-xs font-medium uppercase tracking-wide text-surface-500">Ejemplo de plan Professional</p>
+                  <h2 className="mt-1 text-xl font-semibold text-surface-900">Agenda del equipo</h2>
+                </div>
+                <span className="inline-flex items-center gap-2 rounded-lg border border-surface-200 px-3 py-2 text-sm text-surface-600">
+                  <IconCalendar className="h-4 w-4 text-brand-700" aria-hidden="true" />
+                  Agenda demo
+                </span>
+              </div>
+
+              <div className="mt-5 grid grid-cols-2 gap-3">
+                <div className="flex items-center gap-3 rounded-xl bg-surface-50 p-3">
+                  <IconUsers className="h-5 w-5 shrink-0 text-brand-700" aria-hidden="true" />
+                  <div>
+                    <p className="text-lg font-semibold tabular-nums text-surface-900">6</p>
+                    <p className="text-xs text-surface-500">profesionales</p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-3 rounded-xl bg-surface-50 p-3">
+                  <IconClock className="h-5 w-5 shrink-0 text-brand-700" aria-hidden="true" />
+                  <div>
+                    <p className="text-lg font-semibold tabular-nums text-surface-900">3</p>
+                    <p className="text-xs text-surface-500">puestos simultáneos</p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="mt-6 space-y-3" role="img" aria-label="Vista ilustrativa de una agenda con dos consultas ficticias y un hueco disponible">
+                <div className="grid grid-cols-[3.5rem_1fr] items-start gap-3">
+                  <span className="pt-3 text-xs font-medium tabular-nums text-surface-500">09:00</span>
+                  <div className="rounded-lg border-l-2 border-brand-600 bg-brand-50 px-3 py-2.5">
+                    <p className="text-sm font-medium text-surface-900">Consulta reservada</p>
+                    <p className="mt-0.5 text-xs text-surface-600">30 min · Profesional 1</p>
+                  </div>
+                </div>
+                <div className="grid grid-cols-[3.5rem_1fr] items-start gap-3">
+                  <span className="pt-3 text-xs font-medium tabular-nums text-surface-500">10:00</span>
+                  <div className="rounded-lg border-l-2 border-brand-600 bg-brand-50 px-3 py-2.5">
+                    <p className="text-sm font-medium text-surface-900">Consulta reservada</p>
+                    <p className="mt-0.5 text-xs text-surface-600">45 min · Profesional 2</p>
+                  </div>
+                </div>
+                <div className="grid grid-cols-[3.5rem_1fr] items-start gap-3">
+                  <span className="pt-3 text-xs font-medium tabular-nums text-surface-500">11:00</span>
+                  <div className="rounded-lg border-l-2 border-surface-300 bg-surface-50 px-3 py-2.5">
+                    <p className="text-sm font-medium text-surface-700">Hueco disponible</p>
+                    <p className="mt-0.5 text-xs text-surface-500">30 min</p>
+                  </div>
+                </div>
+              </div>
+              <p className="mt-4 text-xs text-surface-500">Vista ilustrativa · datos ficticios</p>
+            </div>
+            <div aria-hidden="true" className="pointer-events-none absolute -right-3 -top-3 -z-10 h-24 w-24 rounded-xl border border-brand-100 bg-surface-50 sm:-right-5 sm:-top-5" />
           </div>
         </div>
       </section>
 
       {/* Pain Points */}
-      <section className="max-w-7xl mx-auto px-6 py-20">
-        <div className="max-w-3xl mx-auto text-center mb-12">
-          <h2 className="text-2xl font-semibold text-surface-900">¿Te suena familiar?</h2>
+      <section className="max-w-7xl mx-auto px-6 py-16 lg:py-20">
+        <div className="max-w-3xl mx-auto text-center mb-10">
+          <h2 className="text-3xl font-semibold leading-tight text-surface-900">¿Te suena familiar?</h2>
           <p className="mt-3 text-surface-600">
-            Si asientes la cabeza a alguna de estas, Telemed es para ti.
+            Son situaciones habituales en la gestión diaria de una clínica.
           </p>
         </div>
-        <div className="max-w-3xl mx-auto space-y-4">
+        <div className="mx-auto grid max-w-5xl grid-cols-1 gap-x-10 gap-y-5 md:grid-cols-2">
           {painPoints.map((pain, i) => (
-            <div key={i} className="flex items-start gap-3 p-4 rounded-lg bg-surface-50 border border-surface-100">
-              <span className="text-lg leading-none mt-0.5">❌</span>
-              <p className="text-surface-700">{pain}</p>
+            <div key={i} className="flex items-start gap-3 border-l border-surface-300 py-2 pl-4">
+              <span aria-hidden="true" className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-surface-400" />
+              <p className="text-base leading-relaxed text-surface-700">{pain}</p>
             </div>
           ))}
         </div>
-        <p className="text-center mt-8 text-lg font-medium text-surface-900">
-          Telemed resuelve todo esto en una sola plataforma.
+        <p className="text-center mt-8 text-base sm:text-lg font-medium leading-relaxed text-surface-900">
+          Telemed reúne agenda, historia clínica y cobros; puedes añadir módulos opcionales cuando aporten valor a tu equipo.
         </p>
       </section>
 
       {/* Features */}
       <section className="bg-surface-50 border-y border-surface-200">
-        <div className="max-w-7xl mx-auto px-6 py-20">
-          <div className="text-center mb-16">
-            <h2 className="text-2xl font-semibold text-surface-900">Todo lo que tu clínica necesita</h2>
+        <div className="max-w-7xl mx-auto px-6 py-16 lg:py-20">
+          <div className="text-center mb-12">
+            <h2 className="text-3xl font-semibold leading-tight text-surface-900">Herramientas para la gestión clínica diaria</h2>
             <p className="mt-3 text-surface-600 max-w-2xl mx-auto">
-              Herramientas diseñadas para que tus médicos atiendan más y tu clínica facture mejor.
+              Agenda, historia clínica, cobros y acceso individual para cada profesional, con módulos opcionales.
             </p>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+          <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-4">
             {features.map((f, i) => (
-              <div key={i} className="p-6 rounded-xl border border-surface-200 bg-white hover:shadow-md transition-shadow">
-                <div className={`w-10 h-10 rounded-lg bg-${f.color}-50 flex items-center justify-center mb-4`}>
-                  <svg className={`w-5 h-5 text-${f.color}-600`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+              <div key={i} className={`rounded-xl border border-surface-200 bg-white p-6 ${i < 2 ? 'lg:col-span-2' : ''}`}>
+                <div className="w-10 h-10 rounded-lg bg-surface-100 flex items-center justify-center mb-4">
+                  <svg aria-hidden="true" className="w-5 h-5 text-brand-700" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
                     {f.icon}
                   </svg>
                 </div>
-                <h3 className="text-base font-semibold text-surface-900 mb-2">{f.title}</h3>
-                <p className="text-sm text-surface-600 leading-relaxed">{f.desc}</p>
+                <h3 className="text-lg font-semibold text-surface-900 mb-2">{f.title}</h3>
+                <p className="text-base text-surface-600 leading-relaxed">{f.desc}</p>
               </div>
             ))}
           </div>
@@ -388,45 +426,43 @@ export default function Home() {
       </section>
 
       {/* Pricing */}
-      <section className="max-w-7xl mx-auto px-6 py-20">
-        <div className="text-center mb-12">
-          <h2 className="text-2xl font-semibold text-surface-900">Planes diseñados para tu clínica</h2>
+      <section className="max-w-7xl mx-auto px-6 py-16 lg:py-20">
+        <div className="text-center mb-10">
+          <h2 className="text-3xl font-semibold leading-tight text-surface-900">Planes según el tamaño de tu equipo</h2>
           <p className="mt-3 text-surface-600 max-w-2xl mx-auto">
             Pagas por capacidad simultánea y profesionales con cuenta propia. Los add-ons son opcionales; precios mensuales sin IVA.
           </p>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-8 items-start">
+        <div className="grid grid-cols-1 items-stretch gap-5 md:grid-cols-3">
           {plans.map((plan, i) => (
             <div
               key={i}
-              className={`relative p-8 rounded-xl border ${
+              className={`flex h-full flex-col rounded-xl border p-6 sm:p-8 ${
                 plan.popular
-                  ? 'border-brand-600 shadow-lg ring-1 ring-brand-600'
+                  ? 'border-brand-600 shadow-md ring-1 ring-brand-600'
                   : 'border-surface-200'
               } bg-white`}
             >
-              {plan.popular && (
-                <span className="absolute -top-3 left-1/2 -translate-x-1/2 px-3 py-1 bg-brand-600 text-white text-xs font-medium rounded-full">
-                  Más popular
-                </span>
-              )}
-              <h3 className="text-lg font-semibold text-surface-900">{plan.name}</h3>
+              <div className="mb-3 flex min-h-8 items-center justify-between gap-2">
+                <h3 className="text-xl font-semibold text-surface-900">{plan.name}</h3>
+                {plan.popular && <span className="rounded-full bg-brand-50 px-3 py-1 text-xs font-medium text-brand-800">Más popular</span>}
+              </div>
               <div className="mt-4 flex items-baseline gap-1">
-                <span className="text-4xl font-bold text-surface-900">
-                  {plan.price}€
+                <span className="text-4xl font-semibold tabular-nums text-surface-900">
+                  {euro(plan.price)}
                 </span>
                 <span className="text-surface-500">/mes</span>
               </div>
-              <ul className="mt-6 space-y-3 text-sm text-surface-700">
+              <ul className="mt-6 flex-1 space-y-3 text-[15px] leading-6 text-surface-700">
                 <li><strong>{plan.workstations}</strong> puestos de acceso simultáneo</li>
                 <li><strong>{plan.doctors}</strong> profesionales con cuenta nominativa</li>
                 <li><strong>{plan.admins}</strong> usuarios administrativos + propietario</li>
-                <li>Administrativo extra: <strong>5€/mes</strong></li>
-                <li>Profesional extra: <strong>{plan.extraDoctor}€/mes</strong></li>
-                <li>Puesto extra: <strong>{plan.extraWorkstation}€/mes</strong></li>
+                <li>Administrativo extra: <strong>{euro(5)}/mes</strong></li>
+                <li>Profesional extra: <strong>{euro(plan.extraDoctor)}/mes</strong></li>
+                <li>Puesto extra: <strong>{euro(plan.extraWorkstation)}/mes</strong></li>
                 <li>Consultas: <strong>{plan.consultations}</strong></li>
-                <li>Storage: <strong>{plan.storage}</strong></li>
+                <li>Almacenamiento: <strong>{plan.storage}</strong></li>
                 <li>Videoconsulta: <strong>{plan.video}</strong></li>
                 <li>Portal paciente: <strong>{plan.portal}</strong></li>
                 <li>Recordatorios: <strong>{plan.reminders}</strong></li>
@@ -435,7 +471,7 @@ export default function Home() {
               </ul>
               <Link
                 href={plan.href}
-                className={`mt-8 block text-center px-6 py-3 rounded-lg font-medium text-sm transition-colors ${
+                className={`mt-8 block rounded-lg px-6 py-3 text-center text-base font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2 motion-reduce:transition-none ${
                   plan.popular
                     ? 'bg-brand-600 text-white hover:bg-brand-700'
                     : 'bg-surface-100 text-surface-700 hover:bg-surface-200'
@@ -447,17 +483,17 @@ export default function Home() {
           ))}
         </div>
 
-        <div className="mt-12 max-w-4xl mx-auto rounded-xl border border-surface-200 bg-surface-50 p-6">
+        <div className="mt-10 max-w-4xl mx-auto rounded-xl border border-surface-200 bg-surface-50 p-5 sm:p-6">
           <div className="text-center">
-            <h3 className="text-lg font-semibold text-surface-900">Calcula tu cuota base mensual</h3>
+            <h3 className="text-lg font-semibold text-surface-900">Estima la cuota base mensual</h3>
             <p className="mt-1 text-sm text-surface-600">Compara el tamaño del equipo con los accesos simultáneos que necesitas.</p>
           </div>
           <div className="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-4 max-w-xl mx-auto">
             <label className="text-sm text-surface-700">Profesionales clínicos
-              <input type="number" min={1} max={500} value={quoteDoctors} onChange={(e) => setQuoteDoctors(Math.max(1, Number(e.target.value)))} className="mt-1 w-full rounded-md border border-surface-300 bg-white px-3 py-2" />
+              <input type="number" min={1} max={500} value={quoteDoctors} onChange={(e) => setQuoteDoctors(Math.max(1, Number(e.target.value)))} className="mt-1 w-full rounded-md border border-surface-300 bg-white px-3 py-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600" />
             </label>
             <label className="text-sm text-surface-700">Puestos simultáneos
-              <input type="number" min={1} max={500} value={quoteWorkstations} onChange={(e) => setQuoteWorkstations(Math.max(1, Number(e.target.value)))} className="mt-1 w-full rounded-md border border-surface-300 bg-white px-3 py-2" />
+              <input type="number" min={1} max={500} value={quoteWorkstations} onChange={(e) => setQuoteWorkstations(Math.max(1, Number(e.target.value)))} className="mt-1 w-full rounded-md border border-surface-300 bg-white px-3 py-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600" />
             </label>
           </div>
           <div className="mt-5 grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -465,9 +501,9 @@ export default function Home() {
               <div key={plan.name} className={`rounded-lg border p-4 bg-white ${index === 0 ? 'border-brand-500 ring-1 ring-brand-500' : 'border-surface-200'}`}>
                 <div className="flex justify-between items-center gap-2">
                   <span className="font-medium text-surface-900">{plan.name}</span>
-                  {index === 0 && <span className="text-xs font-medium text-brand-700">Mejor precio</span>}
+                  {index === 0 && <span className="text-xs font-medium text-brand-700">Menor cuota estimada</span>}
                 </div>
-                <div className="mt-2 text-2xl font-bold text-surface-900">{plan.total}€<span className="text-xs font-normal text-surface-500">/mes</span></div>
+                <div className="mt-2 text-2xl font-semibold tabular-nums text-surface-900">{euro(plan.total)}<span className="text-xs font-normal text-surface-500">/mes</span></div>
                 <p className="mt-1 text-xs text-surface-500">Base + extras de profesionales y puestos</p>
               </div>
             ))}
@@ -475,26 +511,28 @@ export default function Home() {
           <p className="mt-4 text-center text-xs text-surface-500">Precios antes de IVA; no incluye add-ons ni usuarios administrativos extra (5€/mes). Puestos contractuales, sin bloqueo técnico de sesiones simultáneas.</p>
         </div>
 
-        <div className="mt-10 max-w-6xl mx-auto">
+        <div className="mt-8 max-w-6xl mx-auto">
           <h3 className="text-center text-lg font-semibold text-surface-900">Complementos con precio transparente</h3>
           <p className="mt-2 text-center text-sm text-surface-600">Precios de catálogo mensuales sin IVA; cualquier condición especial se confirma antes de activar.</p>
           {catalogLoading ? (
-            <p className="mt-6 text-center text-sm text-surface-500">Cargando catálogo vigente…</p>
+            <p role="status" aria-live="polite" className="mt-6 text-center text-sm text-surface-500">Cargando catálogo vigente…</p>
           ) : addonCatalog?.length ? (
             <>
-              {bookingAddon && portalAddon && (
-                <div className="mt-6 rounded-xl border border-brand-200 bg-brand-50 p-5 text-center">
+              <div className="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-2">
+                {bookingAddon && portalAddon && (
+                <div className="h-full rounded-xl border border-surface-200 bg-surface-50 p-5">
                   <h4 className="font-semibold text-surface-900">Pack Autoservicio del paciente</h4>
                   <p className="mt-1 text-sm text-surface-600">Reserva online + portal del paciente, en una cuota total de {euro(bookingAddon.monthly_price + portalAddon.monthly_price)}/mes.</p>
-                  <Link href="/contact" className="mt-3 inline-block text-sm font-medium text-brand-700 hover:underline">Solicitar una prueba del pack →</Link>
+                  <Link href="/contact" className="mt-3 inline-flex items-center gap-1 rounded-sm text-sm font-medium text-brand-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600">Solicitar una prueba del pack <IconArrowRight className="h-4 w-4" aria-hidden="true" /></Link>
                 </div>
               )}
-              {whatsappAddon && (
-                <div className="mt-4 rounded-xl border border-surface-200 p-5">
+                {whatsappAddon && (
+                <div className="h-full rounded-xl border border-surface-200 bg-white p-5">
                   <h4 className="font-semibold text-surface-900">{whatsappAddon.name}</h4>
                   <p className="mt-1 text-sm text-surface-600">{addonPriceDetails(whatsappAddon)}. Requiere vincular una cuenta mediante QR; funciona con automatización de WhatsApp Web, no con la API oficial de Meta.</p>
                 </div>
-              )}
+                )}
+              </div>
               <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-sm">
                 {addons.map((addon) => (
                   <div key={addon.code} className="rounded-lg border border-surface-200 p-4">
@@ -506,21 +544,21 @@ export default function Home() {
               </div>
             </>
           ) : (
-            <p className="mt-6 text-center text-sm text-surface-500">No se pudo cargar el catálogo. Solicita el precio vigente antes de contratar.</p>
+            <p role="alert" className="mt-6 text-center text-sm text-surface-600">No se pudo cargar el catálogo. Solicita el precio vigente antes de contratar.</p>
           )}
-          <div className="mt-4 rounded-lg border border-warning-200 bg-warning-50 p-4 text-sm text-surface-700">
+          <div className="mt-4 rounded-lg border border-surface-200 bg-surface-50 p-4 text-sm text-surface-700">
             <strong>Videoconsulta:</strong> temporalmente no disponible en esta beta; se habilitará comercialmente cuando completemos las pruebas desde redes externas.
           </div>
           <div className="mt-4 rounded-lg border border-surface-200 p-4 text-sm text-surface-700">
-            <strong>Puesta en marcha y migración asistida:</strong> podemos revisar un CSV de pacientes y consultas para estimar el trabajo. No es una migración universal de historias clínicas ni de archivos. <Link href="/contact" className="font-medium text-brand-600 hover:underline">Consultar alcance →</Link>
+            <strong>Puesta en marcha y migración asistida:</strong> podemos revisar un CSV de pacientes y consultas para estimar el trabajo. No es una migración universal de historias clínicas ni de archivos. <Link href="/contact" className="inline-flex items-center gap-1 font-medium text-brand-600 hover:underline">Consultar alcance <IconArrowRight className="h-4 w-4" aria-hidden="true" /></Link>
           </div>
           <p className="mt-3 text-center text-xs text-surface-500">Los complementos publicados se incluyen durante los 14 días de prueba; al terminar, solo continúan si la clínica los contrata.</p>
         </div>
 
         <div className="mt-12 text-center">
-          <p className="text-sm text-surface-500 mb-4">¿Necesitas más? Plan Enterprise custom para grupos médicos.</p>
-          <Link href="/contact" className="text-sm text-brand-600 hover:underline font-medium">
-            Contactar ventas →
+          <p className="text-sm text-surface-500 mb-4">¿Gestionas varias consultas o un grupo médico? Consulta las condiciones comerciales.</p>
+          <Link href="/contact" className="rounded-sm text-sm font-medium text-brand-600 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600">
+            <span className="inline-flex items-center gap-1">Contactar ventas <IconArrowRight className="h-4 w-4" aria-hidden="true" /></span>
           </Link>
         </div>
 
@@ -529,26 +567,27 @@ export default function Home() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             {included.map((item, i) => (
               <div key={i} className="flex items-center gap-2 text-sm text-surface-600">
-                <span className="text-success-500">✓</span> {item}
+                <IconCheck className="h-4 w-4 shrink-0 text-brand-700" aria-hidden="true" /> {item}
               </div>
             ))}
           </div>
         </div>
       </section>
 
-      {/* Testimonials */}
+      {/* Pricing examples */}
       <section className="bg-surface-50 border-y border-surface-200">
-        <div className="max-w-7xl mx-auto px-6 py-20">
-          <div className="text-center mb-12">
-            <h2 className="text-2xl font-semibold text-surface-900">Cómo aporta valor Telemed</h2>
+        <div className="max-w-7xl mx-auto px-6 py-16 lg:py-20">
+          <div className="text-center mb-10">
+            <h2 className="text-3xl font-semibold leading-tight text-surface-900">Ejemplos de cuota mensual</h2>
+            <p className="mt-3 text-surface-600">Importes ilustrativos antes de IVA según el número de profesionales y puestos contratados.</p>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-            {pricingExamples.map((t, i) => (
-              <div key={i} className="p-6 rounded-xl border border-surface-200 bg-white">
-                <p className="text-sm text-surface-700 leading-relaxed">{t.detail}</p>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            {pricingExamples.map((example) => (
+              <div key={example.name} className="rounded-xl border border-surface-200 bg-white p-6">
+                <p className="text-base leading-relaxed text-surface-700">{example.detail}</p>
                 <div className="mt-4 pt-4 border-t border-surface-100">
-                  <p className="text-sm font-semibold text-surface-900">{t.name}</p>
-                  <p className="text-xs text-surface-500">{t.role}</p>
+                  <p className="text-base font-semibold text-surface-900">{example.name}</p>
+                  <p className="mt-1 text-sm text-surface-500">{example.plan} · {euro(example.amount)}/mes antes de IVA</p>
                 </div>
               </div>
             ))}
@@ -557,27 +596,26 @@ export default function Home() {
       </section>
 
       {/* FAQ */}
-      <section className="max-w-3xl mx-auto px-6 py-20">
-        <div className="text-center mb-12">
-          <h2 className="text-2xl font-semibold text-surface-900">Preguntas frecuentes</h2>
+      <section className="max-w-3xl mx-auto px-6 py-16 lg:py-20">
+        <div className="text-center mb-10">
+          <h2 className="text-3xl font-semibold leading-tight text-surface-900">Preguntas frecuentes</h2>
         </div>
         <div className="space-y-3">
           {faqs.map((faq, i) => (
             <div key={i} className="border border-surface-200 rounded-lg overflow-hidden">
               <button
+                type="button"
                 onClick={() => setOpenFaq(openFaq === i ? null : i)}
-                className="w-full flex items-center justify-between p-5 text-left hover:bg-surface-50 transition-colors"
+                aria-expanded={openFaq === i}
+                aria-controls={`faq-answer-${i}`}
+                className="flex w-full items-center justify-between p-5 text-left transition-colors hover:bg-surface-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-600"
               >
-                <span className="text-sm font-semibold text-surface-900 pr-4">{faq.q}</span>
-                <span className={`text-surface-500 dark:text-surface-400 transition-transform flex-shrink-0 ${openFaq === i ? 'rotate-180' : ''}`}>
-                  ▼
-                </span>
+                <span id={`faq-question-${i}`} className="pr-4 text-base font-semibold text-surface-900">{faq.q}</span>
+                <IconChevronRight className={`h-4 w-4 shrink-0 text-surface-500 transition-transform motion-reduce:transition-none ${openFaq === i ? '-rotate-90' : 'rotate-90'}`} aria-hidden="true" />
               </button>
-              {openFaq === i && (
-                <div className="px-5 pb-5">
-                  <p className="text-sm text-surface-600 leading-relaxed">{faq.a}</p>
-                </div>
-              )}
+              <div id={`faq-answer-${i}`} role="region" aria-labelledby={`faq-question-${i}`} hidden={openFaq !== i} className="px-5 pb-5">
+                <p className="text-base text-surface-600 leading-relaxed">{faq.a}</p>
+              </div>
             </div>
           ))}
         </div>
@@ -587,46 +625,46 @@ export default function Home() {
       <section className="bg-surface-50 border-y border-surface-200">
         <div className="max-w-7xl mx-auto px-6 py-16">
           <div className="text-center mb-10">
-            <h2 className="text-2xl font-semibold text-surface-900">¿Necesitas ayuda? Estamos aquí</h2>
+            <h2 className="text-3xl font-semibold leading-tight text-surface-900">¿Tienes una pregunta sobre la beta?</h2>
             <p className="mt-2 text-surface-600 max-w-xl mx-auto">
-              Escríbenos para resolver dudas, ayuda con la configuración o una demo personalizada. Estamos empezando y escuchamos cada comentario.
+              Escríbenos para consultar la configuración, solicitar una demo o compartir feedback. También puedes abrir un ticket desde la aplicación.
             </p>
           </div>
           <div className="grid grid-cols-1 gap-6 max-w-md mx-auto">
-            <a href="mailto:soporte@telemed.es" className="flex flex-col items-center text-center p-6 rounded-xl border border-surface-200 bg-white hover:border-brand-300 hover:shadow-md transition-all">
+            <a href="mailto:info@telemed.familia-jimenez.es" className="flex flex-col items-center rounded-xl border border-surface-200 bg-white p-6 text-center transition-[border-color,box-shadow] duration-150 hover:border-brand-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2 motion-reduce:transition-none">
               <div className="w-12 h-12 rounded-full bg-brand-100 flex items-center justify-center mb-4">
-                <svg className="w-6 h-6 text-brand-600" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" /></svg>
+                <svg aria-hidden="true" className="w-6 h-6 text-brand-600" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" /></svg>
               </div>
               <h3 className="font-semibold text-surface-900">Email</h3>
-              <p className="text-sm text-surface-600 mt-1">soporte@telemed.es</p>
-              <p className="text-xs text-surface-500 mt-1">Te respondemos lo antes posible</p>
+              <p className="text-sm text-surface-600 mt-1">info@telemed.familia-jimenez.es</p>
+              <p className="text-xs text-surface-500 mt-1">Los tiempos de respuesta pueden variar durante la beta</p>
             </a>
           </div>
         </div>
       </section>
 
       {/* Final CTA */}
-      <section className="bg-brand-600">
-        <div className="max-w-3xl mx-auto px-6 py-20 text-center">
-          <h2 className="text-2xl font-semibold text-white">Empieza hoy. Sin riesgo.</h2>
-          <p className="mt-3 text-brand-100 max-w-xl mx-auto">
-            Prueba Telemed con tu clínica y cuéntanos qué mejorarías: estamos construyéndolo contigo.
+      <section className="bg-surface-50 border-y border-surface-200">
+        <div className="max-w-3xl mx-auto px-6 py-16 lg:py-20 text-center">
+          <h2 className="text-3xl font-semibold leading-tight text-surface-900">Prueba Telemed con tu equipo</h2>
+          <p className="mt-3 text-surface-600 max-w-xl mx-auto">
+            Recorre las funciones y cuéntanos qué mejorarías. Utiliza únicamente datos sintéticos durante esta beta.
           </p>
           <div className="mt-8 flex flex-col sm:flex-row justify-center gap-4">
             <Link
               href="/signup"
-              className="inline-flex items-center justify-center px-8 py-3.5 bg-white text-brand-600 font-medium rounded-lg hover:bg-surface-50 transition-colors text-base"
+              className="inline-flex items-center justify-center rounded-lg bg-brand-600 px-8 py-3.5 text-base font-medium text-white transition-colors hover:bg-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2 motion-reduce:transition-none"
             >
               Probar 14 días gratis
             </Link>
             <Link
               href="/contact"
-              className="inline-flex items-center justify-center px-8 py-3.5 bg-brand-700 text-white font-medium rounded-lg hover:bg-brand-800 transition-colors text-base border border-brand-500"
+              className="inline-flex items-center justify-center rounded-lg border border-surface-300 bg-white px-8 py-3.5 text-base font-medium text-surface-700 transition-colors hover:bg-surface-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2 motion-reduce:transition-none"
             >
               Hablar con ventas
             </Link>
           </div>
-          <p className="mt-4 text-sm text-brand-200">
+          <p className="mt-4 text-sm text-surface-500">
             Sin tarjeta · 14 días de prueba
           </p>
         </div>
@@ -636,39 +674,14 @@ export default function Home() {
       <footer className="border-t border-surface-200">
         <div className="max-w-7xl mx-auto px-6 py-8 flex flex-col sm:flex-row items-center justify-between gap-4">
           <p className="text-sm text-surface-500">© 2026 Telemed. Todos los derechos reservados.</p>
-          <p className="text-sm text-surface-500 dark:text-surface-400">
-            <a href="/privacidad" className="hover:underline">Privacidad</a> ·{' '}
-            <a href="/terminos" className="hover:underline">Términos</a> ·{' '}
-            <Link href="/status" className="hover:underline">Estado del sistema</Link> ·{' '}
-            Privacidad y RGPD: consulta nuestra política
+          <p className="text-sm text-surface-500">
+            <a href="/privacidad" className="rounded-sm hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600">Privacidad</a> ·{' '}
+            <a href="/terminos" className="rounded-sm hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600">Términos</a> ·{' '}
+            <Link href="/status" className="rounded-sm hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600">Estado del sistema</Link>
           </p>
         </div>
       </footer>
 
-      {/* Cookie Banner */}
-      {showCookies && (
-        <div className="fixed bottom-0 left-0 right-0 bg-white border-t border-surface-200 shadow-lg p-4 z-50">
-          <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
-            <p className="text-sm text-surface-600">
-              Usamos cookies esenciales para el funcionamiento del sitio. No usamos cookies de seguimiento.
-            </p>
-            <div className="flex gap-3 flex-shrink-0">
-              <button
-                onClick={declineCookies}
-                className="px-4 py-2 text-sm text-surface-600 hover:text-surface-900 transition-colors"
-              >
-                Rechazar
-              </button>
-              <button
-                onClick={acceptCookies}
-                className="px-4 py-2 text-sm bg-brand-600 text-white rounded-lg hover:bg-brand-700 transition-colors"
-              >
-                Aceptar
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   )
 }
