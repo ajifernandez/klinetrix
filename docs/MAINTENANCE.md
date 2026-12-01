@@ -329,10 +329,11 @@ Cada respuesta del backend lleva la cabecera `X-Request-ID` (se respeta la que e
 ### "La videollamada no conecta / vídeo en negro"
 
 1. `docker ps`: `telemed_jitsi_web`, `telemed_prosody`, `telemed_jicofo`, `telemed_jvb` en marcha. `docker logs telemed_jicofo | grep -i "health-check"` indica un JVB caído.
-2. UDP **10000** abierto hasta el servidor (el vídeo va por JVB, no por HTTP).
-3. Usuarios tras NAT/4G: define `JVB_ADVERTISE_IPS` (IP pública del servidor; ya se pasa al JVB desde `compose.yaml`) y abre el UDP 10000. Sin eso el JVB solo anuncia su IP interna de Docker y el vídeo no llega a usuarios externos. Para redes que bloquean UDP hace falta además un servidor TURN propio (no incluido; por defecto solo STUN público de Jitsi).
-4. `JITSI_PUBLIC_URL` (se pasa como `PUBLIC_URL` a `jitsi-web`) y `JITSI_DOMAIN` deben ser el host real accesible por los usuarios (no `localhost`). El navegador carga `https://<JITSI_DOMAIN>/external_api.js`: si falla, la página muestra «No se pudo cargar la videoconsulta».
-5. Enlace con `/video-room` sin `?room=`: «Falta el identificador de la sala»; abrir desde la cita.
+2. Si Jitsi muestra «Ha sido desconectado» y el log de `telemed_jitsi_web` indica que no resuelve `xmpp.meet.jitsi`, verifica que `telemed_prosody` tenga ese alias en `telemed_net` en ambos Compose. Comprueba desde el contenedor web con `docker exec telemed_jitsi_web getent hosts xmpp.meet.jitsi`; recrea Jitsi Web y Prosody desde la misma fuente Compose, sin borrar los volúmenes de Prosody.
+3. UDP **10000** abierto hasta el servidor (el vídeo va por JVB, no por HTTP).
+4. Usuarios tras NAT/4G: define `JVB_ADVERTISE_IPS` (IP pública del servidor; ya se pasa al JVB desde `compose.yaml`) y abre el UDP 10000. Sin eso el JVB solo anuncia su IP interna de Docker y el vídeo no llega a usuarios externos. Para redes que bloquean UDP hace falta además un servidor TURN propio (no incluido; por defecto solo STUN público de Jitsi).
+5. `JITSI_PUBLIC_URL` (se pasa como `PUBLIC_URL` a `jitsi-web`) y `JITSI_DOMAIN` deben ser el host real accesible por los usuarios (no `localhost`). El navegador carga `https://<JITSI_DOMAIN>/external_api.js`: si falla, la página muestra «No se pudo cargar la videoconsulta».
+6. Enlace con `/video-room` sin `?room=`: «Falta el identificador de la sala»; abrir desde la cita.
 
 ### "Los pagos no se registran"
 
