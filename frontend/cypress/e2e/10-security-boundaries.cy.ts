@@ -41,6 +41,20 @@ describe('10 · Límites de seguridad del frontend', () => {
       expect(new URL(request.url).origin).to.equal(new URL(Cypress.config('baseUrl')!).origin)
       request.reply({ body: [] })
     })
+    cy.intercept('GET', '**/api/v1/monitoring/status/whatsapp', (request) => {
+      expect(new URL(request.url).origin).to.equal(new URL(Cypress.config('baseUrl')!).origin)
+      expect(request.headers.authorization).to.equal('Bearer superadmin-status-test-token')
+      request.reply({
+        body: {
+          service: { status: 'operational', detail: 'Servicio disponible.' },
+          worker: { enabled: true, active: true, state: 'active', last_heartbeat_at: '2026-12-01T10:00:00' },
+          queue: { queued: 2, processing: 1, failed_last_24h: 1, sent_last_24h: 12 },
+          last_success_at: '2026-12-01T09:59:00',
+          last_failure_at: '2026-12-01T09:50:00',
+          checked_at: '2026-12-01T10:00:00',
+        },
+      })
+    }).as('whatsappStatus')
 
     cy.visit('/superadmin/status', {
       onBeforeLoad(win) {
@@ -49,6 +63,13 @@ describe('10 · Límites de seguridad del frontend', () => {
     })
 
     cy.wait('@status')
+    cy.wait('@whatsappStatus')
+    cy.contains('WhatsApp').should('be.visible')
+    cy.contains('Servicio disponible').should('be.visible')
+    cy.contains('Worker activo').should('be.visible')
+    cy.contains('2 en cola').should('be.visible')
+    cy.contains('Fallos en últimas 24 h: 1').should('be.visible')
+    cy.contains('12 enviados en 24 h').should('be.visible')
   })
 
   it('el panel DPO usa la API relativa del dominio publicado', () => {

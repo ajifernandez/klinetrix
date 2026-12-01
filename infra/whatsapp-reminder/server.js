@@ -1093,6 +1093,16 @@ function tenantOperation(operation) {
   };
 }
 
+app.get('/api/health', checkApiKey, (_req, res) => {
+  const sessionManagerReady = TENANT_SESSION_MODE ? Boolean(sessionManager) : Boolean(Motor);
+  const status = sessionManagerReady ? 'operational' : 'degraded';
+  res.status(sessionManagerReady ? 200 : 503).json({
+    status,
+    session_manager_ready: sessionManagerReady,
+    uptime_seconds: Math.floor(process.uptime()),
+  });
+});
+
 app.post('/api/clinics/:clinicId/connect', checkApiKey, tenantSessionOnly, tenantOperation((clinicId) => sessionManager.connect(clinicId)));
 app.get('/api/clinics/:clinicId/status', checkApiKey, tenantSessionOnly, tenantOperation((clinicId) => sessionManager.getStatus(clinicId)));
 app.delete('/api/clinics/:clinicId/session', checkApiKey, tenantSessionOnly, tenantOperation((clinicId) => sessionManager.disconnect(clinicId)));
