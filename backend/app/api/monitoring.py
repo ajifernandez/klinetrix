@@ -1,5 +1,8 @@
 """Monitoring, health check, and status page API for system observability."""
+import json
 import os
+import urllib.error
+import urllib.request
 from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -12,7 +15,7 @@ from app.db.session import get_db
 from app.models.consultation import Consultation, ConsultationStatus
 from app.models.user import User, Patient
 from app.models.clinic import Clinic
-from app.models.extras import StatusIncident
+from app.models.extras import StatusIncident, WhatsappMessageJob
 from app.services.membership_service import clinical_membership_filter
 
 router = APIRouter()
@@ -45,6 +48,51 @@ def _url_reachable(url: str, ttl: int = 60) -> bool:
         ok = False
     _REACH_CACHE[url] = (time.monotonic(), ok)
     return ok
+
+
+def _check_whatsapp_service() -> dict:
+    """Check the private WhatsApp service without exposing its key or response errors."""
+    api_key = os.getenv("WHATSAPP_API_KEY", "").strip()
+    if not api_key:
+        return {
+            "status": "degraded",
+            "detail": "No está configurada la credencial interna del servicio WhatsApp.",
+        }
+
+    base_url = os.getenv(
+        "WHATSAPP_REMINDER_URL", "http://whatsapp-reminder:3000"
+    ).rstrip("/")
+    request = urllib.request.Request(
+        f"{base_url}/api/health",
+        headers={"X-API-Key": api_key},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=3) as response:
+            payload = json.loads(response.read().decode())
+        if payload.get("status") != "operational":
+            return {
+                "status": "degraded",
+                "detail": "El servicio responde, pero su gestor de sesiones no está listo.",
+            }
+        return {
+            "status": "operational",
+            "detail": "Servicio disponible en la red interna.",
+        }
+    except urllib.error.HTTPError as exc:
+        if exc.code == 503:
+            return {
+                "status": "degraded",
+                "detail": "El servicio responde, pero su gestor de sesiones no está listo.",
+            }
+        return {
+            "status": "error",
+            "detail": "No se pudo validar la salud del servicio WhatsApp.",
+        }
+    except Exception:
+        return {
+            "status": "error",
+            "detail": "No se pudo contactar con el servicio WhatsApp.",
+        }
 
 
 @router.get("/health")
@@ -187,6 +235,61 @@ def get_system_status(db: Session = Depends(get_db)):
             for inc in active_incidents
         ],
         "uptime_30d": uptime_pct,
+    }
+
+
+@router.get("/status/whatsapp")
+def get_whatsapp_operations_status(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Return global WhatsApp service and queue diagnostics to platform superadmins only."""
+    if not current_user.is_superuser:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized")
+
+    from app.services.whatsapp_queue import worker_health_status
+
+    now = datetime.utcnow()
+    counts = dict(
+        db.query(WhatsappMessageJob.status, func.count(WhatsappMessageJob.id))
+        .group_by(WhatsappMessageJob.status)
+        .all()
+    )
+    last_success_at = db.query(func.max(WhatsappMessageJob.sent_at)).scalar()
+    last_failure_at = (
+        db.query(func.max(WhatsappMessageJob.updated_at))
+        .filter(WhatsappMessageJob.status == "failed")
+        .scalar()
+    )
+    sent_last_24h = (
+        db.query(func.count(WhatsappMessageJob.id))
+        .filter(
+            WhatsappMessageJob.status == "sent",
+            WhatsappMessageJob.sent_at >= now - timedelta(hours=24),
+        )
+        .scalar()
+    )
+    failed_last_24h = (
+        db.query(func.count(WhatsappMessageJob.id))
+        .filter(
+            WhatsappMessageJob.status == "failed",
+            WhatsappMessageJob.updated_at >= now - timedelta(hours=24),
+        )
+        .scalar()
+    )
+
+    return {
+        "service": _check_whatsapp_service(),
+        "worker": worker_health_status(),
+        "queue": {
+            "queued": counts.get("queued", 0),
+            "processing": counts.get("processing", 0),
+            "failed_last_24h": failed_last_24h or 0,
+            "sent_last_24h": sent_last_24h or 0,
+        },
+        "last_success_at": last_success_at.isoformat() if last_success_at else None,
+        "last_failure_at": last_failure_at.isoformat() if last_failure_at else None,
+        "checked_at": now.isoformat(),
     }
 
 

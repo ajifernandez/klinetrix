@@ -22,6 +22,7 @@ BATCH_SIZE = max(1, int(os.getenv("WHATSAPP_QUEUE_BATCH_SIZE", "5")))
 LEASE_SECONDS = max(120, int(os.getenv("WHATSAPP_QUEUE_LEASE_SECONDS", "180")))
 MAX_ATTEMPTS = 5
 RETRY_DELAYS_SECONDS = (60, 300, 900, 1800)
+_last_worker_heartbeat: datetime | None = None
 REMINDABLE_STATUSES = {
     ConsultationStatus.CONFIRMED.value,
     ConsultationStatus.PENDING.value,
@@ -379,9 +380,34 @@ def broadcast_status(db: Session, clinic_id: int, broadcast_id: int) -> dict | N
 
 
 async def loop() -> None:
+    global _last_worker_heartbeat
     while True:
+        _last_worker_heartbeat = datetime.utcnow()
         try:
             await asyncio.to_thread(process_queue_once)
         except Exception as exc:  # noqa: BLE001 - keep the background worker alive
             logger.error("WhatsApp queue worker error: %s", exc, exc_info=True)
         await asyncio.sleep(POLL_SECONDS)
+
+
+def worker_health_status() -> dict:
+    enabled = os.getenv("WHATSAPP_QUEUE_ENABLED", "1") == "1"
+    heartbeat = _last_worker_heartbeat
+    stale_after = max(30, POLL_SECONDS * 3)
+    active = bool(
+        enabled
+        and heartbeat
+        and (datetime.utcnow() - heartbeat).total_seconds() <= stale_after
+    )
+    if not enabled:
+        state = "disabled"
+    elif active:
+        state = "active"
+    else:
+        state = "stale"
+    return {
+        "enabled": enabled,
+        "active": active,
+        "state": state,
+        "last_heartbeat_at": heartbeat.isoformat() if heartbeat else None,
+    }

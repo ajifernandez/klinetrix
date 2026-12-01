@@ -2,9 +2,18 @@
 
 import SidebarLayout from '@/components/ui/layout'
 import { useState, useEffect, useCallback } from 'react'
-import { getApiBase, getToken } from '@/lib/api'
+import { api, getApiBase, getToken } from '@/lib/api'
 
 const API_BASE = getApiBase()
+
+type WhatsAppOperationsStatus = {
+  service: { status: string; detail: string }
+  worker: { enabled: boolean; active: boolean; state: string; last_heartbeat_at: string | null }
+  queue: { queued: number; processing: number; failed_last_24h: number; sent_last_24h: number }
+  last_success_at: string | null
+  last_failure_at: string | null
+  checked_at: string
+}
 
 const STATUS_LABEL: Record<string, string> = {
   operational: 'Operativo',
@@ -67,9 +76,15 @@ function timeAgo(iso: string): string {
   return `hace ${days}d`
 }
 
+function dateTime(iso?: string | null): string {
+  return iso ? new Date(iso).toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' }) : 'Sin registros'
+}
+
 export default function SuperadminStatusPage() {
   const [status, setStatus] = useState<any>(null)
   const [incidents, setIncidents] = useState<any[]>([])
+  const [whatsappStatus, setWhatsappStatus] = useState<WhatsAppOperationsStatus | null>(null)
+  const [whatsappError, setWhatsappError] = useState('')
   const [loading, setLoading] = useState(true)
   const [showForm, setShowForm] = useState(false)
   const [form, setForm] = useState({
@@ -86,19 +101,27 @@ export default function SuperadminStatusPage() {
 
   const fetchAll = useCallback(async () => {
     try {
-      const [statusRes, incidentsRes] = await Promise.all([
+      const [statusRes, incidentsResult, whatsappResult] = await Promise.all([
         fetch(`${API_BASE}/monitoring/status`),
-        fetch(`${API_BASE}/monitoring/status/incidents?limit=50`, {
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
-        }),
+        api<any[]>('/monitoring/status/incidents?limit=50')
+          .then((data) => ({ data }))
+          .catch((error) => ({ error })),
+        api<WhatsAppOperationsStatus>('/monitoring/status/whatsapp')
+          .then((data) => ({ data }))
+          .catch((error) => ({ error })),
       ])
       if (statusRes.ok) {
         const data = await statusRes.json()
         setStatus(data)
       }
-      if (incidentsRes.ok) {
-        const data = await incidentsRes.json()
-        setIncidents(data)
+      if ('data' in incidentsResult) setIncidents(incidentsResult.data)
+      else setIncidents([])
+      if ('data' in whatsappResult) {
+        setWhatsappStatus(whatsappResult.data)
+        setWhatsappError('')
+      } else {
+        setWhatsappStatus(null)
+        setWhatsappError('No se pudo consultar el servicio WhatsApp.')
       }
     } catch (e) {
       console.error('Failed to fetch status:', e)
@@ -217,6 +240,65 @@ export default function SuperadminStatusPage() {
           </div>
         </div>
       )}
+
+      <section
+        data-testid="status-whatsapp-ops"
+        className="p-6 rounded-lg border border-surface-200 dark:border-surface-700 bg-white dark:bg-surface-800"
+      >
+        <div className="flex flex-wrap items-start justify-between gap-3 mb-5">
+          <div>
+            <h2 className="text-lg font-semibold text-surface-900 dark:text-white">Servicio de WhatsApp</h2>
+            <p className="mt-1 text-sm text-surface-600 dark:text-surface-300">
+              Estado global del servicio, del worker y de la cola de envíos.
+            </p>
+          </div>
+          <span className={`px-2.5 py-1 rounded-full text-xs font-semibold ${whatsappStatus?.service.status === 'operational' ? 'bg-success-100 text-success-700 dark:bg-success-900/30 dark:text-success-300' : 'bg-danger-100 text-danger-700 dark:bg-danger-900/30 dark:text-danger-300'}`}>
+            {whatsappStatus?.service.status === 'operational' ? 'Servicio operativo' : whatsappError ? 'Sin diagnóstico' : 'Servicio no disponible'}
+          </span>
+        </div>
+
+        <p className="mb-5 text-sm text-surface-600 dark:text-surface-300">
+          {whatsappStatus?.service.detail || whatsappError || 'Consultando el servicio…'}
+        </p>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          <div className="p-4 rounded-md bg-surface-50 dark:bg-surface-900/50">
+            <p className="text-xs text-surface-500 dark:text-surface-400">Worker de cola</p>
+            <p className="mt-1 font-semibold text-surface-900 dark:text-white">
+              {whatsappStatus?.worker.active ? 'Worker activo' : whatsappStatus?.worker.state === 'disabled' ? 'Worker desactivado' : whatsappStatus ? 'Sin heartbeat reciente' : 'Sin diagnóstico'}
+            </p>
+            <p className="mt-1 text-xs text-surface-500 dark:text-surface-400">
+              Último heartbeat: {dateTime(whatsappStatus?.worker.last_heartbeat_at)}
+            </p>
+          </div>
+          <div className="p-4 rounded-md bg-surface-50 dark:bg-surface-900/50">
+            <p className="text-xs text-surface-500 dark:text-surface-400">Cola actual</p>
+            <p className="mt-1 font-semibold text-surface-900 dark:text-white">
+              {whatsappStatus ? `${whatsappStatus.queue.queued} en cola · ${whatsappStatus.queue.processing} procesando` : 'Sin diagnóstico'}
+            </p>
+            <p className="mt-1 text-xs text-surface-500 dark:text-surface-400">
+              {whatsappStatus ? `Fallos en últimas 24 h: ${whatsappStatus.queue.failed_last_24h}` : 'No disponible'}
+            </p>
+          </div>
+          <div className="p-4 rounded-md bg-surface-50 dark:bg-surface-900/50">
+            <p className="text-xs text-surface-500 dark:text-surface-400">Actividad reciente</p>
+            <p className="mt-1 font-semibold text-surface-900 dark:text-white">
+              {whatsappStatus ? `${whatsappStatus.queue.sent_last_24h} enviados en 24 h` : 'Sin diagnóstico'}
+            </p>
+            <p className="mt-1 text-xs text-surface-500 dark:text-surface-400">
+              Último envío: {dateTime(whatsappStatus?.last_success_at)}
+            </p>
+            <p className="mt-1 text-xs text-surface-500 dark:text-surface-400">
+              Último fallo: {dateTime(whatsappStatus?.last_failure_at)}
+            </p>
+          </div>
+        </div>
+        {whatsappStatus && (
+          <p className="mt-4 text-xs text-surface-500 dark:text-surface-400">
+            Actualizado: {dateTime(whatsappStatus.checked_at)} · Se comprueba cada 30 segundos.
+          </p>
+        )}
+      </section>
 
       {/* Create Incident Form */}
       {showForm && (
