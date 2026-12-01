@@ -192,13 +192,13 @@ La impersonation existe pero verificar que cada sesión de impersonation queda r
 - **Nota:** Las recetas se vinculan a consultation y patient.
 
 ### Paso 5: Facturar al paciente
-- **Estado:** ✓ Funcional (P2-6)
+- **Estado:** ✓ El flujo existe en código; pagos externos desactivados en la beta salvo habilitación explícita.
 - **Archivo:** `api/payments.py`, `services/gateway.py`
 - **Nota:** 
-  - **Stripe Payment Links:** `POST /payments/patient/{id}/create-link` genera un enlace de pago directo. El paciente paga en la página segura de Stripe sin crear cuenta.
+  - **Stripe Payment Links:** el endpoint existe, pero el procesamiento de pagos externos está desactivado en la beta salvo habilitación explícita.
   - Email automático con el enlace de pago y botón estilizado.
   - Webhook existente marca `Payment.COMPLETED` y `Consultation.CONFIRMED` al pagar.
-  - Las facturas al paciente (`PatientInvoice`) existen con el add-on `patient_invoicing`.
+  - Las facturas al paciente (`PatientInvoice`) son funcionalidad base; `patient_invoicing` está retirado como add-on.
 
 ### Paso 6: Factura SaaS mensual
 - **Estado:** ✓ Funcional (P1-2, P1-3)

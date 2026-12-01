@@ -36,7 +36,7 @@ export default function AddonsPage() {
                 <Td><div className="font-medium text-surface-900">{a.name}</div><div className="text-xs text-surface-500 max-w-md">{a.description}</div></Td>
                 <Td><code className="text-xs">{a.code}</code></Td>
                 <Td right className="font-medium">{money(a.monthly_price)}/mes</Td>
-                <Td>{({ per_user: 'Por usuario administrativo', per_unit: 'Por unidad (licencias)', metered: `Bono ${a.included_units} ${a.unit_label || ''} + ${money(a.unit_price || 0)}/u` } as Record<string, string>)[a.pricing_model] || 'Fijo por clínica'}</Td>
+                <Td>{({ per_user: 'Por usuario', per_unit: 'Por unidad licenciada', metered: `Bono ${a.included_units} ${a.unit_label || ''} + ${money(a.unit_price || 0)}/u` } as Record<string, string>)[a.pricing_model] || 'Fijo por clínica'}</Td>
                 <Td right>{a.clinics_enabled}</Td>
                 <Td center>{!a.is_active ? <Badge>Retirado</Badge> : a.released === false ? <Badge variant="warning">Próximamente</Badge> : <Badge variant="success">En venta</Badge>}</Td>
                 <Td right><Button size="sm" variant="secondary" onClick={() => setEdit(a)}>Editar</Button></Td>
@@ -54,7 +54,7 @@ export default function AddonsPage() {
             <Field label="Descripción"><textarea className={inputCls} rows={2} value={edit.description || ''} onChange={(e) => setEdit({ ...edit, description: e.target.value })} /></Field>
             <div className="grid grid-cols-2 gap-3">
               <Input label="Precio mensual (€)" type="number" step="0.01" value={edit.monthly_price ?? 0} onChange={(e) => setEdit({ ...edit, monthly_price: Number(e.target.value) })} />
-              <Select label="Modelo de precio" value={edit.pricing_model} onChange={(e) => setEdit({ ...edit, pricing_model: e.target.value })} options={[{ value: 'flat', label: 'Fijo por clínica' }, { value: 'per_user', label: 'Por usuario administrativo' }, { value: 'per_unit', label: 'Por unidad (p. ej. tabletas)' }, { value: 'metered', label: 'Por consumo (bono + exceso)' }]} />
+              <Select label="Modelo de precio" value={edit.pricing_model} onChange={(e) => setEdit({ ...edit, pricing_model: e.target.value })} options={[{ value: 'flat', label: 'Fijo por clínica' }, { value: 'per_user', label: 'Por usuario' }, { value: 'per_unit', label: 'Por unidad licenciada' }, { value: 'metered', label: 'Por consumo (bono + exceso)' }]} />
             </div>
             {edit.pricing_model === 'metered' && (
               <div className="grid grid-cols-3 gap-3">

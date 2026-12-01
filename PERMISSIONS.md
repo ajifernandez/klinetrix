@@ -30,7 +30,7 @@ Cada celda indica si el rol puede realizar la acción.
 | **Consultas / Agenda** | | | | | | | |
 | Gestionar agenda de la clínica | `consultations.manage` | ✓ | ✓ | ✓ | ✓ | ✓ | ✗ |
 | Ver propia agenda | `consultations.own` | ✓ | ✓ | ✓ | ✗ | ✗ | ✓ |
-| **Facturación** *(add-on)* | | | | | | | |
+| **Facturación clínica** *(incluida)* | | | | | | | |
 | Ver facturación | `billing.view` | ✓ | ✓ | ✓ | ✓ | ✗ | ✗ |
 | Gestionar facturación (cobros) | `billing.manage` | ✓ | ✓ | ✓ | ✓ | ✗ | ✗ |
 | Ver liquidaciones de médicos | `settlements.view` | ✓ | ✓ | ✓ | ✓ | ✗ | ✗ |
@@ -53,7 +53,7 @@ Cada celda indica si el rol puede realizar la acción.
 
 ## Add-ons (funcionalidades opcionales)
 
-Algunas funcionalidades están ocultas hasta que el superadmin las activa para una clínica concreta. Sin el add-on, la API devuelve 402 y el menú no muestra la opción.
+Algunas funcionalidades están gated hasta activarlas para la clínica. Durante los 14 días de trial solo se incluyen los add-ons activos y publicados. Los productos retirados o no publicados siguen bloqueados y no se pueden vender.
 
 El superadmin gestiona el catálogo desde `/superadmin/addons`. Cada clínica puede activar los add-ons que necesite.
 
@@ -61,32 +61,25 @@ El superadmin gestiona el catálogo desde `/superadmin/addons`. Cada clínica pu
 
 | Add-on | Código | Precio | Modelo | Qué desbloquea |
 |--------|--------|--------|--------|----------------|
-| **Recordatorios WhatsApp** | `whatsapp_reminders` | 29€/mes + 0,06€/mensaje extra (300 incluidos) | Metered | Checkbox en cada cita + página `/admin/whatsapp` para configurar el servicio |
+| **Recordatorios WhatsApp** | `whatsapp_reminders` | 29€/mes + 0,06€/mensaje extra (300 incluidos) | Metered | Cuenta vinculada mediante QR y cola de envío en el servidor; usa automatización de WhatsApp Web, no la API oficial de Meta |
 | **Reserva online** | `online_booking` | 19€/mes | Flat | Página pública `/booking?clinic=slug` con huecos libres |
 | **Sala de espera virtual** | `waiting_room` | 19€/mes | Flat | Cola con posición y tiempo estimado (`/waiting-room`) |
-| **Videoconsulta** | `video_consultation` | 35€/mes + 0,03€/min extra (600 incluidos) | Metered | Citas de tipo vídeo con sala Jitsi integrada |
 | **Portal del paciente** | `patient_portal` | 39€/mes | Flat | Acceso por enlace: citas, recetas, documentos y facturas |
-| **Integración laboratorio** | `lab_integration` | 49€/mes | Flat | Pestaña *Analíticas* en la historia del paciente |
-| **Imágenes médicas** | `medical_imaging` | 59€/mes | Flat | Pestaña *Imágenes* en la historia del paciente |
-| **Sincronización calendario** | `calendar_sync` | 9€/mes por usuario | Per user | Enlace iCal privado de la agenda |
-| **Exportación FHIR** | `fhir_export` | 49€/mes | Flat | Exportar paciente como Bundle FHIR R4 |
-| **Facturación al paciente** | `patient_invoicing` | Incluido | — | Emitir facturas a pacientes privados con número fiscal, cadena hash VeriFactu y envío por email. Funcionalidad base, sin coste extra |
+| **Resultados de laboratorio** | `lab_integration` | 49€/mes | Flat | Carga manual y recepción mediante API por clave de clínica; sin conectores preconfigurados |
+| **Adjuntos de imagen clínica** | `medical_imaging` | 59€/mes | Flat | Imágenes PNG/JPG/WebP de hasta 4 MB; no es PACS ni visor DICOM |
+| **Calendario iCal privado** | `calendar_sync` | 9€/mes | Flat | Feed privado, unidireccional y revocable para la agenda del profesional |
+| **Exportación FHIR R4** | `fhir_export` | 49€/mes | Flat | Exportación unidireccional; no garantiza compatibilidad con receptores concretos |
 
-### Próximamente (roadmap)
+### No disponible
 
-| Add-on | Código | Precio estimado | Modelo | Descripción |
-|--------|--------|-----------------|--------|-------------|
-| **Pasarela de aseguradoras** | `insurer_gateway` | 59€/mes | Flat | Conexión directa con sociedades médicas para validar tarjeta y facturar automáticamente |
-| **Firma biométrica** | `signature_pad` | 9€/mes por tableta | Per unit | Licencia por cada tableta de firma en recepción |
-| **Firma electrónica** | `e_signature` | 19€/mes | Flat | Firma con validez legal de recetas, partes y consentimientos |
+| Complemento | Código | Estado |
+|-------------|--------|--------|
+| Videoconsulta | `video_consultation` | No disponible para contratación/trial hasta validar llamadas externas, audio, vídeo y reconexión |
+| Firma electrónica | `e_signature` | En desarrollo; no se promete validez legal |
 
-### Add-ons desactivados (no en catálogo)
+No se ofrece una pasarela de integración directa con aseguradoras ni hardware/tabletas de firma.
 
-| Funcionalidad | Estado | Notas |
-|---------------|--------|-------|
-| **Recetas electrónicas** | Desactivado | El backend existe pero está oculto tras add-on guard. Las clínicas hacen recetas en papel. Se activará como add-on cuando se decida. |
-
----
+`patient_invoicing` no es un add-on: la facturación al paciente es funcionalidad base. La facturación/gestión manual de aseguradoras no implica conexión automática con sus sistemas.
 
 ## Perfiles por especialidad
 
@@ -106,7 +99,7 @@ El superadmin (`is_superuser=True`) tiene capacidades que van **más allá de la
 |-----------|-------------|
 | **Multi-tenencia** | Ve y gestiona todas las clínicas, no está limitado a una |
 | **Emulación** | Puede emular cualquier usuario de cualquier clínica |
-| **Gestión de planes** | Crear, editar y asignar planes (Starter, Professional, Enterprise) |
+| **Gestión de planes** | Crear, editar y asignar planes configurados en el catálogo |
 | **Gestión de add-ons** | Activar/desactivar add-ons por clínica |
 | **Facturación de clínicas** | Ver y gestionar facturas de todas las clínicas |
 | **Bypass de add-ons** | Accede a endpoints con add-on sin necesidad de que la clínica lo tenga activo |
@@ -120,5 +113,5 @@ El superadmin (`is_superuser=True`) tiene capacidades que van **más allá de la
 - **Add-ons** — algunos endpoints requieren que la clínica tenga el add-on activo. El superadmin los bypass.
 - **Escopado por clínica** — todos los roles excepto superadmin ven solo los datos de su `clinic_id`.
 - **Owner → grant owner** — solo un owner existente o el superadmin puede asignar el rol owner a otro usuario.
-- **Facturación al paciente** — funcionalidad base incluida (sin coste). Permite emitir facturas a pacientes privados con número fiscal y cadena hash VeriFactu. La facturación a aseguradoras también funciona sin add-on.
+- **Facturación al paciente** — funcionalidad base incluida, no se vende como add-on. La gestión manual de aseguradoras no equivale a una pasarela de integración directa.
 - **Cobros vs Facturas** — Cobros (`/admin/payments`) = dinero que entra (efectivo, tarjeta, transferencia). Facturas (`/admin/invoices`) = documentos fiscales emitidos a aseguradoras o pacientes. Son entidades separadas que a veces van vinculadas.

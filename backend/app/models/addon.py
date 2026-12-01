@@ -6,9 +6,11 @@ from sqlalchemy.orm import relationship
 
 from app.db.session import Base
 
+RETIRED_ADDON_CODES = frozenset({"insurer_gateway", "signature_pad", "patient_invoicing"})
+
 
 class Addon(Base):
-    """Catalog entry. Adding a row here is all it takes to sell a new add-on;
+    """Catalog entry. An add-on is sellable only when active and released;
     code paths gate on `require_addon(code)` / `clinic_has_addon(db, clinic_id, code)`."""
     __tablename__ = "addons"
 

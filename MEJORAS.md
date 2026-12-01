@@ -213,10 +213,10 @@ Cada clínica personaliza la página de inicio con sus servicios, horarios y equ
 
 Integrar el recordatorio de citas de whatsapp-reminder como módulo dentro de Telemed.
 
-### 7.2 Calendarios externos
+### 7.2 Calendarios externos — funcionalidades futuras
 
-- Sincronización con Google Calendar del doctor
-- Exportación iCal para pacientes
+- Sincronización bidireccional con Google Calendar (no implementada)
+- Feed iCal privado y unidireccional para agenda profesional (implementado como add-on)
 
 ### 7.3 Firmas electrónicas
 
@@ -239,7 +239,7 @@ Integrar el recordatorio de citas de whatsapp-reminder como módulo dentro de Te
 | **Fase 4** | Roles y permisos por rol, aislamiento por clínica, UI unificada, facturación de la clínica (facturas, aseguradoras, tarifas, liquidaciones), add-ons y facturación de plataforma, recordatorios automáticos | ✓ | Completado (Nov 2026) |
 | **Fase 5** | Agenda semanal, facturación SaaS tipo Plytix, autofacturas, documentos clínicos, portal del paciente, laboratorios, imagen, FHIR, iCal, backup, cadena de hash de facturas | ✓ | Completado (Nov 2026) |
 | **Fase 6** | Plan gratuito + alta autoservicio, ofertas por clínica (líneas descuento/cargo), bonos, primera visita gratis, factura por email, página pública de la clínica | ✓ | Completado (Nov 2026) |
-| **Pendiente** | Envío VeriFactu a la AEAT, firma electrónica cualificada, pasarela de aseguradoras, escalabilidad (separar servicios) | Pendiente | |
+| **Pendiente** | Envío VeriFactu a la AEAT, firma electrónica cualificada (en desarrollo), pasarela de aseguradoras (no ofrecer hasta cartera importante y decisión explícita), escalabilidad (separar servicios) | Pendiente | |
 
 ### Fase 3 — Detalles implementados
 

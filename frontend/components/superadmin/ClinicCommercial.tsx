@@ -67,23 +67,25 @@ export default function ClinicCommercial({ clinicId, draft, onChange }: { clinic
           {draft.addons.map((a) => (
             <div key={a.code} data-testid={`clinic-addon-row-${a.code}`} className="grid items-center gap-3 py-4 md:grid-cols-[minmax(14rem,1.4fr)_minmax(10rem,1fr)_7rem_minmax(10rem,1fr)_auto]">
               <div className="flex min-w-0 items-center gap-3">
-                <Toggle checked={a.enabled} disabled={!a.is_active} onChange={(v) => setAddonEnabled(a, v)} label={a.name} />
+                <Toggle checked={a.enabled} disabled={!a.is_active || a.released === false} onChange={(v) => setAddonEnabled(a, v)} label={a.name} />
                 <div className="min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
                   <span className="text-sm font-medium text-surface-900">{a.name}</span>
-                  {trialBadge(a.expires_at, a.enabled)}
+                  {a.released === false ? null : trialBadge(a.expires_at, a.enabled)}
                   {!a.is_active && <Badge>Retirado</Badge>}
-                  {a.released === false && <Badge variant="warning">Próximamente</Badge>}
+                  {a.released === false && <Badge variant="warning">No disponible</Badge>}
                 </div>
                 <div className="text-xs text-surface-500">{a.description}</div>
               </div>
               </div>
               <div className="text-sm text-surface-600">
-                Catálogo: {money(a.monthly_price)}{a.pricing_model === 'per_user' ? '/admin' : a.pricing_model === 'per_unit' ? '/unidad' : ''}{a.pricing_model === 'metered' ? ` + ${a.included_units} ${a.unit_label} incl.` : ''}
+                {a.is_active && a.released !== false
+                  ? <>Catálogo: {money(a.monthly_price)}{a.pricing_model === 'per_user' ? '/usuario' : a.pricing_model === 'per_unit' ? '/unidad licenciada' : ''}{a.pricing_model === 'metered' ? ` + ${a.included_units} ${a.unit_label} incl.` : ''}</>
+                  : a.is_active ? 'No disponible para contratación o trial' : 'Retirado del catálogo'}
               </div>
               <div>
                 {a.pricing_model === 'per_unit' ? (
-                  <Input type="number" min={1} aria-label={`Unidades de ${a.name}`} value={a.quantity} onChange={(e) => updateAddon(a.code, { quantity: e.target.value })} />
+                  <Input type="number" min={1} aria-label={`Unidades de ${a.name}`} value={a.quantity} disabled={!a.is_active || a.released === false} onChange={(e) => updateAddon(a.code, { quantity: e.target.value })} />
                 ) : <span className="text-sm text-surface-400">—</span>}
               </div>
               <div>
@@ -94,6 +96,7 @@ export default function ClinicCommercial({ clinicId, draft, onChange }: { clinic
                   placeholder="Precio pactado"
                   aria-label={`Precio pactado de ${a.name}`}
                   value={a.custom_price}
+                  disabled={!a.is_active || a.released === false}
                   onChange={(e) => updateAddon(a.code, { custom_price: e.target.value })}
                 />
               </div>
@@ -104,7 +107,7 @@ export default function ClinicCommercial({ clinicId, draft, onChange }: { clinic
                     Revocar
                   </Button>
                 ) : (
-                  <Button size="sm" variant="secondary" onClick={() => startTrial(a, 14)} disabled={!a.is_active} title="Activar trial de 14 días">
+                  <Button size="sm" variant="secondary" onClick={() => startTrial(a, 14)} disabled={!a.is_active || a.released === false} title="Activar trial de 14 días para add-on publicado">
                     <IconClock className="w-3.5 h-3.5" />
                     Trial 14d
                   </Button>
