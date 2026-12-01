@@ -86,6 +86,19 @@ def test_compose_backend_defaults_to_production_env(name):
     assert pairs["ENV"] == expected_env
 
 
+@pytest.mark.parametrize("name", ["compose.yaml", "docker-compose.dockge.yml"])
+def test_prosody_has_jitsi_websocket_dns_alias(name):
+    import pathlib
+
+    import yaml
+
+    path = pathlib.Path(__file__).resolve().parents[2] / name
+    compose = yaml.safe_load(path.read_text())
+    aliases = compose["services"]["prosody"]["networks"]["telemed_net"]["aliases"]
+
+    assert "xmpp.meet.jitsi" in aliases
+
+
 def _prod(monkeypatch, **env):
     monkeypatch.setattr(Settings, "ENV", "production")
     base = {
