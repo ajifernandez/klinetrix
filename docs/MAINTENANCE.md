@@ -330,10 +330,11 @@ Cada respuesta del backend lleva la cabecera `X-Request-ID` (se respeta la que e
 
 1. `docker ps`: `telemed_jitsi_web`, `telemed_prosody`, `telemed_jicofo`, `telemed_jvb` en marcha. `docker logs telemed_jicofo | grep -i "health-check"` indica un JVB caído.
 2. Si Jitsi muestra «Ha sido desconectado» y el log de `telemed_jitsi_web` indica que no resuelve `xmpp.meet.jitsi`, verifica que `telemed_prosody` tenga ese alias en `telemed_net` en ambos Compose. Comprueba desde el contenedor web con `docker exec telemed_jitsi_web getent hosts xmpp.meet.jitsi`; recrea Jitsi Web y Prosody desde la misma fuente Compose, sin borrar los volúmenes de Prosody.
-3. UDP **10000** abierto hasta el servidor (el vídeo va por JVB, no por HTTP).
-4. Usuarios tras NAT/4G: define `JVB_ADVERTISE_IPS` (IP pública del servidor; ya se pasa al JVB desde `compose.yaml`) y abre el UDP 10000. Sin eso el JVB solo anuncia su IP interna de Docker y el vídeo no llega a usuarios externos. Para redes que bloquean UDP hace falta además un servidor TURN propio (no incluido; por defecto solo STUN público de Jitsi).
-5. `JITSI_PUBLIC_URL` (se pasa como `PUBLIC_URL` a `jitsi-web`) y `JITSI_DOMAIN` deben ser el host real accesible por los usuarios (no `localhost`). El navegador carga `https://<JITSI_DOMAIN>/external_api.js`: si falla, la página muestra «No se pudo cargar la videoconsulta».
-6. Enlace con `/video-room` sin `?room=`: «Falta el identificador de la sala»; abrir desde la cita.
+3. Si la sala conecta pero avisa «The bridge channel has been disconnected», habilita `ENABLE_COLIBRI_WEBSOCKET=1` en `jitsi-web` y `jvb`, configura `JVB_WS_SERVER_ID=jvb`, `JVB_WS_DOMAIN` con el hostname público y `COLIBRI_WEBSOCKET_PORT=9090` en `jitsi-web`. Mantén TCP/9090 interno; NPM debe admitir WebSockets hacia Jitsi Web.
+4. UDP **10000** abierto hasta el servidor (el vídeo va por JVB, no por HTTP).
+5. Usuarios tras NAT/4G: define `JVB_ADVERTISE_IPS` (IP pública del servidor; ya se pasa al JVB desde `compose.yaml`) y abre el UDP 10000. Sin eso el JVB solo anuncia su IP interna de Docker y el vídeo no llega a usuarios externos. Para redes que bloquean UDP hace falta además un servidor TURN propio (no incluido; por defecto solo STUN público de Jitsi).
+6. `JITSI_PUBLIC_URL` (se pasa como `PUBLIC_URL` a `jitsi-web`) y `JITSI_DOMAIN` deben ser el host real accesible por los usuarios (no `localhost`). El navegador carga `https://<JITSI_DOMAIN>/external_api.js`: si falla, la página muestra «No se pudo cargar la videoconsulta».
+7. Enlace con `/video-room` sin `?room=`: «Falta el identificador de la sala»; abrir desde la cita.
 
 ### "Los pagos no se registran"
 
