@@ -99,6 +99,29 @@ def test_prosody_has_jitsi_websocket_dns_alias(name):
     assert "xmpp.meet.jitsi" in aliases
 
 
+@pytest.mark.parametrize("name", ["compose.yaml", "docker-compose.dockge.yml"])
+def test_jitsi_colibri_websocket_uses_resolvable_bridge(name):
+    import pathlib
+
+    import yaml
+
+    path = pathlib.Path(__file__).resolve().parents[2] / name
+    compose = yaml.safe_load(path.read_text())
+    web_environment = dict(
+        item.split("=", 1)
+        for item in compose["services"]["jitsi-web"]["environment"]
+    )
+    jvb_environment = dict(
+        item.split("=", 1) for item in compose["services"]["jvb"]["environment"]
+    )
+
+    assert web_environment["ENABLE_COLIBRI_WEBSOCKET"] == "1"
+    assert web_environment["COLIBRI_WEBSOCKET_PORT"] == "9090"
+    assert jvb_environment["ENABLE_COLIBRI_WEBSOCKET"] == "1"
+    assert jvb_environment["JVB_WS_SERVER_ID"] == "jvb"
+    assert jvb_environment["JVB_WS_DOMAIN"] == "${JITSI_DOMAIN:-meet.familia-jimenez.es}"
+
+
 def _prod(monkeypatch, **env):
     monkeypatch.setattr(Settings, "ENV", "production")
     base = {
