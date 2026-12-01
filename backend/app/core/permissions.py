@@ -150,16 +150,18 @@ def _clinic_is_in_trial(db: Session, clinic_id: int | None) -> bool:
 
 
 def clinic_has_addon(db: Session, clinic_id: int | None, code: str) -> bool:
-    # Trial clinics get access to all add-ons without needing to subscribe
-    if _clinic_is_in_trial(db, clinic_id):
-        return True
-
     from datetime import datetime
 
-    from app.models.addon import Addon, ClinicAddon
+    from app.models.addon import Addon, ClinicAddon, RETIRED_ADDON_CODES
 
-    if not clinic_id:
+    if not clinic_id or code in RETIRED_ADDON_CODES:
         return False
+    addon = db.query(Addon).filter(Addon.code == code).first()
+    if not addon or not addon.is_active or addon.released is False:
+        return False
+    # Trial clinics get access to all active, released add-ons without subscribing.
+    if _clinic_is_in_trial(db, clinic_id):
+        return True
     row = (
         db.query(ClinicAddon)
         .join(Addon, Addon.code == ClinicAddon.addon_code)
@@ -175,27 +177,28 @@ def clinic_has_addon(db: Session, clinic_id: int | None, code: str) -> bool:
 
 
 def enabled_addons(db: Session, clinic_id: int | None) -> list[str]:
-    from app.models.addon import Addon
+    from app.models.addon import Addon, RETIRED_ADDON_CODES
 
     if not clinic_id:
         return []
-    # Trial clinics see all active add-ons as enabled
+    # Trial clinics see all sellable add-ons as enabled.
     if _clinic_is_in_trial(db, clinic_id):
-        return [a.code for a in db.query(Addon).filter(Addon.is_active.is_(True)).all()]
-    return [a.code for a in db.query(Addon).filter(Addon.is_active.is_(True)).all()
+        return [a.code for a in db.query(Addon).filter(
+            Addon.is_active.is_(True), Addon.released.is_not(False)
+        ).all() if a.code not in RETIRED_ADDON_CODES]
+    return [a.code for a in db.query(Addon).filter(
+        Addon.is_active.is_(True), Addon.released.is_not(False)
+    ).all()
             if clinic_has_addon(db, clinic_id, a.code)]
 
 
 def require_addon(code: str):
     """Dependency factory: 402 unless the caller's clinic has the add-on enabled.
-    Clinics in trial status bypass this check and get access to all add-ons."""
+    Trial clinics may use active, released add-ons; roadmap and retired entries stay gated."""
     from app.api.auth import get_current_user
 
     def dep(user=Depends(get_current_user), db: Session = Depends(get_db)):
         if user.is_superuser:
-            return user
-        # Trial clinics bypass add-on gating
-        if _clinic_is_in_trial(db, user.clinic_id):
             return user
         if not clinic_has_addon(db, user.clinic_id, code):
             raise HTTPException(

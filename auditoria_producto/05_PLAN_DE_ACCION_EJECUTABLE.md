@@ -584,6 +584,7 @@
 - Stripe Payment Links no soportan `success_url`/`cancel_url` personalizados — el paciente ve la página genérica de Stripe tras pagar.
 - No se genera factura PDF automáticamente al completar el pago (mejora futura).
 - En FakeGateway, el link es un URL fake — el webhook no se dispara automáticamente. Para demos, usar `register-payment` manualmente.
+- En la beta pública los pagos externos de pacientes están desactivados; no ofrecer este flujo hasta habilitar y validar explícitamente la pasarela.
 
 ### P2-7: Panel de analytics para el cliente ✅ IMPLEMENTADO
 
@@ -1049,7 +1050,7 @@ Cada tarjeta tiene icono SVG inline, hover con borde azul y sombra, y diseño re
 
 ---
 
-## P2-20: Add-ons disponibles durante el trial ✅ IMPLEMENTADO
+## P2-20: Add-ons publicados disponibles durante el trial ✅ IMPLEMENTADO
 
 **Impacto:** Durante los 14 días de trial, las clínicas no podían probar los add-ons (videoconsulta, WhatsApp, portal del paciente, etc.) porque el gating de `require_addon()` devolvía 402. Esto limitaba la experiencia de prueba y reducía la probabilidad de conversión a pago, ya que el cliente no veía el valor completo del producto.
 **Archivos:** `backend/app/core/permissions.py`
@@ -1059,14 +1060,15 @@ Cada tarjeta tiene icono SVG inline, hover con borde azul y sombra, y diseño re
 
 1. **`_clinic_is_in_trial()`** (nueva función helper) — verifica si `clinic.status == "trial"` con caché en memoria por `clinic_id` para evitar queries N+1 cuando se llama desde router-level dependency + endpoint-level.
 
-2. **`clinic_has_addon()`** mejorada — si la clínica está en trial, retorna `True` inmediatamente sin consultar `ClinicAddon`.
+2. **`clinic_has_addon()`** mejorada — durante el trial permite solo add-ons activos y publicados; no consulta `ClinicAddon` para conceder el acceso incluido.
 
-3. **`enabled_addons()`** mejorada — si la clínica está en trial, retorna todos los add-ons activos de `Addon` sin filtrar por `ClinicAddon`.
+3. **`enabled_addons()`** mejorada — durante el trial devuelve add-ons activos/publicados, excluyendo productos en desarrollo y códigos retirados.
 
-4. **`require_addon()`** mejorada — bypass del gating 402 si la clínica está en trial. El usuario pasa directamente sin verificar `clinic_has_addon()`.
+4. **`require_addon()`** mejorada — aplica el acceso incluido de trial solo a complementos activos y publicados; lo demás conserva el 402.
 
 **Comportamiento:**
-- Una clínica en trial tiene acceso a TODOS los add-ons activos del catálogo sin necesidad de contratarlos.
+- **Actualización 1-dic-2026:** solo los add-ons activos y publicados están disponibles durante el trial; los excesos medidos no se cobran y tras el trial se exige contratación explícita.
+- El trial no permite productos de roadmap ni códigos retirados.
 - Al expirar el trial y pasar a "active" con plan de pago, el gating funciona normalmente: solo los add-ons contratados están disponibles.
 - Al expirar el trial sin tarjeta, la clínica se suspende y pierde acceso a todo.
 - El caché en memoria evita queries repetidas para la misma clínica en la misma request.
@@ -1158,14 +1160,14 @@ Cada tarjeta tiene icono SVG inline, hover con borde azul y sombra, y diseño re
 
 ## P2-25: Trial individual por add-on (14 días) ✅ IMPLEMENTADO
 
-**Impacto:** Sin trial individual, las clínicas ya activas no podían probar add-ons específicos (ej. firma biométrica) sin activar un trial completo de la clínica. Esto limitaba la capacidad de demostrar el valor de add-ons a clientes existentes y reducía la conversión a add-ons de pago.
+**Impacto:** Sin trial individual, las clínicas ya activas no podían probar add-ons publicados específicos sin activar un trial completo de la clínica. No se aplica a productos retirados ni a funciones todavía no disponibles.
 **Archivos:** `frontend/components/superadmin/ClinicCommercial.tsx`
 **Tiempo estimado:** 0.5 horas → **Completado**
 
 **Lo implementado:**
 
 1. **`ClinicCommercial.tsx`** (169 líneas añadidas) — Funciones `startTrial()` y `revokeTrial()`:
-   - `startTrial()` activa cualquier add-on con `expires_at` a 14 días desde hoy.
+   - `startTrial()` activa un add-on publicado con `expires_at` a 14 días desde hoy.
    - `revokeTrial()` desactiva el add-on y limpia el campo `expires_at`.
    - Badge visual con días restantes del trial (warning), expirado (danger) o permanente (success).
    - Botón "Trial 14d" / "Revocar" por cada add-on.
@@ -1173,9 +1175,9 @@ Cada tarjeta tiene icono SVG inline, hover con borde azul y sombra, y diseño re
 2. **Backend sin cambios:** `platform.py` ya soporta `expires_at` en `PUT /clinics/{id}/addons/{code}` y `permissions.py` ya respeta el campo en `clinic_has_addon()`.
 
 **Comportamiento:**
-- El superadmin puede activar cualquier add-on durante 14 días para que una clínica lo pruebe.
+- El superadmin puede activar durante 14 días un add-on activo y publicado para que una clínica lo pruebe.
 - Funciona con cualquier clínica, no solo las en trial global (diferencia con P2-20).
-- Ideal para demos de add-ons específicos: el superadmin activa "firma biométrica" durante 14 días, la clínica lo prueba, y al expirar el add-on se desactiva automáticamente.
+- Productos de roadmap o retirados no se pueden activar ni ofrecer como trials.
 - El badge muestra los días restantes en tiempo real.
 
 ---

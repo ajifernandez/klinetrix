@@ -13,6 +13,7 @@ Documentación técnica y operativa del proyecto.
 | [MAINTENANCE.md](./MAINTENANCE.md) | Guía de mantenimiento: backups, rotación de claves, troubleshooting |
 | [ONBOARDING.md](./ONBOARDING.md) | Guía de onboarding para clientes (pública, enlazada desde la app) |
 | [WHATSAPP_REMINDER.md](./WHATSAPP_REMINDER.md) | Documentación de recordatorios por WhatsApp |
+| [ADDONS_CATALOG.md](./ADDONS_CATALOG.md) | Catálogo comercial vigente de add-ons, precios, alcance y restricciones |
 
 ## Limpieza
 

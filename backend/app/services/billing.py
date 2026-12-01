@@ -101,19 +101,28 @@ def addon_charges(clinic_id: int, admins: int, db: Session, month: str | None = 
 
     flat      price per clinic/month
     per_user  price x active administrative users
-    per_unit  price x licensed quantity (e.g. signature tablets)
+    per_unit  price x licensed quantity
     metered   flat monthly price (includes N units) + units beyond the bundle x unit_price
     A negotiated custom_price replaces the catalog monthly price.
     """
-    from app.models.addon import Addon, ClinicAddon
+    from app.models.addon import Addon, ClinicAddon, RETIRED_ADDON_CODES
+    from app.models.clinic import Clinic
 
     now = datetime.utcnow()
     month = month or now.strftime("%Y-%m")
     total, lines = Decimal("0"), []
+    if db.query(Clinic.status).filter(Clinic.id == clinic_id).scalar() == "trial":
+        return total, lines
     rows = (
         db.query(ClinicAddon, Addon)
         .join(Addon, Addon.code == ClinicAddon.addon_code)
-        .filter(ClinicAddon.clinic_id == clinic_id, ClinicAddon.enabled.is_(True), Addon.is_active.is_(True))
+        .filter(
+            ClinicAddon.clinic_id == clinic_id,
+            ClinicAddon.enabled.is_(True),
+            Addon.is_active.is_(True),
+            Addon.released.is_not(False),
+            Addon.code.notin_(RETIRED_ADDON_CODES),
+        )
         .all()
     )
     for ca, addon in rows:

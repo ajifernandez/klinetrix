@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.core.permissions import require_addon, require_perm
 from app.db.session import get_db
-from app.models.addon import ClinicAddon
+from app.models.addon import Addon, ClinicAddon, RETIRED_ADDON_CODES
 from app.models.consultation import Consultation
 from app.models.extras import WhatsappBroadcast, WhatsappClinicAccount, WhatsappMessageJob
 from app.models.user import Patient, User
@@ -20,6 +20,27 @@ from app.services.whatsapp_queue import (
 
 router = APIRouter()
 _manage = require_perm("settings.manage")
+
+
+@router.get("/catalog")
+def public_addon_catalog(db: Session = Depends(get_db)):
+    """Public, sellable add-ons and catalog prices used by the landing page."""
+    rows = db.query(Addon).filter(
+        Addon.is_active.is_(True), Addon.released.is_not(False)
+    ).order_by(Addon.name).all()
+    return [
+        {
+            "code": addon.code,
+            "name": addon.name,
+            "description": addon.description,
+            "monthly_price": float(addon.monthly_price or 0),
+            "pricing_model": addon.pricing_model,
+            "included_units": addon.included_units or 0,
+            "unit_price": float(addon.unit_price or 0),
+            "unit_label": addon.unit_label,
+        }
+        for addon in rows if addon.code not in RETIRED_ADDON_CODES
+    ]
 
 
 class WhatsappConfig(BaseModel):

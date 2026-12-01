@@ -1,6 +1,6 @@
 # FACTURACIÓN Y SISTEMA DE ADD-ONS
 
-**Fecha:** 24 de noviembre de 2026 (actualizado con tarifa híbrida v2, 41 tareas completadas)
+**Fecha:** 1 de diciembre de 2026 (catálogo comercial de add-ons revisado)
 
 ---
 
@@ -97,13 +97,13 @@ Al actualizar el catálogo, las clínicas que ya tenían un plan conservan el pr
 
 **Archivos modificados:** `backend/app/api/signup.py` (signup con trial), `backend/app/services/saas_billing.py` (expiración, ya existía).
 
-#### 🟢 Medio: Add-ons no disponibles durante trial ✅ RESUELTO (P2-20)
+#### ✅ Actualizado: acceso a add-ons durante el trial (1 de diciembre de 2026)
 
-**Estado anterior:** Durante los 14 días de trial, las clínicas no podían probar los add-ons (videoconsulta, WhatsApp, portal del paciente, etc.) porque `require_addon()` devolvía 402. El cliente no veía el valor completo del producto, lo que reducía la conversión a pago.
+El comportamiento anterior habilitaba todos los add-ons activos en trial, incluidos productos no publicados. Eso podía hacer parecer disponible una función que no se ofrecía.
 
-**Solución implementada:** `permissions.py` ahora detecta `clinic.status == "trial"` y bypass del gating de add-ons. Las clínicas en trial tienen acceso a TODOS los add-ons activos del catálogo. Al expirar el trial, el gating funciona normalmente según los add-ons contratados.
+**Comportamiento actual:** `clinic_has_addon()` permite durante el trial solo add-ons activos y publicados. Los complementos de desarrollo o retirados siguen bloqueados; el trial no genera cargos por consumo adicional, y después solo continúa el acceso que se haya contratado.
 
-**Archivos modificados:** `backend/app/core/permissions.py` (`_clinic_is_in_trial()`, `clinic_has_addon()`, `enabled_addons()`, `require_addon()`).
+La respuesta de suscripción y la UI identifican `trial_included`; la landing consulta los precios publicados al endpoint de catálogo.
 
 #### 🟢 Medio: IVA fijo en issuer
 
@@ -135,8 +135,8 @@ Al actualizar el catálogo, las clínicas que ya tenían un plan conservan el pr
 | Generación de PDF | ⚠️ | `services/pdfs.py` existe pero verificar contenido |
 | Envío por email | ✓ | `send_patient_invoice()` con PDF adjunto |
 | Webhook Postmark | ✓ | Tracking de delivery/bounce |
-| Pasarela de pago paciente | ✓ | Stripe Payment Links vía `POST /payments/patient/{id}/create-link` (P2-6) |
-| VeriFactu / cadena hash | ⚠️ | Mencionado en add-on `patient_invoicing` pero verificar implementación |
+| Pasarela de pago paciente | Condicional | Existe endpoint Stripe Payment Links; los pagos externos están desactivados en la beta pública salvo habilitación explícita |
+| VeriFactu / cadena hash | No acreditado | No usar como claim de conformidad ni certificación |
 
 ### Hallazgos
 
@@ -151,44 +151,41 @@ Al actualizar el catálogo, las clínicas que ya tenían un plan conservan el pr
 - `create_payment_link()` añadido a `StripeGateway` y `FakeGateway`.
 - El webhook existente (`handle_checkout_session_completed`) marca `Payment.COMPLETED` y `Consultation.CONFIRMED` al pagar.
 - En FakeGateway, el link es un URL fake — para demos usar `register-payment` manualmente.
+- Este soporte técnico no significa que los pagos de pacientes estén habilitados para la beta pública; verificar `PAYMENTS_ENABLED` antes de ofrecer cobros online.
 
-#### 🟢 Medio: `patient_invoicing` add-on con precio 0€
+#### ✅ Resuelto: facturación al paciente como funcionalidad base
 
-**Archivo:** `main.py:58`
-**Problema:** El add-on `patient_invoicing` tiene precio 0€ y está marcado como `released=True`. Es un add-on gratuito que todos tienen.
-
-**Impacto:** No genera revenue pero sí complejidad de mantenimiento.
-
-**Recomendación:** Considerar integrarlo como feature del plan base en lugar de add-on, o cobrar por él si añade valor (VeriFactu, envío automático).
+La facturación a pacientes permanece en el producto base, pero ya no se registra ni se cobra como add-on. No se debe presentar la cadena hash como certificación o conformidad VeriFactu.
 
 ---
 
 ## 3. SISTEMA DE ADD-ONS
 
-### Catálogo actual (13 add-ons)
+### Catálogo comercial actualizado (1 de diciembre de 2026)
 
-| Code | Nombre | Precio | Modelo | Released | Unidades incluidas |
-|------|--------|--------|--------|----------|-------------------|
-| `whatsapp_reminders` | Recordatorios WhatsApp | 29€ | metered | ✓ | 300 mensajes (0.06€/extra) |
-| `online_booking` | Reserva online | 19€ | flat | ✓ | — |
-| `waiting_room` | Sala de espera virtual | 19€ | flat | ✓ | — |
-| `video_consultation` | Videoconsulta | 35€ | metered | ✓ | 600 min (0.03€/min extra) |
-| `patient_portal` | Portal del paciente | 39€ | flat | ✓ | — |
-| `insurer_gateway` | Pasarela aseguradoras | 59€ | flat | ✗ | — |
-| `signature_pad` | Firma biométrica | 9€ | per_unit | ✗ | — |
-| `lab_integration` | Integración laboratorios | 49€ | flat | ✓ | — |
-| `medical_imaging` | Imagen médica | 59€ | flat | ✓ | — |
-| `calendar_sync` | Sync calendarios | 9€ | per_user | ✓ | — |
-| `e_signature` | Firma electrónica | 19€ | flat | ✗ | — |
-| `fhir_export` | Interoperabilidad FHIR | 49€ | flat | ✓ | — |
-| `patient_invoicing` | Facturación paciente | 0€ | flat | ✓ | — |
+Hay 8 add-ons activos/publicados, 2 elementos no disponibles y 3 códigos retirados. La tarifa mostrada al público procede de `/api/v1/addons/catalog`; las condiciones negociadas por clínica pueden diferir.
+
+| Código | Nombre comercial | Precio de catálogo | Estado / alcance |
+|--------|------------------|-------------------:|------------------|
+| `whatsapp_reminders` | Recordatorios WhatsApp | 29€/mes + 300 mensajes; 0,06€/extra | Publicado; automatización WhatsApp Web, no API oficial Meta |
+| `online_booking` | Reserva online | 19€/mes | Publicado |
+| `waiting_room` | Sala de espera virtual | 19€/mes | Publicado; la espera estimada es orientativa |
+| `patient_portal` | Portal del paciente | 39€/mes | Publicado |
+| `lab_integration` | Resultados de laboratorio | 49€/mes | Publicado; carga manual/API, sin conectores preconfigurados |
+| `medical_imaging` | Adjuntos de imagen clínica | 59€/mes | Publicado; PNG/JPG/WebP hasta 4 MB, no es PACS/DICOM |
+| `calendar_sync` | Calendario iCal privado | 9€/mes por clínica | Publicado; feed unidireccional |
+| `fhir_export` | Exportación FHIR R4 | 49€/mes | Publicado; exportación unidireccional, receptor no validado |
+| `video_consultation` | Videoconsulta | 35€/mes + bono/exceso | No disponible en venta/trial hasta validar llamadas externas |
+| `e_signature` | Firma electrónica | Sin oferta comercial | En desarrollo; no se promete validez legal |
+
+Retirados y no vendibles: `insurer_gateway` (no se ofrece pasarela directa con aseguradoras), `signature_pad` (no se vende hardware/tabletas) y `patient_invoicing` (la facturación al paciente es funcionalidad base).
 
 ### Gating implementado (actualizado post-P1-1)
 
 | Add-on | Gating a nivel de router | Gating a nivel de endpoint | Estado |
 |--------|-------------------------|---------------------------|--------|
 | `waiting_room` | ✓ `require_addon()` en include_router | — | ✓ Blindado |
-| `video_consultation` | ✓ `require_addon()` en include_router | — | ✓ Blindado |
+| `video_consultation` | ✓ `require_addon()` en include_router | — | Gated; no publicado ni disponible en trial |
 | `patient_portal` | ✓ `require_addon()` en include_router (P1-1) | ✓ `clinic_has_addon()` en endpoints | ✓ Blindado (defensa en profundidad) |
 | `lab_integration` | ✓ `require_addon()` en include_router (P1-1) | ✓ `require_addon()` en endpoints | ✓ Blindado (defensa en profundidad) |
 | `medical_imaging` | ✓ `require_addon()` en include_router (P1-1) | ✓ `require_addon()` en endpoints | ✓ Blindado (defensa en profundidad) |
@@ -196,7 +193,6 @@ Al actualizar el catálogo, las clínicas que ya tenían un plan conservan el pr
 | `online_booking` | ⚠️ Gating parcial en `consultations.py` | ✓ Dentro de endpoints | Parcial |
 | `calendar_sync` | ✓ `require_addon()` en include_router (P2-10) | ✓ Dentro de endpoints | ✓ Blindado (defensa en profundidad) |
 | `fhir_export` | ✓ `require_addon()` en include_router (P2-10) | ✓ Dentro de endpoints | ✓ Blindado (defensa en profundidad) |
-| `patient_invoicing` | ❌ Sin gating | ❌ Sin gating | Bajo riesgo (0€) |
 
 ### Hallazgos actualizados
 
@@ -224,11 +220,12 @@ El gating a nivel de router devuelve 402 inmediatamente sin ejecutar lógica de 
 
 El gating a nivel de router devuelve 402 inmediatamente sin ejecutar lógica de endpoint, completando la defensa en profundidad para todos los add-ons con router.
 
-#### 🟢 Bajo: `patient_invoicing` sin gating (add-on gratuito)
+#### ✅ Actualización: trial, productos retirados y catálogo público
 
-**Problema:** `patient_invoicing` tiene precio € y está marcado como `released=True`. Es un add-on gratuito que todos tienen.
-
-**Impacto:** Ninguno — es intencionalmente gratuito.
+- El trial habilita únicamente add-ons activos y publicados; el resto permanece gated, no se factura y se informa como no disponible.
+- Los códigos `insurer_gateway`, `signature_pad` y `patient_invoicing` quedan inactivos y no pueden reactivarse desde la API comercial.
+- iCal se cobra por clínica, no por usuario administrativo; sus metadatos de catálogo y condiciones semilla se alinearon.
+- La landing obtiene precios del endpoint de catálogo para evitar mantener importes duplicados en el frontend.
 
 #### 🟡 Medio: `online_booking` con gating parcial
 
@@ -236,14 +233,9 @@ El gating a nivel de router devuelve 402 inmediatamente sin ejecutar lógica de 
 
 **Impacto:** Bajo — el gating en endpoints funciona, pero no hay defensa en profundidad a nivel de router.
 
-#### 🟡 Alto: `RELEASED_NOW` como bypass implícito
+#### ✅ Resuelto: retirada de `RELEASED_NOW`
 
-**Archivo:** `main.py:62`
-**Problema:** `RELEASED_NOW` contiene add-ons que se marcan como `released=True` incluso si estaban `False`. Esto es un mecanismo de deploy, pero no hay gating de uso.
-
-**Impacto:** Un add-on marcado como `released` es funcional para todas las clínicas sin que hayan pagado.
-
-**Recomendación:** Separar `released` (el código existe) de `enabled` (la clínica lo ha contratado).
+Ya no se fuerza la publicación de add-ons al arrancar. La bandera `released` controla oferta y acceso; durante trial se aplica solo a productos publicados y al terminar se requiere contratación explícita.
 
 #### ✅ Resuelto (P2-5): Pricing models implementados
 
@@ -254,7 +246,7 @@ El gating a nivel de router devuelve 402 inmediatamente sin ejecutar lógica de 
 - Cálculo de overage charges: `addon_charges()` en `billing.py` cobra `(used - included) * unit_price` para add-ons medidos.
 - Visibilidad: `GET /billing/my-plan` devuelve `addon_usage[]` con uso actual, bundle incluido y overage por add-on.
 
-**Recomendación:** Implementar tracking de uso por add-on y cálculo de overage en la factura mensual.
+El tracking y cálculo de overage ya existen. Durante el trial se muestran consumos, pero no se cobran; la clínica solo conserva el add-on si lo contrata después.
 
 ---
 
@@ -303,13 +295,12 @@ Idempotencia en RedisStore (P2-9), verificación de signature con `STRIPE_WEBHOO
 
 ---
 
-## 5. RESUMEN POR SEVERIDAD (actualizado 23/11/2026)
+## 5. RESUMEN DE HALLAZGOS TÉCNICOS (add-ons y facturación)
 
-| Severidad | Cantidad | Items |
-|-----------|----------|-------|
-| Crítico | 0 | — |
-| Alto | 1 | RELEASED_NOW como bypass implícito |
-| Medio | 2 | IVA fijo, idempotency key, gating parcial (online_booking) |
-| Bajo | 1 | `patient_invoicing` sin gating (0€, intencional) |
+| Estado | Cantidad | Items |
+|--------|----------|-------|
+| Resuelto en catálogo | 4 | Trial limitado a publicados; `RELEASED_NOW` retirado; iCal tarifa plana; tres códigos comerciales retirados |
+| Pendiente técnico | 3 | IVA por jurisdicción, idempotency key de cobro, defensa de router para `online_booking` |
+| Pendiente operativo | 1 | Habilitar pago de pacientes solo tras completar configuración y pruebas de beta |
 
-**Nota:** El hallazgo "9 add-ons sin gating" se ha reevaluado. De los 9, 6 tienen gating a nivel de router con defensa en profundidad: `patient_portal`, `lab_integration`, `medical_imaging`, `whatsapp_reminders` (P1-1) y `calendar_sync`, `fhir_export` (P2-10). La pasarela de pago para pacientes se ha implementado con P2-6 (Stripe Payment Links). La idempotencia del webhook Stripe ahora usa RedisStore (P2-9). P2-20 permite que las clínicas en trial accedan a TODOS los add-ons sin gating. P2-21 reemplaza los emails inline por 10 templates profesionales. P2-25 permite trial individual de add-ons durante 14 días. P2-26 valida datos fiscales antes de upgrade a plan de pago. P2-27 añade status page pública con transparencia operativa. P2-28 añade páginas legales públicas y registro DPO (Art. 30 RGPD).
+**Nota:** El catálogo comercial vigente y las restricciones por trial están documentados en `docs/ADDONS_CATALOG.md`. Los códigos de aseguradoras, hardware de firma y facturación al paciente no se venden como add-ons; vídeo y firma electrónica no están disponibles para contratación/prueba.

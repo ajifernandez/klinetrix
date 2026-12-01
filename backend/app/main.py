@@ -17,7 +17,7 @@ from app.models.audit import AuditLog  # noqa: F401
 from app.models.clinic import Clinic, ClinicWorkstationSession  # noqa: F401
 from app.models.consent import PatientConsent  # noqa: F401
 from app.models.plan import Plan, ClinicUsage, ClinicLimitOverride, Invoice  # noqa: F401
-from app.models.addon import Addon, ClinicAddon, AddonUsage, PlanChangeLog  # noqa: F401
+from app.models.addon import Addon, ClinicAddon, AddonUsage, PlanChangeLog, RETIRED_ADDON_CODES  # noqa: F401
 from app.models.clinic_ops import ClinicService, InsuranceCollection, InsuranceProvider, PatientInvoice, PatientInvoiceLine, PatientPackage, PrivateConsultationRate  # noqa: F401
 from app.models.extras import (  # noqa: F401
     AgendaBlock, ImagingStudy, LabResult, WhatsappBroadcast, WhatsappClinicAccount, WhatsappMessageJob,
@@ -50,23 +50,17 @@ def _create_tables():
 
 ADDON_CATALOG = [
     # code, name, description, monthly price, pricing model, released, included units, unit price, unit label
-    ("whatsapp_reminders", "Recordatorios por WhatsApp", "Marca en la agenda a qué pacientes recordar la cita; WhatsApp 24 h y 1 h antes. Incluye un bono mensual de mensajes.", "29.00", "metered", True, 300, "0.06", "mensajes"),
+    ("whatsapp_reminders", "Recordatorios por WhatsApp", "Recordatorios automatizados desde una cuenta vinculada por QR. Usa automatización de WhatsApp Web, no la API oficial de Meta; incluye un bono mensual de mensajes.", "29.00", "metered", True, 300, "0.06", "mensajes"),
     ("online_booking", "Reserva online", "Página pública de reserva con huecos libres de cada médico (/booking?clinic=...).", "19.00", "flat", True, 0, "0", None),
-    ("waiting_room", "Sala de espera virtual", "Cola de pacientes en espera con posición y tiempo estimado.", "19.00", "flat", True, 0, "0", None),
-    ("video_consultation", "Videoconsulta", "Consultas por vídeo seguras (Jitsi) integradas en la cita. Incluye un bono mensual de minutos.", "35.00", "metered", True, 600, "0.03", "minutos"),
+    ("waiting_room", "Sala de espera virtual", "Check-in del paciente y posición en la cola. El tiempo mostrado es orientativo.", "19.00", "flat", True, 0, "0", None),
+    ("video_consultation", "Videoconsulta", "Videollamadas integradas con Jitsi. Disponible para venta y prueba solo después de validar audio, vídeo y reconexión desde redes externas.", "35.00", "metered", False, 600, "0.03", "minutos"),
     ("patient_portal", "Portal del paciente", "Acceso del paciente por enlace de email a sus citas (con anulación), recetas, documentos y facturas.", "39.00", "flat", True, 0, "0", None),
-    ("insurer_gateway", "Pasarela de aseguradoras", "Conexión directa con sociedades médicas (Adeslas, Sanitas, Asisa...) para validar la tarjeta y facturar automáticamente.", "59.00", "flat", False, 0, "0", None),
-    ("signature_pad", "Firma biométrica", "Licencia por cada tableta de firma en recepción (consentimientos y documentos).", "9.00", "per_unit", False, 0, "0", None),
-    ("lab_integration", "Integración con laboratorios", "Pedir analíticas y recibir resultados dentro de la historia clínica.", "49.00", "flat", True, 0, "0", None),
-    ("medical_imaging", "Imagen médica", "Almacenamiento y visor de radiografías y dermatoscopías.", "59.00", "flat", True, 0, "0", None),
-    ("calendar_sync", "Sincronización de calendarios", "Google Calendar / iCal para médicos y pacientes.", "9.00", "per_user", True, 0, "0", None),
-    ("e_signature", "Firma electrónica", "Firma con validez legal de recetas, partes y consentimientos.", "19.00", "flat", False, 0, "0", None),
-    ("fhir_export", "Interoperabilidad FHIR", "Exportación e integración con sistemas de historia clínica regionales.", "49.00", "flat", True, 0, "0", None),
-    ("patient_invoicing", "Facturación al paciente", "Emitir facturas a pacientes privados (sin aseguradora) con número fiscal, cadena hash VeriFactu y envío por email. Funcionalidad base incluida.", "0.00", "flat", True, 0, "0", None),
+    ("lab_integration", "Resultados de laboratorio", "Carga manual de resultados y recepción mediante API por clave de clínica. No incluye conectores preconfigurados con laboratorios.", "49.00", "flat", True, 0, "0", None),
+    ("medical_imaging", "Adjuntos de imagen clínica", "Almacenamiento y visualización básica de imágenes PNG, JPG y WebP de hasta 4 MB. No es un PACS ni un visor DICOM.", "59.00", "flat", True, 0, "0", None),
+    ("calendar_sync", "Calendario iCal privado", "Feed iCal privado y unidireccional de la agenda del profesional. No sincroniza cambios desde Google Calendar.", "9.00", "flat", True, 0, "0", None),
+    ("e_signature", "Firma electrónica (en desarrollo)", "Pendiente de implementación y revisión jurídica. No se ofrece como firma cualificada ni se garantiza validez legal.", "19.00", "flat", False, 0, "0", None),
+    ("fhir_export", "Exportación FHIR R4", "Exportación unidireccional de datos clínicos en un Bundle FHIR R4. La compatibilidad con un sistema receptor concreto no está garantizada.", "49.00", "flat", True, 0, "0", None),
 ]
-
-
-RELEASED_NOW = {"patient_portal", "lab_integration", "medical_imaging", "calendar_sync", "fhir_export", "patient_invoicing"}
 
 
 def _seed_addons():
@@ -81,14 +75,23 @@ def _seed_addons():
                 db.add(Addon(code=code, name=name, description=desc, monthly_price=Decimal(price), pricing_model=model,
                              released=released, included_units=inc, unit_price=Decimal(uprice), unit_label=label))
             else:
+                row.name, row.description = name, desc
+                if code == "calendar_sync":
+                    row.pricing_model = "flat"
                 if row.released is None:
                     row.released = released
-                if code in RELEASED_NOW and row.released is False:
-                    row.released = True  # feature now exists; price/description edits are left alone
                 if row.pricing_model == "flat" and model == "metered" and not row.included_units:
                     # first deploy of metering: move WhatsApp/video to bundle + overage (price edits stay untouched)
                     row.pricing_model, row.included_units = model, inc
                     row.unit_price, row.unit_label = Decimal(uprice), label
+        for code in RETIRED_ADDON_CODES:
+            row = db.query(Addon).filter(Addon.code == code).first()
+            if row:
+                row.is_active = False
+                row.released = False
+                db.query(ClinicAddon).filter(
+                    ClinicAddon.addon_code == code, ClinicAddon.enabled.is_(True)
+                ).update({"enabled": False}, synchronize_session=False)
         db.commit()
     finally:
         db.close()

@@ -6,7 +6,7 @@
 
 ## Qué es Telemed
 
-Telemed es una **plataforma SaaS multi-tenant** para gestión de clínicas y telemedicina. Permite a clínicas pequeñas y medianas gestionar pacientes, consultas, historia clínica, recetas, facturación y videoconsultas desde un único sistema en la nube.
+Telemed es una **plataforma SaaS multi-tenant** para la gestión de clínicas. Permite gestionar pacientes, consultas, historia clínica, documentos de receta y facturación. La videoconsulta técnica está en validación y no se ofrece en esta beta.
 
 El modelo de negocio es **suscripción mensual** con 3 planes (Starter, Professional, Business) y add-ons opcionales (WhatsApp, portal del paciente, laboratorios, imágenes médicas, etc.).
 
@@ -21,8 +21,8 @@ El modelo de negocio es **suscripción mensual** con 3 planes (Starter, Professi
 | **Frontend** | Next.js 14 (App Router) + TypeScript + Tailwind CSS |
 | **Backend** | FastAPI + Python 3.11+ |
 | **Base de datos** | PostgreSQL 15 con cifrado Fernet de datos seleccionados de pacientes |
-| **Video** | Jitsi Meet auto-hospedado (Prosody + Jicofo + JVB) |
-| **Pagos** | Stripe (SaaS + paciente→clínica) |
+| **Video** | Jitsi Meet auto-hospedado (integración técnica; no disponible comercialmente hasta validar fuera de la LAN) |
+| **Pagos** | Stripe para facturación SaaS; pagos paciente→clínica desactivados en la beta salvo habilitación explícita |
 | **Email** | Postmark/SMTP con templates profesionales |
 | **Cache** | Redis (opcional, para multi-replica) |
 | **Infraestructura** | Docker Compose + Nginx (reverse proxy con TLS) |
@@ -194,17 +194,18 @@ frontend/app/
 
 ### Facturación clínica-paciente
 
-- **Stripe Payment Links** para pagos sin cuenta
+- **Stripe Payment Links** disponibles en el código; los pagos externos están desactivados en la beta salvo habilitación explícita
 - **Facturas PDF** con numeración correlativa
 - **Webhook** para procesar pagos completados
 
 ### Add-ons
 
-Catálogo de add-ons con distinto nivel de disponibilidad y gating:
-- WhatsApp reminders, portal del paciente, laboratorios e imágenes médicas con gating
-- Calendar sync y FHIR export con gating; otros add-ons pueden estar en catálogo sin estar liberados
-- **Trial individual de 14 días** por add-on (desde superadmin)
-- **Add-ons gratuitos durante trial global** de la clínica
+Catálogo de add-ons con disponibilidad y gating:
+- Ocho complementos activos/publicados; sus precios y descripciones públicas se sirven desde la API
+- Vídeo no disponible en venta/trial hasta validar llamadas externas; firma electrónica en desarrollo
+- No se ofrece pasarela directa con aseguradoras ni hardware/tabletas de firma; facturación a pacientes es funcionalidad base
+- **Trial de 14 días** incluye sin coste solo complementos activos/publicados; no cobra excedentes de consumo
+- **Trial individual de 14 días** solo para complementos publicados desde Superadmin
 
 ---
 
@@ -236,7 +237,7 @@ Catálogo de add-ons con distinto nivel de disponibilidad y gating:
 
 ---
 
-## 📹 Videoconsultas (Jitsi)
+## 📹 Videoconsultas (Jitsi; no disponible comercialmente en esta beta)
 
 - Salas Jitsi auto-generadas por consulta
 - Nombres de sala criptográficamente seguros
