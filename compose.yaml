@@ -190,7 +190,7 @@ services:
 
   # Jitsi Meet Services (Video consultations)
   jitsi-web:
-    image: jitsi/web:stable-8960
+    image: jitsi/web:stable-11031
     container_name: telemed_jitsi_web
     logging: *default-logging
     healthcheck:
@@ -228,7 +228,7 @@ services:
       - telemed_net
 
   prosody:
-    image: jitsi/prosody:stable-8960
+    image: jitsi/prosody:stable-11031
     container_name: telemed_prosody
     logging: *default-logging
     restart: unless-stopped
@@ -254,7 +254,7 @@ services:
       - prosody_plugins:/prosody-plugins-custom
 
   jicofo:
-    image: jitsi/jicofo:stable-8960
+    image: jitsi/jicofo:stable-11031
     container_name: telemed_jicofo
     logging: *default-logging
     restart: unless-stopped
@@ -270,7 +270,7 @@ services:
       - telemed_net
 
   jvb:
-    image: jitsi/jvb:stable-8960
+    image: jitsi/jvb:stable-11031
     container_name: telemed_jvb
     logging: *default-logging
     healthcheck:
@@ -290,7 +290,7 @@ services:
       - JVB_WS_SERVER_ID=jvb
       - JICOFO_AUTH_USER=focus
       - XMPP_SERVER=prosody
-      - JVB_STUN_SERVERS=meet-jit-si-turnrelay.jitsi.net:443
+      - JVB_DISABLE_STUN=1
       - JVB_ADVERTISE_IPS=${JVB_ADVERTISE_IPS:-}
       - JVB_PORT=10000
       - TZ=Europe/Madrid
