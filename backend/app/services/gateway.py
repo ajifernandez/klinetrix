@@ -39,7 +39,9 @@ class StripeGateway:
 
     def create_setup_session(self, customer_id: str, success_url: str, cancel_url: str) -> tuple[str, str]:
         s = self.stripe.checkout.Session.create(
-            mode="setup", customer=customer_id, payment_method_types=["card"],
+            mode="setup",
+            customer=customer_id,
+            allowed_payment_method_types=["card"],
             success_url=success_url, cancel_url=cancel_url,
         )
         return s.id, s.url
