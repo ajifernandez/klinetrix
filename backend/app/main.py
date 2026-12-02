@@ -33,6 +33,7 @@ from app.models.membership import ClinicInvitation, ClinicMembership  # noqa: F4
 from app.models.user import User, Patient
 from app.models.history import ClinicalRecord
 from app.models.template import ClinicalTemplate
+from app.models.clinical_layout_preference import ClinicalLayoutPreference  # noqa: F401
 from app.models.consultation import Consultation, ConsultationStatus, Payment, PaymentStatus
 
 

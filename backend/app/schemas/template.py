@@ -1,7 +1,7 @@
 from datetime import datetime
-from typing import Any, Optional
+from typing import Any, Literal, Optional
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class ClinicalTemplate(BaseModel):
@@ -48,3 +48,18 @@ class ClinicalTemplateUpdate(BaseModel):
     plan: Optional[str] = None
     allergies: Optional[str] = None
     medications: Optional[str] = None
+
+
+class ClinicalLayoutPreferenceItem(BaseModel):
+    key: str = Field(min_length=1, max_length=100)
+    visible: bool = True
+    width: Literal["full", "half", "third"] = "full"
+
+
+class ClinicalLayoutPreferencesIn(BaseModel):
+    summary_sections: list[ClinicalLayoutPreferenceItem] = Field(
+        default_factory=list, max_length=50
+    )
+    note_fields: list[ClinicalLayoutPreferenceItem] = Field(
+        default_factory=list, max_length=100
+    )

@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useState } from 'react'
 import { useRouter, useParams } from 'next/navigation'
 import { getApiBase, getToken, fmtDateTime } from '@/lib/api'
 import SidebarLayout from '@/components/ui/layout'
-import { Card, Badge, Button, Input, Textarea, EmptyState, StatusBadge } from '@/components/ui/components'
+import { Card, Badge, Button, Input, Textarea, EmptyState, Modal, StatusBadge, Toggle } from '@/components/ui/components'
 import {
   IconMail,
   IconPhone,
@@ -19,6 +19,7 @@ import {
   IconCheck,
   IconX,
   IconAlertTriangle,
+  IconSettings,
 } from '@/components/ui/icons'
 
 type ClinicalRecord = {
@@ -72,6 +73,9 @@ const tabs: { key: TabKey; label: string; icon: any }[] = [
 interface SummarySection {
   type: string
   label: string
+  col_span?: number
+  visible?: boolean
+  width?: 'full' | 'half'
 }
 
 interface NoteField {
@@ -83,11 +87,24 @@ interface NoteField {
   row_span?: number
   col_span?: number
   is_custom?: boolean
+  visible?: boolean
+  width?: 'full' | 'half' | 'third'
 }
 
 interface LayoutConfig {
   summary_sections: SummarySection[]
   note_fields: NoteField[]
+}
+
+interface LayoutPreferenceItem {
+  key: string
+  visible: boolean
+  width: 'full' | 'half' | 'third'
+}
+
+interface LayoutPreferences {
+  summary_sections: LayoutPreferenceItem[]
+  note_fields: LayoutPreferenceItem[]
 }
 
 const DEFAULT_LAYOUT: LayoutConfig = {
@@ -117,6 +134,52 @@ function normalizeNoteFields(fields: NoteField[] = []): NoteField[] {
     normalized.splice(1, 0, DEFAULT_LAYOUT.note_fields.find((field) => field.field === 'allergies')!)
   }
   return normalized
+}
+
+function applyLayoutPreferences(layout: LayoutConfig, preferences: LayoutPreferences | null): LayoutConfig {
+  const summaryPreferences = new Map<string, LayoutPreferenceItem & { index: number }>(
+    (preferences?.summary_sections || []).map((item, index) => [item.key, { ...item, index }])
+  )
+  const notePreferences = new Map<string, LayoutPreferenceItem & { index: number }>(
+    (preferences?.note_fields || []).map((item, index) => [item.key, { ...item, index }])
+  )
+
+  const summarySections = layout.summary_sections
+    .filter((section) => !['alerts', 'allergies'].includes(section.type))
+    .map((section, index) => {
+      const preference = summaryPreferences.get(section.type)
+      return {
+        ...section,
+        visible: preference?.visible ?? true,
+        width: (preference?.width === 'full' || preference?.width === 'half'
+          ? preference.width
+          : section.col_span === 2 ? 'full' : 'half') as 'full' | 'half',
+        layoutOrder: preference?.index ?? index,
+      }
+    })
+    .sort((a, b) => a.layoutOrder - b.layoutOrder)
+    .map(({ layoutOrder: _layoutOrder, ...section }) => section)
+
+  const noteFields = normalizeNoteFields(layout.note_fields)
+    .map((field, index) => {
+      const preference = notePreferences.get(field.field)
+      const allergyField = field.field === 'allergies'
+      const defaultWidth = field.layout === 'full' || field.col_span === 2
+        ? 'full'
+        : field.layout === 'third' ? 'third' : 'half'
+      return {
+        ...field,
+        visible: allergyField || field.required ? true : preference?.visible ?? true,
+        width: allergyField
+          ? 'full' as const
+          : preference?.width || defaultWidth,
+        layoutOrder: preference?.index ?? index,
+      }
+    })
+    .sort((a, b) => a.layoutOrder - b.layoutOrder)
+    .map(({ layoutOrder: _layoutOrder, ...field }) => field)
+
+  return { summary_sections: summarySections, note_fields: noteFields }
 }
 
 function formatDateTime(iso: string) {
@@ -210,6 +273,11 @@ export default function DoctorPatientDetailPage() {
   // Specialty-aware layout
   const [doctorSpecialty, setDoctorSpecialty] = useState<string | null>(null)
   const [layoutConfig, setLayoutConfig] = useState<LayoutConfig>(DEFAULT_LAYOUT)
+  const [specialtyLayoutConfig, setSpecialtyLayoutConfig] = useState<LayoutConfig>(DEFAULT_LAYOUT)
+  const [layoutEditorOpen, setLayoutEditorOpen] = useState(false)
+  const [layoutEditorTab, setLayoutEditorTab] = useState<TabKey>('summary')
+  const [savingLayout, setSavingLayout] = useState(false)
+  const [layoutSaveMessage, setLayoutSaveMessage] = useState('')
 
   const loadPatient = async () => {
     const token = getToken()
@@ -256,23 +324,40 @@ export default function DoctorPatientDetailPage() {
     } catch { /* ignore */ }
   }
 
-  const loadLayoutConfig = async (specialty: string) => {
+  const loadLayoutConfig = async (specialty?: string) => {
     const token = getToken()
     if (!token) return
+    let baseLayout = DEFAULT_LAYOUT
     try {
-      const res = await fetch(`${apiBase}/templates/specialty-profiles/${encodeURIComponent(specialty)}`, {
-        headers: { Authorization: `Bearer ${token}` },
-      })
-      if (res.ok) {
-        const data = await res.json()
-        if (data.layout_config) {
-          setLayoutConfig({
-            ...data.layout_config,
-            note_fields: normalizeNoteFields(data.layout_config.note_fields),
-          })
+      if (specialty) {
+        const res = await fetch(`${apiBase}/templates/specialty-profiles/${encodeURIComponent(specialty)}`, {
+          headers: { Authorization: `Bearer ${token}` },
+        })
+        if (res.ok) {
+          const data = await res.json()
+          if (data.layout_config) {
+            baseLayout = {
+              summary_sections: Array.isArray(data.layout_config.summary_sections)
+                ? data.layout_config.summary_sections
+                : DEFAULT_LAYOUT.summary_sections,
+              note_fields: normalizeNoteFields(
+                Array.isArray(data.layout_config.note_fields) ? data.layout_config.note_fields : DEFAULT_LAYOUT.note_fields
+              ),
+            }
+          }
         }
       }
     } catch { /* fallback to DEFAULT_LAYOUT */ }
+    setSpecialtyLayoutConfig(baseLayout)
+    try {
+      const res = await fetch(`${apiBase}/templates/view-preferences`, {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+      const data = res.ok ? await res.json() : null
+      setLayoutConfig(applyLayoutPreferences(baseLayout, data?.preferences || null))
+    } catch {
+      setLayoutConfig(applyLayoutPreferences(baseLayout, null))
+    }
   }
 
   useEffect(() => {
@@ -303,6 +388,7 @@ export default function DoctorPatientDetailPage() {
             loadTemplates(data.specialty)
           } else {
             loadTemplates()
+            loadLayoutConfig()
           }
         })
         .catch(() => loadTemplates())
@@ -327,6 +413,117 @@ export default function DoctorPatientDetailPage() {
     )
     return Array.from(new Set(values))
   }, [history])
+
+  const visibleSummarySections = useMemo(
+    () => layoutConfig.summary_sections.filter((section) => section.visible !== false),
+    [layoutConfig.summary_sections]
+  )
+  const visibleNoteFields = useMemo(
+    () => layoutConfig.note_fields.filter((field) => field.visible !== false),
+    [layoutConfig.note_fields]
+  )
+
+  const moveLayoutItem = (group: 'summary_sections' | 'note_fields', index: number, direction: -1 | 1) => {
+    setLayoutConfig((current) => {
+      const items = group === 'summary_sections' ? [...current.summary_sections] : [...current.note_fields]
+      const nextIndex = index + direction
+      if (nextIndex < 0 || nextIndex >= items.length) return current
+      ;[items[index], items[nextIndex]] = [items[nextIndex], items[index]]
+      return group === 'summary_sections'
+        ? { ...current, summary_sections: items as SummarySection[] }
+        : { ...current, note_fields: items as NoteField[] }
+    })
+  }
+
+  const setLayoutItemVisibility = (group: 'summary_sections' | 'note_fields', key: string, visible: boolean) => {
+    setLayoutConfig((current) => group === 'summary_sections'
+      ? {
+        ...current,
+        summary_sections: current.summary_sections.map((section) =>
+          section.type === key ? { ...section, visible } : section
+        ),
+      }
+      : {
+        ...current,
+        note_fields: current.note_fields.map((field) =>
+          field.field === key ? { ...field, visible } : field
+        ),
+      })
+  }
+
+  const setLayoutItemWidth = (
+    group: 'summary_sections' | 'note_fields',
+    key: string,
+    width: 'full' | 'half' | 'third'
+  ) => {
+    setLayoutConfig((current) => group === 'summary_sections'
+      ? {
+        ...current,
+        summary_sections: current.summary_sections.map((section) =>
+          section.type === key ? { ...section, width: width === 'third' ? 'half' : width } : section
+        ),
+      }
+      : {
+        ...current,
+        note_fields: current.note_fields.map((field) =>
+          field.field === key ? { ...field, width } : field
+        ),
+      })
+  }
+
+  const saveLayoutPreferences = async () => {
+    const token = getToken()
+    if (!token) { router.push('/login'); return }
+    setSavingLayout(true)
+    setLayoutSaveMessage('')
+    const preferences: LayoutPreferences = {
+      summary_sections: layoutConfig.summary_sections.map((section) => ({
+        key: section.type,
+        visible: section.visible !== false,
+        width: section.width || (section.col_span === 2 ? 'full' : 'half'),
+      })),
+      note_fields: layoutConfig.note_fields.map((field) => ({
+        key: field.field,
+        visible: field.visible !== false,
+        width: field.field === 'allergies' ? 'full' : field.width || field.layout || 'full',
+      })),
+    }
+    try {
+      const response = await fetch(`${apiBase}/templates/view-preferences`, {
+        method: 'PUT',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(preferences),
+      })
+      if (!response.ok) throw new Error('No se pudo guardar la disposición')
+      const data = await response.json()
+      setLayoutConfig(applyLayoutPreferences(specialtyLayoutConfig, data.preferences))
+      setLayoutSaveMessage('Disposición guardada para tu clínica')
+    } catch (saveError: any) {
+      setLayoutSaveMessage(saveError?.message || 'No se pudo guardar la disposición')
+    } finally {
+      setSavingLayout(false)
+    }
+  }
+
+  const resetLayoutPreferences = async () => {
+    const token = getToken()
+    if (!token) { router.push('/login'); return }
+    setSavingLayout(true)
+    setLayoutSaveMessage('')
+    try {
+      const response = await fetch(`${apiBase}/templates/view-preferences`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` },
+      })
+      if (!response.ok) throw new Error('No se pudo restablecer la disposición')
+      setLayoutConfig(applyLayoutPreferences(specialtyLayoutConfig, null))
+      setLayoutSaveMessage('Disposición restablecida al perfil de especialidad')
+    } catch (resetError: any) {
+      setLayoutSaveMessage(resetError?.message || 'No se pudo restablecer la disposición')
+    } finally {
+      setSavingLayout(false)
+    }
+  }
 
   const applyTemplate = (t: ClinicalTemplate) => {
     setCreateForm({
@@ -577,6 +774,10 @@ export default function DoctorPatientDetailPage() {
           })}
         </div>
         <div className="flex items-center gap-2 shrink-0">
+          <Button variant="secondary" size="sm" onClick={() => { setLayoutEditorOpen(true); setLayoutSaveMessage('') }}>
+            <IconSettings className="w-4 h-4" />
+            Personalizar vista
+          </Button>
           <Button variant="secondary" size="sm" onClick={() => setActiveTab('notes')}>
             <IconClipboard className="w-4 h-4" />
             Historial
@@ -587,27 +788,149 @@ export default function DoctorPatientDetailPage() {
           </Button>
         </div>
       </div>
+      {layoutSaveMessage && (
+        <p role="status" className="mb-4 text-sm text-surface-600 dark:text-surface-300">{layoutSaveMessage}</p>
+      )}
+
+      <Modal
+        open={layoutEditorOpen}
+        onClose={() => setLayoutEditorOpen(false)}
+        title="Personalizar ficha clínica"
+        size="xl"
+      >
+        <p className="mb-4 text-sm text-surface-600 dark:text-surface-300">
+          Ordena las cajas, ajusta su anchura y oculta las secciones opcionales. La configuración se guarda solo para ti en esta clínica.
+          Las alertas de alergias y los campos obligatorios permanecen visibles.
+        </p>
+        <div role="tablist" aria-label="Secciones de la ficha" className="mb-4 flex gap-2 border-b border-surface-200 dark:border-surface-700">
+          {tabs.map((tab) => (
+            <button
+              key={tab.key}
+              type="button"
+              role="tab"
+              aria-selected={layoutEditorTab === tab.key}
+              onClick={() => setLayoutEditorTab(tab.key)}
+              className={`border-b-2 px-3 py-2 text-sm font-medium ${layoutEditorTab === tab.key ? 'border-brand-600 text-brand-700 dark:text-brand-300' : 'border-transparent text-surface-500 hover:text-surface-700 dark:hover:text-surface-200'}`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+
+        {layoutEditorTab === 'summary' ? (
+          <div className="space-y-3" data-testid="layout-preferences-summary">
+            {layoutConfig.summary_sections.map((section, index) => {
+              const visibleCount = layoutConfig.summary_sections.filter((item) => item.visible !== false).length
+              return (
+                <div key={section.type} data-testid={`layout-item-${section.type}`} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-surface-200 p-3 dark:border-surface-700">
+                  <div className="min-w-36 flex-1">
+                    <span className="text-sm font-medium text-surface-800 dark:text-surface-100">{section.label}</span>
+                    <span className="ml-2 text-xs text-surface-500">Posición {index + 1}</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button type="button" aria-label={`Subir ${section.label}`} disabled={index === 0} onClick={() => moveLayoutItem('summary_sections', index, -1)} className="rounded border border-surface-300 px-2 py-1 text-sm disabled:opacity-40 dark:border-surface-600">↑</button>
+                    <button type="button" aria-label={`Bajar ${section.label}`} disabled={index === layoutConfig.summary_sections.length - 1} onClick={() => moveLayoutItem('summary_sections', index, 1)} className="rounded border border-surface-300 px-2 py-1 text-sm disabled:opacity-40 dark:border-surface-600">↓</button>
+                    <label className="flex items-center gap-2 text-xs text-surface-600 dark:text-surface-300">
+                      Visible
+                      <Toggle
+                        checked={section.visible !== false}
+                        onChange={(value) => setLayoutItemVisibility('summary_sections', section.type, value)}
+                        disabled={section.visible !== false && visibleCount <= 1}
+                        label={`Mostrar ${section.label}`}
+                      />
+                    </label>
+                    <select
+                      aria-label={`Anchura ${section.label}`}
+                      value={section.width || 'half'}
+                      onChange={(event) => setLayoutItemWidth('summary_sections', section.type, event.target.value as 'full' | 'half')}
+                      className="rounded-lg border border-surface-300 bg-white px-2 py-1.5 text-xs text-surface-700 dark:border-surface-600 dark:bg-surface-800 dark:text-surface-200"
+                    >
+                      <option value="half">Media anchura</option>
+                      <option value="full">Todo el ancho</option>
+                    </select>
+                  </div>
+                </div>
+              )
+            })}
+            {layoutConfig.summary_sections.length === 0 && <p className="text-sm text-surface-500">No hay cajas de resumen configuradas para esta especialidad.</p>}
+          </div>
+        ) : (
+          <div className="space-y-3" data-testid="layout-preferences-notes">
+            {layoutConfig.note_fields.map((field, index) => {
+              const isRequired = field.required || field.field === 'chief_complaint' || field.field === 'allergies'
+              return (
+                <div key={field.field} data-testid={`layout-item-${field.field}`} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-surface-200 p-3 dark:border-surface-700">
+                  <div className="min-w-36 flex-1">
+                    <span className="text-sm font-medium text-surface-800 dark:text-surface-100">{field.label}</span>
+                    {isRequired && <span className="ml-2 text-xs text-warning-700 dark:text-warning-300">Siempre visible</span>}
+                    {!isRequired && <span className="ml-2 text-xs text-surface-500">Posición {index + 1}</span>}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button type="button" aria-label={`Subir ${field.label}`} disabled={index === 0} onClick={() => moveLayoutItem('note_fields', index, -1)} className="rounded border border-surface-300 px-2 py-1 text-sm disabled:opacity-40 dark:border-surface-600">↑</button>
+                    <button type="button" aria-label={`Bajar ${field.label}`} disabled={index === layoutConfig.note_fields.length - 1} onClick={() => moveLayoutItem('note_fields', index, 1)} className="rounded border border-surface-300 px-2 py-1 text-sm disabled:opacity-40 dark:border-surface-600">↓</button>
+                    <label className="flex items-center gap-2 text-xs text-surface-600 dark:text-surface-300">
+                      Visible
+                      <Toggle
+                        checked={field.visible !== false}
+                        onChange={(value) => setLayoutItemVisibility('note_fields', field.field, value)}
+                        disabled={isRequired}
+                        label={`Mostrar ${field.label}`}
+                      />
+                    </label>
+                    <select
+                      aria-label={`Anchura ${field.label}`}
+                      value={field.width || field.layout || 'full'}
+                      disabled={field.field === 'allergies'}
+                      onChange={(event) => setLayoutItemWidth('note_fields', field.field, event.target.value as 'full' | 'half' | 'third')}
+                      className="rounded-lg border border-surface-300 bg-white px-2 py-1.5 text-xs text-surface-700 disabled:opacity-50 dark:border-surface-600 dark:bg-surface-800 dark:text-surface-200"
+                    >
+                      <option value="full">Todo el ancho</option>
+                      <option value="half">Media anchura</option>
+                      <option value="third">Un tercio</option>
+                    </select>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        )}
+
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-surface-200 pt-4 dark:border-surface-700">
+          <Button variant="secondary" size="sm" onClick={resetLayoutPreferences} disabled={savingLayout}>
+            Restablecer perfil de especialidad
+          </Button>
+          <div className="flex gap-2">
+            <Button variant="secondary" size="sm" onClick={() => setLayoutEditorOpen(false)} disabled={savingLayout}>Cancelar</Button>
+            <Button variant="primary" size="sm" onClick={saveLayoutPreferences} disabled={savingLayout}>
+              {savingLayout ? 'Guardando…' : 'Guardar disposición'}
+            </Button>
+          </div>
+        </div>
+      </Modal>
 
       {/* Tab Content */}
       {activeTab === 'summary' && (
         <div className="space-y-6">
           {/* Grid layout for summary sections */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6" style={{ gridAutoFlow: 'dense', gridAutoRows: 'minmax(0, auto)' }}>
-            {layoutConfig.summary_sections.filter((section) => !['alerts', 'allergies'].includes(section.type)).map((section) => {
+            {visibleSummarySections.length === 0 ? (
+              <p data-testid="patient-summary-empty" className="col-span-full rounded-lg border border-dashed border-surface-300 p-6 text-center text-sm text-surface-500">
+                No hay cajas visibles. Usa «Personalizar vista» para volver a mostrar una sección.
+              </p>
+            ) : visibleSummarySections.map((section) => {
               const type = section.type
               const rowSpan = (section as any).row_span || 1
-              const colSpan = (section as any).col_span || 1
 
               const gridStyle: React.CSSProperties = {
                 gridRow: `span ${rowSpan}`,
-                gridColumn: colSpan === 2 ? 'span 2' : `span ${colSpan}`,
+                gridColumn: section.width === 'full' ? '1 / -1' : 'span 1',
               }
 
 
               // Antecedentes
               if (type === 'antecedentes') {
                 return (
-                  <div key="antecedentes" style={gridStyle}>
+                  <div key="antecedentes" data-testid="summary-section-antecedentes" style={gridStyle}>
                     <Card className="h-full border-surface-200 shadow-sm dark:border-surface-700">
                       <h3 className="mb-4 border-b border-surface-100 pb-3 text-sm font-semibold tracking-wide text-surface-900 dark:border-surface-700 dark:text-surface-100">{section.label}</h3>
                       {history.filter((r) => r.background?.trim()).length === 0 ? (
@@ -633,7 +956,7 @@ export default function DoctorPatientDetailPage() {
               // Medications
               if (type === 'medications') {
                 return (
-                  <div key="medications" style={gridStyle}>
+                  <div key="medications" data-testid="summary-section-medications" style={gridStyle}>
                     <Card className="h-full border-surface-200 shadow-sm dark:border-surface-700">
                       <h3 className="mb-4 border-b border-surface-100 pb-3 text-sm font-semibold tracking-wide text-surface-900 dark:border-surface-700 dark:text-surface-100">{section.label}</h3>
                       {history.filter((r) => r.medications?.trim()).length === 0 ? (
@@ -656,7 +979,7 @@ export default function DoctorPatientDetailPage() {
               // Stats
               if (type === 'stats') {
                 return (
-                  <div key="stats" style={gridStyle}>
+                  <div key="stats" data-testid="summary-section-stats" style={gridStyle}>
                     <Card className="h-full border-surface-200 shadow-sm dark:border-surface-700">
                       <h3 className="mb-4 border-b border-surface-100 pb-3 text-sm font-semibold tracking-wide text-surface-900 dark:border-surface-700 dark:text-surface-100">{section.label}</h3>
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -686,7 +1009,7 @@ export default function DoctorPatientDetailPage() {
               if (type === 'vitals') {
                 const lastRecord = history[0]
                 return (
-                  <div key="vitals" style={gridStyle}>
+                  <div key="vitals" data-testid="summary-section-vitals" style={gridStyle}>
                     <Card className="h-full border-surface-200 shadow-sm dark:border-surface-700">
                       <h3 className="mb-4 border-b border-surface-100 pb-3 text-sm font-semibold tracking-wide text-surface-900 dark:border-surface-700 dark:text-surface-100">{section.label}</h3>
                       {!lastRecord ? (
@@ -704,7 +1027,7 @@ export default function DoctorPatientDetailPage() {
 
               // Unknown section type — render a placeholder
               return (
-                <div key={type} style={gridStyle}>
+                <div key={type} data-testid={`summary-section-${type}`} style={gridStyle}>
                   <Card className="h-full border-surface-200 shadow-sm dark:border-surface-700">
                     <h3 className="mb-4 border-b border-surface-100 pb-3 text-sm font-semibold tracking-wide text-surface-900 dark:border-surface-700 dark:text-surface-100">{section.label}</h3>
                     <p className="text-sm text-surface-500">Sección no implementada aún.</p>
@@ -790,10 +1113,11 @@ export default function DoctorPatientDetailPage() {
               <div className="space-y-4">
                 {/* Dynamic form fields in CSS grid with row_span/col_span */}
                 <div className="grid grid-cols-1 lg:grid-cols-6 gap-4" style={{ gridAutoFlow: 'dense', gridAutoRows: 'minmax(0, auto)' }}>
-                  {layoutConfig.note_fields.map((field) => {
+                  {visibleNoteFields.map((field) => {
                     const rowSpan = field.row_span || 1
                     const isAllergyField = field.field === 'allergies'
-                    const colSpan = isAllergyField ? 6 : field.col_span ? Math.min(field.col_span, 2) * 3 : field.layout === 'full' ? 6 : field.layout === 'third' ? 2 : 3
+                    const configuredWidth = field.width || field.layout || 'full'
+                    const colSpan = isAllergyField ? 6 : configuredWidth === 'full' ? 6 : configuredWidth === 'third' ? 2 : 3
                     const widthClass = colSpan >= 6 ? 'col-span-full' : colSpan === 3 ? 'col-span-full lg:col-span-3' : 'col-span-full lg:col-span-2'
                     const gridStyle: React.CSSProperties = {
                       gridRow: `span ${rowSpan}`,
@@ -814,7 +1138,7 @@ export default function DoctorPatientDetailPage() {
                       <div
                         key={field.field}
                         data-testid={isAllergyField ? 'clinical-field-allergies' : undefined}
-                        data-layout={isAllergyField ? 'full' : field.layout || 'full'}
+                        data-layout={isAllergyField ? 'full' : configuredWidth}
                         className={`${widthClass} min-w-0 rounded-xl border border-surface-200 bg-white p-3 dark:border-surface-700 dark:bg-surface-900/40`}
                         style={gridStyle}
                       >
