@@ -19,7 +19,7 @@ An official Stripe test PaymentMethod that declines when charged off-session ret
 - [x] Step 1: add a failing regression test and confirm it fails before the fix.
 - [x] Step 2: read the ID safely from the SDK object while preserving dictionary compatibility.
 - [x] Step 3: payment/billing focused tests passed (33/33); the decline regression, flake8 on the test file, and `git diff --check` passed.
-- [ ] Step 4: commit, push, and open a PR against `main`.
+- [x] Step 4: commit, push, and open PR #89 against `main`.
 - [ ] Step 5: after merge, repeat the declined test using `pm_card_chargeCustomerFail` and verify invoice attempt state.
 
 ## Regression Test
@@ -30,3 +30,4 @@ An official Stripe test PaymentMethod that declines when charged off-session ret
 - The regression uses an SDK-shaped `CardError` stub; no live Stripe API request was made for this case.
 - No customer, PaymentIntent, or charge was created by this regression; no PAN or CVC was sent.
 - The first full run of the focused files reported 32 passing tests and one fake-fixture mismatch (`user_message`); the fixture was aligned with Stripe's CardError, then 33/33 passed.
+- Final focused rerun: `test_stripe_checkout_api_version.py` and `test_billing.py` passed 26/26; PR #89 CI passed backend, typecheck, Cypress and Gitleaks. Fix commit: `78726de`.
