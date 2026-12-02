@@ -173,6 +173,14 @@ class TestSpecialtyProfiles:
         assert data["is_default"] is True
         assert "layout_config" in data
         assert "summary_sections" in data["layout_config"]
+        summary_types = {section["type"] for section in data["layout_config"]["summary_sections"]}
+        assert "allergies" not in summary_types
+        assert "alerts" not in summary_types
+        allergy_field = next(
+            field for field in data["layout_config"]["note_fields"] if field["field"] == "allergies"
+        )
+        assert allergy_field["type"] == "textarea"
+        assert allergy_field["layout"] == "full"
 
     def test_save_specialty_profile(self, client, auth_headers):
         """Save a new specialty profile."""

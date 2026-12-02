@@ -2,19 +2,12 @@
 
 import { useState } from 'react'
 import { Alert, Badge, Button, Card, EmptyState, Field, Input, Modal, Select, Spinner, StatusBadge, inputCls } from '@/components/ui/components'
-import { IconAlertTriangle, IconPlus } from '@/components/ui/icons'
+import { IconPlus } from '@/components/ui/icons'
 import { api, fmtDate, fmtDateTime, openFile } from '@/lib/api'
 import { useAction, useLoad } from '@/lib/hooks'
 import { NewPrescription } from './NewPrescription'
 import SignaturePad from '@/components/ui/SignaturePad'
 import { confirmDialog } from '@/components/ui/confirm'
-
-/** First thing the doctor sees: allergies, current medication, recent visits. */
-export function SummaryAlerts({ patientId }: { patientId: number }) {
-  /* Intentionally empty: allergies are now rendered by the layout_config 'allergies' section
-     with descriptive badges per clinical note, which is more detailed than a single aggregated string. */
-  return null
-}
 
 export function PatientPrescriptions({ patientId }: { patientId: number }) {
   const list = useLoad<any[]>(`/prescriptions/patient/${patientId}`)

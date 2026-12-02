@@ -4,7 +4,6 @@ import React, { useEffect, useMemo, useState } from 'react'
 import { useRouter, useParams } from 'next/navigation'
 import { getApiBase, getToken, fmtDateTime } from '@/lib/api'
 import SidebarLayout from '@/components/ui/layout'
-import { SummaryAlerts } from '@/components/patient/PatientClinical'
 import { Card, Badge, Button, Input, Textarea, EmptyState, StatusBadge } from '@/components/ui/components'
 import {
   IconMail,
@@ -19,6 +18,7 @@ import {
   IconPlus,
   IconCheck,
   IconX,
+  IconAlertTriangle,
 } from '@/components/ui/icons'
 
 type ClinicalRecord = {
@@ -92,20 +92,31 @@ interface LayoutConfig {
 
 const DEFAULT_LAYOUT: LayoutConfig = {
   summary_sections: [
-    { type: 'alerts', label: 'Alertas' },
     { type: 'antecedentes', label: 'Antecedentes clínicos' },
-    { type: 'allergies', label: 'Alergias' },
     { type: 'medications', label: 'Medicación actual' },
+    { type: 'stats', label: 'Estadísticas' },
   ],
   note_fields: [
     { field: 'chief_complaint', label: 'Motivo de consulta', required: true, type: 'textarea', layout: 'full' },
-    { field: 'vitals', label: 'Signos vitales', required: false, type: 'input', layout: 'third' },
-    { field: 'allergies', label: 'Alergias', required: false, type: 'input', layout: 'third' },
-    { field: 'medications', label: 'Medicación', required: false, type: 'textarea', layout: 'third' },
+    { field: 'vitals', label: 'Signos vitales', required: false, type: 'input', layout: 'half' },
+    { field: 'allergies', label: 'Alergias', required: false, type: 'textarea', layout: 'full' },
+    { field: 'medications', label: 'Medicación', required: false, type: 'textarea', layout: 'full' },
     { field: 'background', label: 'Antecedentes', required: false, type: 'textarea', layout: 'full' },
     { field: 'assessment', label: 'Valoración', required: false, type: 'textarea', layout: 'full' },
     { field: 'plan', label: 'Plan de tratamiento', required: false, type: 'textarea', layout: 'full' },
   ],
+}
+
+function normalizeNoteFields(fields: NoteField[] = []): NoteField[] {
+  const normalized = fields.map((field) => (
+    field.field === 'allergies'
+      ? { ...field, type: 'textarea' as const, layout: 'full' as const, col_span: 2 }
+      : field
+  ))
+  if (!normalized.some((field) => field.field === 'allergies')) {
+    normalized.splice(1, 0, DEFAULT_LAYOUT.note_fields.find((field) => field.field === 'allergies')!)
+  }
+  return normalized
 }
 
 function formatDateTime(iso: string) {
@@ -255,7 +266,10 @@ export default function DoctorPatientDetailPage() {
       if (res.ok) {
         const data = await res.json()
         if (data.layout_config) {
-          setLayoutConfig(data.layout_config)
+          setLayoutConfig({
+            ...data.layout_config,
+            note_fields: normalizeNoteFields(data.layout_config.note_fields),
+          })
         }
       }
     } catch { /* fallback to DEFAULT_LAYOUT */ }
@@ -306,6 +320,13 @@ export default function DoctorPatientDetailPage() {
       (r.plan || '').toLowerCase().includes(s)
     )
   }, [history, q])
+
+  const allergyTerms = useMemo(() => {
+    const values = history.flatMap((record) =>
+      (record.allergies || '').split(',').map((allergy) => allergy.trim()).filter(Boolean)
+    )
+    return Array.from(new Set(values))
+  }, [history])
 
   const applyTemplate = (t: ClinicalTemplate) => {
     setCreateForm({
@@ -490,6 +511,48 @@ export default function DoctorPatientDetailPage() {
         </div>
       </Card>
 
+      <section
+        data-testid="patient-clinical-priority"
+        aria-labelledby="patient-clinical-priority-heading"
+        className="w-full mb-6 rounded-xl border border-danger-200 bg-danger-50/60 p-4 dark:border-danger-900 dark:bg-danger-950/20"
+      >
+        <div className="flex items-start gap-3">
+          <div className="mt-0.5 rounded-lg bg-danger-100 p-2 text-danger-700 dark:bg-danger-900/50 dark:text-danger-200">
+            <IconAlertTriangle className="h-5 w-5" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <h2 id="patient-clinical-priority-heading" className="text-base font-semibold text-surface-900 dark:text-surface-100">
+              Alergias y alertas clínicas
+            </h2>
+            <p className="mt-1 text-sm text-surface-600 dark:text-surface-300">
+              {allergyTerms.length > 0
+                ? 'Alergias recopiladas de las notas clínicas registradas. Confirma su vigencia antes de prescribir.'
+                : 'No constan alergias en las notas disponibles. Confirma esta información con el paciente antes de prescribir.'}
+            </p>
+          </div>
+        </div>
+        <div className="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(16rem,0.65fr)]">
+          <div className="min-w-0 rounded-lg border border-danger-100 bg-white/80 p-3 dark:border-danger-900/70 dark:bg-surface-900/50">
+            <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-surface-600 dark:text-surface-300">Alergias documentadas</h3>
+            {allergyTerms.length > 0 ? (
+              <div className="flex flex-wrap gap-2">
+                {allergyTerms.map((allergy) => (
+                  <Badge key={allergy} variant="danger">{allergy}</Badge>
+                ))}
+              </div>
+            ) : (
+              <p className="text-sm text-surface-500 dark:text-surface-400">Sin alergias documentadas.</p>
+            )}
+          </div>
+          <aside className="rounded-lg border border-warning-200 bg-warning-50/70 p-3 dark:border-warning-900/70 dark:bg-warning-950/20">
+            <h3 className="text-sm font-semibold text-warning-900 dark:text-warning-200">Antes de prescribir</h3>
+            <p className="mt-1 text-sm text-warning-800 dark:text-warning-300">
+              Confirma alergias y alertas con el paciente; esta vista resume únicamente lo registrado en sus notas.
+            </p>
+          </aside>
+        </div>
+      </section>
+
       {/* Tabs + Quick Actions */}
       <div className="flex items-center justify-between gap-4 mb-6 border-b border-surface-200">
         <div className="flex items-center gap-1 overflow-x-auto">
@@ -498,6 +561,7 @@ export default function DoctorPatientDetailPage() {
             const isActive = activeTab === tab.key
             return (
               <button
+                data-testid={tab.key === 'notes' ? 'patient-detail-tabs' : undefined}
                 key={tab.key}
                 onClick={() => setActiveTab(tab.key)}
                 className={`flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 transition-colors whitespace-nowrap ${
@@ -529,7 +593,7 @@ export default function DoctorPatientDetailPage() {
         <div className="space-y-6">
           {/* Grid layout for summary sections */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6" style={{ gridAutoFlow: 'dense', gridAutoRows: 'minmax(0, auto)' }}>
-            {layoutConfig.summary_sections.map((section) => {
+            {layoutConfig.summary_sections.filter((section) => !['alerts', 'allergies'].includes(section.type)).map((section) => {
               const type = section.type
               const rowSpan = (section as any).row_span || 1
               const colSpan = (section as any).col_span || 1
@@ -539,47 +603,13 @@ export default function DoctorPatientDetailPage() {
                 gridColumn: colSpan === 2 ? 'span 2' : `span ${colSpan}`,
               }
 
-              // Alerts
-              if (type === 'alerts') {
-                return <div key="alerts" style={gridStyle}><SummaryAlerts patientId={Number(patientId)} /></div>
-              }
-
-              // Allergies — unique values only
-              if (type === 'allergies') {
-                const allergySet = new Set<string>()
-                history.forEach((r) => {
-                  if (r.allergies?.trim()) {
-                    r.allergies.split(',').forEach((a) => {
-                      const trimmed = a.trim()
-                      if (trimmed) allergySet.add(trimmed)
-                    })
-                  }
-                })
-                const uniqueAllergies = Array.from(allergySet)
-                return (
-                  <div key="allergies" style={gridStyle}>
-                    <Card>
-                      <h3 className="text-base font-semibold text-surface-900 mb-4">{section.label}</h3>
-                      {uniqueAllergies.length === 0 ? (
-                        <p className="text-sm text-surface-500">No se han registrado alergias para este paciente.</p>
-                      ) : (
-                        <div className="flex flex-wrap gap-2">
-                          {uniqueAllergies.map((a, i) => (
-                            <Badge key={i} variant="danger">{a}</Badge>
-                          ))}
-                        </div>
-                      )}
-                    </Card>
-                  </div>
-                )
-              }
 
               // Antecedentes
               if (type === 'antecedentes') {
                 return (
                   <div key="antecedentes" style={gridStyle}>
-                    <Card>
-                      <h3 className="text-base font-semibold text-surface-900 mb-4">{section.label}</h3>
+                    <Card className="h-full border-surface-200 shadow-sm dark:border-surface-700">
+                      <h3 className="mb-4 border-b border-surface-100 pb-3 text-sm font-semibold tracking-wide text-surface-900 dark:border-surface-700 dark:text-surface-100">{section.label}</h3>
                       {history.filter((r) => r.background?.trim()).length === 0 ? (
                         <p className="text-sm text-surface-500">No se han registrado antecedentes clínicos para este paciente.</p>
                       ) : (
@@ -604,8 +634,8 @@ export default function DoctorPatientDetailPage() {
               if (type === 'medications') {
                 return (
                   <div key="medications" style={gridStyle}>
-                    <Card>
-                      <h3 className="text-base font-semibold text-surface-900 mb-4">{section.label}</h3>
+                    <Card className="h-full border-surface-200 shadow-sm dark:border-surface-700">
+                      <h3 className="mb-4 border-b border-surface-100 pb-3 text-sm font-semibold tracking-wide text-surface-900 dark:border-surface-700 dark:text-surface-100">{section.label}</h3>
                       {history.filter((r) => r.medications?.trim()).length === 0 ? (
                         <p className="text-sm text-surface-500">No se ha registrado medicación para este paciente.</p>
                       ) : (
@@ -627,8 +657,8 @@ export default function DoctorPatientDetailPage() {
               if (type === 'stats') {
                 return (
                   <div key="stats" style={gridStyle}>
-                    <Card>
-                      <h3 className="text-base font-semibold text-surface-900 mb-4">{section.label}</h3>
+                    <Card className="h-full border-surface-200 shadow-sm dark:border-surface-700">
+                      <h3 className="mb-4 border-b border-surface-100 pb-3 text-sm font-semibold tracking-wide text-surface-900 dark:border-surface-700 dark:text-surface-100">{section.label}</h3>
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                         <div className="rounded-lg bg-brand-50 p-4">
                           <div className="text-2xl font-bold text-brand-700">{history.length}</div>
@@ -642,15 +672,9 @@ export default function DoctorPatientDetailPage() {
                         </div>
                         <div className="rounded-lg bg-surface-50 p-4">
                           <div className="text-2xl font-bold text-surface-700">
-                            {(() => {
-                              const set = new Set<string>()
-                              history.forEach((r) => {
-                                if (r.allergies?.trim()) r.allergies.split(',').forEach((a) => { const t = a.trim(); if (t) set.add(t) })
-                              })
-                              return set.size
-                            })()}
+                            {history.filter((record) => record.medications?.trim()).length}
                           </div>
-                          <div className="text-sm text-surface-600">Alergias registradas</div>
+                          <div className="text-sm text-surface-600">Notas con tratamiento</div>
                         </div>
                       </div>
                     </Card>
@@ -663,8 +687,8 @@ export default function DoctorPatientDetailPage() {
                 const lastRecord = history[0]
                 return (
                   <div key="vitals" style={gridStyle}>
-                    <Card>
-                      <h3 className="text-base font-semibold text-surface-900 mb-4">{section.label}</h3>
+                    <Card className="h-full border-surface-200 shadow-sm dark:border-surface-700">
+                      <h3 className="mb-4 border-b border-surface-100 pb-3 text-sm font-semibold tracking-wide text-surface-900 dark:border-surface-700 dark:text-surface-100">{section.label}</h3>
                       {!lastRecord ? (
                         <p className="text-sm text-surface-500">Sin datos de signos vitales.</p>
                       ) : (
@@ -681,8 +705,8 @@ export default function DoctorPatientDetailPage() {
               // Unknown section type — render a placeholder
               return (
                 <div key={type} style={gridStyle}>
-                  <Card>
-                    <h3 className="text-base font-semibold text-surface-900 mb-4">{section.label}</h3>
+                  <Card className="h-full border-surface-200 shadow-sm dark:border-surface-700">
+                    <h3 className="mb-4 border-b border-surface-100 pb-3 text-sm font-semibold tracking-wide text-surface-900 dark:border-surface-700 dark:text-surface-100">{section.label}</h3>
                     <p className="text-sm text-surface-500">Sección no implementada aún.</p>
                   </Card>
                 </div>
@@ -765,13 +789,14 @@ export default function DoctorPatientDetailPage() {
 
               <div className="space-y-4">
                 {/* Dynamic form fields in CSS grid with row_span/col_span */}
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4" style={{ gridAutoFlow: 'dense', gridAutoRows: 'minmax(0, auto)' }}>
+                <div className="grid grid-cols-1 lg:grid-cols-6 gap-4" style={{ gridAutoFlow: 'dense', gridAutoRows: 'minmax(0, auto)' }}>
                   {layoutConfig.note_fields.map((field) => {
                     const rowSpan = field.row_span || 1
-                    const colSpan = field.col_span || 1
+                    const isAllergyField = field.field === 'allergies'
+                    const colSpan = isAllergyField ? 6 : field.col_span ? Math.min(field.col_span, 2) * 3 : field.layout === 'full' ? 6 : field.layout === 'third' ? 2 : 3
+                    const widthClass = colSpan >= 6 ? 'col-span-full' : colSpan === 3 ? 'col-span-full lg:col-span-3' : 'col-span-full lg:col-span-2'
                     const gridStyle: React.CSSProperties = {
                       gridRow: `span ${rowSpan}`,
-                      gridColumn: colSpan === 2 ? 'span 2' : `span ${colSpan}`,
                     }
                     // For custom fields, use customFieldValues; for standard fields, use createForm
                     const isCustom = field.is_custom || !Object.prototype.hasOwnProperty.call(createForm, field.field)
@@ -786,17 +811,23 @@ export default function DoctorPatientDetailPage() {
                       }
                     }
                     return (
-                      <div key={field.field} style={gridStyle}>
-                        <label className="block text-sm font-medium text-surface-700 mb-1">
+                      <div
+                        key={field.field}
+                        data-testid={isAllergyField ? 'clinical-field-allergies' : undefined}
+                        data-layout={isAllergyField ? 'full' : field.layout || 'full'}
+                        className={`${widthClass} min-w-0 rounded-xl border border-surface-200 bg-white p-3 dark:border-surface-700 dark:bg-surface-900/40`}
+                        style={gridStyle}
+                      >
+                        <label className="mb-2 block text-sm font-semibold text-surface-700 dark:text-surface-200">
                           {field.label} {field.required && <span className="text-danger-500">*</span>}
                           {isCustom && <span className="text-xs text-purple-500 ml-1">(personalizado)</span>}
                         </label>
-                        {field.type === 'textarea' ? (
+                        {field.type === 'textarea' || isAllergyField ? (
                           <Textarea
                             placeholder={`Describe ${field.label.toLowerCase()}...`}
                             value={value}
                             onChange={onChange}
-                            rows={rowSpan >= 3 ? 4 : rowSpan >= 2 ? 3 : 2}
+                            rows={isAllergyField ? 3 : rowSpan >= 3 ? 4 : rowSpan >= 2 ? 3 : 2}
                           />
                         ) : (
                           <Input
@@ -859,17 +890,17 @@ export default function DoctorPatientDetailPage() {
           ) : (
             <div className="space-y-3">
               {filteredHistory.map((record) => (
-                <Card key={record.id} className="hover:shadow-md transition-shadow">
-                  <div className="flex items-start justify-between mb-3">
+                <Card key={record.id} className="border-surface-200 shadow-sm transition-shadow hover:shadow-md dark:border-surface-700">
+                  <div className="mb-4 flex items-start justify-between gap-4 border-b border-surface-100 pb-4 dark:border-surface-700">
                     <div className="flex-1">
-                      <div className="flex items-center gap-2 mb-1">
+                      <div className="mb-2 flex flex-wrap items-center gap-2">
                         <Badge variant="info">Nota #{record.id}</Badge>
                         {record.amends_id && <Badge variant="warning">Corrige la nota #{record.amends_id}</Badge>}
                         {record.amended_by && record.amended_by.length > 0 && <Badge variant="neutral">Corregida en #{record.amended_by.join(', #')}</Badge>}
                         <span className="text-xs text-surface-500 dark:text-surface-400">{formatDateTime(record.created_at)}</span>
                         <span className="text-xs text-surface-500 dark:text-surface-400">· {getTimeAgo(record.created_at)}</span>
                       </div>
-                      <h4 className="font-medium text-surface-900">
+                      <h4 className="text-base font-semibold text-surface-900 dark:text-surface-100">
                         {record.chief_complaint || 'Sin motivo'}
                       </h4>
                       <p className="text-xs text-surface-500 mt-0.5">
@@ -884,38 +915,40 @@ export default function DoctorPatientDetailPage() {
 
                   {/* Expandable content */}
                   <details className="group">
-                    <summary className="cursor-pointer text-sm text-brand-600 hover:text-brand-700 mb-2 list-none">
-                      Ver contenido completo
+                    <summary className="mb-2 flex cursor-pointer list-none items-center justify-between rounded-lg bg-surface-50 px-3 py-2 text-sm font-medium text-brand-700 hover:bg-brand-50 dark:bg-surface-800 dark:text-brand-300 dark:hover:bg-surface-700">
+                      <span>Contenido de la nota</span>
+                      <span className="text-xs text-surface-500 group-open:hidden">Mostrar</span>
+                      <span className="hidden text-xs text-surface-500 group-open:inline">Ocultar</span>
                     </summary>
-                    <div className="space-y-3 pt-2 border-t border-surface-100">
+                    <div className="grid grid-cols-1 gap-3 border-t border-surface-100 pt-4 md:grid-cols-2 dark:border-surface-700">
                       {record.background && (
-                        <div>
-                          <p className="text-xs font-medium text-surface-500 mb-1">Antecedentes</p>
-                          <p className="text-sm text-surface-700 whitespace-pre-wrap">{record.background}</p>
+                        <div className="rounded-lg border border-surface-200 bg-surface-50/70 p-3 dark:border-surface-700 dark:bg-surface-800/50">
+                          <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-surface-500">Antecedentes</p>
+                          <p className="whitespace-pre-wrap text-sm text-surface-700 dark:text-surface-200">{record.background}</p>
                         </div>
                       )}
                       {record.assessment && (
-                        <div>
-                          <p className="text-xs font-medium text-surface-500 mb-1">Valoración</p>
-                          <p className="text-sm text-surface-700 whitespace-pre-wrap">{record.assessment}</p>
+                        <div className="rounded-lg border border-surface-200 bg-surface-50/70 p-3 dark:border-surface-700 dark:bg-surface-800/50">
+                          <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-surface-500">Valoración</p>
+                          <p className="whitespace-pre-wrap text-sm text-surface-700 dark:text-surface-200">{record.assessment}</p>
                         </div>
                       )}
                       {record.plan && (
-                        <div>
-                          <p className="text-xs font-medium text-surface-500 mb-1">Plan</p>
-                          <p className="text-sm text-surface-700 whitespace-pre-wrap">{record.plan}</p>
+                        <div className="rounded-lg border border-surface-200 bg-surface-50/70 p-3 dark:border-surface-700 dark:bg-surface-800/50">
+                          <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-surface-500">Plan</p>
+                          <p className="whitespace-pre-wrap text-sm text-surface-700 dark:text-surface-200">{record.plan}</p>
                         </div>
                       )}
                       {record.allergies && (
-                        <div>
-                          <p className="text-xs font-medium text-danger-600 mb-1">Alergias</p>
-                          <p className="text-sm text-surface-700">{record.allergies}</p>
+                        <div className="rounded-lg border border-danger-200 bg-danger-50/60 p-3 dark:border-danger-900 dark:bg-danger-950/20">
+                          <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-danger-700 dark:text-danger-300">Alergias documentadas</p>
+                          <p className="whitespace-pre-wrap text-sm text-surface-800 dark:text-surface-100">{record.allergies}</p>
                         </div>
                       )}
                       {record.medications && (
-                        <div>
-                          <p className="text-xs font-medium text-surface-500 mb-1">Medicación</p>
-                          <p className="text-sm text-surface-700">{record.medications}</p>
+                        <div className="rounded-lg border border-surface-200 bg-surface-50/70 p-3 dark:border-surface-700 dark:bg-surface-800/50">
+                          <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-surface-500">Medicación</p>
+                          <p className="whitespace-pre-wrap text-sm text-surface-700 dark:text-surface-200">{record.medications}</p>
                         </div>
                       )}
                     </div>
