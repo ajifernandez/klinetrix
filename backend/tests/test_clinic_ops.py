@@ -861,6 +861,7 @@ def test_demo_card_setup_uses_tokenized_test_payment_method(client, world, monke
     stripe_stub.SetupIntent = SetupIntent
     monkeypatch.setitem(sys.modules, "stripe", stripe_stub)
     monkeypatch.setenv("STRIPE_SECRET_KEY", "sk_test_cypress_stub")
+    monkeypatch.setenv("FRONTEND_BASE_URL", "https://telemed.example")
 
     class TestGateway:
         @staticmethod
@@ -896,8 +897,13 @@ def test_demo_card_setup_uses_tokenized_test_payment_method(client, world, monke
     assert calls["setup_intent"] == {
         "customer": f"cus_test_{world['a'].id}",
         "payment_method": "pm_test_4242",
+        "automatic_payment_methods": {
+            "enabled": True,
+            "allow_redirects": "never",
+        },
         "usage": "off_session",
         "confirm": True,
+        "return_url": "https://telemed.example/admin/subscription",
     }
 
 
