@@ -18,6 +18,7 @@ from app.models.plan import Plan, ClinicUsage, ClinicLimitOverride, Invoice  # n
 from app.models.consultation import Consultation, Payment  # noqa: F401
 from app.models.history import ClinicalRecord  # noqa: F401
 from app.models.template import ClinicalTemplate  # noqa: F401
+from app.models.clinical_layout_preference import ClinicalLayoutPreference  # noqa: F401
 from app.models.audit import AuditLog  # noqa: F401
 from app.models.consent import PatientConsent  # noqa: F401
 from app.models.prescription import Prescription, PrescriptionItem  # noqa: F401
