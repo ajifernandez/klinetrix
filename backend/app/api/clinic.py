@@ -1789,6 +1789,9 @@ def card_demo_setup(
             b.stripe_customer_id, name=b.company_name or clinic.name, email=b.email, clinic_id=clinic.id
         )
         stripe.api_key = stripe_key
+        frontend_base_url = os.getenv(
+            "FRONTEND_BASE_URL", "http://localhost:3000"
+        ).rstrip("/")
         try:
             pm = stripe.PaymentMethod.create(
                 type="card",
@@ -1797,8 +1800,10 @@ def card_demo_setup(
             si = stripe.SetupIntent.create(
                 customer=b.stripe_customer_id,
                 payment_method=pm.id,
+                automatic_payment_methods={"enabled": True, "allow_redirects": "never"},
                 usage="off_session",
                 confirm=True,
+                return_url=f"{frontend_base_url}/admin/subscription",
             )
             if si.status != "succeeded":
                 raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Stripe no pudo confirmar la tarjeta demo.")
