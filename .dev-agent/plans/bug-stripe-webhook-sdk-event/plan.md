@@ -19,7 +19,7 @@ A valid signed Stripe test-mode event reaches the SaaS webhook, but the endpoint
 - [x] Step 1: add a failing regression test for the SDK Event object; verified it failed with `AttributeError` before the fix.
 - [x] Step 2: convert the verified event to a dictionary before processing.
 - [x] Step 3: focused webhook/billing/security tests passed (24/24); full backend suite passed (487/487).
-- [ ] Step 4: commit, push, and open a PR against `main`.
+- [x] Step 4: commit, push, and open PR #87 against `main`.
 - [ ] Step 5: after merge, verify a signed Stripe test event is acknowledged and recorded as processed.
 
 ## Regression Test
@@ -32,3 +32,4 @@ A valid signed Stripe test-mode event reaches the SaaS webhook, but the endpoint
 - An isolated charge test must be cleaned up and no live Stripe keys may be used.
 - Stripe's test guidance and repository scans confirm that tests must use `tok_visa`/test `PaymentMethod` IDs; no full PAN or CVC is present in the new webhook regression.
 - Local flake8 passes for the new regression. `webhooks.py` has existing unused imports and line-length lint findings; this focused fix introduces none.
+- Commits: `8806fdb` (regression), `cfba2f4` (fix), and plan update to follow. PR: https://github.com/ajifernandez/telemed/pull/87.
