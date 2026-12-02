@@ -244,7 +244,7 @@ services:
       - JIBRI_RECORDER_PASSWORD=${JIBRI_RECORDER_PASSWORD}
       - JIBRI_XMPP_USER=jibri
       - JIBRI_XMPP_PASSWORD=${JIBRI_XMPP_PASSWORD}
-      - TURN_HOST=${JITSI_DOMAIN:-meet.familia-jimenez.es}
+      - TURN_HOST=${TURN_PUBLIC_IP}  # not the Cloudflare-proxied domain: it does not forward 3478
       - TURN_PORT=3478
       - TURN_TRANSPORT=tcp,udp
       - TURN_CREDENTIALS=${TURN_SECRET}
