@@ -35,3 +35,8 @@
 
 - Stub `/auth/me` and clinic data in Cypress, then assert clinic-emulation requests include the stable `X-Workstation-ID` header.
 - Exercise a structured `400` response with a `{code, message}` detail and verify the message is shown as text while the page remains mounted; never rely on rendering the detail object directly.
+
+## Cypress waits for stateful reads
+
+- When one endpoint returns different valid states during a flow (for example, `preferences: null` before saving and persisted preferences afterwards), give requests distinct dynamic aliases based on the state at interception time. Wait for the post-save alias after reload so an unconsumed initial request cannot satisfy the assertion with stale data.
+- Keep assertions on the post-save response and rendered UI; do not make a flaky wait appear green by removing the persistence check.
