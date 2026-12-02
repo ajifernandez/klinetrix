@@ -19,17 +19,15 @@ router = APIRouter()
 # Default layout config used when no specialty profile exists
 DEFAULT_LAYOUT_CONFIG: dict[str, Any] = {
     "summary_sections": [
-        {"type": "alerts", "label": "Alertas"},
         {"type": "antecedentes", "label": "Antecedentes clínicos"},
-        {"type": "allergies", "label": "Alergias"},
         {"type": "medications", "label": "Medicación actual"},
         {"type": "stats", "label": "Estadísticas"},
     ],
     "note_fields": [
         {"field": "chief_complaint", "label": "Motivo de consulta", "required": True, "type": "textarea", "layout": "full"},
         {"field": "vitals", "label": "Signos vitales", "required": False, "type": "input", "layout": "half"},
-        {"field": "allergies", "label": "Alergias", "required": False, "type": "input", "layout": "half"},
-        {"field": "medications", "label": "Medicación", "required": False, "type": "textarea", "layout": "half"},
+        {"field": "allergies", "label": "Alergias", "required": False, "type": "textarea", "layout": "full", "col_span": 2},
+        {"field": "medications", "label": "Medicación", "required": False, "type": "textarea", "layout": "full"},
         {"field": "background", "label": "Antecedentes", "required": False, "type": "textarea", "layout": "full"},
         {"field": "assessment", "label": "Valoración", "required": False, "type": "textarea", "layout": "full"},
         {"field": "plan", "label": "Plan de tratamiento", "required": False, "type": "textarea", "layout": "full"},
