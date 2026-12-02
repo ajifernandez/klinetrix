@@ -14,6 +14,7 @@ Documentación técnica y operativa del proyecto.
 | [ONBOARDING.md](./ONBOARDING.md) | Guía de onboarding para clientes (pública, enlazada desde la app) |
 | [WHATSAPP_REMINDER.md](./WHATSAPP_REMINDER.md) | Documentación de recordatorios por WhatsApp |
 | [ADDONS_CATALOG.md](./ADDONS_CATALOG.md) | Catálogo comercial vigente de add-ons, precios, alcance y restricciones |
+| [BETA_PUBLICA_ROLLOUT.md](./BETA_PUBLICA_ROLLOUT.md) | Estado, límites y pendientes del rollout de la beta pública |
 
 ## Limpieza
 
