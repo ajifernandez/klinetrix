@@ -26,8 +26,10 @@ describe('14 · Personalización de la ficha clínica', () => {
     cy.intercept('GET', '**/doctor/patients/123/history*', { body: [] }).as('patientHistory')
     cy.intercept('GET', '**/templates*', { body: [] })
     cy.intercept('GET', '**/templates/view-preferences*', (request) => {
-      request.reply({ body: { preferences: savedPreferences } })
-    }).as('loadLayoutPreferences')
+      const preferences = savedPreferences
+      request.alias = preferences ? 'savedLayoutPreferences' : 'initialLayoutPreferences'
+      request.reply({ body: { preferences } })
+    })
     cy.intercept('PUT', '**/templates/view-preferences*', (request) => {
       savedPreferences = request.body
       request.reply({ body: { preferences: savedPreferences } })
@@ -45,7 +47,7 @@ describe('14 · Personalización de la ficha clínica', () => {
     })
     cy.location('pathname').should('eq', '/doctor/patients/123')
     cy.wait('@authMe')
-    cy.wait(['@patientList', '@patientHistory', '@loadLayoutPreferences'])
+    cy.wait(['@patientList', '@patientHistory', '@initialLayoutPreferences'])
     cy.contains('button', 'Personalizar vista').click()
 
     cy.get('[data-testid="layout-item-stats"]')
@@ -83,7 +85,7 @@ describe('14 · Personalización de la ficha clínica', () => {
     cy.reload()
     cy.wait('@patientList')
     cy.wait('@patientHistory')
-    cy.wait('@loadLayoutPreferences').then(({ response }) => {
+    cy.wait('@savedLayoutPreferences').then(({ response }) => {
       expect(response?.body.preferences.summary_sections.map((item: any) => item.key)).to.deep.equal([
         'stats', 'antecedentes', 'medications',
       ])
