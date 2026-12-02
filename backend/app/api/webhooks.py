@@ -173,6 +173,8 @@ async def stripe_saas_webhook(
     event = _verify_stripe_signature(body, stripe_signature)
     if event is None:
         raise HTTPException(status_code=400, detail="Invalid signature")
+    if not isinstance(event, dict):
+        event = event.to_dict()
 
     event_id = event.get("id", "")
     event_type = event.get("type", "")
