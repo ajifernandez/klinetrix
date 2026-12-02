@@ -334,6 +334,43 @@ def test_role_permissions(client, world):
     assert g("/billing/clinics", world["owner_a"]) == 403  # platform billing is superadmin only
 
 
+def test_owner_can_update_staff_license_number(client, world):
+    response = client.patch(
+        f"/api/v1/clinic/staff/{world['doc_a'].id}",
+        headers=H(world["owner_a"]),
+        json={"license_number": "COL-NEW-456"},
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["license_number"] == "COL-NEW-456"
+    world["db"].refresh(world["doc_a"])
+    assert world["doc_a"].license_number == "COL-NEW-456"
+
+
+def test_owner_cannot_update_staff_from_another_clinic(client, world):
+    response = client.patch(
+        f"/api/v1/clinic/staff/{world['doc_b'].id}",
+        headers=H(world["owner_a"]),
+        json={"license_number": "SHOULD-NOT-SAVE"},
+    )
+
+    assert response.status_code == 404
+    world["db"].refresh(world["doc_b"])
+    assert world["doc_b"].license_number is None
+
+
+def test_staff_update_requires_permission(client, world):
+    response = client.patch(
+        f"/api/v1/clinic/staff/{world['doc_a'].id}",
+        headers=H(world["doc_a"]),
+        json={"license_number": "SHOULD-NOT-SAVE"},
+    )
+
+    assert response.status_code == 403
+    world["db"].refresh(world["doc_a"])
+    assert world["doc_a"].license_number is None
+
+
 def test_doctor_patient_list_accepts_demo_invalid_email(client, world):
     world["pat_a"].email = "dra.demo.1@demo.invalid"
     world["db"].commit()
