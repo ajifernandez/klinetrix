@@ -72,3 +72,45 @@ def test_patient_checkout_uses_supported_checkout_payment_method_parameter(
     assert response.json()["session_id"] == "cs_test_patient"
     assert calls["allowed_payment_method_types"] == ["card"]
     assert "payment_method_types" not in calls
+
+
+def test_saas_charge_uses_redirect_free_payment_methods_and_return_url(
+    monkeypatch,
+):
+    calls = {}
+
+    class StripeError(Exception):
+        pass
+
+    class CardError(StripeError):
+        pass
+
+    class PaymentIntent:
+        @staticmethod
+        def create(**kwargs):
+            calls.update(kwargs)
+            return SimpleNamespace(id="pi_test_saas", status="succeeded")
+
+    stripe_stub = SimpleNamespace(
+        PaymentIntent=PaymentIntent,
+        error=SimpleNamespace(CardError=CardError, StripeError=StripeError),
+    )
+    monkeypatch.setitem(sys.modules, "stripe", stripe_stub)
+    monkeypatch.setenv("FRONTEND_BASE_URL", "https://telemed.example")
+
+    result = StripeGateway("sk_test_unit").charge(
+        customer_id="cus_test_saas",
+        payment_method_id="pm_test_saas",
+        amount=35.09,
+        currency="eur",
+        description="Telemed SaaS test invoice",
+        idempotency_key="invoice-test-001",
+        metadata={"invoice_id": "1", "clinic_id": "1"},
+    )
+
+    assert result.success is True
+    assert calls["automatic_payment_methods"] == {
+        "enabled": True,
+        "allow_redirects": "never",
+    }
+    assert calls["return_url"] == "https://telemed.example/admin/subscription"
