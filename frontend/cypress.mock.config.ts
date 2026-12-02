@@ -7,7 +7,7 @@ export default defineConfig({
   screenshotOnRunFailure: false,
   e2e: {
     baseUrl: process.env.CYPRESS_BASE_URL || 'http://127.0.0.1:3100',
-    specPattern: ['cypress/e2e/09-*.cy.ts', 'cypress/e2e/10-*.cy.ts', 'cypress/e2e/13-addon-catalog.cy.ts'],
+    specPattern: ['cypress/e2e/09-*.cy.ts', 'cypress/e2e/10-*.cy.ts', 'cypress/e2e/13-addon-catalog.cy.ts', 'cypress/e2e/14-*.cy.ts'],
     supportFile: false,
   },
 })

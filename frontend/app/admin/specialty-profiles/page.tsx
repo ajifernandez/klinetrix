@@ -51,9 +51,7 @@ interface SpecialtyProfile {
 // ─── Available options ───────────────────────────────────────────────────────
 
 const SUMMARY_SECTION_OPTIONS: { type: string; label: string }[] = [
-  { type: 'alerts', label: 'Alertas (alergias, notas urgentes)' },
   { type: 'antecedentes', label: 'Antecedentes clínicos' },
-  { type: 'allergies', label: 'Alergias' },
   { type: 'medications', label: 'Medicación actual' },
   { type: 'vitals', label: 'Últimos signos vitales' },
   { type: 'stats', label: 'Estadísticas (notas, visitas)' },
@@ -62,8 +60,8 @@ const SUMMARY_SECTION_OPTIONS: { type: string; label: string }[] = [
 const NOTE_FIELD_OPTIONS: { field: string; label: string; type: 'input' | 'textarea'; defaultLayout: 'full' | 'half' | 'third' }[] = [
   { field: 'chief_complaint', label: 'Motivo de consulta', type: 'textarea', defaultLayout: 'full' },
   { field: 'vitals', label: 'Signos vitales', type: 'input', defaultLayout: 'third' },
-  { field: 'allergies', label: 'Alergias', type: 'input', defaultLayout: 'third' },
-  { field: 'medications', label: 'Medicación', type: 'textarea', defaultLayout: 'third' },
+  { field: 'allergies', label: 'Alergias', type: 'textarea', defaultLayout: 'full' },
+  { field: 'medications', label: 'Medicación', type: 'textarea', defaultLayout: 'full' },
   { field: 'background', label: 'Antecedentes', type: 'textarea', defaultLayout: 'full' },
   { field: 'assessment', label: 'Valoración', type: 'textarea', defaultLayout: 'full' },
   { field: 'plan', label: 'Plan de tratamiento', type: 'textarea', defaultLayout: 'full' },
@@ -325,21 +323,23 @@ export default function SpecialtyProfilesPage() {
 function renderPreviewFields(fields: NoteField[]) {
   // Render fields in a CSS grid respecting row_span and col_span
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 gap-2" style={{ gridAutoFlow: 'dense', gridAutoRows: 'minmax(0, auto)' }}>
+    <div className="grid grid-cols-1 md:grid-cols-6 gap-2" style={{ gridAutoFlow: 'dense', gridAutoRows: 'minmax(0, auto)' }}>
       {fields.map((f) => {
         const rowSpan = f.row_span || 1
-        const colSpan = f.col_span || 1
+        const colSpan = f.field === 'allergies' ? 6 : f.col_span ? Math.min(f.col_span, 2) * 3 : f.layout === 'full' ? 6 : f.layout === 'third' ? 2 : 3
         return (
           <div
             key={f.field}
-            style={{ gridRow: `span ${rowSpan}`, gridColumn: colSpan === 2 ? 'span 2' : `span ${colSpan}` }}
+            data-testid={f.field === 'allergies' ? 'specialty-preview-allergies' : undefined}
+            className={colSpan >= 6 ? 'col-span-full' : colSpan === 3 ? 'col-span-full md:col-span-3' : 'col-span-full md:col-span-2'}
+            style={{ gridRow: `span ${rowSpan}` }}
           >
-            <label className="block text-xs font-medium text-surface-600 mb-1">
+            <label className="mb-1 block text-xs font-medium text-surface-600">
               {f.label || '(sin nombre)'} {f.required && <span className="text-danger-500">*</span>}
               {f.is_custom && <span className="text-purple-400 ml-1">(custom)</span>}
             </label>
-            {f.type === 'textarea' ? (
-              <div className="h-10 bg-white border border-surface-200 rounded-md" />
+            {f.type === 'textarea' || f.field === 'allergies' ? (
+              <div className={`rounded-md border border-surface-200 bg-white ${f.field === 'allergies' ? 'h-20' : 'h-10'}`} />
             ) : (
               <div className="h-7 bg-white border border-surface-200 rounded-md" />
             )}
@@ -356,7 +356,30 @@ function ProfileEditor({ profile, onSave, onClose }: {
   onClose: () => void
 }) {
   const [specialty, setSpecialty] = useState(profile.specialty)
-  const [layout, setLayout] = useState<LayoutConfig>(JSON.parse(JSON.stringify(profile.layout_config)))
+  const [layout, setLayout] = useState<LayoutConfig>(() => {
+    const saved = JSON.parse(JSON.stringify(profile.layout_config)) as LayoutConfig
+    const noteFields = saved.note_fields.map((field) => (
+      field.field === 'allergies'
+        ? { ...field, type: 'textarea' as const, layout: 'full' as const, col_span: 2 }
+        : field
+    ))
+    if (!noteFields.some((field) => field.field === 'allergies')) {
+      const allergyField = NOTE_FIELD_OPTIONS.find((field) => field.field === 'allergies')
+      if (allergyField) {
+        noteFields.splice(1, 0, {
+          ...allergyField,
+          required: false,
+          layout: allergyField.defaultLayout,
+          col_span: 2,
+        })
+      }
+    }
+    return {
+      ...saved,
+      summary_sections: saved.summary_sections.filter((section) => !['alerts', 'allergies'].includes(section.type)),
+      note_fields: noteFields,
+    }
+  })
   const [tab, setTab] = useState<'summary' | 'form' | 'preview'>('form')
   const [saving, setSaving] = useState(false)
   const [draggingKey, setDraggingKey] = useState<'summary_sections' | 'note_fields' | null>(null)
@@ -375,6 +398,7 @@ function ProfileEditor({ profile, onSave, onClose }: {
   }
 
   const toggleNoteField = (field: string) => {
+    if (field === 'allergies') return
     setLayout(prev => {
       const exists = prev.note_fields.find(f => f.field === field)
       if (exists) {
@@ -593,30 +617,33 @@ function ProfileEditor({ profile, onSave, onClose }: {
                             <div className="text-sm font-medium text-surface-900">{fieldConfig.label}</div>
                           )}
                           <div className="text-xs text-surface-500">
-                            {isCustom ? 'Campo personalizado' : (option?.type === 'textarea' ? 'Texto largo' : 'Texto corto')}
+                    {isCustom ? 'Campo personalizado' : (option?.type === 'textarea' ? 'Texto largo' : 'Texto corto')}
                             {' · '}
                             {fieldRowSpan}×{fieldColSpan}
                             {fieldRowSpan > 1 || fieldColSpan > 1 ? ` (ocupa ${fieldRowSpan} fila${fieldRowSpan>1?'s':''} × ${fieldColSpan} col${fieldColSpan>1?'s':''})` : ''}
                           </div>
                         </div>
                         <div className="flex items-center gap-2 flex-shrink-0">
-                          {/* Layout selector */}
-                          <div className="flex gap-1">
-                            {LAYOUT_OPTIONS.map((lo) => {
-                              const IconComp = lo.icon
-                              const isActive = fieldConfig.layout === lo.value
-                              return (
-                                <button
-                                  key={lo.value}
-                                  onClick={() => setFieldLayout(fieldConfig.field, lo.value)}
-                                  title={lo.label}
-                                  className={`p-1.5 rounded transition-colors ${isActive ? 'bg-brand-600 text-white' : 'bg-surface-100 text-surface-500 hover:bg-surface-200'}`}
-                                >
-                                  <IconComp className="w-3.5 h-3.5" />
-                                </button>
-                              )
-                            })}
-                          </div>
+                          {fieldConfig.field === 'allergies' ? (
+                            <span className="whitespace-nowrap rounded-md bg-danger-50 px-2 py-1 text-xs font-medium text-danger-700">Ancho completo</span>
+                          ) : (
+                            <div className="flex gap-1">
+                              {LAYOUT_OPTIONS.map((lo) => {
+                                const IconComp = lo.icon
+                                const isActive = fieldConfig.layout === lo.value
+                                return (
+                                  <button
+                                    key={lo.value}
+                                    onClick={() => setFieldLayout(fieldConfig.field, lo.value)}
+                                    title={lo.label}
+                                    className={`p-1.5 rounded transition-colors ${isActive ? 'bg-brand-600 text-white' : 'bg-surface-100 text-surface-500 hover:bg-surface-200'}`}
+                                  >
+                                    <IconComp className="w-3.5 h-3.5" />
+                                  </button>
+                                )
+                              })}
+                            </div>
+                          )}
                           {/* Row span selector */}
                           <div className="flex items-center gap-1">
                             <span className="text-xs text-surface-500">Filas:</span>
@@ -630,19 +657,20 @@ function ProfileEditor({ profile, onSave, onClose }: {
                               ))}
                             </select>
                           </div>
-                          {/* Col span selector */}
-                          <div className="flex items-center gap-1">
-                            <span className="text-xs text-surface-500">Cols:</span>
-                            <select
-                              value={fieldColSpan}
-                              onChange={(e) => setFieldColSpan(fieldConfig.field, Number(e.target.value))}
-                              className="text-xs border border-surface-200 rounded px-1 py-0.5 bg-white"
-                            >
-                              {[1, 2].map(n => (
-                                <option key={n} value={n}>{n}</option>
-                              ))}
-                            </select>
-                          </div>
+                          {fieldConfig.field !== 'allergies' && (
+                            <div className="flex items-center gap-1">
+                              <span className="text-xs text-surface-500">Cols:</span>
+                              <select
+                                value={fieldColSpan}
+                                onChange={(e) => setFieldColSpan(fieldConfig.field, Number(e.target.value))}
+                                className="text-xs border border-surface-200 rounded px-1 py-0.5 bg-white"
+                              >
+                                {[1, 2].map(n => (
+                                  <option key={n} value={n}>{n}</option>
+                                ))}
+                              </select>
+                            </div>
+                          )}
                           {/* Type selector for custom fields */}
                           {isCustom && (
                             <select
@@ -663,19 +691,23 @@ function ProfileEditor({ profile, onSave, onClose }: {
                             />
                             Obligatorio
                           </label>
-                          <button
-                            onClick={() => {
-                              if (isCustom) {
-                                setLayout(prev => ({ ...prev, note_fields: prev.note_fields.filter(f => f.field !== fieldConfig.field) }))
-                              } else {
-                                toggleNoteField(fieldConfig.field)
-                              }
-                            }}
-                            className="p-1 text-danger-400 hover:text-danger-600"
-                            title="Quitar campo"
-                          >
-                            <IconX className="w-4 h-4" />
-                          </button>
+                          {fieldConfig.field === 'allergies' ? (
+                            <span className="whitespace-nowrap text-xs font-medium text-surface-500">Campo fijo</span>
+                          ) : (
+                            <button
+                              onClick={() => {
+                                if (isCustom) {
+                                  setLayout(prev => ({ ...prev, note_fields: prev.note_fields.filter(f => f.field !== fieldConfig.field) }))
+                                } else {
+                                  toggleNoteField(fieldConfig.field)
+                                }
+                              }}
+                              className="p-1 text-danger-400 hover:text-danger-600"
+                              title="Quitar campo"
+                            >
+                              <IconX className="w-4 h-4" />
+                            </button>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -716,6 +748,9 @@ function ProfileEditor({ profile, onSave, onClose }: {
               <p className="text-xs text-surface-500">
                 Arrastra las secciones para reordenarlas en la pestaña "Resumen" del detalle del paciente.
               </p>
+              <div className="rounded-lg border border-danger-200 bg-danger-50/60 p-3 text-sm text-danger-800 dark:border-danger-900 dark:bg-danger-950/20 dark:text-danger-200">
+                Alergias y alertas clínicas aparecen siempre arriba del detalle, a todo el ancho, y no se configuran como tarjetas del resumen.
+              </div>
 
               {/* Selected sections — draggable */}
               <div className="space-y-1">
@@ -820,6 +855,10 @@ function ProfileEditor({ profile, onSave, onClose }: {
                 <div className="space-y-3">
                   {renderPreviewFields(layout.note_fields)}
                 </div>
+              </div>
+
+              <div className="rounded-lg border border-danger-200 bg-danger-50/60 p-3 text-sm text-danger-800 dark:border-danger-900 dark:bg-danger-950/20 dark:text-danger-200">
+                En la ficha, alergias y alertas clínicas se mantienen en una franja fija de ancho completo sobre las pestañas.
               </div>
 
               <div className="p-4 bg-surface-50 rounded-lg border border-surface-200">
