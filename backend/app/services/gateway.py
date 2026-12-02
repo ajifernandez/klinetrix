@@ -7,6 +7,8 @@
 import os
 from dataclasses import dataclass
 
+from app.core.config import get_settings
+
 
 @dataclass
 class ChargeResult:
@@ -55,10 +57,24 @@ class StripeGateway:
     def charge(self, *, customer_id: str, payment_method_id: str, amount: float, currency: str,
                description: str, idempotency_key: str, metadata: dict) -> ChargeResult:
         try:
+            return_url = (
+                f"{get_settings().PUBLIC_APP_URL.rstrip('/')}/admin/subscription"
+            )
             pi = self.stripe.PaymentIntent.create(
-                amount=int(round(amount * 100)), currency=currency.lower(), customer=customer_id,
-                payment_method=payment_method_id, off_session=True, confirm=True,
-                description=description, metadata=metadata, idempotency_key=idempotency_key,
+                amount=int(round(amount * 100)),
+                currency=currency.lower(),
+                customer=customer_id,
+                payment_method=payment_method_id,
+                off_session=True,
+                confirm=True,
+                automatic_payment_methods={
+                    "enabled": True,
+                    "allow_redirects": "never",
+                },
+                return_url=return_url,
+                description=description,
+                metadata=metadata,
+                idempotency_key=idempotency_key,
             )
         except self.stripe.error.CardError as e:
             pi_id = (e.error.payment_intent or {}).get("id") if e.error else None

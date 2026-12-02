@@ -17,7 +17,9 @@ def test_saas_card_setup_uses_supported_checkout_payment_method_parameter(
                 id="cs_test_setup", url="https://checkout.stripe.com/setup"
             )
 
-    stripe_stub = SimpleNamespace(checkout=SimpleNamespace(Session=CheckoutSession))
+    stripe_stub = SimpleNamespace(
+        checkout=SimpleNamespace(Session=CheckoutSession)
+    )
     monkeypatch.setitem(sys.modules, "stripe", stripe_stub)
 
     session_id, url = StripeGateway("sk_test_unit").create_setup_session(
@@ -96,7 +98,10 @@ def test_saas_charge_uses_redirect_free_payment_methods_and_return_url(
         error=SimpleNamespace(CardError=CardError, StripeError=StripeError),
     )
     monkeypatch.setitem(sys.modules, "stripe", stripe_stub)
-    monkeypatch.setenv("FRONTEND_BASE_URL", "https://telemed.example")
+    monkeypatch.setattr(
+        "app.services.gateway.get_settings",
+        lambda: SimpleNamespace(PUBLIC_APP_URL="https://telemed.example"),
+    )
 
     result = StripeGateway("sk_test_unit").charge(
         customer_id="cus_test_saas",
