@@ -1,6 +1,6 @@
 # Service knowledge index
 
-Last validated: 2026-11-30
+Last validated: 2026-12-03
 
 - `../branch_and_MR_name_generation.md` — Branch/PR naming and the default commit, push, and pull request delivery workflow.
 - `api-routing.md` — Trailing-slash compatibility for API endpoints behind Nginx and public-path middleware.
