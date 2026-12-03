@@ -15,4 +15,5 @@ Last validated: 2026-12-03
 - `superadmin-layout.md` — Shared sidebar shell requirements and regression coverage for Super Admin pages.
 - `superadmin-fiscal-data.md` — Fiscal-data groups and upgrade-required fields in the Superadmin clinic record.
 - `superadmin-support-tickets.md` — Lazy-loaded Superadmin ticket details, conversation rendering, and internal-note visibility.
+- `video-provider-options.md` — Jitsi replacement options, Zoom Meeting SDK vs Video SDK, managed video APIs, and evaluation criteria for Telemed.
 - `whatsapp-link-state.md` — WhatsApp QR pairing lifecycle: `authenticated` hides the QR, `ready` enables the session, and both connection phases remain bounded by timeouts.
