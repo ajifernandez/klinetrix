@@ -293,11 +293,19 @@ class EmailService:
 
         cn = invoice_data.get("clinic_name", self.from_name)
         amount = float(invoice_data.get("amount", 0))
-        html = et.invoice_saaS(cn, full_name, invoice_data.get("invoice_number", ""), amount)
+        pdf = invoice_data.get("pdf")
+        html = et.invoice_saaS(
+            cn,
+            full_name,
+            invoice_data.get("invoice_number", ""),
+            amount,
+            pdf_attached=bool(pdf),
+        )
         self._send(
             to_email,
             f"Factura {invoice_data.get('invoice_number', '')}",
             html,
+            pdf=pdf,
             sender_email=self.billing_from_email,
         )
         return {"success": True}
@@ -388,6 +396,29 @@ class DevEmailService:
         DevEmailService._print_dev(to_email, "Recordatorio de pago", f"Factura {d['invoice_number']}")
 
     @staticmethod
+    def send_invoice_email(to_email: str, full_name: str, invoice_data: dict):
+        from app.services import email_templates as et
+
+        invoice_number = invoice_data.get("invoice_number", "")
+        amount = float(invoice_data.get("amount", 0))
+        clinic_name = invoice_data.get("clinic_name", "Telemed")
+        pdf = invoice_data.get("pdf")
+        html = et.invoice_saaS(
+            clinic_name,
+            full_name,
+            invoice_number,
+            amount,
+            pdf_attached=bool(pdf),
+        )
+        DevEmailService._print_dev(
+            to_email,
+            f"Factura {invoice_number}",
+            html,
+            pdf,
+        )
+        return {"success": True}
+
+    @staticmethod
     def send_portal_link(to_email: str, full_name: str, url: str, clinic_name: str):
         DevEmailService._print_dev(to_email, "Portal de paciente", f"{clinic_name}: {url}")
 
@@ -403,11 +434,6 @@ class DevEmailService:
             f"Invitación para unirte a {clinic_name}",
             f"{inviter_name} · {role} · {invite_url}",
         )
-        return {"success": True}
-
-    @staticmethod
-    def send_invoice_email(to_email: str, full_name: str, invoice_data: dict):
-        DevEmailService._print_dev(to_email, "Factura", str(invoice_data))
         return {"success": True}
 
     @staticmethod

@@ -12,6 +12,7 @@ def test_saas_invoice_notification_passes_generated_pdf(
     pdf_bytes = b"%PDF-1.4 synthetic SaaS invoice"
     sent = []
     invoice = SimpleNamespace(
+        id=7,
         clinic_id=7,
         name="TM-2026-000007",
         total_amount=Decimal("35.09"),
@@ -23,13 +24,23 @@ def test_saas_invoice_notification_passes_generated_pdf(
         def send_invoice_email(self, to_email, full_name, invoice_data):
             sent.append((to_email, full_name, invoice_data))
 
-    monkeypatch.setattr(saas_billing, "get_billing", lambda _db, _clinic_id: billing)
+    monkeypatch.setattr(
+        saas_billing, "get_billing", lambda _db, _clinic_id: billing
+    )
+
+    def resolve_billing_contact(_db, _clinic_id, _billing):
+        return "billing@example.test", "corporate"
+
     monkeypatch.setattr(
         saas_billing,
         "resolve_billing_contact",
-        lambda _db, _clinic_id, _billing: ("billing@example.test", "corporate"),
+        resolve_billing_contact,
     )
-    monkeypatch.setattr(saas_pdf, "saas_invoice_pdf", lambda _invoice: pdf_bytes)
+    monkeypatch.setattr(
+        saas_pdf,
+        "saas_invoice_pdf",
+        lambda _invoice: pdf_bytes,
+    )
     monkeypatch.setattr(email, "get_email_service", lambda: EmailCapture())
 
     saas_billing._notify(db_session, invoice)
@@ -37,6 +48,47 @@ def test_saas_invoice_notification_passes_generated_pdf(
     assert len(sent) == 1
     assert sent[0][0:2] == ("billing@example.test", "Synthetic Clinic SL")
     assert sent[0][2]["pdf"] == pdf_bytes
+
+
+def test_saas_invoice_notification_sends_without_attachment_when_pdf_fails(
+    monkeypatch, db_session
+):
+    sent = []
+    invoice = SimpleNamespace(
+        id=7,
+        clinic_id=7,
+        name="TM-2026-000007",
+        total_amount=Decimal("35.09"),
+        billing_date=datetime(2026, 12, 3),
+    )
+    billing = SimpleNamespace(company_name="Synthetic Clinic SL")
+
+    class EmailCapture:
+        def send_invoice_email(self, to_email, full_name, invoice_data):
+            sent.append((to_email, full_name, invoice_data))
+
+    def fail_pdf_render(_invoice):
+        raise RuntimeError("PDF renderer unavailable")
+
+    monkeypatch.setattr(
+        saas_billing, "get_billing", lambda _db, _clinic_id: billing
+    )
+
+    def resolve_billing_contact(_db, _clinic_id, _billing):
+        return "billing@example.test", "corporate"
+
+    monkeypatch.setattr(
+        saas_billing,
+        "resolve_billing_contact",
+        resolve_billing_contact,
+    )
+    monkeypatch.setattr(saas_pdf, "saas_invoice_pdf", fail_pdf_render)
+    monkeypatch.setattr(email, "get_email_service", lambda: EmailCapture())
+
+    saas_billing._notify(db_session, invoice)
+
+    assert len(sent) == 1
+    assert sent[0][2]["pdf"] is None
 
 
 def test_saas_invoice_email_serializes_pdf_as_postmark_attachment(monkeypatch):

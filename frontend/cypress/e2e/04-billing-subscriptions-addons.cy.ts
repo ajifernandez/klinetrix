@@ -76,12 +76,21 @@ describe('04 · Suscripciones, planes, add-ons y facturación', () => {
         })
         cy.apiCall('GET', '/clinic/billing/invoices').then(({ status, body: invoices }) => {
           expect(status).to.equal(200)
-          if (invoices.length) {
-            cy.apiCall('GET', `/clinic/billing/invoices/${invoices[0].id}/pdf`).then((pdf) => {
-              expect(pdf.status).to.equal(200)
-              expect(pdf.headers['content-type']).to.contain('application/pdf')
-            })
-          }
+          const invoice = invoices.find((item: any) => item.kind !== 'credit_note')
+          expect(invoice, 'an issued SaaS invoice').to.exist
+
+          cy.apiCall('GET', `/clinic/billing/invoices/${invoice.id}/pdf`).then((pdf) => {
+            expect(pdf.status).to.equal(200)
+            expect(pdf.headers['content-type']).to.contain('application/pdf')
+            expect(pdf.headers['content-disposition']).to.contain(`${invoice.name}.pdf`)
+            expect(pdf.body).to.not.be.empty
+          })
+
+          cy.visit('/admin/subscription')
+          cy.contains('h2', 'Facturas de Telemed').should('be.visible')
+          cy.contains('tr', invoice.name).within(() => {
+            cy.contains('button', 'PDF').should('be.visible')
+          })
         })
       })
     })
