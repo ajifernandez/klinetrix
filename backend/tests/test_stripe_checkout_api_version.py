@@ -119,3 +119,48 @@ def test_saas_charge_uses_redirect_free_payment_methods_and_return_url(
         "allow_redirects": "never",
     }
     assert calls["return_url"] == "https://telemed.example/admin/subscription"
+
+
+def test_saas_charge_handles_stripe_sdk_payment_intent_in_card_error(
+    monkeypatch,
+):
+    payment_intent_id = "pi_test_declined"
+
+    class StripeError(Exception):
+        pass
+
+    class CardError(StripeError):
+        def __init__(self):
+            super().__init__("Your card was declined")
+            self.user_message = "Your card was declined"
+            self.error = SimpleNamespace(
+                payment_intent=SimpleNamespace(id=payment_intent_id)
+            )
+
+    class PaymentIntent:
+        @staticmethod
+        def create(**_kwargs):
+            raise CardError()
+
+    stripe_stub = SimpleNamespace(
+        PaymentIntent=PaymentIntent,
+        error=SimpleNamespace(CardError=CardError, StripeError=StripeError),
+    )
+    monkeypatch.setitem(sys.modules, "stripe", stripe_stub)
+    monkeypatch.setattr(
+        "app.services.gateway.get_settings",
+        lambda: SimpleNamespace(PUBLIC_APP_URL="https://telemed.example"),
+    )
+
+    result = StripeGateway("sk_test_unit").charge(
+        customer_id="cus_test_saas",
+        payment_method_id="pm_card_chargeCustomerFail",
+        amount=1.00,
+        currency="eur",
+        description="Telemed decline regression",
+        idempotency_key="invoice-decline-regression",
+        metadata={"invoice_id": "1", "clinic_id": "1"},
+    )
+
+    assert result.success is False
+    assert result.gateway_id == payment_intent_id

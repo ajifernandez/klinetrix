@@ -77,7 +77,12 @@ class StripeGateway:
                 idempotency_key=idempotency_key,
             )
         except self.stripe.error.CardError as e:
-            pi_id = (e.error.payment_intent or {}).get("id") if e.error else None
+            payment_intent = e.error.payment_intent if e.error else None
+            pi_id = (
+                payment_intent.get("id")
+                if isinstance(payment_intent, dict)
+                else getattr(payment_intent, "id", None)
+            )
             return ChargeResult(False, pi_id, e.user_message or str(e))
         except self.stripe.error.StripeError as e:
             return ChargeResult(False, None, f"Stripe error: {e}")
