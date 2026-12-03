@@ -299,13 +299,25 @@ def reminder_24h(clinic_name: str, full_name: str, specialty: str, scheduled_at:
     return _wrap(clinic_name, body, clinic_address)
 
 
-def invoice_saaS(clinic_name: str, full_name: str, invoice_number: str, amount: float, clinic_address: str = "") -> str:
+def invoice_saaS(
+    clinic_name: str,
+    full_name: str,
+    invoice_number: str,
+    amount: float,
+    clinic_address: str = "",
+    pdf_attached: bool = False,
+) -> str:
     """SaaS invoice email for clinic subscription."""
+    document_notice = (
+        "El PDF de la factura está adjunto a este email."
+        if pdf_attached
+        else "Puedes consultar y descargar la factura desde Facturación en tu cuenta de Telemed."
+    )
     body = f"""<h2 style="font-size:20px;color:{TEXT_COLOR};margin:0 0 12px;font-family:Arial,sans-serif;">Factura de suscripción</h2>
 <p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">Hola {full_name},</p>
 <p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">Se ha generado tu factura de suscripción a {BRAND_NAME}:</p>
 {_info_table([("Factura", invoice_number), ("Importe", f"{amount:.2f} €"), ("Suscripción", f"{clinic_name} — {BRAND_NAME}")])}
-<p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">El PDF de la factura está adjunto a este email.</p>"""
+<p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">{document_notice}</p>"""
     return _wrap(clinic_name, body, clinic_address)
 
 

@@ -9,6 +9,7 @@ Lifecycle of an Invoice row (status values reuse the existing enum):
 Credit notes are separate rows (kind='credit_note', negative amounts, refund_of_id).
 """
 import json
+import logging
 from datetime import datetime, timedelta
 from decimal import Decimal
 
@@ -20,6 +21,8 @@ from app.models.plan import Invoice
 from app.models.saas import ClinicBilling, InvoiceIssuer, InvoicePaymentAttempt
 from app.services.billing import calculate_monthly_bill, generate_invoice
 from app.services.gateway import get_gateway
+
+logger = logging.getLogger(__name__)
 
 MAX_AUTO_ATTEMPTS = 3  # three daily off-session attempts precede the read-only grace
 RETRY_EVERY = timedelta(days=1)
@@ -128,16 +131,27 @@ def register_invoice(db: Session, inv: Invoice) -> Invoice:
 
 def _notify(db: Session, inv: Invoice) -> None:
     from app.services.email import get_email_service
+    from app.services.saas_pdf import saas_invoice_pdf
 
     billing = get_billing(db, inv.clinic_id)
     to_email, _ = resolve_billing_contact(db, inv.clinic_id, billing)
     if not to_email:
         return
     try:
+        pdf = saas_invoice_pdf(inv)
+    except Exception:
+        logger.warning(
+            "Could not render SaaS invoice PDF; sending a link-only notification",
+            extra={"invoice_id": inv.id},
+            exc_info=True,
+        )
+        pdf = None
+    try:
         get_email_service().send_invoice_email(
             to_email, billing.company_name or "", {
                 "invoice_number": inv.name, "amount": float(inv.total_amount),
                 "date": inv.billing_date.strftime("%d/%m/%Y") if inv.billing_date else "",
+                "pdf": pdf,
             })
     except Exception as exc:  # noqa: BLE001 - never block billing on email
         print(f"Invoice email failed for {inv.name}: {exc}")
