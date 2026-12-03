@@ -12,6 +12,7 @@ from app.services import patients as patient_svc
 from app.models.consultation import Consultation, ConsultationStatus
 from app.models.membership import ClinicMembership
 from app.services.membership_service import clinical_membership_filter
+from app.services.video_rooms import consultation_video_provider, consultation_video_url
 from app.models.user import Patient, User
 
 router = APIRouter()
@@ -224,6 +225,7 @@ class AdminConsultationOut(BaseModel):
     duration_minutes: int
     status: str
     jitsi_room_url: str | None = None
+    room_url: str | None = None
     price: float | None = None
     payment_method: str | None = None
     payment_status: str | None = None
@@ -293,7 +295,8 @@ def list_consultations(
                 "scheduled_at": _iso(c.scheduled_at),
                 "duration_minutes": c.duration_minutes,
                 "status": c.status,
-                "jitsi_room_url": c.jitsi_room_url,
+                "jitsi_room_url": c.jitsi_room_url if consultation_video_url(c) and consultation_video_provider(c) == "jitsi" else None,
+                "room_url": consultation_video_url(c),
                 "price": float(c.price) if c.price is not None else None,
                 "payment_method": p.method if p else None,
                 "payment_status": p.status if p else None,
@@ -379,7 +382,8 @@ def update_consultation(
         "scheduled_at": _iso(consultation.scheduled_at),
         "duration_minutes": consultation.duration_minutes,
         "status": consultation.status,
-        "jitsi_room_url": consultation.jitsi_room_url,
+        "jitsi_room_url": consultation.jitsi_room_url if consultation_video_url(consultation) and consultation_video_provider(consultation) == "jitsi" else None,
+        "room_url": consultation_video_url(consultation),
         "price": float(consultation.price) if consultation.price is not None else None,
         "payment_method": p.method if p else None,
         "payment_status": p.status if p else None,

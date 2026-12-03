@@ -35,6 +35,14 @@ class Settings:
     # Redis (optional — for rate limiting, webhook idempotency, RGPD tokens)
     REDIS_URL: str = ""
 
+    # Jitsi is the development fallback; production defaults to disabled unless configured.
+    VIDEO_PROVIDER: str = "disabled" if os.getenv("ENV", "development") == "production" else "jitsi"
+    LIVEKIT_INTERNAL_URL: str = "http://livekit:7880"
+    LIVEKIT_PUBLIC_URL: str = ""
+    LIVEKIT_API_KEY: str = ""
+    LIVEKIT_API_SECRET: str = ""
+    LIVEKIT_TOKEN_TTL_MINUTES: int = 5
+
     # Cloudflare Turnstile (required by the public beta Compose configuration)
     TURNSTILE_SITE_KEY: str = ""
     TURNSTILE_SECRET_KEY: str = ""
@@ -45,10 +53,18 @@ class Settings:
     CORS_ORIGINS: list
 
     def __init__(self):
+        self.ENV = os.getenv("ENV", type(self).ENV).strip().lower()
         self.SELF_SIGNUP = os.getenv("SELF_SIGNUP", "1") == "1"
         self.SECRET_KEY = os.getenv("SECRET_KEY", "")
         self.ENCRYPTION_KEY = os.getenv("ENCRYPTION_KEY", "")
         self.REDIS_URL = os.getenv("REDIS_URL", "")
+        video_default = "disabled" if self.ENV == "production" else "jitsi"
+        self.VIDEO_PROVIDER = os.getenv("VIDEO_PROVIDER", video_default).strip().lower()
+        self.LIVEKIT_INTERNAL_URL = os.getenv("LIVEKIT_INTERNAL_URL", "http://livekit:7880").rstrip("/")
+        self.LIVEKIT_PUBLIC_URL = os.getenv("LIVEKIT_PUBLIC_URL", "").rstrip("/")
+        self.LIVEKIT_API_KEY = os.getenv("LIVEKIT_API_KEY", "")
+        self.LIVEKIT_API_SECRET = os.getenv("LIVEKIT_API_SECRET", "")
+        self.LIVEKIT_TOKEN_TTL_MINUTES = int(os.getenv("LIVEKIT_TOKEN_TTL_MINUTES", "5"))
         self.TURNSTILE_SITE_KEY = os.getenv("TURNSTILE_SITE_KEY", "")
         self.TURNSTILE_SECRET_KEY = os.getenv("TURNSTILE_SECRET_KEY", "")
         self.TURNSTILE_REQUIRED = os.getenv("TURNSTILE_REQUIRED", "0") == "1"
@@ -64,6 +80,25 @@ class Settings:
     def _validate_required(self):
         """Fail fast if required secrets are missing or look like defaults."""
         errors = []
+        if self.VIDEO_PROVIDER not in {"jitsi", "livekit", "disabled"}:
+            errors.append("VIDEO_PROVIDER must be one of: jitsi, livekit, disabled.")
+        if not 5 <= self.LIVEKIT_TOKEN_TTL_MINUTES <= 60:
+            errors.append("LIVEKIT_TOKEN_TTL_MINUTES must be between 5 and 60.")
+        if self.VIDEO_PROVIDER == "livekit":
+            if not self.LIVEKIT_PUBLIC_URL.startswith("wss://"):
+                errors.append("LIVEKIT_PUBLIC_URL must be a public wss:// URL when VIDEO_PROVIDER=livekit.")
+            if (
+                not self.LIVEKIT_API_KEY
+                or not self.LIVEKIT_API_SECRET
+                or "CHANGE_ME" in self.LIVEKIT_API_KEY
+                or "CHANGE_ME" in self.LIVEKIT_API_SECRET
+                or "your-secret" in self.LIVEKIT_API_SECRET.lower()
+            ):
+                errors.append("LIVEKIT_API_KEY and LIVEKIT_API_SECRET are required when VIDEO_PROVIDER=livekit.")
+            elif len(self.LIVEKIT_API_SECRET) < 32:
+                errors.append("LIVEKIT_API_SECRET must contain at least 32 characters when VIDEO_PROVIDER=livekit.")
+            if not self.LIVEKIT_INTERNAL_URL.startswith(("http://", "https://")):
+                errors.append("LIVEKIT_INTERNAL_URL must be an internal HTTP(S) URL.")
         if not self.SECRET_KEY:
             errors.append("SECRET_KEY is not set. Generate one with: openssl rand -hex 32")
         elif "your-secret-key" in self.SECRET_KEY or "CHANGE_ME" in self.SECRET_KEY:

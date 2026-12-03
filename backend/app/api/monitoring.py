@@ -50,6 +50,69 @@ def _url_reachable(url: str, ttl: int = 60) -> bool:
     return ok
 
 
+def _tcp_reachable(url: str, timeout: float = 2) -> bool:
+    import socket
+    import time
+    from urllib.parse import urlparse
+
+    cache_key = f"tcp:{url}"
+    hit = _REACH_CACHE.get(cache_key)
+    if hit and time.monotonic() - hit[0] < 60:
+        return hit[1]
+    parsed = urlparse(url)
+    if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+        return False
+    port = parsed.port or (443 if parsed.scheme == "https" else 80)
+    try:
+        with socket.create_connection((parsed.hostname, port), timeout=timeout):
+            reachable = True
+    except OSError:
+        reachable = False
+    _REACH_CACHE[cache_key] = (time.monotonic(), reachable)
+    return reachable
+
+
+def _video_service_status() -> dict:
+    provider = os.getenv("VIDEO_PROVIDER", "jitsi").strip().lower()
+    if provider == "disabled":
+        return {
+            "name": "Videoconsulta",
+            "status": "disabled",
+            "detail": "La videoconsulta está deshabilitada intencionadamente.",
+        }
+    if provider == "livekit":
+        livekit_url = os.getenv("LIVEKIT_INTERNAL_URL", "http://livekit:7880")
+        if _tcp_reachable(livekit_url):
+            return {
+                "name": "Video (LiveKit)",
+                "status": "operational",
+                "detail": "El puerto interno de señalización responde; esta comprobación no valida medios WebRTC ni UDP.",
+                "recommendation": "Completa una llamada de prueba desde una red externa para validar audio, vídeo y reconexión.",
+            }
+        return {
+            "name": "Video (LiveKit)",
+            "status": "error",
+            "detail": "No se puede alcanzar el servicio LiveKit en la red interna.",
+            "recommendation": "Comprueba el perfil Compose livekit, el estado del contenedor y la conectividad interna.",
+        }
+
+    jitsi_domain = os.getenv("JITSI_DOMAIN", "")
+    jitsi_health_url = os.getenv("JITSI_HEALTH_URL", "")
+    if jitsi_domain and jitsi_health_url:
+        reachable = _url_reachable(jitsi_health_url)
+        return {
+            "name": "Video (Jitsi)",
+            "status": "operational" if reachable else "error",
+            "detail": "El servicio web de Jitsi responde; esto no valida el transporte de medios WebRTC.",
+            **({} if reachable else {"recommendation": "Revisa el estado de Jitsi y la ruta de medios UDP."}),
+        }
+    return {
+        "name": "Video (Jitsi)",
+        "status": "operational" if jitsi_domain else "degraded",
+        "detail": "Dominio Jitsi configurado." if jitsi_domain else "Jitsi no está configurado.",
+    }
+
+
 def _check_whatsapp_service() -> dict:
     """Check the private WhatsApp service without exposing its key or response errors."""
     api_key = os.getenv("WHATSAPP_API_KEY", "").strip()
@@ -176,12 +239,8 @@ def get_system_status(db: Session = Depends(get_db)):
         }
     services.append({"name": "Pagos (Stripe)", **stripe_service})
 
-    # Jitsi
-    jitsi_domain = os.getenv("JITSI_DOMAIN", "")
-    jitsi_status = "operational" if jitsi_domain else "degraded"
-    if jitsi_domain and os.getenv("JITSI_HEALTH_URL"):  # real reachability check when configured
-        jitsi_status = "operational" if _url_reachable(os.getenv("JITSI_HEALTH_URL")) else "error"
-    services.append({"name": "Video (Jitsi)", "status": jitsi_status})
+    # Configured video provider; socket reachability does not mean WebRTC media is working.
+    services.append(_video_service_status())
 
     # Active incidents (non-resolved)
     active_incidents = db.query(StatusIncident).filter(

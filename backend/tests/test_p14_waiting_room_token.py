@@ -48,9 +48,11 @@ def test_public_endpoints_404_when_clinic_lacks_the_addon(client, world):
     assert client.get(f"{P}/{c.id}?t={waiting_room_token(c.id)}").status_code == 404
 
 
-def test_patient_flow_hides_room_until_doctor_accepts(client, world):
+def test_patient_flow_hides_room_until_doctor_accepts(client, world, monkeypatch):
     from tests.test_clinic_ops import H
+    from app.core.config import get_settings
 
+    monkeypatch.setattr(get_settings(), "VIDEO_PROVIDER", "jitsi")
     c = _setup(world)
     t = waiting_room_token(c.id)
     assert client.post(f"{P}/{c.id}/join?t={t}").json()["status"] == "waiting"
@@ -104,9 +106,11 @@ def test_booking_response_and_emails_carry_waiting_room_link_not_jitsi(monkeypat
     assert "jitsi_room_url" not in out and "jitsi_room_name" not in out
 
 
-def test_link_expires_when_consultation_ends_and_room_is_dropped(client, world):
+def test_link_expires_when_consultation_ends_and_room_is_dropped(client, world, monkeypatch):
     from tests.test_clinic_ops import H
+    from app.core.config import get_settings
 
+    monkeypatch.setattr(get_settings(), "VIDEO_PROVIDER", "jitsi")
     c = _setup(world)
     t = waiting_room_token(c.id)
     client.post(f"{P}/{c.id}/join?t={t}")

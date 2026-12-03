@@ -1,4 +1,5 @@
 import './globals.css'
+import '@livekit/components-styles'
 import CookieBanner from '@/components/CookieBanner'
 import RouteAuthGuard from '@/components/auth/RouteAuthGuard'
 import { ConfirmHost } from '@/components/ui/confirm'
