@@ -19,12 +19,14 @@ const STATUS_LABEL: Record<string, string> = {
   operational: 'Operativo',
   degraded: 'Degradado',
   error: 'Error',
+  disabled: 'Desactivado',
 }
 
 const STATUS_COLOR: Record<string, string> = {
   operational: 'bg-success-500',
   degraded: 'bg-warning-500',
   error: 'bg-danger-500',
+  disabled: 'bg-surface-400',
 }
 
 const OVERALL_LABEL: Record<string, string> = {

@@ -56,8 +56,7 @@ api_router.include_router(prescriptions_router, prefix="/prescriptions", tags=["
 api_router.include_router(waiting_room_router, tags=["waiting-room"],
                           dependencies=[Depends(require_addon("waiting_room"))])
 api_router.include_router(waiting_room_public_router, tags=["waiting-room"])  # patient link token
-api_router.include_router(video_router, prefix="/video", tags=["video"],
-                          dependencies=[Depends(require_addon("video_consultation"))])
+api_router.include_router(video_router, prefix="/video", tags=["video"])
 api_router.include_router(templates_router, prefix="/templates", tags=["templates"])
 api_router.include_router(pdf_router, prefix="/pdf", tags=["pdf"])
 api_router.include_router(impersonation_router, prefix="/impersonation", tags=["impersonation"])

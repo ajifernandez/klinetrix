@@ -21,6 +21,7 @@ function WaitingRoomContent() {
   const [estimatedMinutes, setEstimatedMinutes] = useState(0)
   const [message, setMessage] = useState('Verificando tu posición en la sala de espera...')
   const [jitsiUrl, setJitsiUrl] = useState('')
+  const [videoProvider, setVideoProvider] = useState<string | null>(null)
 
   const q = `?t=${encodeURIComponent(linkToken || '')}`
   const base = `${API_BASE}/waiting-room/public/${consultationId}`
@@ -53,6 +54,7 @@ function WaitingRoomContent() {
       const data = await res.json()
       setStatus(data.status)
       setJitsiUrl(data.jitsi_room_url || '')
+      setVideoProvider(data.video_provider || null)
 
       if (data.status === 'waiting') {
         setPosition(data.position_in_queue || 0)
@@ -60,7 +62,9 @@ function WaitingRoomContent() {
         setEstimatedMinutes(data.estimated_wait_minutes || 0)
         setMessage(`Eres el número ${data.position_in_queue} en la cola. Tiempo estimado de espera: ${data.estimated_wait_minutes} minutos.`)
       } else if (data.status === 'in_progress') {
-        setMessage('¡Tu consulta ha comenzado! El doctor te ha aceptado.')
+        setMessage(data.video_provider || data.jitsi_room_url
+          ? '¡Tu consulta ha comenzado! El doctor te ha aceptado.'
+          : data.message || 'La videoconsulta no está disponible en este momento. Contacta con la clínica.')
       } else if (data.status === 'confirmed' || data.status === 'pending') {
         setMessage('Cuando estés listo para la consulta, entra en la sala de espera.')
       } else {
@@ -98,7 +102,12 @@ function WaitingRoomContent() {
   }
 
   const handleJoinVideo = () => {
-    if (jitsiUrl) window.location.href = videoRoomHref(jitsiUrl)
+    if (videoProvider === 'livekit' && consultationId && linkToken) {
+      sessionStorage.setItem(`telemed_video_capability:${consultationId}`, linkToken)
+      window.location.href = `/video-room?consultation_id=${encodeURIComponent(consultationId)}&participant=patient`
+    } else if (jitsiUrl) {
+      window.location.href = videoRoomHref(jitsiUrl)
+    }
   }
 
   const formatWaited = (seconds: number) => {
@@ -176,7 +185,7 @@ function WaitingRoomContent() {
             </button>
           )}
 
-          {status === 'in_progress' && jitsiUrl && (
+          {status === 'in_progress' && (jitsiUrl || videoProvider === 'livekit') && (
             <button
               onClick={handleJoinVideo}
               className="w-full bg-success-600 text-white px-6 py-3 rounded-lg text-sm font-medium hover:bg-success-700 transition-colors mb-3"

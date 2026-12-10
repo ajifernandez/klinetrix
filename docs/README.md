@@ -9,6 +9,7 @@ Documentación técnica y operativa del proyecto.
 | [SYSTEM_OVERVIEW.md](./SYSTEM_OVERVIEW.md) | Descripción general del sistema: arquitectura, rutas, endpoints |
 | [AUTHENTICATION.md](./AUTHENTICATION.md) | Flujo de autenticación: registro, login, roles, JWT |
 | [JITSI_INTEGRATION.md](./JITSI_INTEGRATION.md) | Guía de integración de Jitsi Meet para videoconsultas |
+| [VIDEO_LIVEKIT_SELF_HOSTED.md](./VIDEO_LIVEKIT_SELF_HOSTED.md) | Configuración experimental de LiveKit autohospedado, red, privacidad y rollback |
 | [LEGAL_RGPD.md](./LEGAL_RGPD.md) | Resumen técnico de cumplimiento RGPD/GDPR |
 | [MAINTENANCE.md](./MAINTENANCE.md) | Guía de mantenimiento: backups, rotación de claves, troubleshooting |
 | [ONBOARDING.md](./ONBOARDING.md) | Guía de onboarding para clientes (pública, enlazada desde la app) |

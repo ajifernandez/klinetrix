@@ -70,6 +70,8 @@ class Consultation(Base):
     # Video consultation
     jitsi_room_name = Column(String, nullable=True)
     jitsi_room_url = Column(String, nullable=True)
+    video_provider = Column(String(20), nullable=True)
+    video_room_name = Column(String(100), nullable=True)
 
     # Timestamps
     created_at = Column(DateTime, default=datetime.utcnow)

@@ -14,6 +14,7 @@ from app.models.extras import AgendaBlock
 from app.models.user import Patient, User
 from app.services.membership_service import clinical_membership_filter
 from app.services import patients as patient_svc
+from app.services.video_rooms import consultation_video_provider
 
 router = APIRouter()
 _agenda = require_perm("consultations.manage", "consultations.own")
@@ -83,6 +84,8 @@ def _utc_iso(dt: datetime) -> str:
 
 
 def _item(c: Consultation, invoiced: set[int]) -> dict:
+    from app.services.video_rooms import consultation_video_url
+
     p = c.payment
     return {
         "id": c.id, "doctor_id": c.doctor_id, "doctor_name": c.doctor.full_name if c.doctor else None,
@@ -93,7 +96,7 @@ def _item(c: Consultation, invoiced: set[int]) -> dict:
         "price": float(c.price) if c.price is not None else None, "service_id": c.service_id,
         "payment_method": p.method if p else None,
         "remind_whatsapp": bool(c.remind_whatsapp), "invoiced": c.id in invoiced,
-        "room_url": c.jitsi_room_url,
+        "room_url": consultation_video_url(c),
     }
 
 
@@ -236,6 +239,11 @@ def _check_type(db: Session, user: User, t: str) -> None:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Invalid type")
     if t == "video" and not clinic_has_addon(db, user.clinic_id, "video_consultation"):
         raise HTTPException(status.HTTP_402_PAYMENT_REQUIRED, detail="La videoconsulta es un add-on no contratado")
+    if t == "video":
+        from app.core.config import get_settings
+
+        if get_settings().VIDEO_PROVIDER == "disabled":
+            raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, detail="La videoconsulta no está disponible")
 
 
 def _check_wa(db: Session, user: User, flag: bool) -> None:
@@ -315,9 +323,9 @@ def create(p: NewAppointment, user: User = Depends(_agenda), db: Session = Depen
         db.add(payment)
         db.commit()
     if p.type == "video":
-        from app.api.consultations import _generate_jitsi_room
+        from app.services.video_rooms import set_consultation_video_room
 
-        c.jitsi_room_name, c.jitsi_room_url = _generate_jitsi_room(c.id)
+        set_consultation_video_room(c)
         db.commit()
     if user.clinic_id:
         track_consultation(user.clinic_id, db)
@@ -328,6 +336,7 @@ def create(p: NewAppointment, user: User = Depends(_agenda), db: Session = Depen
 def move(cid: int, p: MoveAppointment, user: User = Depends(_agenda), db: Session = Depends(get_db)):
     c = ensure_same_clinic(db.query(Consultation).options(joinedload(Consultation.patient), joinedload(Consultation.doctor))
                            .filter(Consultation.id == cid).first(), user)
+    old_status = c.status
     manage = has_perm(user, "consultations.manage")
     if not manage and c.doctor_id != user.id:
         raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Not authorized")
@@ -361,6 +370,38 @@ def move(cid: int, p: MoveAppointment, user: User = Depends(_agenda), db: Sessio
             from app.services.usage_tracker import meter_video_call
 
             meter_video_call(db, c)
+    if final_status in {
+        ConsultationStatus.COMPLETED.value,
+        ConsultationStatus.CANCELLED.value,
+        ConsultationStatus.NO_SHOW.value,
+    } and c.video_room_name and consultation_video_provider(c) == "livekit":
+        try:
+            from app.services.livekit_video import close_livekit_room
+
+            close_livekit_room(c.video_room_name)
+        except Exception as exc:  # noqa: BLE001
+            import logging
+
+            logging.getLogger(__name__).warning("Could not close LiveKit room (%s)", type(exc).__name__)
+            db.rollback()
+            raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, detail="No se pudo cerrar la sala de vídeo")
+    if final_status in {
+        ConsultationStatus.COMPLETED.value,
+        ConsultationStatus.CANCELLED.value,
+        ConsultationStatus.NO_SHOW.value,
+    }:
+        c.video_provider = None
+        c.video_room_name = None
+        c.jitsi_room_name = None
+        c.jitsi_room_url = None
+    elif old_status in {
+        ConsultationStatus.COMPLETED.value,
+        ConsultationStatus.CANCELLED.value,
+        ConsultationStatus.NO_SHOW.value,
+    } and c.consultation_type == "video":
+        from app.services.video_rooms import set_consultation_video_room
+
+        set_consultation_video_room(c)
     if "reason" in data:
         c.reason_for_visit = data["reason"]
     if "remind_whatsapp" in data:
