@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 from sqlalchemy.orm import joinedload
 
-from app.services.video_rooms import new_room_name
+from app.services.video_rooms import consultation_video_url, new_room_name, set_consultation_video_room
 from app.services.patient_access import booking_verify_url, verify_booking_token, waiting_room_url
 from app.api.auth import get_current_user
 from app.core.permissions import clinic_has_addon, clinic_scoped, ensure_same_clinic, has_perm, require_perm
@@ -101,10 +101,27 @@ def list_public_doctors(clinic: str | None = None, db: Session = Depends(get_db)
 def public_clinic_info(clinic: str | None = None, db: Session = Depends(get_db)):
     """Branding for public pages (name, logo, color)."""
     c = _resolve_public_clinic(db, clinic)
-    return {"id": c.id, "name": c.name, "slug": c.slug, "logo_url": c.logo_url, "primary_color": c.primary_color}
+    from app.core.config import get_settings
+
+    return {
+        "id": c.id,
+        "name": c.name,
+        "slug": c.slug,
+        "logo_url": c.logo_url,
+        "primary_color": c.primary_color,
+        "video_consultation_available": (
+            get_settings().VIDEO_PROVIDER != "disabled"
+            and clinic_has_addon(db, c.id, "video_consultation")
+        ),
+    }
+
+
+def _generate_video_room(consultation: Consultation) -> None:
+    set_consultation_video_room(consultation)
 
 
 def _generate_jitsi_room(consultation_id: int) -> tuple[str, str]:
+    """Legacy helper retained for callers/tests that explicitly request a Jitsi URL."""
     room_name = new_room_name(consultation_id)
     jitsi_domain = os.getenv("JITSI_DOMAIN", "meet.jit.si")
     return room_name, f"https://{jitsi_domain}/{room_name}"
@@ -192,7 +209,12 @@ def public_book_consultation(payload: PublicBookingCreate, request: Request, db:
         ))
         db.commit()
 
-    has_video = clinic_has_addon(db, clinic_id, "video_consultation")
+    from app.core.config import get_settings
+
+    has_video = (
+        get_settings().VIDEO_PROVIDER != "disabled"
+        and clinic_has_addon(db, clinic_id, "video_consultation")
+    )
     consultation = Consultation(
         patient_id=patient.id,
         doctor_id=doctor.id,
@@ -260,16 +282,23 @@ def public_confirm_booking(payload: PublicBookingConfirm, request: Request, db: 
     if not c or not verify_booking_token(payload.id, payload.t):
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not found")  # same answer for unknown id and bad token
     if c.status == ConsultationStatus.CONFIRMED:
-        return {"status": c.status, "waiting_room_url": waiting_room_url(c.id) if c.jitsi_room_url else None}
+        return {"status": c.status, "waiting_room_url": waiting_room_url(c.id) if consultation_video_url(c) else None}
     _expire_unverified(db)
     db.refresh(c)
     if c.status != ConsultationStatus.PENDING or c.verification_expires_at is None:
         raise HTTPException(status.HTTP_410_GONE, detail="La reserva ha caducado. Pide una nueva cita.")
+    if c.consultation_type == ConsultationType.VIDEO.value:
+        from app.core.config import get_settings
+
+        if not clinic_has_addon(db, c.clinic_id, "video_consultation"):
+            raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not found")
+        if get_settings().VIDEO_PROVIDER == "disabled":
+            raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, detail="La videoconsulta no está disponible")
 
     c.status = ConsultationStatus.CONFIRMED
     c.verification_expires_at = None
     if c.consultation_type == ConsultationType.VIDEO.value and clinic_has_addon(db, c.clinic_id, "video_consultation"):
-        c.jitsi_room_name, c.jitsi_room_url = _generate_jitsi_room(c.id)
+        _generate_video_room(c)
     c.updated_at = datetime.utcnow()
     db.commit()
     db.refresh(c)
@@ -288,7 +317,7 @@ def public_confirm_booking(payload: PublicBookingConfirm, request: Request, db: 
             svc.send_doctor_notification(doctor.email, doctor.full_name, c)
     except Exception:  # noqa: BLE001
         _logger.exception("Doctor booking email failed for consultation %s", c.id)
-    return {"status": c.status, "waiting_room_url": waiting_room_url(c.id) if c.jitsi_room_url else None}
+    return {"status": c.status, "waiting_room_url": waiting_room_url(c.id) if consultation_video_url(c) else None}
 
 
 @router.get("/public/availability")
@@ -327,6 +356,13 @@ def create_consultation_staff(
     role = getattr(current_user, "role", None)
     if not (has_perm(current_user, "consultations.manage") or has_perm(current_user, "consultations.own")):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized")
+    if payload.consultation_type == ConsultationType.VIDEO:
+        from app.core.config import get_settings
+
+        if get_settings().VIDEO_PROVIDER == "disabled":
+            raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, detail="La videoconsulta no está disponible")
+        if not clinic_has_addon(db, current_user.clinic_id, "video_consultation"):
+            raise HTTPException(status_code=status.HTTP_402_PAYMENT_REQUIRED, detail="La videoconsulta es un add-on no contratado")
 
     patient = None
     if payload.patient_id is not None:
@@ -363,8 +399,6 @@ def create_consultation_staff(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Doctor not found")
 
     # Consultations are unlimited on every plan (licences are what is priced)
-    if payload.consultation_type == ConsultationType.VIDEO and not clinic_has_addon(db, doctor.clinic_id, "video_consultation"):
-        raise HTTPException(status_code=status.HTTP_402_PAYMENT_REQUIRED, detail="La videoconsulta es un add-on no contratado")
     assert_free(db, doctor.id, payload.scheduled_at, payload.duration_minutes)
     price = payload.price
     if price is None and payload.service_id:
@@ -397,16 +431,14 @@ def create_consultation_staff(
         track_consultation(doctor.clinic_id, db)
 
     if payload.consultation_type == ConsultationType.VIDEO:
-        room_name, room_url = _generate_jitsi_room(consultation.id)
-        consultation.jitsi_room_name = room_name
-        consultation.jitsi_room_url = room_url
+        _generate_video_room(consultation)
         consultation.updated_at = datetime.utcnow()
         db.commit()
         db.refresh(consultation)
 
     return {
         "consultation": consultation,
-        "jitsi_room_url": consultation.jitsi_room_url,
+        "waiting_room_url": waiting_room_url(consultation.id) if consultation_video_url(consultation) else None,
     }
 
 

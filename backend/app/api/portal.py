@@ -20,6 +20,8 @@ from app.models.prescription import Prescription
 from app.models.user import Patient, User
 from app.services import patients as patient_svc
 from app.services.email import get_email_service
+from app.services.patient_access import waiting_room_url
+from app.services.video_rooms import consultation_video_url
 
 router = APIRouter()
 settings = get_settings()
@@ -100,7 +102,8 @@ def appointments(p: Patient = Depends(current_patient), db: Session = Depends(ge
     rows = db.query(Consultation).filter(Consultation.patient_id == p.id).order_by(Consultation.scheduled_at.desc()).limit(100).all()
     now = datetime.utcnow()
     return [{"id": c.id, "start": c.scheduled_at.isoformat(), "doctor": c.doctor.full_name if c.doctor else None,
-             "specialty": c.specialty, "type": c.consultation_type, "status": c.status, "room_url": c.jitsi_room_url,
+             "specialty": c.specialty, "type": c.consultation_type, "status": c.status,
+             "room_url": waiting_room_url(c.id) if consultation_video_url(c) else None,
              "can_cancel": c.status in (ConsultationStatus.CONFIRMED.value, ConsultationStatus.PENDING.value)
              and c.scheduled_at - now > timedelta(hours=CANCEL_MIN_HOURS)} for c in rows]
 
@@ -113,6 +116,10 @@ def cancel(cid: int, p: Patient = Depends(current_patient), db: Session = Depend
     if c.status not in (ConsultationStatus.CONFIRMED.value, ConsultationStatus.PENDING.value) or c.scheduled_at - datetime.utcnow() <= timedelta(hours=CANCEL_MIN_HOURS):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=f"Solo puedes anular con más de {CANCEL_MIN_HOURS} h de antelación; llama a la clínica")
     c.status = ConsultationStatus.CANCELLED.value
+    c.video_provider = None
+    c.video_room_name = None
+    c.jitsi_room_name = None
+    c.jitsi_room_url = None
     db.commit()
     return {"status": c.status}
 

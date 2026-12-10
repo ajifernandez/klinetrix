@@ -18,7 +18,7 @@ const PUBLIC_PATHS = new Set([
   '/booking/confirm',  // opened from the verification email, no account
   '/reserva',
   '/waiting-room',  // patients arrive with a token link, no account
-  '/video-room',    // room name is the secret; no API calls from this page
+  '/video-room',    // backend validates patient capability links and issues short-lived media credentials
   '/portal',
   '/portal/verify',
   '/portal/home',

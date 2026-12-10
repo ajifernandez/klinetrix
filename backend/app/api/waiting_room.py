@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
 from app.api.auth import get_current_user
+from app.core.config import get_settings
 from app.core.permissions import clinic_has_addon, clinic_scoped, ensure_same_clinic, has_perm, require_perm
 from app.db.session import get_db
 from app.models.consultation import Consultation, ConsultationStatus
@@ -12,6 +13,7 @@ from app.models.user import User
 from app.services.audit import log_access
 from app.services.patient_access import verify_waiting_room_token
 from app.services.redis_store import store
+from app.services.video_rooms import consultation_video_provider, consultation_video_url
 
 router = APIRouter()
 _ENDED = (ConsultationStatus.COMPLETED, ConsultationStatus.CANCELLED, ConsultationStatus.NO_SHOW)
@@ -33,7 +35,10 @@ def _patient_consultation(consultation_id: int, t: str | None, request: Request,
     # same 404 for unknown id and bad token: no oracle for valid consultation ids
     if not consultation or not verify_waiting_room_token(consultation_id, t):
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not found")
-    if not clinic_has_addon(db, consultation.clinic_id, "waiting_room"):
+    if not (
+        clinic_has_addon(db, consultation.clinic_id, "waiting_room")
+        or clinic_has_addon(db, consultation.clinic_id, "video_consultation")
+    ):
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not found")
     # The link expires when the consultation ends (completed/cancelled/no-show), however it was closed.
     if consultation.status in _ENDED:
@@ -61,8 +66,11 @@ def public_waiting_status(consultation_id: int, request: Request, t: str | None 
         }
     if c.status == ConsultationStatus.IN_PROGRESS:
         # the room is revealed only once the doctor has accepted the patient
-        return {"consultation_id": c.id, "status": c.status, "message": "Your consultation has started",
-                "jitsi_room_url": c.jitsi_room_url}
+        room_url = consultation_video_url(c)
+        return {"consultation_id": c.id, "status": c.status,
+                "message": "Your consultation has started" if room_url else "La videoconsulta no está disponible en este momento. Contacta con la clínica.",
+                "jitsi_room_url": c.jitsi_room_url if room_url and consultation_video_provider(c) == "jitsi" else None,
+                "video_provider": consultation_video_provider(c) if room_url else None}
     return {"consultation_id": c.id, "status": c.status, "message": "Consultation is not in waiting room"}
 
 
@@ -132,7 +140,8 @@ def join_waiting_room(
     return {
         "consultation_id": consultation.id,
         "status": consultation.status,
-        "jitsi_room_url": consultation.jitsi_room_url,
+        "jitsi_room_url": consultation.jitsi_room_url if consultation_video_url(consultation) and consultation_video_provider(consultation) == "jitsi" else None,
+        "video_provider": consultation_video_provider(consultation) if consultation_video_url(consultation) else None,
         "message": "Waiting room is ready. Patient can join."
     }
 
@@ -155,7 +164,37 @@ def accept_from_waiting_room(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Consultation must be in WAITING status"
         )
+    configured_provider = get_settings().VIDEO_PROVIDER
+    if consultation.consultation_type == "video" and configured_provider == "disabled":
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, detail="La videoconsulta no está disponible")
+    if (
+        consultation.consultation_type == "video"
+        and configured_provider == "livekit"
+        and not clinic_has_addon(db, consultation.clinic_id, "video_consultation")
+    ):
+        raise HTTPException(status.HTTP_402_PAYMENT_REQUIRED, detail="La videoconsulta no está disponible")
+    if consultation.consultation_type == "video" and configured_provider == "livekit":
+        try:
+            from app.services.livekit_video import create_livekit_room
+            from app.services.video_rooms import set_consultation_video_room
 
+            if not consultation.video_room_name:
+                set_consultation_video_room(consultation)
+            create_livekit_room(consultation.video_room_name)
+        except Exception as exc:  # noqa: BLE001
+            import logging
+
+            logging.getLogger(__name__).warning(
+                "Could not create LiveKit room (%s)", type(exc).__name__
+            )
+            raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, detail="El servicio de vídeo no está disponible")
+        consultation.video_provider = "livekit"
+        consultation.jitsi_room_name = None
+        consultation.jitsi_room_url = None
+    elif consultation.consultation_type == "video" and configured_provider == "jitsi" and not consultation.jitsi_room_url:
+        from app.services.video_rooms import set_consultation_video_room
+
+        set_consultation_video_room(consultation)
     consultation.status = ConsultationStatus.IN_PROGRESS
     consultation.started_at = datetime.utcnow()
     consultation.updated_at = datetime.utcnow()
@@ -174,7 +213,9 @@ def accept_from_waiting_room(
     return {
         "consultation_id": consultation.id,
         "status": consultation.status,
-        "jitsi_room_url": consultation.jitsi_room_url,
+        "jitsi_room_url": consultation.jitsi_room_url if consultation_video_url(consultation) and consultation_video_provider(consultation) == "jitsi" else None,
+        "video_provider": consultation_video_provider(consultation) if consultation_video_url(consultation) else None,
+        "room_url": consultation_video_url(consultation),
         "message": "Consultation started"
     }
 
@@ -210,7 +251,9 @@ def get_doctor_waiting_queue(
             "waited_seconds": int(waited_seconds),
             "scheduled_at": c.scheduled_at.isoformat() if c.scheduled_at else None,
             "specialty": c.specialty,
-            "jitsi_room_url": c.jitsi_room_url,
+            "jitsi_room_url": c.jitsi_room_url if consultation_video_url(c) and consultation_video_provider(c) == "jitsi" else None,
+            "video_provider": consultation_video_provider(c) if consultation_video_url(c) else None,
+            "room_url": consultation_video_url(c),
         })
 
     return {
@@ -250,14 +293,18 @@ def get_patient_waiting_status(
             "position_in_queue": position,
             "waited_seconds": int(waited_seconds),
             "estimated_wait_minutes": estimated_wait_minutes,
-            "jitsi_room_url": consultation.jitsi_room_url,
+            "jitsi_room_url": consultation.jitsi_room_url if consultation_video_url(consultation) and consultation_video_provider(consultation) == "jitsi" else None,
+            "video_provider": consultation_video_provider(consultation) if consultation_video_url(consultation) else None,
+            "room_url": consultation_video_url(consultation),
         }
     elif consultation.status == ConsultationStatus.IN_PROGRESS:
         return {
             "consultation_id": consultation.id,
             "status": consultation.status,
             "message": "Your consultation has started",
-            "jitsi_room_url": consultation.jitsi_room_url,
+            "jitsi_room_url": consultation.jitsi_room_url if consultation_video_url(consultation) and consultation_video_provider(consultation) == "jitsi" else None,
+            "video_provider": consultation_video_provider(consultation) if consultation_video_url(consultation) else None,
+            "room_url": consultation_video_url(consultation),
         }
     else:
         return {
@@ -285,6 +332,10 @@ def leave_waiting_room(
         )
 
     consultation.status = ConsultationStatus.CANCELLED
+    consultation.video_provider = None
+    consultation.video_room_name = None
+    consultation.jitsi_room_name = None
+    consultation.jitsi_room_url = None
     consultation.updated_at = datetime.utcnow()
     db.commit()
 
