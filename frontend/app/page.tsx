@@ -16,12 +16,30 @@ type PublicAddon = {
   unit_label: string | null
 }
 
+type PublicPlan = {
+  name: string
+  description: string | null
+  monthly_price: number
+  currency: string
+  consultations_limit: number
+  doctors_limit: number
+  included_workstations: number
+  storage_limit_gb: number
+  included_users: number
+  excess_user_price: number
+  excess_doctor_price: number
+  excess_workstation_price: number
+  is_free: boolean
+}
+
 export default function Home() {
   const [openFaq, setOpenFaq] = useState<number | null>(null)
   const [quoteDoctors, setQuoteDoctors] = useState(3)
   const [quoteWorkstations, setQuoteWorkstations] = useState(2)
   const [addonCatalog, setAddonCatalog] = useState<PublicAddon[] | null>(null)
   const [catalogLoading, setCatalogLoading] = useState(true)
+  const [planCatalog, setPlanCatalog] = useState<PublicPlan[]>([])
+  const [plansLoading, setPlansLoading] = useState(true)
 
   useEffect(() => {
     let active = true
@@ -33,6 +51,14 @@ export default function Home() {
       .then((items: PublicAddon[]) => { if (active) setAddonCatalog(items) })
       .catch(() => { if (active) setAddonCatalog([]) })
       .finally(() => { if (active) setCatalogLoading(false) })
+    fetch(`${getApiBase()}/billing/catalog/plans`)
+      .then((response) => {
+        if (!response.ok) throw new Error('No se pudo cargar el catálogo de planes')
+        return response.json()
+      })
+      .then((items: PublicPlan[]) => { if (active) setPlanCatalog(items) })
+      .catch(() => { if (active) setPlanCatalog([]) })
+      .finally(() => { if (active) setPlansLoading(false) })
     return () => { active = false }
   }, [])
 
@@ -49,13 +75,6 @@ export default function Home() {
       desc: 'Templates reutilizables y notas clínicas para mantener la información organizada.',
       icon: (
         <><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><polyline points="14,2 14,8 20,8" /><line x1="16" y1="13" x2="8" y2="13" /><line x1="16" y1="17" x2="8" y2="17" /></>
-      ),
-    },
-    {
-      title: 'Videoconsulta en validación',
-      desc: 'La videoconsulta no está disponible para contratación en esta beta mientras completamos las pruebas de audio y vídeo desde redes externas.',
-      icon: (
-        <><path d="M23 7l-7 5 7 5V7z" /><rect x="1" y="5" width="15" height="14" rx="2" /></>
       ),
     },
     {
@@ -81,71 +100,30 @@ export default function Home() {
     },
   ]
 
-  const plans = [
-    {
-      name: 'Starter',
-      price: 29,
-      doctors: 2,
-      workstations: 1,
-      extraDoctor: 8,
-      extraWorkstation: 15,
-      admins: 2,
-      consultations: '∞',
-      storage: '10 GB',
-      video: 'No disponible en beta',
-      portal: 'Opcional',
-      reminders: 'Email',
-      billing: 'Esencial',
-      support: 'Tickets',
-      cta: 'Probar gratis',
-      href: '/signup',
-      popular: false,
-    },
-    {
-      name: 'Professional',
-      price: 59,
-      doctors: 6,
-      workstations: 3,
-      extraDoctor: 6,
-      extraWorkstation: 14,
-      admins: 2,
-      consultations: '∞',
-      storage: '50 GB',
-      video: 'No disponible en beta',
-      portal: 'Opcional',
-      reminders: 'Email',
-      billing: 'Esencial',
-      support: 'Tickets',
-      cta: 'Probar gratis',
-      href: '/signup',
-      popular: true,
-    },
-    {
-      name: 'Business',
-      price: 119,
-      doctors: 12,
-      workstations: 6,
-      extraDoctor: 5,
-      extraWorkstation: 13,
-      admins: 2,
-      consultations: '∞',
-      storage: '200 GB',
-      video: 'No disponible en beta',
-      portal: 'Opcional',
-      reminders: 'Email',
-      billing: 'Esencial',
-      support: 'Tickets',
-      cta: 'Contactar ventas',
-      href: '/contact',
-      popular: false,
-    },
-  ]
+  const plans = planCatalog.map((plan) => ({
+    ...plan,
+    price: plan.monthly_price,
+    doctors: plan.doctors_limit,
+    workstations: plan.included_workstations,
+    extraDoctor: plan.excess_doctor_price,
+    extraWorkstation: plan.excess_workstation_price,
+    admins: plan.included_users,
+    consultations: plan.consultations_limit === 0 ? 'Ilimitadas' : plan.consultations_limit.toLocaleString('es-ES'),
+    storage: `${plan.storage_limit_gb} GB`,
+    portal: 'Opcional',
+    reminders: 'Email',
+    billing: 'Esencial',
+    support: 'Tickets',
+    cta: 'Probar 14 días',
+    href: '/signup',
+  }))
   const quotes = plans.map((plan) => ({
     ...plan,
-    total: plan.price
+    total: (plan.is_free ? 0 : plan.price)
       + Math.max(0, quoteDoctors - plan.doctors) * plan.extraDoctor
       + Math.max(0, quoteWorkstations - plan.workstations) * plan.extraWorkstation,
   })).sort((a, b) => a.total - b.total)
+  const featuredPlan = plans[0]
 
   const included = [
     'Historial clínico electrónico con templates',
@@ -155,31 +133,10 @@ export default function Home() {
     'Sin costes de setup ni permanencia',
   ]
 
-  const pricingExamples = [
-    {
-      detail: 'Starter cubre hasta 2 profesionales y 1 puesto. Un puesto y profesional adicionales se facturan aparte.',
-      name: '3 profesionales · 2 puestos',
-      plan: 'Starter',
-      amount: 52,
-    },
-    {
-      detail: 'Business incluye 12 profesionales y 6 puestos. Se añaden 3 profesionales y 2 puestos.',
-      name: '15 profesionales · 8 puestos',
-      plan: 'Business',
-      amount: 160,
-    },
-    {
-      detail: 'El plan de entrada incluye una cuenta para el propietario y hasta 2 usuarios clínicos nominativos.',
-      name: '1 profesional · 1 puesto',
-      plan: 'Starter',
-      amount: 29,
-    },
-  ]
-
   const faqs = [
     {
       q: '¿Necesito tarjeta de crédito para probar?',
-      a: 'No. Tienes 14 días para probar el plan Professional y los add-ons disponibles. Sin tarjeta ni compromiso.',
+      a: 'No. La prueba de 14 días no requiere tarjeta ni compromiso e incluye el plan y los complementos disponibles.',
     },
     {
       q: '¿Puedo migrar mis datos desde otro software?',
@@ -188,10 +145,6 @@ export default function Home() {
     {
       q: '¿Mis datos están seguros?',
       a: 'Telemed incluye acceso por roles, aislamiento entre clínicas, consentimientos, exportación y registro de auditoría, y cifra los datos de identificación de los pacientes. Aún no ciframos el resto de la historia clínica a nivel de campo. Estamos en fase inicial: antes de tratar datos reales, pídenos el acuerdo de tratamiento y la ubicación de los servidores y revisa la política de privacidad.',
-    },
-    {
-      q: '¿Qué pasa con la videoconsulta? ¿Necesito instalar algo?',
-      a: 'La videoconsulta todavía no está habilitada para contratar en esta beta. La publicaremos cuando validemos audio, vídeo y reconexión desde redes externas.',
     },
     {
       q: '¿Puedo cancelar en cualquier momento?',
@@ -220,8 +173,8 @@ export default function Home() {
   const bookingAddon = addonByCode.get('online_booking')
   const portalAddon = addonByCode.get('patient_portal')
   const whatsappAddon = addonByCode.get('whatsapp_reminders')
-  const euro = (amount: number) => new Intl.NumberFormat('es-ES', {
-    style: 'currency', currency: 'EUR', maximumFractionDigits: 2,
+  const euro = (amount: number, currency = 'EUR') => new Intl.NumberFormat('es-ES', {
+    style: 'currency', currency, maximumFractionDigits: 2,
   }).format(amount)
   const addonPriceDetails = (addon: PublicAddon) => {
     if (addon.pricing_model === 'metered') {
@@ -247,11 +200,12 @@ export default function Home() {
             name: "Telemed",
             applicationCategory: "HealthApplication",
             operatingSystem: "Web",
-            offers: {
-              "@type": "Offer",
-              price: "29",
-              priceCurrency: "EUR",
-            },
+            offers: plans.length ? {
+              "@type": "AggregateOffer",
+              lowPrice: Math.min(...plans.map((plan) => plan.price)),
+              highPrice: Math.max(...plans.map((plan) => plan.price)),
+              priceCurrency: plans[0]?.currency,
+            } : undefined,
           }),
         }}
       />
@@ -322,7 +276,7 @@ export default function Home() {
             <div className="relative rounded-xl border border-surface-200 bg-white p-5 shadow-md shadow-surface-900/5 sm:p-6">
               <div className="flex items-start justify-between gap-4 border-b border-surface-100 pb-4">
                 <div>
-                  <p className="text-xs font-medium uppercase tracking-wide text-surface-500">Ejemplo de plan Professional</p>
+                  <p className="text-xs font-medium uppercase tracking-wide text-surface-500">Ejemplo de plan {featuredPlan?.name || 'clínico'}</p>
                   <h2 className="mt-1 text-xl font-semibold text-surface-900">Agenda del equipo</h2>
                 </div>
                 <span className="inline-flex items-center gap-2 rounded-lg border border-surface-200 px-3 py-2 text-sm text-surface-600">
@@ -335,14 +289,14 @@ export default function Home() {
                 <div className="flex items-center gap-3 rounded-xl bg-surface-50 p-3">
                   <IconUsers className="h-5 w-5 shrink-0 text-brand-700" aria-hidden="true" />
                   <div>
-                    <p className="text-lg font-semibold tabular-nums text-surface-900">6</p>
+                    <p className="text-lg font-semibold tabular-nums text-surface-900">{featuredPlan?.doctors ?? '—'}</p>
                     <p className="text-xs text-surface-500">profesionales</p>
                   </div>
                 </div>
                 <div className="flex items-center gap-3 rounded-xl bg-surface-50 p-3">
                   <IconClock className="h-5 w-5 shrink-0 text-brand-700" aria-hidden="true" />
                   <div>
-                    <p className="text-lg font-semibold tabular-nums text-surface-900">3</p>
+                    <p className="text-lg font-semibold tabular-nums text-surface-900">{featuredPlan?.workstations ?? '—'}</p>
                     <p className="text-xs text-surface-500">puestos simultáneos</p>
                   </div>
                 </div>
@@ -433,56 +387,48 @@ export default function Home() {
           </p>
         </div>
 
-        <div className="grid grid-cols-1 items-stretch gap-5 md:grid-cols-3">
-          {plans.map((plan, i) => (
-            <div
-              key={i}
-              className={`flex h-full flex-col rounded-xl border p-6 sm:p-8 ${
-                plan.popular
-                  ? 'border-brand-600 shadow-md ring-1 ring-brand-600'
-                  : 'border-surface-200'
-              } bg-white`}
-            >
-              <div className="mb-3 flex min-h-8 items-center justify-between gap-2">
-                <h3 className="text-xl font-semibold text-surface-900">{plan.name}</h3>
-                {plan.popular && <span className="rounded-full bg-brand-50 px-3 py-1 text-xs font-medium text-brand-800">Más popular</span>}
-              </div>
-              <div className="mt-4 flex items-baseline gap-1">
-                <span className="text-4xl font-semibold tabular-nums text-surface-900">
-                  {euro(plan.price)}
-                </span>
-                <span className="text-surface-500">/mes</span>
-              </div>
-              <ul className="mt-6 flex-1 space-y-3 text-[15px] leading-6 text-surface-700">
-                <li><strong>{plan.workstations}</strong> puestos de acceso simultáneo</li>
-                <li><strong>{plan.doctors}</strong> profesionales con cuenta nominativa</li>
-                <li><strong>{plan.admins}</strong> usuarios administrativos + propietario</li>
-                <li>Administrativo extra: <strong>{euro(5)}/mes</strong></li>
-                <li>Profesional extra: <strong>{euro(plan.extraDoctor)}/mes</strong></li>
-                <li>Puesto extra: <strong>{euro(plan.extraWorkstation)}/mes</strong></li>
-                <li>Consultas: <strong>{plan.consultations}</strong></li>
-                <li>Almacenamiento: <strong>{plan.storage}</strong></li>
-                <li>Videoconsulta: <strong>{plan.video}</strong></li>
-                <li>Portal paciente: <strong>{plan.portal}</strong></li>
-                <li>Recordatorios: <strong>{plan.reminders}</strong></li>
-                <li>Facturación: <strong>{plan.billing}</strong></li>
-                <li>Soporte: <strong>{plan.support}</strong></li>
-              </ul>
-              <Link
-                href={plan.href}
-                className={`mt-8 block rounded-lg px-6 py-3 text-center text-base font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2 motion-reduce:transition-none ${
-                  plan.popular
-                    ? 'bg-brand-600 text-white hover:bg-brand-700'
-                    : 'bg-surface-100 text-surface-700 hover:bg-surface-200'
-                }`}
-              >
-                {plan.cta}
-              </Link>
+        {plansLoading ? (
+          <p role="status" aria-live="polite" className="text-center text-sm text-surface-500">Cargando tarifas vigentes…</p>
+        ) : plans.length ? (
+          <>
+            <div className="grid grid-cols-1 items-stretch gap-5 md:grid-cols-2 lg:grid-cols-3">
+              {plans.map((plan) => (
+                <div key={plan.name} className="flex h-full flex-col rounded-xl border border-surface-200 bg-white p-6 sm:p-8">
+                  <div className="mb-3 min-h-8">
+                    <h3 className="text-xl font-semibold text-surface-900">{plan.name}</h3>
+                    {plan.description && <p className="mt-1 text-sm text-surface-600">{plan.description}</p>}
+                  </div>
+                  <div className="mt-4 flex items-baseline gap-1">
+                    <span className="text-4xl font-semibold tabular-nums text-surface-900">
+                      {plan.is_free ? 'Gratis' : euro(plan.price, plan.currency)}
+                    </span>
+                    {!plan.is_free && <span className="text-surface-500">/mes</span>}
+                  </div>
+                  <ul className="mt-6 flex-1 space-y-3 text-[15px] leading-6 text-surface-700">
+                    <li><strong>{plan.workstations}</strong> puestos de acceso simultáneo</li>
+                    <li><strong>{plan.doctors}</strong> profesionales con cuenta nominativa</li>
+                    <li><strong>{plan.admins}</strong> usuarios administrativos + propietario</li>
+                    <li>Administrativo extra: <strong>{euro(plan.excess_user_price, plan.currency)}/mes</strong></li>
+                    <li>Profesional extra: <strong>{euro(plan.extraDoctor, plan.currency)}/mes</strong></li>
+                    <li>Puesto extra: <strong>{euro(plan.extraWorkstation, plan.currency)}/mes</strong></li>
+                    <li>Consultas: <strong>{plan.consultations}</strong></li>
+                    <li>Almacenamiento: <strong>{plan.storage}</strong></li>
+                    <li>Portal paciente: <strong>{plan.portal}</strong></li>
+                    <li>Recordatorios: <strong>{plan.reminders}</strong></li>
+                    <li>Facturación: <strong>{plan.billing}</strong></li>
+                    <li>Soporte: <strong>{plan.support}</strong></li>
+                  </ul>
+                  <Link
+                    href={plan.href}
+                    className="mt-8 block rounded-lg bg-surface-100 px-6 py-3 text-center text-base font-medium text-surface-700 transition-colors hover:bg-surface-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2 motion-reduce:transition-none"
+                  >
+                    {plan.cta}
+                  </Link>
+                </div>
+              ))}
             </div>
-          ))}
-        </div>
 
-        <div className="mt-10 max-w-4xl mx-auto rounded-xl border border-surface-200 bg-surface-50 p-5 sm:p-6">
+            <div className="mt-10 max-w-4xl mx-auto rounded-xl border border-surface-200 bg-surface-50 p-5 sm:p-6">
           <div className="text-center">
             <h3 className="text-lg font-semibold text-surface-900">Estima la cuota base mensual</h3>
             <p className="mt-1 text-sm text-surface-600">Compara el tamaño del equipo con los accesos simultáneos que necesitas.</p>
@@ -502,13 +448,17 @@ export default function Home() {
                   <span className="font-medium text-surface-900">{plan.name}</span>
                   {index === 0 && <span className="text-xs font-medium text-brand-700">Menor cuota estimada</span>}
                 </div>
-                <div className="mt-2 text-2xl font-semibold tabular-nums text-surface-900">{euro(plan.total)}<span className="text-xs font-normal text-surface-500">/mes</span></div>
+                <div className="mt-2 text-2xl font-semibold tabular-nums text-surface-900">{plan.is_free ? 'Gratis' : euro(plan.total, plan.currency)}{!plan.is_free && <span className="text-xs font-normal text-surface-500">/mes</span>}</div>
                 <p className="mt-1 text-xs text-surface-500">Base + extras de profesionales y puestos</p>
               </div>
             ))}
           </div>
-          <p className="mt-4 text-center text-xs text-surface-500">Precios antes de IVA; no incluye add-ons ni usuarios administrativos extra (5€/mes). Puestos contractuales, sin bloqueo técnico de sesiones simultáneas.</p>
-        </div>
+          <p className="mt-4 text-center text-xs text-surface-500">Precios antes de IVA; no incluye add-ons ni usuarios administrativos extra. Puestos contractuales, sin bloqueo técnico de sesiones simultáneas.</p>
+            </div>
+          </>
+        ) : (
+          <p role="alert" className="text-center text-sm text-surface-600">No se pudo cargar el catálogo de planes. Solicita el precio vigente antes de contratar.</p>
+        )}
 
         <div className="mt-8 max-w-6xl mx-auto">
           <h3 className="text-center text-lg font-semibold text-surface-900">Complementos con precio transparente</h3>
@@ -545,9 +495,6 @@ export default function Home() {
           ) : (
             <p role="alert" className="mt-6 text-center text-sm text-surface-600">No se pudo cargar el catálogo. Solicita el precio vigente antes de contratar.</p>
           )}
-          <div className="mt-4 rounded-lg border border-surface-200 bg-surface-50 p-4 text-sm text-surface-700">
-            <strong>Videoconsulta:</strong> temporalmente no disponible en esta beta; se habilitará comercialmente cuando completemos las pruebas desde redes externas.
-          </div>
           <div className="mt-4 rounded-lg border border-surface-200 p-4 text-sm text-surface-700">
             <strong>Puesta en marcha y migración asistida:</strong> podemos revisar un CSV de pacientes y consultas para estimar el trabajo. No es una migración universal de historias clínicas ni de archivos. <Link href="/contact" className="inline-flex items-center gap-1 font-medium text-brand-600 hover:underline">Consultar alcance <IconArrowRight className="h-4 w-4" aria-hidden="true" /></Link>
           </div>
@@ -567,27 +514,6 @@ export default function Home() {
             {included.map((item, i) => (
               <div key={i} className="flex items-center gap-2 text-sm text-surface-600">
                 <IconCheck className="h-4 w-4 shrink-0 text-brand-700" aria-hidden="true" /> {item}
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* Pricing examples */}
-      <section className="bg-surface-50 border-y border-surface-200">
-        <div className="max-w-7xl mx-auto px-6 py-16 lg:py-20">
-          <div className="text-center mb-10">
-            <h2 className="text-3xl font-semibold leading-tight text-surface-900">Ejemplos de cuota mensual</h2>
-            <p className="mt-3 text-surface-600">Importes ilustrativos antes de IVA según el número de profesionales y puestos contratados.</p>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {pricingExamples.map((example) => (
-              <div key={example.name} className="rounded-xl border border-surface-200 bg-white p-6">
-                <p className="text-base leading-relaxed text-surface-700">{example.detail}</p>
-                <div className="mt-4 pt-4 border-t border-surface-100">
-                  <p className="text-base font-semibold text-surface-900">{example.name}</p>
-                  <p className="mt-1 text-sm text-surface-500">{example.plan} · {euro(example.amount)}/mes antes de IVA</p>
-                </div>
               </div>
             ))}
           </div>

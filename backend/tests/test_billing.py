@@ -30,6 +30,48 @@ class TestListPlans:
         assert resp.status_code == 403
 
 
+class TestPublicPlanCatalog:
+    def test_public_catalog_returns_active_plan_pricing_without_auth(self, client, db_session):
+        db_session.add_all([
+            Plan(
+                name="Starter",
+                description="Plan de entrada",
+                monthly_price=29,
+                currency="EUR",
+                doctors_limit=2,
+                included_workstations=1,
+                included_users=2,
+                excess_user_price=5,
+                excess_doctor_price=8,
+                excess_workstation_price=15,
+                consultations_limit=0,
+                storage_limit_gb=10,
+                is_active=True,
+            ),
+            Plan(name="Oculto", monthly_price=1, is_active=False),
+        ])
+        db_session.commit()
+
+        response = client.get("/api/v1/billing/catalog/plans")
+
+        assert response.status_code == 200
+        assert response.json() == [{
+            "name": "Starter",
+            "description": "Plan de entrada",
+            "monthly_price": 29,
+            "currency": "EUR",
+            "doctors_limit": 2,
+            "included_workstations": 1,
+            "included_users": 2,
+            "excess_user_price": 5,
+            "excess_doctor_price": 8,
+            "excess_workstation_price": 15,
+            "consultations_limit": 0,
+            "storage_limit_gb": 10,
+            "is_free": False,
+        }]
+
+
 class TestCreatePlan:
     def test_create_plan_success(self, client, superadmin_auth_headers):
         payload = {

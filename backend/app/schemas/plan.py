@@ -66,6 +66,22 @@ class PlanOut(PlanBase):
         from_attributes = True
 
 
+class PublicPlanOut(BaseModel):
+    name: str
+    description: Optional[str] = None
+    monthly_price: float
+    currency: str
+    consultations_limit: int
+    doctors_limit: int
+    included_workstations: int
+    storage_limit_gb: int
+    included_users: int
+    excess_user_price: float
+    excess_doctor_price: float
+    excess_workstation_price: float
+    is_free: bool
+
+
 # ─── ClinicUsage ────────────────────────────────────────────────────────────
 
 class ClinicUsageOut(BaseModel):
