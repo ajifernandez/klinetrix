@@ -27,6 +27,8 @@ El modelo de negocio es **suscripción mensual** con 3 planes (Starter, Professi
 | **Cache** | Redis (opcional, para multi-replica) |
 | **Infraestructura** | Docker Compose + Nginx (reverse proxy con TLS) |
 
+Para los diagramas de infraestructura actual, despliegue y arquitectura objetivo con resiliencia, consulta [Arquitectura y resiliencia](ARQUITECTURA_Y_RESILIENCIA.md).
+
 ### Modelo multi-tenant
 
 Cada clínica es un **tenant aislado** con:
