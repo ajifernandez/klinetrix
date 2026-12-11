@@ -6,7 +6,6 @@ import { Card, Spinner, StatCard, StatusBadge } from '@/components/ui/components
 import { IconCalendar, IconDollarSign, IconUsers, IconClock } from '@/components/ui/icons'
 import { fmtDateTime, money } from '@/lib/api'
 import { useLoad } from '@/lib/hooks'
-import { buildNav } from '@/lib/nav'
 import { can, useSession } from '@/lib/session'
 
 const today = () => new Date().toISOString().slice(0, 10)
@@ -18,8 +17,6 @@ export default function AdminHomePage() {
   const billing = useLoad<any>(can(session, 'billing.view') ? '/clinic/billing/summary' : null)
   const onboarding = useLoad<any>(can(session, 'settings.manage') ? '/clinic/onboarding' : null)
   const plan = useLoad<any>(can(session, 'subscription.view') ? '/billing/my-plan' : null)
-
-  const links = buildNav(session).flatMap((s) => s.items).filter((i) => i.href !== session?.home && i.href !== '/doctor/agenda')
 
   return (
     <SidebarLayout title={`Hola, ${session?.full_name?.split(' ')[0] || ''}`} subtitle={session?.clinic?.name}>
@@ -61,14 +58,6 @@ export default function AdminHomePage() {
             )}
           </Card>
         )}
-        <Card>
-          <h2 className="text-base font-semibold text-surface-900 mb-3">Accesos rápidos</h2>
-          <div className="grid grid-cols-1 gap-1">
-            {links.map((l) => (
-              <Link key={l.href} href={l.href} className="flex items-center gap-3 px-3 py-2 rounded-lg text-sm text-surface-700 hover:bg-surface-100"><l.icon className="w-4 h-4 text-surface-500 dark:text-surface-400" />{l.label}</Link>
-            ))}
-          </div>
-        </Card>
       </div>
     </SidebarLayout>
   )
