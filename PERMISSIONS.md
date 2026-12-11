@@ -64,7 +64,7 @@ El superadmin gestiona el catálogo desde `/superadmin/addons`. Cada clínica pu
 | **Recordatorios WhatsApp** | `whatsapp_reminders` | 29€/mes + 0,06€/mensaje extra (300 incluidos) | Metered | Cuenta vinculada mediante QR y cola de envío en el servidor; usa automatización de WhatsApp Web, no la API oficial de Meta |
 | **Reserva online** | `online_booking` | 19€/mes | Flat | Página pública `/booking?clinic=slug` con huecos libres |
 | **Sala de espera virtual** | `waiting_room` | 19€/mes | Flat | Cola con posición y tiempo estimado (`/waiting-room`) |
-| **Portal del paciente** | `patient_portal` | 39€/mes | Flat | Acceso por enlace: citas, recetas, documentos y facturas |
+| **Portal del paciente** | `patient_portal` | 39€/mes | Flat | Acceso por enlace: citas, documentos y facturas |
 | **Resultados de laboratorio** | `lab_integration` | 49€/mes | Flat | Carga manual y recepción mediante API por clave de clínica; sin conectores preconfigurados |
 | **Adjuntos de imagen clínica** | `medical_imaging` | 59€/mes | Flat | Imágenes PNG/JPG/WebP de hasta 4 MB; no es PACS ni visor DICOM |
 | **Calendario iCal privado** | `calendar_sync` | 9€/mes | Flat | Feed privado, unidireccional y revocable para la agenda del profesional |

@@ -11,7 +11,6 @@ from app.models.history import ClinicalRecord as ClinicalRecordModel
 from app.services import records as record_svc
 from app.services.audit import log_access
 from app.models.insurance import Insurance
-from app.models.prescription import Prescription
 from app.models.user import Patient, User
 from app.schemas.doctor import DoctorPatient
 from app.schemas.doctor_consultations import ConsultationWithPatient
@@ -108,13 +107,6 @@ def get_patient_summary(
         .limit(5)
         .all()
     )
-    rx = (
-        db.query(Prescription)
-        .filter(Prescription.patient_id == patient_id, Prescription.status == "active")
-        .order_by(Prescription.created_at.desc())
-        .limit(5)
-        .all()
-    )
     insurances = (
         db.query(Insurance)
         .filter(Insurance.patient_id == patient_id, Insurance.is_active.is_(True))
@@ -138,11 +130,6 @@ def get_patient_summary(
             {"id": c.id, "scheduled_at": c.scheduled_at.isoformat(), "specialty": c.specialty,
              "status": c.status, "reason": c.reason_for_visit}
             for c in visits
-        ],
-        "active_prescriptions": [
-            {"id": p.id, "date": p.prescription_date.isoformat() if p.prescription_date else None,
-             "diagnosis": p.diagnosis, "items": [i.medication_name for i in p.items]}
-            for p in rx
         ],
         "insurances": [
             {"id": i.id, "provider_name": i.provider_name, "policy_number": i.policy_number,

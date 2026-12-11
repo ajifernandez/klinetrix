@@ -84,7 +84,7 @@ export class ApiError extends Error {
 }
 
 /**
- * Single-segment collection paths (/agenda, /documents, /prescriptions, /consultations) are served at "/x/".
+ * Single-segment collection paths (/agenda, /documents, /consultations) are served at "/x/".
  * Calling them with the slash avoids the proxy's 308 redirect, which also used to drop the query string.
  */
 export function withSlash(path: string): string {

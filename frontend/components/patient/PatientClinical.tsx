@@ -5,40 +5,8 @@ import { Alert, Badge, Button, Card, EmptyState, Field, Input, Modal, Select, Sp
 import { IconPlus } from '@/components/ui/icons'
 import { api, fmtDate, fmtDateTime, openFile } from '@/lib/api'
 import { useAction, useLoad } from '@/lib/hooks'
-import { NewPrescription } from './NewPrescription'
 import SignaturePad from '@/components/ui/SignaturePad'
 import { confirmDialog } from '@/components/ui/confirm'
-
-export function PatientPrescriptions({ patientId }: { patientId: number }) {
-  const list = useLoad<any[]>(`/prescriptions/patient/${patientId}`)
-  const [modal, setModal] = useState(false)
-  const act = useAction()
-  const cancel = async (id: number) => (await confirmDialog('¿Anular esta receta?')) && act.run(async () => { await api(`/prescriptions/${id}/cancel`, { method: 'POST' }); list.reload() })
-  return (
-    <Card>
-      <div className="flex items-center justify-between mb-4">
-        <h3 className="text-base font-semibold text-surface-900">Recetas</h3>
-        <Button size="sm" onClick={() => setModal(true)}><IconPlus className="w-4 h-4" />Nueva receta</Button>
-      </div>
-      {act.error && <Alert variant="error" className="mb-3">{act.error}</Alert>}
-      {list.loading ? <Spinner /> : (list.data || []).length === 0 ? <EmptyState title="Sin recetas" description="Las recetas emitidas a este paciente aparecerán aquí." /> : (
-        <ul className="space-y-3">
-          {list.data!.map((p) => (
-            <li key={p.id} className="border border-surface-200 rounded-lg p-4">
-              <div className="flex items-center justify-between">
-                <div className="text-sm font-medium text-surface-800">{fmtDate(p.prescription_date)} · {p.doctor_name} {p.status === 'cancelled' && <Badge variant="neutral">Anulada</Badge>}</div>
-                <div className="flex gap-2"><Button size="sm" variant="secondary" onClick={() => openFile(`/prescriptions/${p.id}/pdf`)}>PDF</Button>{p.status === 'active' && <Button size="sm" variant="ghost" onClick={() => cancel(p.id)}>Anular</Button>}</div>
-              </div>
-              {p.diagnosis && <div className="text-xs text-surface-500 mt-1">{p.diagnosis}</div>}
-              <ul className="mt-2 text-sm text-surface-600 list-disc pl-5">{p.items.map((i: any, k: number) => <li key={k}>{i.medication_name} {i.dosage} — {i.frequency}{i.duration && ` (${i.duration})`}</li>)}</ul>
-            </li>
-          ))}
-        </ul>
-      )}
-      {modal && <NewPrescription patientId={patientId} onClose={() => setModal(false)} onDone={() => { setModal(false); list.reload() }} />}
-    </Card>
-  )
-}
 
 const DOC_TYPES: [string, string][] = [['sick_leave', 'Parte de baja'], ['attendance', 'Certificado de asistencia'], ['report', 'Informe médico'], ['other', 'Otro documento']]
 

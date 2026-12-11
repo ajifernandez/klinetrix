@@ -20,7 +20,7 @@ Este documento resume controles técnicos y funcionalidades relacionadas con pri
   - Email del paciente
   - Teléfono del paciente
   - NIF/identificador fiscal y dirección del paciente
-- **No cifrados a nivel de campo:** el contenido clínico (historia: motivo, antecedentes, valoración, plan, alergias, medicación), las notas y las recetas se guardan en texto plano en PostgreSQL; protegerlos requiere cifrado de disco/volumen en el despliegue. Los backups `pg_dump` no se cifran por defecto.
+- **Datos clínicos:** motivo y notas de consultas, campos de historia clínica y los campos de tablas de prescripción heredadas usan cifrado Fernet a nivel de campo. Otros modelos deben revisarse por separado; los backups `pg_dump` no se cifran por defecto y requieren protección en el despliegue.
 - **Gestión de claves:** Clave de cifrado en variables de entorno, nunca en el repositorio.
 - **Implementación:** Custom SQLAlchemy `TypeDecorator` para cifrado/descifrado automático.
 
@@ -65,7 +65,7 @@ Se genera un archivo ZIP descargable con datos disponibles estructurados en 8 se
 1. **Paciente** — datos personales en JSON
 2. **Consultas** — lista de consultas con PDFs individuales
 3. **Historia clínica** — registros clínicos con PDF
-4. **Recetas** — recetas electrónicas con PDFs individuales
+4. **Registros históricos de prescripción** — si existen, se incluyen en JSON/PDF solo para portabilidad; la aplicación no ofrece funciones para emitir ni gestionar recetas.
 5. **Facturas** — datos en JSON
 6. **Consentimientos** — lista de consentimientos
 7. **Seguros** — pólizas asociadas

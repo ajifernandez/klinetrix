@@ -277,7 +277,6 @@ def welcome(clinic_name: str, full_name: str, dashboard_url: str = BRAND_URL + "
 <ul style="font-size:15px;line-height:1.8;color:{TEXT_COLOR};font-family:Arial,sans-serif;">
   <li>&#128197; Gestionar la agenda y citas de tu clínica</li>
   <li>&#128172; Llevar la historia clínica electrónica</li>
-  <li>&#128138; Emitir recetas electrónicas</li>
   <li>&#127916; Realizar videoconsultas seguras</li>
   <li>&#128176; Facturar y gestionar pagos</li>
 </ul>
@@ -346,7 +345,6 @@ def trial_reminder(clinic_name: str, full_name: str, days_left: int, subscriptio
 <ul style="font-size:15px;line-height:1.8;color:{TEXT_COLOR};font-family:Arial,sans-serif;">
   <li>&#128197; Agenda y gestión de citas</li>
   <li>&#128172; Historia clínica electrónica</li>
-  <li>&#128138; Recetas electrónicas</li>
   <li>&#127916; Videoconsultas seguras</li>
 </ul>
 <p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">Cuando estés listo, añade una tarjeta para pasar a un plan de pago.</p>"""

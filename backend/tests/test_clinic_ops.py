@@ -224,18 +224,11 @@ def test_clinics_cannot_see_each_others_patients(client, world):
     assert client.get(f"/api/v1/doctor/patients/{world['pat_a'].id}/summary", headers=H(world["doc_a"])).status_code == 200
 
 
-def test_root_routes_work_with_nginx_trailing_slash(client, world):
-    # nginx rewrites /api/v1/prescriptions -> /api/v1/prescriptions/ ; both must resolve
-    assert client.get("/api/v1/prescriptions/", headers=H(world["doc_a"])).status_code == 200
-    assert client.get("/api/v1/prescriptions", headers=H(world["doc_a"])).status_code == 200
-    body = {"patient_id": world["pat_a"].id, "diagnosis": "x",
-            "items": [{"medication_name": "Paracetamol", "dosage": "1g", "frequency": "8h"}]}
-    assert client.post("/api/v1/prescriptions/", json=body, headers=H(world["doc_a"])).status_code == 200
-    rx = client.get("/api/v1/prescriptions/", headers=H(world["doc_a"])).json()
-    assert len(rx) == 1 and rx[0]["items"][0]["medication_name"] == "Paracetamol"
-    assert client.get(f"/api/v1/prescriptions/{rx[0]['id']}/pdf", headers=H(world["doc_a"])).headers["content-type"] == "application/pdf"
-    # another clinic's doctor cannot read it
-    assert client.get(f"/api/v1/prescriptions/{rx[0]['id']}/pdf", headers=H(world["doc_b"])).status_code == 404
+def test_prescription_api_is_not_exposed(client, world):
+    headers = H(world["doc_a"])
+    assert client.get("/api/v1/prescriptions/", headers=headers).status_code == 404
+    assert client.get("/api/v1/prescriptions", headers=headers).status_code == 404
+    assert client.post("/api/v1/prescriptions/", json={}, headers=headers).status_code == 404
 
 
 def test_doctor_only_sees_own_appointments_in_clinic_list(client, world):

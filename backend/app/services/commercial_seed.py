@@ -14,7 +14,6 @@ from app.models.consultation import Consultation, ConsultationStatus, Payment, P
 from app.models.consent import PatientConsent
 from app.models.history import ClinicalRecord
 from app.models.insurance import Insurance
-from app.models.prescription import Prescription, PrescriptionItem
 from app.models.user import Patient, User
 from app.services.records import add_record, record_hash, _last_hash
 
@@ -27,8 +26,8 @@ def seed_commercial_demo(db: Session, clinic: Clinic) -> dict:
     """Create 5 realistic star patients with full clinical histories for sales demos.
 
     Patients:
-      1. Roberto García Méndez — crónico (HTA + diabetes tipo 2), 5 visitas, recetas recurrentes
-      2. Laura Fernández Ruiz — aguda (infección respiratoria), 2 visitas, receta puntual
+      1. Roberto García Méndez — crónico (HTA + diabetes tipo 2), 5 visitas
+      2. Laura Fernández Ruiz — aguda (infección respiratoria), 2 visitas
       3. Antonio López Serrano — post-operatorio (cadera), 3 visitas, evolución
       4. Carmen Martín Vega — primera consulta (ansiedad), 1 visita
       5. Miguel Sánchez Torres — con aseguradora (Sanitas), copagos y coberturas
@@ -111,20 +110,6 @@ def seed_commercial_demo(db: Session, clinic: Clinic) -> dict:
     # ── Helper: create a clinical record via add_record ────────────────────
     def mk_record(patient, data, when=None):
         add_record(db, patient, doctor.id, data, created_at=when or now)
-
-    # ── Helper: create a prescription ──────────────────────────────────────
-    def mk_prescription(consultation, patient, diagnosis, items_data):
-        rx = Prescription(
-            consultation_id=consultation.id, patient_id=patient.id,
-            doctor_id=doctor.id, clinic_id=clinic.id,
-            diagnosis=diagnosis,
-            prescription_date=consultation.scheduled_at.date(),
-            status="active",
-        )
-        for item in items_data:
-            rx.items.append(PrescriptionItem(**item))
-        db.add(rx)
-        return rx
 
     # ── Helper: create a consultation ──────────────────────────────────────
     def mk_consultation(patient, scheduled, status, reason, consultation_type="in_person",
@@ -211,10 +196,6 @@ def seed_commercial_demo(db: Session, clinic: Clinic) -> dict:
         "allergies": "Sin alergias conocidas",
         "medications": "Enalapril 10 mg, Metformina 850 mg BID",
     }, v1.ended_at)
-    mk_prescription(v1, roberto, "HTA + DM2", [
-        {"medication_name": "Enalapril 10 mg", "dosage": "1 comprimido", "frequency": "cada 24 h", "duration": "continuo", "route": "oral"},
-        {"medication_name": "Metformina 850 mg", "dosage": "1 comprimido", "frequency": "cada 12 h", "duration": "continuo", "route": "oral"},
-    ])
     mk_payment(v1, Decimal("60"))
 
     # Visit 2: Control 1 mes (150 días atrás)
@@ -241,10 +222,6 @@ def seed_commercial_demo(db: Session, clinic: Clinic) -> dict:
         "allergies": "Sin alergias conocidas",
         "medications": "Enalapril 10 mg, Metformina 850 mg BID",
     }, v3.ended_at)
-    mk_prescription(v3, roberto, "HTA + DM2 — mantenimiento", [
-        {"medication_name": "Enalapril 10 mg", "dosage": "1 comprimido", "frequency": "cada 24 h", "duration": "3 meses", "route": "oral"},
-        {"medication_name": "Metformina 850 mg", "dosage": "1 comprimido", "frequency": "cada 12 h", "duration": "3 meses", "route": "oral"},
-    ])
     mk_payment(v3, Decimal("40"))
 
     # Visit 4: Control 3 meses (60 días atrás)
@@ -258,11 +235,6 @@ def seed_commercial_demo(db: Session, clinic: Clinic) -> dict:
         "allergies": "Sin alergias conocidas",
         "medications": "Enalapril 10 mg, Metformina 850 mg BID, Atorvastatina 20 mg",
     }, v4.ended_at)
-    mk_prescription(v4, roberto, "HTA + DM2 + dislipemia", [
-        {"medication_name": "Enalapril 10 mg", "dosage": "1 comprimido", "frequency": "cada 24 h", "duration": "3 meses", "route": "oral"},
-        {"medication_name": "Metformina 850 mg", "dosage": "1 comprimido", "frequency": "cada 12 h", "duration": "3 meses", "route": "oral"},
-        {"medication_name": "Atorvastatina 20 mg", "dosage": "1 comprimido", "frequency": "cada 24 h (noche)", "duration": "3 meses", "route": "oral"},
-    ])
     mk_payment(v4, Decimal("40"))
 
     # Visit 5: Control reciente (10 días atrás)
@@ -301,9 +273,6 @@ def seed_commercial_demo(db: Session, clinic: Clinic) -> dict:
         "allergies": "Alergia a penicilina",
         "medications": "Paracetamol 1 g c/8h si precisa",
     }, lv1.ended_at)
-    mk_prescription(lv1, laura, "Infección viral VAS", [
-        {"medication_name": "Paracetamol 1 g", "dosage": "1 comprimido", "frequency": "cada 8 h si fiebre", "duration": "5 días", "route": "oral"},
-    ])
     mk_payment(lv1, Decimal("40"))
 
     # Visit 2: Mejora (5 días atrás)
@@ -356,10 +325,6 @@ def seed_commercial_demo(db: Session, clinic: Clinic) -> dict:
         "allergies": "Sin alergias conocidas",
         "medications": "Paracetamol 1 g c/8h si dolor, Enoxaparina 40 mg (profilaxis)",
     }, av2.ended_at)
-    mk_prescription(av2, antonio, "Post-operatorio prótesis cadera", [
-        {"medication_name": "Paracetamol 1 g", "dosage": "1 comprimido", "frequency": "cada 8 h si dolor", "duration": "15 días", "route": "oral"},
-        {"medication_name": "Enoxaparina 40 mg", "dosage": "1 inyección", "frequency": "cada 24 h", "duration": "15 días", "route": "subcutánea"},
-    ])
     mk_payment(av2, Decimal("40"))
 
     # Visit 3: Post-operatorio 2 (5 días atrás)
@@ -425,10 +390,6 @@ def seed_commercial_demo(db: Session, clinic: Clinic) -> dict:
         "allergies": "Sin alergias conocidas",
         "medications": "Naproxeno 500 mg c/12h, Paracetamol 1 g c/8h si precisa",
     }, mv1.ended_at)
-    mk_prescription(mv1, miguel, "Lumbalgia aguda", [
-        {"medication_name": "Naproxeno 500 mg", "dosage": "1 comprimido", "frequency": "cada 12 h", "duration": "7 días", "route": "oral"},
-        {"medication_name": "Paracetamol 1 g", "dosage": "1 comprimido", "frequency": "cada 8 h si precisa", "duration": "7 días", "route": "oral"},
-    ])
     # Copay only (80% covered by Sanitas)
     mk_payment(mv1, Decimal("10"), method="card")  # 10€ copay of 50€
 
@@ -487,7 +448,6 @@ def seed_commercial_demo(db: Session, clinic: Clinic) -> dict:
         2 +  # Miguel
         5    # varied statuses
     )
-    prescriptions_created = 6
     invoices_created = 5
     consents_created = 7
     insurances_created = 1
@@ -496,7 +456,6 @@ def seed_commercial_demo(db: Session, clinic: Clinic) -> dict:
         "skipped": False,
         "patients": patients_created,
         "consultations": consultations_created,
-        "prescriptions": prescriptions_created,
         "invoices": invoices_created,
         "consents": consents_created,
         "insurances": insurances_created,

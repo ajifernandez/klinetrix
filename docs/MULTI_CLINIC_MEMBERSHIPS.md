@@ -12,7 +12,7 @@ Configura `PUBLIC_APP_URL` con la URL pública del frontend para que los enlaces
 
 El selector aparece en el encabezado si la cuenta tiene más de una membresía activa. La API solo acepta un `membership_id` que pertenezca al usuario autenticado; no confía en `X-Clinic-Id`. Al cambiar, el backend reserva un puesto en la clínica destino, liga los tokens a esa membresía y libera el puesto anterior en una operación de base de datos. Una clínica sin puestos disponibles no reemplaza el contexto actual.
 
-Cada petición vuelve a comprobar que la membresía está activa. Desactivarla revoca las sesiones de puesto de esa clínica, pero no la cuenta ni las membresías de otros tenants. Pacientes, citas, recetas, facturación y auditoría siguen aislados por `clinic_id`; tener varias membresías no comparte historias clínicas.
+Cada petición vuelve a comprobar que la membresía está activa. Desactivarla revoca las sesiones de puesto de esa clínica, pero no la cuenta ni las membresías de otros tenants. Los datos de pacientes, citas, facturación, auditoría y registros clínicos históricos siguen aislados por `clinic_id`; tener varias membresías no comparte historias clínicas.
 
 La suscripción, add-ons, roles y cupos de profesionales se calculan por clínica. Los profesionales nominativos cuentan en cada clínica que los contrata; los puestos simultáneos se reservan por clínica y perfil de navegador.
 

@@ -13,7 +13,6 @@ from app.core.permissions import clinic_has_addon, require_addon, require_perm
 from app.db.session import get_db
 from app.models.consultation import Consultation
 from app.models.consent import PatientConsent
-from app.models.prescription import Prescription
 from app.models.user import Patient, User
 
 router = APIRouter()
@@ -51,7 +50,7 @@ def export_patient_fhir(
     current_user=Depends(require_addon(ADDON)),
     db: Session = Depends(get_db),
 ):
-    """FHIR R4 Bundle: Patient, Encounter, MedicationRequest, Consent.
+    """FHIR R4 Bundle: Patient, Encounter and Consent.
 
     For interoperability with regional HCE (Historia Clínica Electrónica) systems.
     """
@@ -112,28 +111,6 @@ def export_patient_fhir(
                 }
             }
         )
-
-    # MedicationRequest (prescriptions)
-    for r in db.query(Prescription).filter(Prescription.patient_id == patient_id).all():
-        for i, item in enumerate(r.items):
-            entries.append(
-                {
-                    "resource": {
-                        "resourceType": "MedicationRequest",
-                        "id": f"rx-{r.id}-{i}",
-                        "status": "active" if r.status == "active" else "cancelled",
-                        "intent": "order",
-                        "medicationCodeableConcept": {"text": item.medication_name},
-                        "subject": {"reference": f"Patient/{pid}"},
-                        "authoredOn": iso(r.prescription_date),
-                        "dosageInstruction": [
-                            {
-                                "text": f"{item.dosage} {item.frequency} {item.duration or ''}".strip()
-                            }
-                        ],
-                    }
-                }
-            )
 
     # Consent
     for k in db.query(PatientConsent).filter(PatientConsent.patient_id == patient_id).all():

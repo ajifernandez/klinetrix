@@ -6,7 +6,7 @@ import { Alert, Button, Card, Input } from '@/components/ui/components'
 import { IconCheck, IconStethoscope } from '@/components/ui/icons'
 import { clearSession, getApiBase, getWorkstationId } from '@/lib/api'
 
-const PERKS = ['Sin tarjeta y sin permanencia', 'Agenda semanal, historia clínica, recetas y documentos', 'Datos de ejemplo para explorar desde el primer minuto', '2 facultativos y 2 usuarios administrativos incluidos']
+const PERKS = ['Sin tarjeta y sin permanencia', 'Agenda semanal, historia clínica y documentos', 'Datos de ejemplo para explorar desde el primer minuto', '2 facultativos y 2 usuarios administrativos incluidos']
 
 // Cloudflare Turnstile site key is injected at build time by Docker Compose.
 const TURNSTILE_SITE_KEY = typeof process.env !== 'undefined' ? (process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || '') : ''

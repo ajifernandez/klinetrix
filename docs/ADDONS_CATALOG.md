@@ -8,7 +8,7 @@
 |---|---:|---|
 | Reserva online | 19 €/mes | Página pública para solicitar citas disponibles. |
 | Sala de espera virtual | 19 €/mes | Check-in y posición en la cola; la estimación de espera es orientativa. |
-| Portal del paciente | 39 €/mes | Acceso por enlace a citas, recetas, documentos y facturas disponibles. |
+| Portal del paciente | 39 €/mes | Acceso por enlace a citas, documentos y facturas disponibles. |
 | Recordatorios WhatsApp | 29 €/mes; 300 mensajes incluidos, 0,06 €/mensaje adicional | Cuenta vinculada mediante QR y cola de envío en el servidor. Usa automatización de WhatsApp Web; no es la API oficial de Meta. |
 | Resultados de laboratorio | 49 €/mes | Carga manual y recepción por API con clave de clínica; no hay conectores preconfigurados con laboratorios. |
 | Adjuntos de imagen clínica | 59 €/mes | Subida y vista básica de PNG/JPG/WebP de hasta 4 MB; no es PACS ni visor DICOM. |

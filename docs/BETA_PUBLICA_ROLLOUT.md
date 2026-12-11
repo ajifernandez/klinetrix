@@ -30,7 +30,7 @@ Este documento resume el estado operativo conocido del rollout. No sustituye una
 
 - Presentar Telemed como una beta de feedback, no como un servicio clínico listo para producción.
 - Usar pacientes y episodios ficticios; no copiar datos de pacientes reales a la demo.
-- Probar agenda, alta de paciente ficticio, consulta, receta, navegación móvil y soporte. No probar pagos mientras Stripe esté desactivado.
+- Probar agenda, alta de paciente ficticio, consulta, navegación móvil y soporte. No probar pagos mientras Stripe esté desactivado.
 - No incluir videoconsulta en la demostración funcional hasta validar audio y vídeo desde redes externas.
 - Consultar `/status` y `/api/v1/version/` para revisar el estado y el build que atiende la aplicación; una respuesta HTTP correcta de Jitsi no acredita que el canal de medios funcione.
 

@@ -238,7 +238,7 @@ El audit log registra todos los accesos a datos sensibles.
 
 Acceder desde `/admin/audit-logs` con filtros por:
 - Acción (view, create, update, delete, export, etc.)
-- Recurso (patient, consultation, prescription, etc.)
+- Recurso (patient, consultation, clinical data, etc.)
 - Fecha
 
 ### Verificar en Base de Datos

@@ -1,13 +1,13 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { Alert, Badge, Button, Card, EmptyState, Spinner, StatusBadge } from '@/components/ui/components'
+import { Alert, Button, Card, EmptyState, Spinner, StatusBadge } from '@/components/ui/components'
 import { IconStethoscope } from '@/components/ui/icons'
 import { fmtDate, fmtDateTime, money } from '@/lib/api'
 import { PORTAL_KEY, portalApi } from '@/lib/portal'
 import { confirmDialog } from '@/components/ui/confirm'
 
-type Tab = 'citas' | 'recetas' | 'documentos' | 'facturas'
+type Tab = 'citas' | 'documentos' | 'facturas'
 
 export default function PortalHome() {
   const [tab, setTab] = useState<Tab>('citas')
@@ -15,7 +15,7 @@ export default function PortalHome() {
   const [data, setData] = useState<Record<string, any[]>>({})
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
-  const path: Record<Tab, string> = { citas: '/appointments', recetas: '/prescriptions', documentos: '/documents', facturas: '/invoices' }
+  const path: Record<Tab, string> = { citas: '/appointments', documentos: '/documents', facturas: '/invoices' }
 
   useEffect(() => {
     if (!localStorage.getItem(PORTAL_KEY)) { window.location.replace('/portal'); return }
@@ -46,7 +46,7 @@ export default function PortalHome() {
       <main className="max-w-3xl mx-auto px-5 py-6">
         {err && <Alert variant="error" className="mb-4">{err}</Alert>}
         <div className="flex gap-1 border-b border-surface-200 mb-5 overflow-x-auto">
-          {(['citas', 'recetas', 'documentos', 'facturas'] as Tab[]).map((t) => (
+          {(['citas', 'documentos', 'facturas'] as Tab[]).map((t) => (
             <button key={t} onClick={() => setTab(t)} className={`px-4 py-2 text-sm capitalize border-b-2 -mb-px ${tab === t ? 'border-brand-600 text-brand-700 font-medium' : 'border-transparent text-surface-500'}`}>{t}</button>
           ))}
         </div>
@@ -58,10 +58,6 @@ export default function PortalHome() {
                 <div className="flex items-center gap-2"><StatusBadge status={a.status} />{a.can_cancel && <Button size="sm" variant="ghost" disabled={busy} onClick={() => cancel(a.id)}>Anular</Button>}
                   {a.room_url && ['confirmed', 'waiting', 'in_progress'].includes(a.status) && <a href={a.room_url} target="_blank" rel="noreferrer"><Button size="sm">Entrar a la sala</Button></a>}</div>
               </div></Card>
-            ))}
-            {tab === 'recetas' && rows.map((r) => (
-              <Card key={r.id}><div className="text-sm font-medium text-surface-900">{fmtDate(r.date)} · {r.doctor}</div>
-                <ul className="mt-2 text-sm text-surface-600 list-disc pl-5">{r.items.map((i: any, k: number) => <li key={k}>{i.name} {i.dosage} — {i.frequency}{i.duration && ` (${i.duration})`}</li>)}</ul></Card>
             ))}
             {tab === 'documentos' && rows.map((d) => (
               <Card key={d.id}><div className="flex items-center justify-between"><div><div className="font-medium text-surface-900">{d.title}</div><div className="text-xs text-surface-500">{d.number} · {fmtDate(d.created_at)}</div></div><Button size="sm" variant="secondary" onClick={() => openPdf(d.id)}>Descargar PDF</Button></div></Card>

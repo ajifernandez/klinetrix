@@ -1,8 +1,4 @@
-"""Prescription model for electronic recipes.
-
-Allows doctors to generate prescriptions during consultations with
-medication details, dosage, and duration.
-"""
+"""Legacy prescription records retained for historical export and anonymization."""
 from datetime import datetime
 
 from sqlalchemy import Column, DateTime, Date, ForeignKey, Integer, String, Text, Float

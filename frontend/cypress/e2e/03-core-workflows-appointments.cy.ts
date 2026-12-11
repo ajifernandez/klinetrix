@@ -72,28 +72,6 @@ describe('03 · Flujo clínico y citas', () => {
             cy.apiCall('PATCH', `/agenda/appointments/${appointmentId}`, { status: 'completed' })
               .its('status').should('eq', 200)
 
-            cy.loginAsE2ERole('specialist')
-            cy.apiCall('POST', '/prescriptions/', {
-              patient_id: patient.id,
-              consultation_id: appointmentId,
-              diagnosis: 'Consulta de demostración E2E',
-              items: [{
-                medication_name: 'Medicación de prueba E2E',
-                dosage: '1 unidad',
-                frequency: 'Una vez al día',
-                duration: '3 días',
-                route: 'oral',
-                instructions: 'No administrar; solo dato de prueba.',
-              }],
-            }).then((prescription) => {
-              expect(prescription.status).to.equal(200)
-              cy.apiCall('GET', `/prescriptions/${prescription.body.id}/pdf`).then((pdf) => {
-                expect(pdf.status).to.equal(200)
-                expect(pdf.headers['content-type']).to.contain('application/pdf')
-              })
-            })
-            cy.loginAsE2EOwner()
-
             cy.apiCall('POST', '/agenda/appointments', { ...appointment, start: secondStart.toISOString(), reason: `${prefix} cancelación` })
               .then((second) => {
                 expect(second.status).to.equal(201)
