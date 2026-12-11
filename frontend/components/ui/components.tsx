@@ -471,7 +471,7 @@ const STATUS: Record<string, [BadgeVariant, string]> = {
 const CONSULTATION_TYPE_LABELS: Record<string, string> = {
   in_person: 'Presencial',
   phone: 'Teléfono',
-  video: 'Videoconsulta',
+  video: 'Videoconsulta interna',
 }
 
 export function consultationTypeLabel(type: string | undefined) {

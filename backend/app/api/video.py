@@ -1,17 +1,15 @@
 import logging
 from datetime import datetime
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
-from pydantic import BaseModel, Field
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.api.auth import get_current_user
-from app.core.permissions import clinic_has_addon, ensure_same_clinic
+from app.core.permissions import can_access_internal_video, clinic_has_addon, ensure_same_clinic
 from app.db.session import get_db
 from app.models.consultation import Consultation
 from app.models.user import User
-from app.services.patient_access import verify_waiting_room_token
 from app.services.video_rooms import (
     consultation_video_provider,
     consultation_video_url,
@@ -24,13 +22,21 @@ router = APIRouter()
 _logger = logging.getLogger(__name__)
 
 
-class PatientJoinRequest(BaseModel):
-    capability_token: str = Field(max_length=256)
+def _require_internal_video_access(current_user: User = Depends(get_current_user)) -> None:
+    if not can_access_internal_video(current_user):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
 
 
-def _require_video_addon(consultation: Consultation, db: Session) -> None:
-    if not consultation.clinic_id or not clinic_has_addon(db, consultation.clinic_id, "video_consultation"):
+def _require_video_addon(consultation: Consultation, db: Session, current_user: User) -> None:
+    if not can_access_internal_video(current_user) and (
+        not consultation.clinic_id or not clinic_has_addon(db, consultation.clinic_id, "video_consultation")
+    ):
         raise HTTPException(status_code=status.HTTP_402_PAYMENT_REQUIRED, detail="La videoconsulta no está disponible")
+
+
+def _require_video_consultation(consultation: Consultation) -> None:
+    if consultation.consultation_type != "video":
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
 
 
 def _prepare_livekit_room(consultation: Consultation, db: Session) -> None:
@@ -82,50 +88,55 @@ def _start_livekit_consultation(consultation: Consultation, db: Session) -> None
         db.refresh(consultation)
 
 
-@router.post("/consultations/{consultation_id}/start-video")
+@router.post("/consultations/{consultation_id}/start-video", include_in_schema=False, dependencies=[Depends(_require_internal_video_access)])
 def start_video_consultation(
     consultation_id: int,
     response: Response,
+    participant: str = "doctor",
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     """Start a consultation using the configured video provider."""
 
+    if participant not in {"doctor", "patient"}:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not found")
+
     consultation = ensure_same_clinic(db.query(Consultation).filter(Consultation.id == consultation_id).first(), current_user)
+    _require_video_consultation(consultation)
 
     # Check permissions
-    if consultation.doctor_id != current_user.id:
+    if not can_access_internal_video(current_user) and consultation.doctor_id != current_user.id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Not authorized to start this consultation",
         )
 
-    # Check if consultation is confirmed
-    if consultation.status != "confirmed":
+    if consultation.status not in {"confirmed", "waiting", "in_progress"}:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Consultation must be confirmed before starting",
+            detail="La consulta no se puede iniciar",
         )
 
-    _require_video_addon(consultation, db)
+    _require_video_addon(consultation, db, current_user)
     provider = get_settings().VIDEO_PROVIDER
     response.headers["Cache-Control"] = "no-store, private"
     if provider == "disabled":
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="La videoconsulta está deshabilitada")
     if provider == "livekit":
         _start_livekit_consultation(consultation, db)
-        return {**_issue_livekit_credentials(consultation, "doctor"), "room_url": consultation_video_url(consultation)}
+        return {**_issue_livekit_credentials(consultation, participant), "room_url": consultation_video_url(consultation)}
 
     if not consultation.jitsi_room_name:
         set_consultation_video_room(consultation)
     consultation.status = "in_progress"
     consultation.started_at = consultation.started_at or datetime.utcnow()
+    consultation.updated_at = datetime.utcnow()
     db.commit()
-    return {"room_name": consultation.jitsi_room_name, "room_url": consultation.jitsi_room_url,
+    return {"provider": "jitsi", "room_name": consultation.jitsi_room_name, "room_url": consultation.jitsi_room_url,
             "jitsi_domain": consultation.jitsi_room_url.split("/")[2] if consultation.jitsi_room_url else None}
 
 
-@router.post("/consultations/{consultation_id}/end-video")
+@router.post("/consultations/{consultation_id}/end-video", include_in_schema=False, dependencies=[Depends(_require_internal_video_access)])
 def end_video_consultation(
     consultation_id: int,
     current_user: User = Depends(get_current_user),
@@ -134,9 +145,10 @@ def end_video_consultation(
     """End video consultation"""
 
     consultation = ensure_same_clinic(db.query(Consultation).filter(Consultation.id == consultation_id).first(), current_user)
+    _require_video_consultation(consultation)
 
     # Check permissions
-    if consultation.doctor_id != current_user.id:
+    if not can_access_internal_video(current_user) and consultation.doctor_id != current_user.id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Not authorized to end this consultation",
@@ -158,14 +170,10 @@ def end_video_consultation(
     consultation.jitsi_room_name = None
     consultation.jitsi_room_url = None
     db.commit()
-    from app.services.usage_tracker import meter_video_call
-
-    minutes = meter_video_call(db, consultation)
-
-    return {"message": "Consultation ended successfully", "billed_minutes": minutes}
+    return {"message": "Consultation ended successfully", "billed_minutes": 0}
 
 
-@router.get("/consultations/{consultation_id}/video-info")
+@router.get("/consultations/{consultation_id}/video-info", include_in_schema=False, dependencies=[Depends(_require_internal_video_access)])
 def get_video_info(
     consultation_id: int,
     response: Response,
@@ -175,16 +183,17 @@ def get_video_info(
     """Get video consultation information"""
 
     consultation = ensure_same_clinic(db.query(Consultation).filter(Consultation.id == consultation_id).first(), current_user)
+    _require_video_consultation(consultation)
 
     # Check permissions (doctor or patient)
-    if consultation.doctor_id != current_user.id and not hasattr(
+    if not can_access_internal_video(current_user) and consultation.doctor_id != current_user.id and not hasattr(
         current_user, "patient_id"
     ):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Not authorized to view this consultation",
         )
-    _require_video_addon(consultation, db)
+    _require_video_addon(consultation, db, current_user)
 
     if not has_video_room(consultation):
         raise HTTPException(
@@ -197,7 +206,7 @@ def get_video_info(
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="El proveedor de vídeo no está disponible")
     response.headers["Cache-Control"] = "no-store, private"
     if provider == "livekit":
-        _require_video_addon(consultation, db)
+        _require_video_addon(consultation, db, current_user)
         if consultation.status != "in_progress":
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="La consulta todavía no ha comenzado")
         return {"provider": "livekit", "room_url": consultation_video_url(consultation), "status": consultation.status,
@@ -215,7 +224,7 @@ def get_video_info(
     }
 
 
-@router.post("/consultations/{consultation_id}/join-token")
+@router.post("/consultations/{consultation_id}/join-token", include_in_schema=False, dependencies=[Depends(_require_internal_video_access)])
 def doctor_livekit_join_token(
     consultation_id: int,
     response: Response,
@@ -223,44 +232,12 @@ def doctor_livekit_join_token(
     db: Session = Depends(get_db),
 ):
     consultation = ensure_same_clinic(db.query(Consultation).filter(Consultation.id == consultation_id).first(), current_user)
-    if consultation.doctor_id != current_user.id:
+    _require_video_consultation(consultation)
+    if not can_access_internal_video(current_user) and consultation.doctor_id != current_user.id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="No autorizado")
-    _require_video_addon(consultation, db)
+    _require_video_addon(consultation, db, current_user)
     if get_settings().VIDEO_PROVIDER != "livekit":
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="LiveKit no está habilitado")
     _start_livekit_consultation(consultation, db)
     response.headers["Cache-Control"] = "no-store, private"
     return _issue_livekit_credentials(consultation, "doctor")
-
-
-@router.post("/public/consultations/{consultation_id}/join-token")
-def patient_livekit_join_token(
-    consultation_id: int,
-    payload: PatientJoinRequest,
-    request: Request,
-    response: Response,
-    db: Session = Depends(get_db),
-):
-    from app.services.redis_store import store
-
-    ip = request.client.host if request.client else "unknown"
-    import hashlib
-
-    rate_key = hashlib.sha256(f"{consultation_id}:{ip}".encode()).hexdigest()[:24]
-    if store.increment_with_expiry(f"livekit_join:{rate_key}", ttl=60) > 30:
-        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="Demasiadas solicitudes")
-    consultation = db.query(Consultation).filter(Consultation.id == consultation_id).first()
-    if (
-        not consultation
-        or not verify_waiting_room_token(consultation_id, payload.capability_token)
-        or consultation.status != "in_progress"
-        or consultation.consultation_type != "video"
-        or consultation_video_provider(consultation) != "livekit"
-        or get_settings().VIDEO_PROVIDER != "livekit"
-        or not has_video_room(consultation)
-    ):
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No encontrado")
-    _require_video_addon(consultation, db)
-    _prepare_livekit_room(consultation, db)
-    response.headers["Cache-Control"] = "no-store, private"
-    return _issue_livekit_credentials(consultation, "patient")

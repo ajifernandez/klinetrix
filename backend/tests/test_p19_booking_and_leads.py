@@ -52,6 +52,7 @@ def test_booking_is_pending_until_email_confirmed(client, world, monkeypatch):
     assert r.status_code == 200, r.text
     j = r.json()
     assert j["verification_required"] is True and j["waiting_room_url"] is None
+    assert j["consultation"]["consultation_type"] == "in_person"
     assert j["consultation"]["status"] == "pending" and "jitsi_room_url" not in j["consultation"]
     cid = j["consultation"]["id"]
     assert len(mail.verify) == 1 and f"id={cid}&t={booking_token(cid)}" in mail.verify[0][1]
@@ -64,8 +65,8 @@ def test_booking_is_pending_until_email_confirmed(client, world, monkeypatch):
     assert client.post("/api/v1/consultations/public/confirm", json={"id": cid, "t": "bad"}).status_code == 404
     assert client.post("/api/v1/consultations/public/confirm", json={"id": 99999, "t": "bad"}).status_code == 404
     ok = client.post("/api/v1/consultations/public/confirm", json={"id": cid, "t": booking_token(cid)})
-    assert ok.status_code == 200 and ok.json()["status"] == "confirmed" and "/waiting-room?id=" in ok.json()["waiting_room_url"]
-    assert len(mail.confirm) == 1 and mail.doctor == [1]
+    assert ok.status_code == 200 and ok.json() == {"status": "confirmed", "waiting_room_url": None}
+    assert len(mail.confirm) == 1 and mail.confirm[0][1] is None and mail.doctor == [1]
     again = client.post("/api/v1/consultations/public/confirm", json={"id": cid, "t": booking_token(cid)})
     assert again.status_code == 200 and len(mail.confirm) == 1  # idempotent: no second email
 

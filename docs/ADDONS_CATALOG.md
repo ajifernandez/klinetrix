@@ -15,11 +15,10 @@
 | Calendario iCal privado | 9 €/mes por clínica | Feed privado, revocable y unidireccional de la agenda del profesional; no sincroniza cambios desde Google Calendar. |
 | Exportación FHIR R4 | 49 €/mes | Exportación unidireccional de un Bundle; la compatibilidad con un receptor concreto no está validada. |
 
-El pack **Autoservicio del paciente** combina reserva online y portal por **58 €/mes** (suma de las dos tarifas, sin descuento). WhatsApp no se incluye en ese pack. No se ofrece un pack de videoconsulta.
+El pack **Autoservicio del paciente** combina reserva online y portal por **58 €/mes** (suma de las dos tarifas, sin descuento). WhatsApp no se incluye en ese pack.
 
-## No disponibles para venta o prueba
+## No disponibles para venta o trial
 
-- **Videoconsulta (`video_consultation`):** el código Jitsi existe, pero no se ofrece ni se incluye en trials hasta completar pruebas externas de audio, vídeo, acceso y reconexión. Sus importes de catálogo no son una oferta activa.
 - **Firma electrónica (`e_signature`):** en desarrollo; no prometer firma cualificada ni validez legal.
 
 ## Retirados/no ofrecidos

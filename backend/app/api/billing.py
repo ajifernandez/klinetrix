@@ -640,7 +640,7 @@ def get_my_plan(
 
 def _get_addon_usage(clinic_id: int, month: str, db: Session) -> list[AddonUsageItem]:
     """Return usage info for all activated add-ons of a clinic for a given month."""
-    from app.models.addon import Addon, AddonUsage, ClinicAddon
+    from app.models.addon import Addon, AddonUsage, ClinicAddon, RETIRED_ADDON_CODES
     from app.services.billing import addon_units_used
 
     rows = (
@@ -650,6 +650,7 @@ def _get_addon_usage(clinic_id: int, month: str, db: Session) -> list[AddonUsage
             ClinicAddon.clinic_id == clinic_id,
             ClinicAddon.enabled.is_(True),
             Addon.is_active.is_(True),
+            Addon.code.notin_(RETIRED_ADDON_CODES),
         )
         .all()
     )

@@ -99,8 +99,6 @@ def test_plan_history_and_bill_preview(client, world, superadmin_auth_headers):
     world["a"].tax_id = "B12345678"
     world["a"].address = "Calle Test 1"
     world["db"].commit()
-    client.put(f"/api/v1/platform/clinics/{cid}/addons/video_consultation", headers=s, json={"enabled": True}) \
-        if False else None
     enable(world["db"], world["b"], "tmp")  # catalog row exists for 'tmp'
     client.put(f"/api/v1/platform/clinics/{cid}/addons/tmp", headers=s, json={"enabled": True, "custom_price": 5})
     client.post(f"/api/v1/billing/clinics/{cid}/assign-plan?plan_id={world['plan'].id}", headers=s)

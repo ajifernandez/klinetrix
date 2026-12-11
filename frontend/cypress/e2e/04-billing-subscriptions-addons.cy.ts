@@ -16,9 +16,7 @@ describe('04 · Suscripciones, planes, add-ons y facturación', () => {
       expect(body.estimate.addons_charges).to.equal(0)
       const released = body.addons.filter((addon: any) => addon.trial_included)
       expect(released.length).to.be.greaterThan(0)
-      const video = body.addons.find((addon: any) => addon.code === 'video_consultation')
-      expect(video.released).to.equal(false)
-      expect(video.trial_included).to.equal(false)
+      expect(body.addons.some((addon: any) => addon.code === 'video_consultation')).to.equal(false)
     })
     cy.apiCall('GET', '/clinic/plans').then(({ status, body }) => {
       expect(status).to.equal(200)

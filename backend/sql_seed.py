@@ -1,11 +1,7 @@
-"""
-Script SQL para crear consultas de ejemplo con enlaces Jitsi
-"""
+"""Script SQL para crear citas presenciales de ejemplo."""
 import os
 import sys
 from datetime import datetime, timedelta
-import secrets
-import string
 
 # Add the project root to the Python path
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -17,16 +13,8 @@ import os
 # Get database URL from environment
 DATABASE_URL = os.getenv('DATABASE_URL', 'postgresql://telemed_user:b4e8991c53e21f145e64890c9605733b@localhost:5432/telemed_db')
 
-def generate_room_name():
-    """Generate a random room name for Jitsi"""
-    return ''.join(secrets.choice(string.ascii_lowercase) for _ in range(12))
-
-def generate_jitsi_url(room_name: str) -> str:
-    """Generate Jitsi meeting URL"""
-    return f"https://meet.jit.si/{room_name}"
-
 def create_sample_consultations():
-    """Create sample consultations with Jitsi links using raw SQL"""
+    """Create sample in-person appointments using raw SQL."""
     db = SessionLocal()
     
     try:
@@ -105,10 +93,6 @@ def create_sample_consultations():
             specialty = specialties[i % len(specialties)]
             reason = reasons[i % len(reasons)]
             
-            # Generate Jitsi room details
-            room_name = generate_room_name()
-            room_url = generate_jitsi_url(room_name)
-            
             # Determine status based on time
             if scheduled_time < today:
                 status = "completed"
@@ -122,12 +106,12 @@ def create_sample_consultations():
                 INSERT INTO consultations (
                     patient_id, doctor_id, consultation_type, specialty, 
                     reason_for_visit, scheduled_at, duration_minutes, status,
-                    jitsi_room_name, jitsi_room_url, notes, 
+                    notes,
                     created_at, updated_at
                 ) VALUES (
-                    :patient_id, :doctor_id, 'video', :specialty,
+                    :patient_id, :doctor_id, 'in_person', :specialty,
                     :reason, :scheduled_at, 30, :status,
-                    :room_name, :room_url, :notes,
+                    :notes,
                     NOW(), NOW()
                 )
             """), {
@@ -137,16 +121,13 @@ def create_sample_consultations():
                 'reason': reason,
                 'scheduled_at': scheduled_time,
                 'status': status,
-                'room_name': room_name,
-                'room_url': room_url,
                 'notes': f"Consulta de {specialty} - {reason.lower()}"
             })
             
             consultations_created += 1
             
-            print(f"✅ Created consultation: {patient_name} - {specialty}")
+            print(f"✅ Created appointment: {patient_name} - {specialty}")
             print(f"   📅 {scheduled_time.strftime('%Y-%m-%d %H:%M')}")
-            print(f"   🎥 Jitsi: {room_url}")
             print(f"   📊 Status: {status}")
             print()
         
@@ -158,8 +139,8 @@ def create_sample_consultations():
         print("=" * 50)
         
         consultations_result = db.execute(text("""
-            SELECT c.id, c.scheduled_at, c.specialty, c.reason_for_visit, 
-                   c.jitsi_room_url, c.status, p.full_name
+            SELECT c.id, c.scheduled_at, c.specialty, c.reason_for_visit,
+                   c.status, p.full_name
             FROM consultations c
             JOIN patients p ON c.patient_id = p.id
             ORDER BY c.scheduled_at DESC
@@ -167,26 +148,13 @@ def create_sample_consultations():
         
         consultations = consultations_result.fetchall()
         for consultation in consultations:
-            print(f"👤 {consultation[6]}")
+            print(f"👤 {consultation[5]}")
             print(f"📅 {consultation[1].strftime('%Y-%m-%d %H:%M')}")
             print(f"🏥 {consultation[2]}")
             print(f"💬 {consultation[3]}")
-            print(f"🎥 {consultation[4]}")
-            print(f"📊 Status: {consultation[5]}")
+            print(f"📊 Status: {consultation[4]}")
             print("-" * 50)
         
-        print("\n🔗 Jitsi Links for Testing:")
-        print("=" * 50)
-        for consultation in consultations:
-            print(f"{consultation[4]}")
-        
-        print("\n🎯 Testing Instructions:")
-        print("=" * 50)
-        print("1. Go to: http://localhost:3000/app/doctor")
-        print("2. Login as doctor")
-        print("3. Click on any consultation in the agenda")
-        print("4. The Jitsi link will take you to the video call")
-        print("5. Test with different browsers/devices")
         
     except Exception as e:
         print(f"❌ Error creating consultations: {e}")

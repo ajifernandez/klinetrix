@@ -81,7 +81,7 @@ def import_consultations(db: Session, clinic: Clinic, csv_content: bytes) -> dic
     - email_paciente: matches patient by email
     - doctor: matches doctor by email or name
     - fecha: ISO format (YYYY-MM-DD or YYYY-MM-DD HH:MM)
-    - tipo: presencial, video, telefonica
+    - tipo: presencial, telefonica
     - motivo: free text
     - observaciones: free text
     """
@@ -103,6 +103,11 @@ def import_consultations(db: Session, clinic: Clinic, csv_content: bytes) -> dic
 
             if not patient_email:
                 errors.append(f"Fila {i}: email_paciente vacío, omitida")
+                skipped += 1
+                continue
+
+            if tipo == "video":
+                errors.append(f"Fila {i}: las videoconsultas no están disponibles para clínicas, omitida")
                 skipped += 1
                 continue
 
@@ -143,8 +148,7 @@ def import_consultations(db: Session, clinic: Clinic, csv_content: bytes) -> dic
                 skipped += 1
                 continue
 
-            # Map tipo
-            consultation_type = "video" if tipo == "video" else "presencial"
+            consultation_type = "phone" if tipo in {"telefonica", "telefónica", "phone"} else "in_person"
 
             consultation = Consultation(
                 patient_id=patient.id,
@@ -186,5 +190,5 @@ def get_consultation_csv_template() -> str:
     return (
         "email_paciente,doctor,fecha,tipo,motivo,observaciones\n"
         "juan@ejemplo.com,dr.garcia@clinica.com,2025-01-15 10:00,presencial,Revisión HTA,Tensión controlada\n"
-        "maria@ejemplo.com,dr.garcia@clinica.com,2025-01-16 11:30,video,Seguimiento post-operatorio,Recuperación buena\n"
+        "maria@ejemplo.com,dr.garcia@clinica.com,2025-01-16 11:30,presencial,Seguimiento post-operatorio,Recuperación buena\n"
     )

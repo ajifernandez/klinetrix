@@ -1,6 +1,4 @@
-"""
-Script para crear consultas de ejemplo con enlaces Jitsi
-"""
+"""Script para crear citas presenciales de ejemplo."""
 import os
 import sys
 from datetime import datetime, timedelta
@@ -11,19 +9,10 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from app.db.session import SessionLocal
 from app.models.user import User, Patient
 from app.models.consultation import Consultation, ConsultationStatus
-import secrets
-import string
 
-def generate_room_name():
-    """Generate a random room name for Jitsi"""
-    return ''.join(secrets.choice(string.ascii_lowercase) for _ in range(12))
-
-def generate_jitsi_url(room_name: str) -> str:
-    """Generate Jitsi meeting URL"""
-    return f"https://meet.jit.si/{room_name}"
 
 def create_sample_consultations():
-    """Create sample consultations with Jitsi links"""
+    """Create sample in-person appointments."""
     db = SessionLocal()
     
     try:
@@ -89,10 +78,6 @@ def create_sample_consultations():
             specialty = specialties[i % len(specialties)]
             reason = reasons[i % len(reasons)]
             
-            # Generate Jitsi room details
-            room_name = generate_room_name()
-            room_url = generate_jitsi_url(room_name)
-            
             # Determine status based on time
             if scheduled_time < today:
                 status = ConsultationStatus.COMPLETED
@@ -104,23 +89,19 @@ def create_sample_consultations():
             consultation = Consultation(
                 patient_id=patient.id,
                 doctor_id=doctor.id,
-                consultation_type="video",
+                consultation_type="in_person",
                 specialty=specialty,
                 reason_for_visit=reason,
                 scheduled_at=scheduled_time,
                 duration_minutes=30,
                 status=status,
-                jitsi_room_name=room_name,
-                jitsi_room_url=room_url,
                 notes=f"Consulta de {specialty} - {reason.lower()}"
             )
             
             db.add(consultation)
             consultations_created += 1
             
-            print(f"✅ Created consultation: {patient.full_name} - {specialty} - {scheduled_time.strftime('%Y-%m-%d %H:%M')}")
-            print(f"   Jitsi room: {room_name}")
-            print(f"   Jitsi URL: {room_url}")
+            print(f"✅ Created appointment: {patient.full_name} - {specialty} - {scheduled_time.strftime('%Y-%m-%d %H:%M')}")
             print(f"   Status: {status}")
             print()
         
@@ -136,7 +117,6 @@ def create_sample_consultations():
             print(f"📅 {consultation.scheduled_at.strftime('%Y-%m-%d %H:%M')}")
             print(f"🏥 {consultation.specialty}")
             print(f"💬 {consultation.reason_for_visit}")
-            print(f"🎥 {consultation.jitsi_room_url}")
             print(f"📊 Status: {consultation.status}")
             print("-" * 50)
         

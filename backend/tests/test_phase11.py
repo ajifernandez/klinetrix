@@ -17,11 +17,16 @@ def test_commercial_seed_creates_coherent_clinical_demo_and_is_idempotent(world,
 
     assert result["skipped"] is False
     assert result["patients"] == 5
-    assert result["consultations"] == 18
+    assert result["consultations"] == 17
+    assert result["consents"] == 5
     patients = db.query(Patient).filter(Patient.clinic_id == clinic.id).all()
     demo_patients = [patient for patient in patients if f".clinic{clinic.id}@" in patient.email]
     assert len(demo_patients) == 5
-    assert db.query(Consultation).filter(Consultation.clinic_id == clinic.id).count() == 18
+    assert db.query(Consultation).filter(Consultation.clinic_id == clinic.id).count() == 17
+    assert db.query(Consultation).filter(
+        Consultation.clinic_id == clinic.id,
+        Consultation.consultation_type == "video",
+    ).count() == 0
     assert db.query(Prescription).filter(Prescription.clinic_id == clinic.id).count() == 0
     assert db.query(PatientInvoice).filter(PatientInvoice.clinic_id == clinic.id).count() == 5
 
@@ -31,7 +36,7 @@ def test_commercial_seed_creates_coherent_clinical_demo_and_is_idempotent(world,
     assert db.query(Consultation).filter(
         Consultation.clinic_id == clinic.id,
         Consultation.status == ConsultationStatus.IN_PROGRESS,
-    ).count() == 1
+    ).count() == 0
 
     consultation_count = db.query(Consultation).filter(Consultation.clinic_id == clinic.id).count()
     assert seed_commercial_demo(db, clinic) == {"skipped": True}

@@ -125,7 +125,7 @@ def test_waiting_room_and_online_booking_are_independent_addons(client, world):
     assert client.get(wr, headers=H(world["doc_b"])).status_code == 402   # other clinic still locked
 
 
-def test_whatsapp_and_video_are_metered(client, world, db_session, monkeypatch):
+def test_whatsapp_is_metered_but_internal_video_is_not(client, world, db_session, monkeypatch):
     from app.models.extras import WhatsappMessageJob
     from app.services import reminder
     from app.services.billing import addon_units_used
@@ -163,17 +163,18 @@ def test_whatsapp_and_video_are_metered(client, world, db_session, monkeypatch):
     assert process_queue_once(db, send_fn=fake_send) == 1
     assert sent and sent[0][0] == world["a"].id
     assert addon_units_used(world["a"].id, "whatsapp_reminders", month, db) == 1
-    # a 25 min video call is billed in whole minutes
+    # Internal video calls do not consume billable minutes.
     v = Consultation(patient_id=world["pat_a"].id, doctor_id=world["doc_a"].id, clinic_id=world["a"].id, specialty="G",
                      scheduled_at=datetime.utcnow(), status="in_progress", consultation_type="video",
                      started_at=datetime.utcnow() - timedelta(minutes=24, seconds=30))
     db.add(v)
     db.commit()
-    r = client.patch(f"/api/v1/agenda/appointments/{v.id}", json={"status": "completed"}, headers=H(world["owner_a"]))
-    assert r.status_code == 200
-    assert addon_units_used(world["a"].id, "video_consultation", month, db) == 25
+    from app.services.usage_tracker import meter_video_call
+
+    assert meter_video_call(db, v) == 0
+    assert addon_units_used(world["a"].id, "video_consultation", month, db) == 0
     bill = calculate_monthly_bill(world["a"].id, month, db)
-    assert bill["addons_charges"] == 29 + 35 + (25 - 10) * 0.1   # flat prices + 15 extra minutes
+    assert bill["addons_charges"] == 29
 
 
 def test_consultations_are_unlimited_everywhere(client, world, db_session):

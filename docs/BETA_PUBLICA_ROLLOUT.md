@@ -17,7 +17,7 @@ Este documento resume el estado operativo conocido del rollout. No sustituye una
 | Remitentes y facturación | Separados | Comunicaciones generales e invitaciones usan `info@telemed.familia-jimenez.es`; facturas y avisos SaaS usan `facturacion@telemed.familia-jimenez.es`. La clínica recibe facturación en su email corporativo configurado o, si falta, en el del owner activo. |
 | Redis | Operativo según la última verificación | `/status` debe mostrar el servicio como operativo. |
 | Pagos | Desactivados intencionadamente | Stripe no procesa pagos reales durante esta beta. No probar cobros. |
-| Videoconsulta | Fuera de la beta | La última prueba externa registrada no estableció medios ICE ni audio/vídeo. Aunque la web de reuniones responda, no ofrecer ni anunciar Jitsi como funcional hasta completar una llamada externa satisfactoria. La configuración de Jitsi ha tenido cambios posteriores; su estado de medios debe volver a probarse antes de reconsiderarlo. |
+| Videoconsulta | Solo pruebas internas | No está disponible para clínicas ni pacientes, ni como add-on, beta o trial. El equipo de soporte puede probarla desde el backoffice con cuentas y datos sintéticos; una futura oferta requeriría una decisión de producto separada. |
 
 ## Pendiente antes de anunciar el registro
 
@@ -31,8 +31,8 @@ Este documento resume el estado operativo conocido del rollout. No sustituye una
 - Presentar Telemed como una beta de feedback, no como un servicio clínico listo para producción.
 - Usar pacientes y episodios ficticios; no copiar datos de pacientes reales a la demo.
 - Probar agenda, alta de paciente ficticio, consulta, navegación móvil y soporte. No probar pagos mientras Stripe esté desactivado.
-- No incluir videoconsulta en la demostración funcional hasta validar audio y vídeo desde redes externas.
-- Consultar `/status` y `/api/v1/version/` para revisar el estado y el build que atiende la aplicación; una respuesta HTTP correcta de Jitsi no acredita que el canal de medios funcione.
+- No incluir videoconsultas en demostraciones para clínicas o pacientes; las pruebas internas están reservadas al equipo de soporte y usan datos sintéticos.
+- Consultar `/status` y `/api/v1/version/` para revisar el estado y el build que atiende la aplicación; el estado del servicio no habilita videoconsultas para clínicas.
 
 ## Límites conocidos
 

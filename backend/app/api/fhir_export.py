@@ -88,7 +88,10 @@ def export_patient_fhir(
     ]
 
     # Encounters (consultations)
-    for c in db.query(Consultation).filter(Consultation.patient_id == patient_id).all():
+    for c in db.query(Consultation).filter(
+        Consultation.patient_id == patient_id,
+        Consultation.consultation_type != "video",
+    ).all():
         entries.append(
             {
                 "resource": {
@@ -101,7 +104,7 @@ def export_patient_fhir(
                     }.get(c.status, "planned"),
                     "class": {
                         "system": "http://terminology.hl7.org/CodeSystem/v3-ActCode",
-                        "code": "VR" if c.consultation_type == "video" else "AMB",
+                        "code": "AMB",
                     },
                     "subject": {"reference": f"Patient/{pid}"},
                     "period": {"start": iso(c.scheduled_at), "end": iso(c.ended_at)},

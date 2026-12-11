@@ -55,7 +55,7 @@ export function InsuranceCard({ patientId }: { patientId: number }) {
   )
 }
 
-const CONSENTS: [string, string][] = [['data_processing', 'Tratamiento de datos (RGPD)'], ['video_consultation', 'Videoconsulta'], ['marketing', 'Comunicaciones comerciales']]
+const CONSENTS: [string, string][] = [['data_processing', 'Tratamiento de datos (RGPD)'], ['marketing', 'Comunicaciones comerciales']]
 
 /** RGPD consents: record / revoke with timestamp + version. */
 export function ConsentCard({ patientId }: { patientId: number }) {

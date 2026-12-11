@@ -66,7 +66,7 @@ flowchart LR
 - `restart: unless-stopped` reinicia procesos/contenedores que terminan, pero no proporciona failover. Un healthcheck fallido marca el contenedor como `unhealthy`; por sí solo no crea otra instancia ni garantiza su reinicio.
 - Los backups automáticos descritos en Compose se guardan en `./backups` del mismo host. Esto ayuda ante ciertos errores lógicos, pero no cubre por sí solo la pérdida del host; hay que sacar una copia protegida a otro dominio de fallo y probar la restauración.
 - El backend es el único servicio conectado a la red Redis interna. No tratar Redis como almacenamiento duradero de negocio; los flujos críticos deben poder recuperarse ante su indisponibilidad.
-- Compose publica Jitsi Web en `8888` y JVB en UDP `10000`; coturn usa la red del host. La exposición efectiva depende del firewall y del router. La configuración actual de Jitsi permite invitados y no habilita autenticación, por lo que debe cerrarse o protegerse antes de ofrecerlo públicamente.
+- Compose publica Jitsi Web en `8888` y JVB en UDP `10000`; coturn usa la red del host. Estos servicios son solo para pruebas internas con datos sintéticos. Jitsi permite invitados y no habilita autenticación; nunca lo expongas directamente a clínicas o pacientes.
 - `livekit` solo se inicia con el perfil `livekit`; no forma parte del recorrido habitual si ese perfil no está activo.
 
 ## Flujo de despliegue documentado

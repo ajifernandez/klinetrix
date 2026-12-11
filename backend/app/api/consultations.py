@@ -7,10 +7,10 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 from sqlalchemy.orm import joinedload
 
-from app.services.video_rooms import consultation_video_url, new_room_name, set_consultation_video_room
-from app.services.patient_access import booking_verify_url, verify_booking_token, waiting_room_url
+from app.services.video_rooms import new_room_name, set_consultation_video_room
+from app.services.patient_access import booking_verify_url, verify_booking_token
 from app.api.auth import get_current_user
-from app.core.permissions import clinic_has_addon, clinic_scoped, ensure_same_clinic, has_perm, require_perm
+from app.core.permissions import can_access_internal_video, clinic_has_addon, clinic_scoped, ensure_same_clinic, has_perm, require_perm
 from app.db.session import get_db
 from app.models.clinic_ops import ClinicService
 from app.models.consultation import Consultation, ConsultationStatus
@@ -101,7 +101,6 @@ def list_public_doctors(clinic: str | None = None, db: Session = Depends(get_db)
 def public_clinic_info(clinic: str | None = None, db: Session = Depends(get_db)):
     """Branding for public pages (name, logo, color)."""
     c = _resolve_public_clinic(db, clinic)
-    from app.core.config import get_settings
 
     return {
         "id": c.id,
@@ -109,10 +108,6 @@ def public_clinic_info(clinic: str | None = None, db: Session = Depends(get_db))
         "slug": c.slug,
         "logo_url": c.logo_url,
         "primary_color": c.primary_color,
-        "video_consultation_available": (
-            get_settings().VIDEO_PROVIDER != "disabled"
-            and clinic_has_addon(db, c.id, "video_consultation")
-        ),
     }
 
 
@@ -209,17 +204,11 @@ def public_book_consultation(payload: PublicBookingCreate, request: Request, db:
         ))
         db.commit()
 
-    from app.core.config import get_settings
-
-    has_video = (
-        get_settings().VIDEO_PROVIDER != "disabled"
-        and clinic_has_addon(db, clinic_id, "video_consultation")
-    )
     consultation = Consultation(
         patient_id=patient.id,
         doctor_id=doctor.id,
         clinic_id=clinic_id,
-        consultation_type=ConsultationType.VIDEO.value if has_video else ConsultationType.IN_PERSON.value,
+        consultation_type=ConsultationType.IN_PERSON.value,
         specialty=payload.specialty,
         reason_for_visit=payload.reason_for_visit,
         scheduled_at=payload.scheduled_at,
@@ -281,24 +270,16 @@ def public_confirm_booking(payload: PublicBookingConfirm, request: Request, db: 
     c = db.query(Consultation).filter(Consultation.id == payload.id).first()
     if not c or not verify_booking_token(payload.id, payload.t):
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not found")  # same answer for unknown id and bad token
+    if c.consultation_type == ConsultationType.VIDEO.value:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
     if c.status == ConsultationStatus.CONFIRMED:
-        return {"status": c.status, "waiting_room_url": waiting_room_url(c.id) if consultation_video_url(c) else None}
+        return {"status": c.status, "waiting_room_url": None}
     _expire_unverified(db)
     db.refresh(c)
     if c.status != ConsultationStatus.PENDING or c.verification_expires_at is None:
         raise HTTPException(status.HTTP_410_GONE, detail="La reserva ha caducado. Pide una nueva cita.")
-    if c.consultation_type == ConsultationType.VIDEO.value:
-        from app.core.config import get_settings
-
-        if not clinic_has_addon(db, c.clinic_id, "video_consultation"):
-            raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not found")
-        if get_settings().VIDEO_PROVIDER == "disabled":
-            raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, detail="La videoconsulta no está disponible")
-
     c.status = ConsultationStatus.CONFIRMED
     c.verification_expires_at = None
-    if c.consultation_type == ConsultationType.VIDEO.value and clinic_has_addon(db, c.clinic_id, "video_consultation"):
-        _generate_video_room(c)
     c.updated_at = datetime.utcnow()
     db.commit()
     db.refresh(c)
@@ -317,7 +298,7 @@ def public_confirm_booking(payload: PublicBookingConfirm, request: Request, db: 
             svc.send_doctor_notification(doctor.email, doctor.full_name, c)
     except Exception:  # noqa: BLE001
         _logger.exception("Doctor booking email failed for consultation %s", c.id)
-    return {"status": c.status, "waiting_room_url": waiting_room_url(c.id) if consultation_video_url(c) else None}
+    return {"status": c.status, "waiting_room_url": None}
 
 
 @router.get("/public/availability")
@@ -356,13 +337,15 @@ def create_consultation_staff(
     role = getattr(current_user, "role", None)
     if not (has_perm(current_user, "consultations.manage") or has_perm(current_user, "consultations.own")):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized")
+    if payload.consultation_type not in {value.value for value in ConsultationType}:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid type")
     if payload.consultation_type == ConsultationType.VIDEO:
         from app.core.config import get_settings
 
+        if not can_access_internal_video(current_user):
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
         if get_settings().VIDEO_PROVIDER == "disabled":
             raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, detail="La videoconsulta no está disponible")
-        if not clinic_has_addon(db, current_user.clinic_id, "video_consultation"):
-            raise HTTPException(status_code=status.HTTP_402_PAYMENT_REQUIRED, detail="La videoconsulta es un add-on no contratado")
 
     patient = None
     if payload.patient_id is not None:
@@ -415,7 +398,7 @@ def create_consultation_staff(
         clinic_id=doctor.clinic_id,
         service_id=payload.service_id,
         price=price,
-        consultation_type=payload.consultation_type.value,
+        consultation_type=payload.consultation_type,
         specialty=payload.specialty,
         reason_for_visit=payload.reason_for_visit,
         scheduled_at=payload.scheduled_at,
@@ -427,7 +410,7 @@ def create_consultation_staff(
     db.refresh(consultation)
 
     # Track usage
-    if doctor.clinic_id:
+    if doctor.clinic_id and consultation.consultation_type != ConsultationType.VIDEO.value:
         track_consultation(doctor.clinic_id, db)
 
     if payload.consultation_type == ConsultationType.VIDEO:
@@ -438,7 +421,7 @@ def create_consultation_staff(
 
     return {
         "consultation": consultation,
-        "waiting_room_url": waiting_room_url(consultation.id) if consultation_video_url(consultation) else None,
+        "waiting_room_url": None,
     }
 
 
@@ -453,10 +436,11 @@ def list_my_consultations(
             detail="Not authorized",
         )
 
-    return (
+    query = (
         db.query(Consultation)
         .options(joinedload(Consultation.patient))
         .filter(Consultation.doctor_id == current_user.id)
-        .order_by(Consultation.scheduled_at.asc())
-        .all()
     )
+    if not can_access_internal_video(current_user):
+        query = query.filter(Consultation.consultation_type != ConsultationType.VIDEO.value)
+    return query.order_by(Consultation.scheduled_at.asc()).all()

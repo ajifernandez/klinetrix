@@ -93,9 +93,6 @@ export default function PrivacyPage() {
                 <strong>Postmark/SendGrid</strong> — Envío de emails transaccionales. Proveedores con sede en EE.UU.: puede haber transferencia internacional de datos.
               </div>
               <div className="p-3 rounded-lg border border-surface-200 dark:border-surface-700">
-                <strong>Jitsi Meet</strong> — Videoconferencias. Software de código abierto alojado por Telemed.
-              </div>
-              <div className="p-3 rounded-lg border border-surface-200 dark:border-surface-700">
                 <strong>Proveedor de infraestructura</strong> — Alojamiento de la base de datos PostgreSQL. Su ubicación y condiciones se comunicarán a cada clínica antes de tratar datos reales.
               </div>
             </div>
@@ -108,7 +105,7 @@ export default function PrivacyPage() {
             <p>Aplicamos las siguientes medidas técnicas y organizativas (Art. 32 RGPD):</p>
             <ul className="list-disc pl-6 space-y-1">
               <li><strong>Cifrado en reposo:</strong> los datos de identificación y determinados campos de consultas e historia clínica se cifran en la base de datos. El detalle depende de cada modelo y configuración del despliegue.</li>
-              <li><strong>Cifrado en tránsito:</strong> el servicio está pensado para funcionar tras HTTPS, y la videoconsulta usa DTLS-SRTP (Jitsi). La configuración de TLS depende del despliegue.</li>
+              <li><strong>Cifrado en tránsito:</strong> el servicio está pensado para funcionar tras HTTPS. La configuración de TLS depende del despliegue.</li>
               <li><strong>Control de acceso:</strong> Autenticación JWT con bcrypt. RBAC con roles granulares.</li>
               <li><strong>Registro de auditoría:</strong> se registran acciones implementadas con timestamp, usuario y acción; no se garantiza que todo acceso a datos quede registrado.</li>
               <li><strong>Anonimización:</strong> Los datos se anonimizan al ejercer el derecho al olvido.</li>

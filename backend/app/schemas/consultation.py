@@ -97,7 +97,7 @@ ConsultationWithPatient.model_rebuild()
 PatientBasic.model_rebuild()
 
 class ConsultationBase(BaseModel):
-    consultation_type: ConsultationType = ConsultationType.VIDEO
+    consultation_type: str = "in_person"
     specialty: str
     reason_for_visit: Optional[str] = None
     scheduled_at: datetime
@@ -120,8 +120,6 @@ class Consultation(ConsultationBase):
     patient_id: int
     doctor_id: int
     status: ConsultationStatus
-    jitsi_room_name: Optional[str] = None
-    jitsi_room_url: Optional[str] = None
     created_at: datetime
     updated_at: datetime
     started_at: Optional[datetime] = None
@@ -291,7 +289,7 @@ class StaffConsultationCreate(BaseModel):
     patient_id: Optional[int] = None
     patient: Optional[PatientCreate] = None
     doctor_id: Optional[int] = None
-    consultation_type: ConsultationType = ConsultationType.IN_PERSON  # video is an add-on
+    consultation_type: str = "in_person"
     specialty: str
     reason_for_visit: Optional[str] = None
     scheduled_at: datetime
@@ -301,9 +299,7 @@ class StaffConsultationCreate(BaseModel):
 
 
 class PublicConsultation(Consultation):
-    """Booking response for anonymous patients: never exposes the Jitsi room (the waiting-room link is the capability)."""
-    jitsi_room_name: Optional[str] = Field(None, exclude=True)
-    jitsi_room_url: Optional[str] = Field(None, exclude=True)
+    """Booking response for anonymous patients; never exposes a provider room URL."""
 
 
 class PublicBookingResponse(BaseModel):

@@ -183,7 +183,6 @@ def seed_commercial_demo(db: Session, clinic: Clinic) -> dict:
         "12345678A", "Calle Gran Vía 45, 3ºB, Madrid"
     )
     mk_consent(roberto, "data_processing", now - timedelta(days=180))
-    mk_consent(roberto, "video_consultation", now - timedelta(days=180))
 
     # Visit 1: Diagnóstico inicial (6 meses atrás)
     v1 = mk_consultation(roberto, today - timedelta(days=180), ConsultationStatus.COMPLETED,
@@ -239,9 +238,9 @@ def seed_commercial_demo(db: Session, clinic: Clinic) -> dict:
 
     # Visit 5: Control reciente (10 días atrás)
     v5 = mk_consultation(roberto, today - timedelta(days=10), ConsultationStatus.COMPLETED,
-                         "Control de seguimiento", consultation_type="video", duration=20)
+                         "Control de seguimiento", duration=20)
     mk_record(roberto, {
-        "chief_complaint": "Control de TA por videoconsulta",
+        "chief_complaint": "Control de TA",
         "background": "TA domiciliaria 128/80. Sin síntomas. Analítica pendiente.",
         "assessment": "Control estable. Buen cumplimiento terapéutico.",
         "plan": "Mantener tratamiento. Solicitar analítica completa. Próxima cita en 2 meses.",
@@ -299,7 +298,6 @@ def seed_commercial_demo(db: Session, clinic: Clinic) -> dict:
         "34567890C", "Calle Princesa 78, 2ºC, Madrid"
     )
     mk_consent(antonio, "data_processing", now - timedelta(days=90))
-    mk_consent(antonio, "video_consultation", now - timedelta(days=90))
 
     # Visit 1: Pre-operatorio (45 días atrás)
     av1 = mk_consultation(antonio, today - timedelta(days=45), ConsultationStatus.COMPLETED,
@@ -351,7 +349,6 @@ def seed_commercial_demo(db: Session, clinic: Clinic) -> dict:
         "45678901D", "Calle Alcalá 200, 4ºD, Madrid"
     )
     mk_consent(carmen, "data_processing", now - timedelta(days=2))
-    mk_consent(carmen, "video_consultation", now - timedelta(days=2))
 
     # Visit 1: Primera consulta (2 días atrás)
     cv1 = mk_consultation(carmen, today - timedelta(days=2), ConsultationStatus.COMPLETED,
@@ -421,12 +418,6 @@ def seed_commercial_demo(db: Session, clinic: Clinic) -> dict:
     mk_consultation(laura, today + timedelta(days=1, hours=11, minutes=30), ConsultationStatus.CONFIRMED,
                     "Revisión: tos residual leve")
 
-    # IN_PROGRESS — active video consultation for live demo (Antonio)
-    in_progress_consultation = mk_consultation(
-        antonio, now, ConsultationStatus.IN_PROGRESS,
-        "Consulta en vivo — demo videoconsulta",
-        consultation_type="video", duration=30, jitsi_room="demo-antonio-live"
-    )
 
     # CANCELLED (Carmen — canceló y reprogramó)
     mk_consultation(carmen, today + timedelta(days=3, hours=9, minutes=0), ConsultationStatus.CANCELLED,
@@ -446,10 +437,10 @@ def seed_commercial_demo(db: Session, clinic: Clinic) -> dict:
         3 +  # Antonio
         1 +  # Carmen
         2 +  # Miguel
-        5    # varied statuses
+        4    # varied statuses
     )
     invoices_created = 5
-    consents_created = 7
+    consents_created = 5
     insurances_created = 1
 
     return {

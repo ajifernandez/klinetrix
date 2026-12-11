@@ -4,7 +4,6 @@ import { Suspense, useEffect, useRef, useState } from 'react'
 import { useSearchParams, useRouter } from 'next/navigation'
 
 import { getApiBase } from '@/lib/api'
-import { videoRoomHref } from '@/lib/video'
 import { confirmDialog } from '@/components/ui/confirm'
 
 const API_BASE = getApiBase()
@@ -20,8 +19,6 @@ function WaitingRoomContent() {
   const [waitedSeconds, setWaitedSeconds] = useState(0)
   const [estimatedMinutes, setEstimatedMinutes] = useState(0)
   const [message, setMessage] = useState('Verificando tu posición en la sala de espera...')
-  const [jitsiUrl, setJitsiUrl] = useState('')
-  const [videoProvider, setVideoProvider] = useState<string | null>(null)
 
   const q = `?t=${encodeURIComponent(linkToken || '')}`
   const base = `${API_BASE}/waiting-room/public/${consultationId}`
@@ -53,8 +50,6 @@ function WaitingRoomContent() {
       }
       const data = await res.json()
       setStatus(data.status)
-      setJitsiUrl(data.jitsi_room_url || '')
-      setVideoProvider(data.video_provider || null)
 
       if (data.status === 'waiting') {
         setPosition(data.position_in_queue || 0)
@@ -62,9 +57,7 @@ function WaitingRoomContent() {
         setEstimatedMinutes(data.estimated_wait_minutes || 0)
         setMessage(`Eres el número ${data.position_in_queue} en la cola. Tiempo estimado de espera: ${data.estimated_wait_minutes} minutos.`)
       } else if (data.status === 'in_progress') {
-        setMessage(data.video_provider || data.jitsi_room_url
-          ? '¡Tu consulta ha comenzado! El doctor te ha aceptado.'
-          : data.message || 'La videoconsulta no está disponible en este momento. Contacta con la clínica.')
+        setMessage('Tu consulta está en curso.')
       } else if (data.status === 'confirmed' || data.status === 'pending') {
         setMessage('Cuando estés listo para la consulta, entra en la sala de espera.')
       } else {
@@ -101,14 +94,6 @@ function WaitingRoomContent() {
     }
   }
 
-  const handleJoinVideo = () => {
-    if (videoProvider === 'livekit' && consultationId && linkToken) {
-      sessionStorage.setItem(`telemed_video_capability:${consultationId}`, linkToken)
-      window.location.href = `/video-room?consultation_id=${encodeURIComponent(consultationId)}&participant=patient`
-    } else if (jitsiUrl) {
-      window.location.href = videoRoomHref(jitsiUrl)
-    }
-  }
 
   const formatWaited = (seconds: number) => {
     const m = Math.floor(seconds / 60)
@@ -133,8 +118,7 @@ function WaitingRoomContent() {
           {status === 'in_progress' && (
             <div className="w-16 h-16 mx-auto mb-6 rounded-full bg-success-50 flex items-center justify-center">
               <svg className="w-8 h-8 text-success-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-                <polygon points="23,7 16,12 23,17" />
-                <rect x="1" y="5" width="15" height="14" rx="2" />
+                <polyline points="20 6 9 17 4 12" />
               </svg>
             </div>
           )}
@@ -185,14 +169,6 @@ function WaitingRoomContent() {
             </button>
           )}
 
-          {status === 'in_progress' && (jitsiUrl || videoProvider === 'livekit') && (
-            <button
-              onClick={handleJoinVideo}
-              className="w-full bg-success-600 text-white px-6 py-3 rounded-lg text-sm font-medium hover:bg-success-700 transition-colors mb-3"
-            >
-              Entrar a la Videoconsulta
-            </button>
-          )}
 
           {status === 'waiting' && (
             <button

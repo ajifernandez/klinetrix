@@ -53,7 +53,7 @@ export default function TermsPage() {
               <li>Gestión de facturas y registro de cobros; los pagos online dependen de la configuración y no están habilitados en esta beta.</li>
               <li>Gestión de consentimientos RGPD.</li>
               <li>Add-ons publicados como reserva online, portal del paciente, recordatorios, resultados, adjuntos de imagen, iCal privado y exportación FHIR R4.</li>
-              <li>La videoconsulta no está disponible comercialmente en esta beta; no se ofrece pasarela directa con aseguradoras ni hardware de firma.</li>
+              <li>No se ofrece pasarela directa con aseguradoras ni hardware de firma.</li>
             </ul>
             <p className="mt-2">
               El servicio está dirigido a clínicas y profesionales sanitarios registrados. No está destinado al uso 
