@@ -55,7 +55,7 @@ ADDON_CATALOG = [
     ("online_booking", "Reserva online", "Página pública de reserva con huecos libres de cada médico (/booking?clinic=...).", "19.00", "flat", True, 0, "0", None),
     ("waiting_room", "Sala de espera virtual", "Check-in del paciente y posición en la cola. El tiempo mostrado es orientativo.", "19.00", "flat", True, 0, "0", None),
     ("video_consultation", "Videoconsulta", "Videollamadas integradas con Jitsi. Disponible para venta y prueba solo después de validar audio, vídeo y reconexión desde redes externas.", "35.00", "metered", False, 600, "0.03", "minutos"),
-    ("patient_portal", "Portal del paciente", "Acceso del paciente por enlace de email a sus citas (con anulación), recetas, documentos y facturas.", "39.00", "flat", True, 0, "0", None),
+    ("patient_portal", "Portal del paciente", "Acceso del paciente por enlace de email a sus citas (con anulación), documentos y facturas.", "39.00", "flat", True, 0, "0", None),
     ("lab_integration", "Resultados de laboratorio", "Carga manual de resultados y recepción mediante API por clave de clínica. No incluye conectores preconfigurados con laboratorios.", "49.00", "flat", True, 0, "0", None),
     ("medical_imaging", "Adjuntos de imagen clínica", "Almacenamiento y visualización básica de imágenes PNG, JPG y WebP de hasta 4 MB. No es un PACS ni un visor DICOM.", "59.00", "flat", True, 0, "0", None),
     ("calendar_sync", "Calendario iCal privado", "Feed iCal privado y unidireccional de la agenda del profesional. No sincroniza cambios desde Google Calendar.", "9.00", "flat", True, 0, "0", None),

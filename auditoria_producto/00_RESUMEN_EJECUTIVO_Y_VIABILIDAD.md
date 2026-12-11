@@ -4,6 +4,8 @@
 **Producto:** Telemed — Plataforma SaaS de gestión clínica y telemedicina
 **Auditor:** IA (Senior PM + Auditor QA + Director Ventas B2B)
 
+> Nota de estado (11 de diciembre de 2026): este informe conserva resultados históricos. La emisión y gestión de recetas ya no forma parte del producto disponible.
+
 ---
 
 ## VEREDICTO: SÍ — Listo para demos comerciales
@@ -15,7 +17,7 @@ Tras implementar las 41 tareas documentadas, el producto es **demo-ready y tiene
 ### Qué ha cambiado
 - **Landing page:** Rediseñada con copywriting orientado a dolor, tabla de precios, testimonios, FAQ, CTA dual, banner RGPD.
 - **Stripe test mode:** Tarjeta 4242 guardable sin redirigir a Stripe. Webhook SaaS con 5 handlers. Scheduler automático. Self-service plan change con prorate.
-- **Seed comercial:** 5 pacientes estrella con historias clínicas completas, recetas, facturas, consentimientos, seguros.
+- **Seed comercial:** 5 pacientes estrella con historias clínicas completas, facturas, consentimientos y seguros.
 - **Email demo:** Panel de emails pendientes en el admin con auto-refresh y botones de copiar.
 - **Videoconsulta:** Jitsi existe para demos técnicas, pero queda fuera de venta y del trial hasta completar la prueba externa de audio, vídeo y reconexión.
 - **Trial de 14 días:** Signup crea clínicas en trial con plan Professional.
@@ -56,7 +58,7 @@ Tras implementar las 41 tareas documentadas, el producto es **demo-ready y tiene
 - **Estado:** Endpoint `POST /clinic/billing/card/demo-setup` guarda Visa 4242 sin redirigir. Funciona con FakeGateway y Stripe test mode. Webhook SaaS con 5 handlers. Scheduler automático cada 10 min. Self-service plan change con prorate.
 
 ### ✅ P0-3: Seed comercial — RESUELTO
-- **Estado:** `commercial_seed.py` con 5 pacientes estrella, 18 consultas, 6 recetas, 5 facturas, 7 consentimientos, 1 póliza de seguro. Idempotente por clínica.
+- **Estado histórico:** `commercial_seed.py` generaba 5 pacientes estrella y 18 consultas. El seed actual ya no crea registros de recetas.
 
 ### ✅ P0-4: Email demo — RESUELTO
 - **Estado:** Panel `/admin/pending-emails` con auto-refresh 5s, badges por tipo, contenido expandible, botones de copiar. Emails almacenados en RedisStore (P2-9).
@@ -134,7 +136,7 @@ Tras implementar las 41 tareas documentadas, el producto es **demo-ready y tiene
 6. **Email multi-provider:** Postmark, SMTP, SendGrid con fallback a dev mode + panel de emails pendientes para demos.
 7. **Portal del paciente:** Acceso por enlace temporal con verificación.
 8. **Impersonation:** Superadmin puede impersonar usuarios para soporte.
-9. **Seed comercial completo:** 5 pacientes estrella con historias clínicas coherentes, recetas, facturas, consentimientos, seguros.
+9. **Seed comercial:** 5 pacientes estrella con historias clínicas coherentes, facturas, consentimientos y seguros.
 10. **Video Jitsi self-hosted:** Integración técnica disponible; queda pendiente la prueba de llamada desde redes externas antes de ofrecerla.
 11. **RGPD compliance:** Export ZIP con datos del paciente, borrado con confirmación en dos pasos, banner de cookies.
 12. **Analytics dashboard:** 5 métricas clave con gráfico de tendencia para el cliente.

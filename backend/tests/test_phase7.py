@@ -1,4 +1,4 @@
-"""Lost invoices + dunning, invoice hash chain, agenda blocks, iCal, FHIR, labs, imaging, prescription safety."""
+"""Lost invoices + dunning, invoice hash chain, agenda blocks, iCal, FHIR, labs and imaging."""
 import json
 from datetime import datetime, timedelta
 from decimal import Decimal
@@ -172,10 +172,10 @@ def test_fhir_bundle_needs_addon(client, world, db_session):
     assert client.get(f"/api/v1/fhir-export/export/{pid}/fhir", headers=h).status_code == 402
     enable(db_session, world["a"], "fhir_export")
     make_consultation(world)
-    client.post("/api/v1/prescriptions/", headers=h, json={"patient_id": pid, "diagnosis": "x", "items": [{"medication_name": "Paracetamol", "dosage": "1g", "frequency": "8h"}]})
     b = client.get(f"/api/v1/fhir-export/export/{pid}/fhir", headers=h).json()
     kinds = [e["resource"]["resourceType"] for e in b["entry"]]
-    assert b["resourceType"] == "Bundle" and kinds[0] == "Patient" and "Encounter" in kinds and "MedicationRequest" in kinds
+    assert b["resourceType"] == "Bundle" and kinds[0] == "Patient" and "Encounter" in kinds
+    assert "MedicationRequest" not in kinds
     enable(db_session, world["b"], "fhir_export")
     assert client.get(f"/api/v1/fhir-export/export/{pid}/fhir", headers=H(world["doc_b"])).status_code == 404
 
@@ -219,19 +219,9 @@ def test_medical_imaging_upload_view_and_isolation(client, world, db_session):
     assert client.get(f"/api/v1/imaging/patient/{pid}", headers=H(world["recep_a"])).status_code == 403
 
 
-def test_prescription_safety_check(client, world, db_session):
-    from app.models.history import ClinicalRecord
+def test_prescription_safety_endpoint_is_not_available(client, world):
+    assert client.post("/api/v1/prescriptions/check", headers=H(world["doc_a"]), json={}).status_code == 404  # legacy endpoint is not registered
 
-    h = H(world["doc_a"])
-    pid = world["pat_a"].id
-    db_session.add(ClinicalRecord(patient_id=pid, clinic_id=world["a"].id, allergies="Alergia a penicilina"))
-    db_session.commit()
-    client.post("/api/v1/prescriptions/", headers=h, json={"patient_id": pid, "diagnosis": "x", "items": [{"medication_name": "Warfarina", "dosage": "5mg", "frequency": "24h"}]})
-    r = client.post("/api/v1/prescriptions/check", headers=h, json={"patient_id": pid, "medications": ["Amoxicilina", "Ibuprofeno", "Warfarina"]}).json()
-    msgs = " | ".join(w["message"] for w in r["warnings"])
-    assert any(w["level"] == "danger" for w in r["warnings"]) and "penicilina" in msgs      # allergy class match
-    assert "ya hay una receta activa" in msgs                                                # duplicate
-    assert "hemorragia" in msgs                                                              # warfarin + NSAID
-    clean = client.post("/api/v1/prescriptions/check", headers=h, json={"patient_id": pid, "medications": ["Paracetamol"]}).json()
-    assert clean["warnings"] == []
-    assert client.post("/api/v1/prescriptions/check", headers=H(world["doc_b"]), json={"patient_id": pid, "medications": ["x"]}).status_code == 404
+# Legacy prescription records are covered by RGPD export and anonymization tests.
+
+

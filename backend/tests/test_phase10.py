@@ -4,6 +4,7 @@ from datetime import datetime
 from app.models.audit import AuditLog
 from app.models.history import ClinicalRecord
 from app.models.consent import PatientConsent
+from app.models.prescription import Prescription, PrescriptionItem
 from tests.test_clinic_ops import H, mk_user, world  # noqa: F401
 
 
@@ -68,9 +69,27 @@ def test_hash_chain_detects_tampering_and_survives_legal_anonymisation(client, w
     db_session.commit()
     res = client.get(f"/api/v1/doctor/patients/{pid}/history/verify", headers=h).json()
     assert res["valid"] is False and middle.id in res["broken"]
+    prescription = Prescription(
+        patient_id=pid,
+        doctor_id=world["doc_a"].id,
+        clinic_id=world["a"].id,
+        diagnosis="Diagnóstico heredado",
+        notes="Nota heredada",
+    )
+    prescription.items.append(PrescriptionItem(
+        medication_name="Medicamento heredado",
+        dosage="1 unidad",
+        frequency="Cada día",
+    ))
+    db_session.add(prescription)
+    db_session.commit()
     # the RGPD right to be forgotten is a logged, legal rewrite: it re-seals the chain
     assert client.delete(f"/api/v1/rgpd/forget/{pid}", headers=H(world["owner_a"])).status_code == 200
     assert client.get(f"/api/v1/doctor/patients/{pid}/history/verify", headers=h).json()["valid"] is True
+    anonymized = db_session.query(Prescription).filter(Prescription.id == prescription.id).one()
+    assert anonymized.diagnosis == "ANONYMIZED" and anonymized.notes == "ANONYMIZED"
+    item = anonymized.items[0]
+    assert (item.medication_name, item.dosage, item.frequency) == ("ANONYMIZED", "ANONYMIZED", "ANONYMIZED")
 
 
 def test_legacy_notes_without_author_still_work(client, world, db_session):

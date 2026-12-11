@@ -6,7 +6,7 @@
 
 ## Qué es Telemed
 
-Telemed es una **plataforma SaaS multi-tenant** para la gestión de clínicas. Permite gestionar pacientes, consultas, historia clínica, documentos de receta y facturación. La videoconsulta técnica está en validación y no se ofrece en esta beta.
+Telemed es una **plataforma SaaS multi-tenant** para la gestión de clínicas. Permite gestionar pacientes, consultas, historia clínica y facturación. No incluye funciones para emitir ni gestionar recetas. La videoconsulta técnica está en validación y no se ofrece en esta beta.
 
 El modelo de negocio es **suscripción mensual** con 3 planes (Starter, Professional, Business) y add-ons opcionales (WhatsApp, portal del paciente, laboratorios, imágenes médicas, etc.).
 
@@ -44,7 +44,7 @@ Cada clínica es un **tenant aislado** con:
 | **Superadmin** (it_admin) | IT admin de la plataforma | Todo: gestión de clínicas, planes, add-ons, analytics SaaS, soporte, DPO |
 | **Owner** | Propietario de la clínica | Todo dentro de su clínica |
 | **Medical Admin** | Admin médico de la clínica | Pacientes, consultas, facturación, analytics |
-| **Doctor** (specialist) | Médico/especialista | Historia clínica, agenda, recetas, videoconsultas |
+| **Doctor** (specialist) | Médico/especialista | Historia clínica y agenda |
 | **Recepcionista** | Administrativo de la clínica | Agenda, pacientes, facturación (sin historia clínica) |
 | **Paciente** | Paciente registrado | Portal del paciente (con add-on) |
 
@@ -62,7 +62,7 @@ backend/app/
 │   ├── billing.py          # Facturación SaaS, my-plan, prorate
 │   ├── clinic.py           # Configuración de clínica, tarjeta demo
 │   ├── consultations.py    # CRUD de consultas
-│   ├── doctor.py           # Historia clínica, recetas, video
+│   ├── doctor.py           # Historia clínica y resumen de pacientes
 │   ├── payments.py         # Pagos paciente→clínica, Payment Links
 │   ├── video.py            # Salas Jitsi
 │   ├── templates.py        # Plantillas clínicas
@@ -95,7 +95,7 @@ backend/app/
 │   ├── clinic.py           # Clínicas, planes, add-ons
 │   ├── consultation.py     # Consultas
 │   ├── history.py          # Historia clínica
-│   ├── prescription.py     # Recetas
+│   ├── prescription.py     # Modelo heredado para conservar/exportar datos históricos
 │   ├── consent.py          # Consentimientos RGPD
 │   ├── insurance.py        # Seguros
 │   ├── saas.py             # Facturación SaaS
@@ -282,7 +282,7 @@ patients           # Pacientes (algunos campos cifrados con Fernet)
 clinics            # Clínicas (multi-tenant)
 consultations      # Consultas/citas
 clinical_records   # Historia clínica
-prescriptions      # Recetas electrónicas
+prescriptions      # Tabla heredada; no hay gestión desde la aplicación
 consents           # Consentimientos RGPD
 invoices           # Facturas SaaS
 clinic_addons      # Add-ons contratados por clínica

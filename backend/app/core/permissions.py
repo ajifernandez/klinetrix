@@ -10,7 +10,7 @@ from app.db.session import get_db
 
 ALL_PERMS = {
     "patients.read", "patients.write",
-    "clinical.read", "clinical.write",          # medical records, prescriptions
+    "clinical.read", "clinical.write",          # medical records
     "consultations.manage",                      # whole-clinic agenda
     "consultations.own",                         # own agenda
     "billing.view", "billing.manage",            # patient invoices / collections

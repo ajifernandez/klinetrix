@@ -13,7 +13,6 @@ from app.api.video import router as video_router
 from app.api.templates import router as templates_router
 from app.api.pdf_clinica import router as pdf_router
 from app.api.monitoring import router as monitoring_router
-from app.api.prescriptions import router as prescriptions_router
 from app.api.waiting_room import public_router as waiting_room_public_router
 from app.api.waiting_room import router as waiting_room_router
 from app.api.impersonation import router as impersonation_router
@@ -51,7 +50,6 @@ api_router.include_router(financial_router, prefix="/financial", tags=["financia
 api_router.include_router(payments_router, prefix="/payments", tags=["payments"])
 api_router.include_router(rgpd_router, prefix="/rgpd", tags=["rgpd"])
 api_router.include_router(monitoring_router, prefix="/monitoring", tags=["monitoring"])
-api_router.include_router(prescriptions_router, prefix="/prescriptions", tags=["prescriptions"])
 # Add-on gated modules: waiting room and video (online booking is gated inside consultations.py)
 api_router.include_router(waiting_room_router, tags=["waiting-room"],
                           dependencies=[Depends(require_addon("waiting_room"))])

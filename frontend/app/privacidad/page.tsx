@@ -54,7 +54,7 @@ export default function PrivacyPage() {
               </div>
               <div className="p-4 rounded-lg border border-surface-200 dark:border-surface-700 bg-surface-50 dark:bg-surface-800">
                 <h3 className="font-medium text-surface-900 dark:text-white mb-2">Datos de salud (categoría especial — Art. 9 RGPD)</h3>
-                <p className="text-sm">Historia clínica, diagnósticos, recetas, consentimientos, resultados de consultas. Finalidad: prestación de servicios médicos y gestión clínica.</p>
+                <p className="text-sm">Historia clínica, diagnósticos, medicación anotada, consentimientos y resultados de consultas. Finalidad: prestación de servicios médicos y gestión clínica.</p>
               </div>
               <div className="p-4 rounded-lg border border-surface-200 dark:border-surface-700 bg-surface-50 dark:bg-surface-800">
                 <h3 className="font-medium text-surface-900 dark:text-white mb-2">Datos de facturación y pago</h3>
@@ -107,7 +107,7 @@ export default function PrivacyPage() {
           <div className="prose prose-sm dark:prose-invert text-surface-700 dark:text-surface-300 space-y-2">
             <p>Aplicamos las siguientes medidas técnicas y organizativas (Art. 32 RGPD):</p>
             <ul className="list-disc pl-6 space-y-1">
-              <li><strong>Cifrado en reposo:</strong> los datos de identificación del paciente (nombre, email, teléfono) se cifran en la base de datos. El resto de la historia clínica (notas, diagnósticos, medicación) aún no se cifra a nivel de campo.</li>
+              <li><strong>Cifrado en reposo:</strong> los datos de identificación y determinados campos de consultas e historia clínica se cifran en la base de datos. El detalle depende de cada modelo y configuración del despliegue.</li>
               <li><strong>Cifrado en tránsito:</strong> el servicio está pensado para funcionar tras HTTPS, y la videoconsulta usa DTLS-SRTP (Jitsi). La configuración de TLS depende del despliegue.</li>
               <li><strong>Control de acceso:</strong> Autenticación JWT con bcrypt. RBAC con roles granulares.</li>
               <li><strong>Registro de auditoría:</strong> se registran acciones implementadas con timestamp, usuario y acción; no se garantiza que todo acceso a datos quede registrado.</li>

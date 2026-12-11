@@ -115,11 +115,9 @@ Cada clínica personaliza la página de inicio con sus servicios, horarios y equ
 
 **Problema**: El historial clínico es funcional pero limitado para uso diario real.
 
-### 4.1 Prescripciones
+### 4.1 Gestión de recetas
 
-- Generar recetas electrónicas desde la consulta
-- Plantillas de medicamentos frecuentes
-- Exportar receta en PDF con firma del doctor
+La gestión de recetas no forma parte de las funciones disponibles de Telemed.
 
 ### 4.2 Partes y certificados
 
@@ -235,7 +233,7 @@ Integrar el recordatorio de citas de whatsapp-reminder como módulo dentro de Te
 |------|-----------|-----------------|--------|
 | **Fase 1** | Plataforma base (video, historial, pagos, citas) | ✓ | Completado |
 | **Fase 2** | Arquitectura SaaS (multi-tenencia, planes, billing) | ✓ | Completado (Nov 2026) |
-| **Fase 3** | RGPD + sala de espera + prescripciones + recordatorios + seguros + monitorización | ✓ | Completado (Nov 2026) |
+| **Fase 3** | RGPD + sala de espera + recordatorios + seguros + monitorización | ✓ | Completado (Nov 2026) |
 | **Fase 4** | Roles y permisos por rol, aislamiento por clínica, UI unificada, facturación de la clínica (facturas, aseguradoras, tarifas, liquidaciones), add-ons y facturación de plataforma, recordatorios automáticos | ✓ | Completado (Nov 2026) |
 | **Fase 5** | Agenda semanal, facturación SaaS tipo Plytix, autofacturas, documentos clínicos, portal del paciente, laboratorios, imagen, FHIR, iCal, backup, cadena de hash de facturas | ✓ | Completado (Nov 2026) |
 | **Fase 6** | Plan gratuito + alta autoservicio, ofertas por clínica (líneas descuento/cargo), bonos, primera visita gratis, factura por email, página pública de la clínica | ✓ | Completado (Nov 2026) |
@@ -252,11 +250,6 @@ Integrar el recordatorio de citas de whatsapp-reminder como módulo dentro de Te
 - ✓ Estado WAITING en ConsultationStatus
 - ✓ API de gestión de cola (join, accept, leave, queue status)
 - ✓ Página frontend con posición en cola y tiempo estimado
-
-**Prescripciones (Sección 4.1):**
-- ✓ Modelo Prescription + PrescriptionItem
-- ✓ API para crear, listar y cancelar recetas
-- ✓ Vinculación a consultas y pacientes
 
 **Recordatorios automáticos (Sección 3.4):**
 - ✓ Servicio de recordatorio por email 24h antes
@@ -276,6 +269,6 @@ Integrar el recordatorio de citas de whatsapp-reminder como módulo dentro de Te
 
 ## Estimación de esfuerzo total
 
-- **Fase 1-3 completadas**: Plataforma funcional con RGPD, prescripciones, recordatorios
+- **Fase 1-3 completadas**: Plataforma funcional con RGPD y recordatorios
 - **Producto competitivo (V1.5)**: ~4 semanas más (agenda compartida, facturación PDF, backup)
 - **Producto maduro (V2.0)**: ~8 semanas más (laboratorios, FHIR, escalabilidad)
