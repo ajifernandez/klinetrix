@@ -5,6 +5,7 @@ import { useRouter, useParams } from 'next/navigation'
 import { getApiBase, getToken, fmtDateTime } from '@/lib/api'
 import SidebarLayout from '@/components/ui/layout'
 import { Card, Badge, Button, Input, Textarea, EmptyState, Modal, StatusBadge, Toggle } from '@/components/ui/components'
+import { ConsentCard } from '@/components/patient/PatientAdmin'
 import {
   IconMail,
   IconPhone,
@@ -1071,6 +1072,13 @@ export default function DoctorPatientDetailPage() {
             </div>
           )}
           <p className="text-xs text-surface-500">Las notas clínicas no se pueden editar ni borrar: cada una queda firmada con su autor, fecha y huella. Para rectificar, usa «Corregir» y se añadirá una nota nueva enlazada a la original.</p>
+
+          {showNewNote && (
+            <div data-testid="clinical-consent" className="space-y-2">
+              <p className="text-sm text-surface-600">Antes de guardar una nota, confirma que el paciente ha otorgado consentimiento para el tratamiento de datos. Puedes consultarlo o registrarlo aquí.</p>
+              <ConsentCard patientId={patient.id} />
+            </div>
+          )}
 
           {/* New Note Form */}
           {showNewNote && (
