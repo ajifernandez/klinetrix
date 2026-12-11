@@ -710,6 +710,17 @@ def _anonymize_patient(
             "medications": "ANONYMIZED",
         }
     )
+    from app.models.prescription import Prescription
+
+    for prescription in db.query(Prescription).filter(Prescription.patient_id == patient_id).all():
+        if prescription.diagnosis is not None:
+            prescription.diagnosis = "ANONYMIZED"
+        if prescription.notes is not None:
+            prescription.notes = "ANONYMIZED"
+        for item in prescription.items:
+            for field in ("medication_name", "dosage", "frequency", "duration", "route", "instructions"):
+                if getattr(item, field) is not None:
+                    setattr(item, field, "ANONYMIZED")
     db.flush()
     rehash_patient(db, patient_id)  # anonymisation is a logged legal action: re-seal the chain so verification stays valid
 

@@ -157,7 +157,7 @@ export default function SuperadminPage() {
             <IconAlertTriangle className="w-5 h-5 text-danger-600 flex-shrink-0 mt-0.5" />
             <div className="text-sm text-danger-800 dark:text-danger-200">
               <p className="font-semibold mb-1">Esta acción es irreversible</p>
-              <p>Se eliminarán clínicas, usuarios, pacientes, consultas, recetas, facturas y el resto de datos. Se conservan los planes, el catálogo de add-ons y tu usuario superadmin.</p>
+              <p>Se eliminarán clínicas, usuarios, pacientes, consultas, datos clínicos históricos, facturas y el resto de datos. Se conservan los planes, el catálogo de add-ons y tu usuario superadmin.</p>
             </div>
           </div>
           <Input label={`Escribe ${devReset.data?.phrase ?? 'BORRAR TODO'} para confirmar`} value={resetText} onChange={(e) => setResetText(e.target.value)} autoComplete="off" />

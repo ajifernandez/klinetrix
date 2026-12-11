@@ -50,7 +50,6 @@ export default function TermsPage() {
             <ul className="list-disc pl-6 space-y-1">
               <li>Gestión de pacientes y historia clínica electrónica.</li>
               <li>Agenda de citas y recordatorios automáticos.</li>
-              <li>Documentos clínicos y de receta disponibles en la plataforma, sin afirmar integración homologada con un servicio oficial.</li>
               <li>Gestión de facturas y registro de cobros; los pagos online dependen de la configuración y no están habilitados en esta beta.</li>
               <li>Gestión de consentimientos RGPD.</li>
               <li>Add-ons publicados como reserva online, portal del paciente, recordatorios, resultados, adjuntos de imagen, iCal privado y exportación FHIR R4.</li>

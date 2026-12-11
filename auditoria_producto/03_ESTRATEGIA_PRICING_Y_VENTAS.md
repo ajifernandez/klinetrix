@@ -198,7 +198,7 @@ La comparación con competidores debe normalizar profesionales nominativos, conc
 | Objeción | Argumento |
 |----------|-----------|
 | "No quiero aprender otro sistema" | "Interfaz simple. Si sabes usar un email, sabes usar Telemed. Y tenemos templates para que no escribas lo mismo cada vez." |
-| "Las recetas las hago en papel" | "Podemos mostrarte los documentos de receta disponibles en la demo. No prometemos receta electrónica homologada ni integración con un servicio oficial." |
+| "Las recetas las hago en papel" | "Telemed no incluye emisión ni gestión de recetas; puedes seguir usando el proceso externo de tu clínica." |
 | "Mi clínica ya tiene software" | "Antes de ofrecer una integración, confirmaremos qué conexión existe. También puedes probar Telemed con sus funciones clínicas y exportaciones disponibles." |
 
 ### Para el administrativo/recepción

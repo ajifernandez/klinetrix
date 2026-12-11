@@ -1,5 +1,5 @@
 """Patient portal (add-on `patient_portal`): passwordless login by e-mail link, then read-only access to the
-patient's own appointments, prescriptions, documents and invoices, plus cancelling an upcoming appointment."""
+patient's own appointments, documents and invoices, plus cancelling an upcoming appointment."""
 import os
 from datetime import datetime, timedelta
 
@@ -16,7 +16,6 @@ from app.models.clinic import Clinic
 from app.models.clinic_ops import PatientInvoice
 from app.models.consultation import Consultation, ConsultationStatus
 from app.models.documents import ClinicalDocument
-from app.models.prescription import Prescription
 from app.models.user import Patient, User
 from app.services import patients as patient_svc
 from app.services.email import get_email_service
@@ -122,14 +121,6 @@ def cancel(cid: int, p: Patient = Depends(current_patient), db: Session = Depend
     c.jitsi_room_url = None
     db.commit()
     return {"status": c.status}
-
-
-@router.get("/prescriptions")
-def prescriptions(p: Patient = Depends(current_patient), db: Session = Depends(get_db)):
-    rows = db.query(Prescription).filter(Prescription.patient_id == p.id, Prescription.status == "active").order_by(Prescription.id.desc()).all()
-    return [{"id": r.id, "date": r.prescription_date.isoformat() if r.prescription_date else None,
-             "doctor": r.doctor.full_name if r.doctor else None,
-             "items": [{"name": i.medication_name, "dosage": i.dosage, "frequency": i.frequency, "duration": i.duration} for i in r.items]} for r in rows]
 
 
 @router.get("/documents")

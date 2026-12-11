@@ -78,7 +78,7 @@ clic en un hueco = nueva cita, arrastrar = mover, avisos de solape (409), línea
 | `whatsapp_reminders` | Interruptor 💬 por cita en la agenda + "Enviar ahora"; solo se avisa a los pacientes marcados | disponible |
 | `online_booking` | Reserva online con huecos libres (`/booking?clinic=slug`) | disponible |
 | `waiting_room` | Sala de espera virtual (cola, posición, tiempo estimado) | disponible |
-| `patient_portal` | Portal del paciente (`/portal`): acceso por enlace de email, sus citas (puede anular con >2 h), recetas, documentos en PDF y facturas | disponible |
+| `patient_portal` | Portal del paciente (`/portal`): acceso por enlace de email, sus citas (puede anular con >2 h), documentos en PDF y facturas | disponible |
 | `video_consultation` | Citas de tipo vídeo con sala Jitsi | no disponible para venta/trial hasta validar desde redes externas |
 | `lab_integration` | Carga manual de resultados y recepción mediante API por clave de clínica; no hay conectores preconfigurados | disponible |
 | `medical_imaging` | Adjuntos y vista básica de imágenes PNG/JPG/WebP de hasta 4 MB; no es PACS/DICOM | disponible |
@@ -139,7 +139,7 @@ El **owner** añade la tarjeta en *Facturación y tarjeta* (`/admin/subscription
 * Facturas de la clínica a pacientes encadenadas con hash SHA-256 (base de VeriFactu): *Facturas → Verificar integridad* detecta cualquier alteración o borrado. **No** envía a la AEAT (requiere certificado y alta como software de facturación).
 * Servicio `backup` en el compose: pg_dump diario (7 diarios, 4 semanales, 6 mensuales) en `./backups`; restauración en `docs/MAINTENANCE.md`.
 * Bloqueos de agenda (comida, guardia, vacaciones) por médico o de toda la clínica; no se pueden reservar ni salen como hueco libre.
-* Las recetas se gestionan en papel por ahora (add-on `prescriptions` no planificado).
+* Telemed no incluye funciones para emitir ni gestionar recetas.
 * Páginas `/privacidad` y `/terminos` y aviso de cookies técnicas.
 
 ## Historial y vista previa (superadmin)

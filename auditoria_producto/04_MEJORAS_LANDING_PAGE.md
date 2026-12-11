@@ -85,10 +85,10 @@ Telemed resuelve todo esto en una sola plataforma.
 | Card | Título | Descripción |
 |------|--------|-------------|
 | 1 | **Agenda inteligente** | Gestiona citas y añade reserva online o recordatorios por WhatsApp solo si los necesitas. |
-| 2 | **Historia clínica organizada** | Templates reutilizables, documentos de receta disponibles y notas clínicas; no se afirma integración homologada con un servicio oficial. |
+| 2 | **Historia clínica organizada** | Templates reutilizables y notas clínicas para mantener la información organizada. |
 | 3 | **Videoconsulta en validación** | No ofrecerla comercialmente en esta beta hasta validar audio, vídeo y reconexión desde redes externas. |
 | 4 | **Facturación clínica** | Gestiona facturas de pacientes y copagos; no hay pasarela ni conexión automática con aseguradoras. |
-| 5 | **Portal del paciente opcional** | Añádelo para ofrecer acceso a citas, recetas y documentos desde el navegador. |
+| 5 | **Portal del paciente opcional** | Añádelo para ofrecer acceso a citas y documentos desde el navegador. |
 | 6 | **Controles de acceso y consentimiento** | Cuentas individuales, registro de acciones clínicas y herramientas de consentimiento; no sustituye una auditoría legal. |
 
 ### Tabla de Precios (NUEVA — agregar después de Features)
@@ -122,7 +122,6 @@ Precios mensuales en euros, antes de IVA. Cada profesional usa una cuenta indivi
 
 Todos los planes incluyen:
 ✓ Historial clínico electrónico con templates
-✓ Documentos de receta disponibles (sin afirmar homologación oficial)
 ✓ Agenda y gestión de citas
 ✓ Herramientas de privacidad y consentimiento
 ✓ Actualizaciones incluidas

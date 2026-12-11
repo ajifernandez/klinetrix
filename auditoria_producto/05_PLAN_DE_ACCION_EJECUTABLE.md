@@ -2,6 +2,8 @@
 
 **Fecha:** 24 de noviembre de 2026 (tarifa híbrida v2, 41 tareas completadas)
 
+> Nota de estado (11 de diciembre de 2026): este plan conserva detalles históricos. La emisión y gestión de recetas se retiró; el esquema se conserva solo para exportar y anonimizar registros antiguos.
+
 ---
 
 ## PRIORIZACIÓN
@@ -27,7 +29,7 @@
 4. **Pain points** — Sección "¿Te suena familiar?" con 5 dolores específicos: no-shows, papeleo, videoconsulta cara, reescritura de historias, falta de visibilidad.
 5. **6 Feature cards** — Agenda, historia clínica, videoconsulta opcional, facturación clínica, portal opcional y controles de acceso/consentimiento.
 6. **Tabla de precios** — actualizada en P2-29 a Starter (29€/mes), Professional (59€/mes) y Business (119€/mes), con puestos y profesionales incluidos y extras mensuales desglosados.
-7. **Incluido en todos los planes** — 6 items con checkmark: historial clínico, recetas, agenda, RGPD, actualizaciones, sin permanencia.
+7. **Incluido en todos los planes** — historial clínico, agenda, RGPD y actualizaciones.
 8. **3 testimonios de ejemplo** — Identificados como ejemplos; sustituir por testimonios auténticos antes de una campaña pública.
 9. **FAQ con 7 preguntas** — Tarjeta, alcance CSV, seguridad, videoconsulta, cancelación, soporte y estado de VeriFactu.
 10. **CTA final** — Sección con fondo brand-600, H2 "Empieza hoy. Sin riesgo.", CTA dual repetido.
@@ -65,17 +67,16 @@
 
 1. **Roberto García Méndez** (crónico HTA + DM2) — 5 visitas cronológicamente coherentes:
    - Diagnóstico inicial (hace 6 meses) → Control 1 mes → Control 2 meses → Control trimestral → Videoconsulta reciente
-   - 3 recetas con evolución de medicación (Enalapril → +Metformina → +Atorvastatina)
    - 5 pagos, 1 factura, 2 consentimientos (datos + videoconsulta)
 
 2. **Laura Fernández Ruiz** (aguda) — 2 visitas:
    - Infección respiratoria (hace 15 días) → Control telefónico de mejora (hace 5 días)
-   - 1 receta (Paracetamol), 2 pagos, 1 factura, 1 consentimiento
+   - 2 pagos, 1 factura, 1 consentimiento
    - Alergia a penicilina registrada
 
 3. **Antonio López Serrano** (post-operatorio) — 3 visitas:
    - Valoración pre-operatoria (hace 45 días) → Post-operatorio día 15 → Post-operatorio día 30
-   - 1 receta post-operatoria (Paracetamol + Enoxaparina), 3 pagos, 1 factura, 2 consentimientos
+   - 3 pagos, 1 factura, 2 consentimientos
 
 4. **Carmen Martín Vega** (primera consulta) — 1 visita:
    - Primera consulta por ansiedad (hace 2 días), 45 minutos
@@ -85,7 +86,7 @@
    - Lumbalgia aguda (hace 30 días) → Control de mejora (hace 10 días)
    - Póliza Sanitas SAN-2024-789012 con 80% de cobertura
    - Copagos reales: 10€ y 8€ (80% cubierto por aseguradora)
-   - 1 receta, 2 pagos (copagos), 1 factura, 1 consentimiento
+   - 2 pagos (copagos), 1 factura, 1 consentimiento
 
 **Consultas con estados variados (para demo):**
 - 2× CONFIRMED para mañana (Roberto control + Laura revisión)
@@ -441,7 +442,7 @@
    - `paciente` — datos personales (nombre, email, teléfono, NIF, dirección, fecha de nacimiento).
    - `consultas` — todas las consultas con especialidad, tipo, estado, motivo, notas, precios.
    - `historia_clinica` — todas las notas clínicas con motivo, antecedentes, diagnóstico, plan, alergias, medicamentos, campos personalizados.
-   - `recetas` — todas las recetas con items detallados (medicamento, dosis, frecuencia, duración, vía, indicaciones).
+   - `recetas` — datos de prescripción heredados, solo si existen, para portabilidad RGPD.
    - `facturas` — todas las facturas con líneas detalladas, impuestos, estado de pago.
    - `consentimientos` — todos los consentimientos RGPD con tipo, versión, estado, IP.
    - `seguros` — pólizas de seguro con cobertura, copago, vigencia.
@@ -450,7 +451,7 @@
 3. **Generación de PDFs dentro del ZIP:**
    - `pdfs/historia_clinica.pdf` — historia clínica completa reutilizando `_generate_patient_history_pdf()`.
    - `pdfs/consulta_*.pdf` — un PDF por cada consulta reutilizando `_generate_consultation_pdf()`.
-   - `pdfs/receta_*.pdf` — un PDF por cada receta generado inline con el mismo estilo que `prescriptions.py`.
+   - `pdfs/receta_*.pdf` — un PDF por cada registro heredado, generado solo como parte de la exportación RGPD.
 
 4. **Autorización:** el paciente puede exportar sus propios datos (`current_user.id == patient_id`) o cualquier staff con `clinical.read`.
 
@@ -723,7 +724,7 @@
    - Gating a nivel de router con `require_addon("calendar_sync")`.
 
 2. **`fhir_export.py`** (171 líneas) — Router dedicado para exportación FHIR R4:
-   - `GET /export/{patient_id}/fhir` — Genera un FHIR Bundle con Patient, Encounter, MedicationRequest y Consent resources.
+   - `GET /export/{patient_id}/fhir` — Genera un FHIR Bundle con Patient, Encounter y Consent resources; no exporta recursos de prescripción.
    - Gating a nivel de router con `require_addon("fhir_export")`.
    - Audit log con `EXPORT_FHIR`.
 

@@ -28,7 +28,7 @@ En **Clínica → Facturación y tarjeta**, añade el método de pago antes de q
 
 ## 7. Primera cita
 
-Abre **Agenda**, crea una cita y selecciona paciente, médico, fecha, hora y modalidad. La historia clínica, recetas y facturación están disponibles desde el flujo del paciente o de la consulta según los permisos del usuario.
+Abre **Agenda**, crea una cita y selecciona paciente, médico, fecha, hora y modalidad. La historia clínica y la facturación están disponibles según los permisos del usuario.
 
 ## 8. Add-ons
 

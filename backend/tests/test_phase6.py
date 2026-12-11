@@ -65,16 +65,14 @@ def test_portal_patient_sees_only_own_data_and_can_cancel(client, world, db_sess
     assert client.get("/api/v1/portal/me", headers={"Authorization": f"Bearer {link}"}).status_code == 401
 
 
-def test_portal_documents_and_prescriptions(client, world, db_session):
+def test_portal_documents_without_prescriptions(client, world, db_session):
     enable(db_session, world["a"], "patient_portal")
     h = H(world["doc_a"])
-    client.post("/api/v1/prescriptions/", headers=h, json={"patient_id": world["pat_a"].id, "diagnosis": "x",
-                "items": [{"medication_name": "Ibuprofeno", "dosage": "600", "frequency": "8h"}]})
     doc = client.post("/api/v1/documents", headers=h, json={"patient_id": world["pat_a"].id, "doc_type": "attendance",
                       "body": "Certifico que {paciente} acudió.", "patient_signature": PNG}).json()
     tok = portal_token(client, world).json()["access_token"]
     ph = {"Authorization": f"Bearer {tok}"}
-    assert client.get("/api/v1/portal/prescriptions", headers=ph).json()[0]["items"][0]["name"] == "Ibuprofeno"
+    assert client.get("/api/v1/portal/prescriptions", headers=ph).status_code == 404
     assert [d["id"] for d in client.get("/api/v1/portal/documents", headers=ph).json()] == [doc["id"]]
     assert client.get(f"/api/v1/portal/documents/{doc['id']}/pdf", headers=ph).content[:4] == b"%PDF"
 

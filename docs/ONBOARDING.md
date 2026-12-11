@@ -37,7 +37,7 @@ Ve a **Clínica → Equipo** y haz clic en "Invitar usuario":
 
 1. Introduce el email del nuevo miembro.
 2. Selecciona el rol:
-   - **Médico/Especialista** — acceso a historia clínica, agenda, recetas
+   - **Médico/Especialista** — acceso a historia clínica y agenda
    - **Administrativo** — acceso a agenda, facturación, pacientes
    - **Owner** — acceso total (solo uno por clínica)
 3. El invitado recibirá un email con un enlace para crear su cuenta.
@@ -116,7 +116,6 @@ El paciente recibirá un email de confirmación con los detalles de la cita.
 | Función | Dónde | Descripción |
 |---------|-------|-------------|
 | **Historia clínica** | Pacientes → [nombre] → Historia | Registra notas, diagnósticos, alergias |
-| **Recetas/documentos** | Pacientes → [nombre] → Recetas | Genera documentos de receta disponibles; no es una integración homologada con un servicio oficial |
 | **Videoconsultas** | — | No disponible en esta beta hasta validar llamadas desde redes externas |
 | **Portal del paciente** | Pacientes → [nombre] → Portal | Enlace temporal para que el paciente vea sus datos |
 | **Facturación** | Pacientes → [nombre] → Facturar | Genera factura y envíala por email |
@@ -130,7 +129,7 @@ El paciente recibirá un email de confirmación con los detalles de la cita.
 Telemed ofrece funciones extra que puedes activar contactando a soporte o desde el panel de administración:
 
 - **WhatsApp** — recordatorios de citas por WhatsApp
-- **Portal del paciente** — acceso web para que los pacientes vean sus datos
+- **Portal del paciente** — acceso web para que los pacientes vean citas, documentos y facturas
 - **Resultados de laboratorio** — carga manual y recepción por API con clave de clínica; no hay conectores preconfigurados
 - **Adjuntos de imagen clínica** — PNG/JPG/WebP de hasta 4 MB; no es PACS ni visor DICOM
 - **Calendario iCal privado** — feed de agenda unidireccional y revocable; no importa cambios desde Google Calendar/Outlook

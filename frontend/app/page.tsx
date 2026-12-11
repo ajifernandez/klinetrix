@@ -46,7 +46,7 @@ export default function Home() {
     },
     {
       title: 'Historia clínica en segundos',
-      desc: 'Templates reutilizables, recetas electrónicas y notas clínicas para mantener la información organizada.',
+      desc: 'Templates reutilizables y notas clínicas para mantener la información organizada.',
       icon: (
         <><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><polyline points="14,2 14,8 20,8" /><line x1="16" y1="13" x2="8" y2="13" /><line x1="16" y1="17" x2="8" y2="17" /></>
       ),
@@ -67,7 +67,7 @@ export default function Home() {
     },
     {
       title: 'Portal del paciente',
-      desc: 'Actívalo como add-on para que tus pacientes accedan a citas, recetas y documentos desde el navegador.',
+      desc: 'Actívalo como add-on para que tus pacientes accedan a citas y documentos desde el navegador.',
       icon: (
         <><rect x="4" y="2" width="16" height="20" rx="2" /><path d="M9 22v-4h6v4" /></>
       ),
@@ -149,7 +149,6 @@ export default function Home() {
 
   const included = [
     'Historial clínico electrónico con templates',
-    'Recetas electrónicas',
     'Agenda y gestión de citas',
     'Herramientas de privacidad y gestión de consentimientos',
     'Actualizaciones incluidas',

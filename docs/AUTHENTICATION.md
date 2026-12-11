@@ -222,7 +222,7 @@ El login retorna el rol del usuario. El frontend redirige según el rol:
 | **Superadmin** (it_admin) | IT admin de la plataforma | Todo: clínicas, planes, add-ons, analytics, soporte, DPO |
 | **Owner** | Propietario de la clínica | Todo dentro de su clínica |
 | **Medical Admin** | Admin médico de la clínica | Pacientes, consultas, facturación, analytics |
-| **Doctor** (specialist) | Médico/especialista | Historia clínica, agenda, recetas, videoconsultas |
+| **Doctor** (specialist) | Médico/especialista | Historia clínica y agenda |
 | **Recepcionista** | Administrativo de la clínica | Agenda, pacientes, facturación (sin historia clínica) |
 | **Paciente** | Paciente registrado | Portal del paciente (con add-on) |
 

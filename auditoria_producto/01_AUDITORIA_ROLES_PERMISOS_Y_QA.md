@@ -54,9 +54,9 @@ if user.is_medical_professional:
     perms |= ROLE_PERMS["specialist"]
 ```
 
-Cualquier usuario con `is_medical_professional=True` hereda los permisos de `specialist` independientemente de su rol. Esto significa que un `reception` marcado como `is_medical_professional` podría acceder a historias clínicas y recetas.
+Cualquier usuario con `is_medical_professional=True` hereda los permisos de `specialist` independientemente de su rol. Esto significa que un `reception` marcado como `is_medical_professional` podría acceder a historias clínicas.
 
-**Recomendación:** Documentar este comportamiento y considerar si es intencional. Si un recepcionista necesita ver recetas, debería ser por su rol, no por un flag que puede asignarse independientemente.
+**Recomendación:** Documentar este comportamiento y considerar si es intencional. El flag concede acceso a la historia clínica independientemente del rol.
 
 ---
 
@@ -79,7 +79,6 @@ Varios endpoints API no usan `require_perm()` ni `require_addon()`:
 Algunos endpoints filtran por `clinic_id` del usuario, pero otros dependen solo del RBAC sin verificar que el recurso pertenece a la clínica del usuario:
 
 - `api/consultations.py` — verificar que todas las rutas usan `clinic_scoped()`
-- `api/prescriptions.py` — verificar que las recetas se filtran por `clinic_id`
 - `api/documents.py` — verificar aislamiento de documentos entre clínicas
 
 **Recomendación:** Auditar todos los endpoints que aceptan IDs de recursos y verificar que usan `ensure_same_clinic()` o `clinic_scoped()`.
@@ -169,7 +168,7 @@ La impersonation existe pero verificar que cada sesión de impersonation queda r
 
 ---
 
-## 4. FLUJO END-TO-END: Crear Paciente → Cita → Consulta → Receta → Factura
+## 4. FLUJO END-TO-END: Crear Paciente → Cita → Consulta → Factura
 
 ### Paso 1: Crear paciente
 - **Estado:** ✓ Funcional
@@ -186,12 +185,7 @@ La impersonation existe pero verificar que cada sesión de impersonation queda r
 - **Archivo:** `api/doctor.py` y modelo `ClinicalRecord`
 - **Nota:** Templates clínicos disponibles para acelerar la creación.
 
-### Paso 4: Generar receta
-- **Estado:** ✓ Funcional
-- **Archivo:** `api/prescriptions.py` con modelos `Prescription` y `PrescriptionItem`
-- **Nota:** Las recetas se vinculan a consultation y patient.
-
-### Paso 5: Facturar al paciente
+### Paso 4: Facturar al paciente
 - **Estado:** ✓ El flujo existe en código; pagos externos desactivados en la beta salvo habilitación explícita.
 - **Archivo:** `api/payments.py`, `services/gateway.py`
 - **Nota:** 
@@ -200,7 +194,7 @@ La impersonation existe pero verificar que cada sesión de impersonation queda r
   - Webhook existente marca `Payment.COMPLETED` y `Consultation.CONFIRMED` al pagar.
   - Las facturas al paciente (`PatientInvoice`) son funcionalidad base; `patient_invoicing` está retirado como add-on.
 
-### Paso 6: Factura SaaS mensual
+### Paso 5: Factura SaaS mensual
 - **Estado:** ✓ Funcional (P1-2, P1-3)
 - **Archivo:** `services/saas_billing.py` con `run_billing()`
 - **Nota:** Scheduler automático cada 10 minutos (P1-3). Webhook Stripe SaaS con 5 handlers (P1-2). Genera invoices, registra números, cobra con Stripe, retries, y suspende si falla.
