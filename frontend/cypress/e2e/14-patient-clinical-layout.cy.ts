@@ -101,11 +101,37 @@ describe('Ficha clínica del paciente', () => {
     cy.contains('button', 'Notas clínicas').click()
     cy.get('[data-testid="patient-clinical-priority"]').should('be.visible')
     cy.contains('button', 'Nueva nota').click()
+    cy.get('[data-testid="clinical-note-form-actions"]').should('be.visible').then(($actions) => {
+      cy.contains('label', 'Motivo de consulta').then(($label) => {
+        expect($actions[0].getBoundingClientRect().top).to.be.lessThan($label[0].getBoundingClientRect().top)
+      })
+    })
     cy.get('[data-testid="clinical-field-allergies"]')
       .should('have.attr', 'data-layout', 'full')
       .and('have.class', 'col-span-full')
       .find('textarea')
       .should('be.visible')
+  })
+
+  it('separa el listado del detalle completo de cada nota', () => {
+    cy.contains('button', 'Notas clínicas').click()
+    cy.get('[data-testid="clinical-note-list"]').should('be.visible')
+    cy.get('[data-testid="clinical-note-summary-140"]')
+      .should('be.visible')
+      .and('not.contain', 'Antecedente de prueba')
+      .within(() => cy.contains('button', 'Ver detalle').click())
+
+    cy.get('[data-testid="clinical-note-detail"]')
+      .should('be.visible')
+      .within(() => {
+        cy.contains('Nota #140').should('be.visible')
+        cy.contains('Antecedente de prueba').should('be.visible')
+      })
+    cy.get('[data-testid="clinical-note-list"]').should('not.exist')
+
+    cy.contains('button', 'Volver al listado').click()
+    cy.get('[data-testid="clinical-note-list"]').should('be.visible')
+    cy.get('[data-testid="clinical-note-detail"]').should('not.exist')
   })
 
   it('permite gestionar el consentimiento desde el formulario de notas', () => {
@@ -134,6 +160,7 @@ describe('Ficha clínica del paciente', () => {
     })
     cy.contains('button', 'Guardar nota').click()
     cy.wait('@createNote').its('response.statusCode').should('eq', 200)
-    cy.contains('Nota #141').should('be.visible')
+    cy.get('[data-testid="clinical-note-detail"]').should('be.visible').and('contain', 'Nota #141')
+    cy.get('[data-testid="clinical-note-list"]').should('not.exist')
   })
 })

@@ -18,7 +18,6 @@ import {
   IconSearch,
   IconPlus,
   IconCheck,
-  IconX,
   IconAlertTriangle,
   IconSettings,
 } from '@/components/ui/icons'
@@ -37,6 +36,8 @@ type ClinicalRecord = {
   plan?: string | null
   allergies?: string | null
   medications?: string | null
+  icd9?: string | null
+  vitals?: string | null
   custom_fields?: Record<string, string> | null
   created_at: string
 }
@@ -222,16 +223,6 @@ function RecentVisits({ patientId, apiBase }: { patientId: string; apiBase: stri
   )
 }
 
-function getTimeAgo(iso: string) {
-  const now = new Date()
-  const date = new Date(iso)
-  const seconds = Math.floor((now.getTime() - date.getTime()) / 1000)
-  if (seconds < 60) return 'hace unos segundos'
-  if (seconds < 3600) return `hace ${Math.floor(seconds / 60)} min`
-  if (seconds < 86400) return `hace ${Math.floor(seconds / 3600)}h`
-  return `hace ${Math.floor(seconds / 86400)} días`
-}
-
 export default function DoctorPatientDetailPage() {
   const router = useRouter()
   const params = useParams()
@@ -245,6 +236,7 @@ export default function DoctorPatientDetailPage() {
   const [history, setHistory] = useState<ClinicalRecord[]>([])
   const [q, setQ] = useState('')
   const [activeTab, setActiveTab] = useState<TabKey>('summary')
+  const [selectedNoteId, setSelectedNoteId] = useState<number | null>(null)
   useEffect(() => {
     const t = new URLSearchParams(window.location.search).get('tab') as TabKey | null
     if (t && ['summary', 'notes'].includes(t)) setActiveTab(t)
@@ -408,6 +400,19 @@ export default function DoctorPatientDetailPage() {
     )
   }, [history, q])
 
+  const selectedNote = history.find((record) => record.id === selectedNoteId) || null
+  const selectedNoteFields = selectedNote ? [
+    { label: 'Motivo de consulta', value: selectedNote.chief_complaint, alert: false },
+    { label: 'Antecedentes', value: selectedNote.background, alert: false },
+    { label: 'Valoración', value: selectedNote.assessment, alert: false },
+    { label: 'Plan', value: selectedNote.plan, alert: false },
+    { label: 'Alergias documentadas', value: selectedNote.allergies, alert: true },
+    { label: 'Medicación', value: selectedNote.medications, alert: false },
+    { label: 'Signos vitales', value: selectedNote.vitals, alert: false },
+    { label: 'Código ICD-9', value: selectedNote.icd9, alert: false },
+    ...Object.entries(selectedNote.custom_fields || {}).map(([label, value]) => ({ label, value, alert: false })),
+  ].filter((field) => Boolean(field.value?.trim())) : []
+
   const allergyTerms = useMemo(() => {
     const values = history.flatMap((record) =>
       (record.allergies || '').split(',').map((allergy) => allergy.trim()).filter(Boolean)
@@ -562,6 +567,8 @@ export default function DoctorPatientDetailPage() {
         body: JSON.stringify(amending ? { ...payload, amends_id: amending.id } : payload),
       })
       if (!res.ok) throw new Error((await res.json().catch(() => null))?.detail || 'No se pudo guardar la nota')
+      const createdRecord = await res.json().catch(() => null)
+      setSelectedNoteId(typeof createdRecord?.id === 'number' ? createdRecord.id : null)
       await loadHistory()
       setAmending(null)
       setShowNewNote(false)
@@ -578,8 +585,16 @@ export default function DoctorPatientDetailPage() {
       chief_complaint: record.chief_complaint || '', background: record.background || '', assessment: record.assessment || '',
       plan: record.plan || '', allergies: record.allergies || '', medications: record.medications || '', icd9: '', vitals: '',
     })
+    setCustomFieldValues(record.custom_fields || {})
     setShowNewNote(true)
     window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  const cancelNoteForm = () => {
+    setShowNewNote(false)
+    setAmending(null)
+    setCustomFieldValues({})
+    setCreateForm({ chief_complaint: '', background: '', assessment: '', plan: '', allergies: '', medications: '', icd9: '', vitals: '' })
   }
 
   const verifyIntegrity = async () => {
@@ -1046,23 +1061,40 @@ export default function DoctorPatientDetailPage() {
 
       {activeTab === 'notes' && (
         <div className="space-y-4">
-          {/* Search & New Note */}
-          <div className="flex flex-col md:flex-row gap-3">
-            <div className="flex-1 relative">
-              <IconSearch className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-surface-500 dark:text-surface-400" />
-              <Input
-                placeholder="Buscar en notas clínicas..."
-                value={q}
-                onChange={(e) => setQ(e.target.value)}
-                className="pl-10"
-              />
+          {!showNewNote && !selectedNote && (
+            <div className="space-y-3" data-testid="clinical-note-list-controls">
+              <div>
+                <h3 className="text-base font-semibold text-surface-900 dark:text-surface-100">Listado de notas</h3>
+                <p className="text-sm text-surface-500">Selecciona una nota para consultar su detalle completo.</p>
+              </div>
+              <div className="flex flex-col gap-3 md:flex-row">
+                <div className="relative flex-1">
+                  <IconSearch className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-surface-500 dark:text-surface-400" />
+                  <Input
+                    placeholder="Buscar en notas clínicas..."
+                    value={q}
+                    onChange={(e) => setQ(e.target.value)}
+                    className="pl-10"
+                  />
+                </div>
+                <Button variant="secondary" size="sm" onClick={verifyIntegrity}>Verificar integridad</Button>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={() => {
+                    setAmending(null)
+                    setSelectedNoteId(null)
+                    setCreateForm({ chief_complaint: '', background: '', assessment: '', plan: '', allergies: '', medications: '', icd9: '', vitals: '' })
+                    setCustomFieldValues({})
+                    setShowNewNote(true)
+                  }}
+                >
+                  <IconPlus className="w-4 h-4" />
+                  Nueva nota
+                </Button>
+              </div>
             </div>
-            <Button variant="secondary" size="sm" onClick={verifyIntegrity}>Verificar integridad</Button>
-            <Button variant="primary" size="sm" onClick={() => { setAmending(null); setShowNewNote(true) }}>
-              <IconPlus className="w-4 h-4" />
-              Nueva nota
-            </Button>
-          </div>
+          )}
 
           {integrity && (
             <div className={`rounded-lg border px-4 py-3 text-sm ${integrity.valid ? 'bg-success-50 border-success-200 text-success-800' : 'bg-danger-50 border-danger-200 text-danger-800'}`}>
@@ -1073,6 +1105,69 @@ export default function DoctorPatientDetailPage() {
           )}
           <p className="text-xs text-surface-500">Las notas clínicas no se pueden editar ni borrar: cada una queda firmada con su autor, fecha y huella. Para rectificar, usa «Corregir» y se añadirá una nota nueva enlazada a la original.</p>
 
+          {!showNewNote && selectedNote && (
+            <div data-testid="clinical-note-detail">
+              <Card className="border-brand-200 shadow-sm dark:border-brand-900">
+                <div className="mb-5 flex flex-wrap items-start justify-between gap-3 border-b border-surface-100 pb-4 dark:border-surface-700">
+                  <div>
+                    <Button variant="ghost" size="sm" onClick={() => setSelectedNoteId(null)}>
+                      ← Volver al listado
+                    </Button>
+                    <div className="mt-3 flex flex-wrap items-center gap-2">
+                      <Badge variant="info">Nota #{selectedNote.id}</Badge>
+                      {selectedNote.amends_id && <Badge variant="warning">Corrige la nota #{selectedNote.amends_id}</Badge>}
+                      {selectedNote.amended_by && selectedNote.amended_by.length > 0 && <Badge variant="neutral">Corregida en #{selectedNote.amended_by.join(', #')}</Badge>}
+                      <span className="text-xs text-surface-500 dark:text-surface-400">{formatDateTime(selectedNote.created_at)}</span>
+                    </div>
+                    <p className="mt-2 text-sm text-surface-500">
+                      {selectedNote.author_name ? `Escrita por ${selectedNote.author_name}` : 'Autor no registrado (anterior al control de autoría)'}
+                      {selectedNote.short_hash && <span title="Huella de integridad de la nota"> · 🔒 {selectedNote.short_hash}</span>}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Button variant="secondary" size="sm" onClick={() => startCorrection(selectedNote)}>Corregir</Button>
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      onClick={() => {
+                        setAmending(null)
+                        setSelectedNoteId(null)
+                        setCreateForm({ chief_complaint: '', background: '', assessment: '', plan: '', allergies: '', medications: '', icd9: '', vitals: '' })
+                        setCustomFieldValues({})
+                        setShowNewNote(true)
+                      }}
+                    >
+                      <IconPlus className="w-4 h-4" />
+                      Nueva nota
+                    </Button>
+                  </div>
+                </div>
+                <h3 className="mb-4 text-xl font-semibold text-surface-900 dark:text-surface-100">
+                  {selectedNote.chief_complaint || 'Nota clínica sin motivo especificado'}
+                </h3>
+                {selectedNoteFields.length === 0 ? (
+                  <p className="text-sm text-surface-500">Esta nota no contiene más detalles.</p>
+                ) : (
+                  <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                    {selectedNoteFields.map((field) => (
+                      <section
+                        key={field.label}
+                        className={`rounded-lg border p-4 ${field.alert
+                          ? 'border-danger-200 bg-danger-50/60 dark:border-danger-900 dark:bg-danger-950/20'
+                          : 'border-surface-200 bg-surface-50/70 dark:border-surface-700 dark:bg-surface-800/50'}`}
+                      >
+                        <h4 className={`mb-1 text-xs font-semibold uppercase tracking-wide ${field.alert ? 'text-danger-700 dark:text-danger-300' : 'text-surface-500'}`}>
+                          {field.label}
+                        </h4>
+                        <p className="whitespace-pre-wrap text-sm text-surface-800 dark:text-surface-100">{field.value}</p>
+                      </section>
+                    ))}
+                  </div>
+                )}
+              </Card>
+            </div>
+          )}
+
           {showNewNote && (
             <div data-testid="clinical-consent" className="space-y-2">
               <p className="text-sm text-surface-600">Antes de guardar una nota, confirma que el paciente ha otorgado consentimiento para el tratamiento de datos. Puedes consultarlo o registrarlo aquí.</p>
@@ -1082,43 +1177,62 @@ export default function DoctorPatientDetailPage() {
 
           {/* New Note Form */}
           {showNewNote && (
-            <Card className="border-brand-200 bg-brand-50/30">
-              <div className="flex items-center justify-between mb-4">
-                <h3 className="text-base font-semibold text-surface-900">{amending ? `Corrección de la nota #${amending.id}` : 'Nueva nota clínica'}</h3>
-                <button onClick={() => { setShowNewNote(false); setAmending(null) }} className="text-surface-500 dark:text-surface-400 hover:text-surface-600">
-                  <IconX className="w-5 h-5" />
-                </button>
-              </div>
-
-              {amending && (
-                <div className="mb-4 rounded-lg bg-warning-50 border border-warning-200 px-3 py-2 text-sm text-warning-800">
-                  Se guardará como una <strong>nueva nota</strong> firmada por ti que corrige la #{amending.id}; la original se conserva intacta. Modifica solo lo que haya que rectificar.
-                </div>
-              )}
-
-              {/* Template Selector */}
-              {templates.length > 0 && (
-                <div className="mb-4">
-                  <label className="block text-sm font-medium text-surface-700 mb-1">Plantilla</label>
-                  <select
-                    className="w-full px-3 py-2 border border-surface-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-brand-500"
-                    value=""
-                    onChange={(e) => {
-                      if (e.target.value) {
-                        const t = templates.find((tpl) => tpl.id === Number(e.target.value))
-                        if (t) applyTemplate(t)
-                      }
-                    }}
+            <div data-testid="clinical-note-form">
+              <Card className="border-brand-200 bg-brand-50/30">
+                <h3 className="mb-3 text-base font-semibold text-surface-900 dark:text-surface-100">
+                  {amending ? `Corrección de la nota #${amending.id}` : 'Nueva nota clínica'}
+                </h3>
+                <div data-testid="clinical-note-form-actions" className="sticky top-2 z-10 mb-4 flex flex-wrap items-center gap-3 rounded-lg border border-brand-200 bg-white/95 p-3 shadow-sm backdrop-blur dark:border-surface-700 dark:bg-surface-900/95">
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    onClick={handleCreate}
+                    disabled={saving || !createForm.chief_complaint.trim()}
                   >
-                    <option value="">Seleccionar plantilla...</option>
-                    {templates.map((t) => (
-                      <option key={t.id} value={t.id}>{t.name}</option>
-                    ))}
-                  </select>
+                    {saving ? (
+                      <>
+                        <div className="mr-2 h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent"></div>
+                        Guardando...
+                      </>
+                    ) : (
+                      <>
+                        <IconCheck className="h-4 w-4" />
+                        {amending ? 'Guardar corrección' : 'Guardar nota'}
+                      </>
+                    )}
+                  </Button>
+                  <Button variant="ghost" size="sm" onClick={cancelNoteForm}>Cancelar</Button>
                 </div>
-              )}
 
-              <div className="space-y-4">
+                {amending && (
+                  <div className="mb-4 rounded-lg bg-warning-50 border border-warning-200 px-3 py-2 text-sm text-warning-800">
+                    Se guardará como una <strong>nueva nota</strong> firmada por ti que corrige la #{amending.id}; la original se conserva intacta. Modifica solo lo que haya que rectificar.
+                  </div>
+                )}
+
+                {/* Template Selector */}
+                {templates.length > 0 && (
+                  <div className="mb-4">
+                    <label className="block text-sm font-medium text-surface-700 mb-1">Plantilla</label>
+                    <select
+                      className="w-full px-3 py-2 border border-surface-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-brand-500"
+                      value=""
+                      onChange={(e) => {
+                        if (e.target.value) {
+                          const t = templates.find((tpl) => tpl.id === Number(e.target.value))
+                          if (t) applyTemplate(t)
+                        }
+                      }}
+                    >
+                      <option value="">Seleccionar plantilla...</option>
+                      {templates.map((t) => (
+                        <option key={t.id} value={t.id}>{t.name}</option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                <div className="space-y-4">
                 {/* Dynamic form fields in CSS grid with row_span/col_span */}
                 <div className="grid grid-cols-1 lg:grid-cols-6 gap-4" style={{ gridAutoFlow: 'dense', gridAutoRows: 'minmax(0, auto)' }}>
                   {visibleNoteFields.map((field) => {
@@ -1180,113 +1294,46 @@ export default function DoctorPatientDetailPage() {
                     onChange={(e) => setCreateForm({ ...createForm, icd9: e.target.value })}
                   />
                 </div>
-                <div className="flex items-center gap-3 pt-2">
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    onClick={handleCreate}
-                    disabled={saving || !createForm.chief_complaint.trim()}
-                  >
-                    {saving ? (
-                      <>
-                        <div className="animate-spin rounded-full h-4 w-4 border-2 border-white border-t-transparent mr-2"></div>
-                        Guardando...
-                      </>
-                    ) : (
-                      <>
-                        <IconCheck className="w-4 h-4" />
-                        {amending ? 'Guardar corrección' : 'Guardar nota'}
-                      </>
-                    )}
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => {
-                      setShowNewNote(false)
-                      setAmending(null)
-                      setCustomFieldValues({})
-                      setCreateForm({ chief_complaint: '', background: '', assessment: '', plan: '', allergies: '', medications: '', icd9: '', vitals: '' })
-                    }}
-                  >
-                    Cancelar
-                  </Button>
                 </div>
-              </div>
-            </Card>
+              </Card>
+            </div>
           )}
 
-          {/* Notes List */}
-          {filteredHistory.length === 0 ? (
-            <EmptyState title="Sin notas clínicas" description="No se han registrado notas para este paciente." />
-          ) : (
-            <div className="space-y-3">
-              {filteredHistory.map((record) => (
-                <Card key={record.id} className="border-surface-200 shadow-sm transition-shadow hover:shadow-md dark:border-surface-700">
-                  <div className="mb-4 flex items-start justify-between gap-4 border-b border-surface-100 pb-4 dark:border-surface-700">
-                    <div className="flex-1">
-                      <div className="mb-2 flex flex-wrap items-center gap-2">
-                        <Badge variant="info">Nota #{record.id}</Badge>
-                        {record.amends_id && <Badge variant="warning">Corrige la nota #{record.amends_id}</Badge>}
-                        {record.amended_by && record.amended_by.length > 0 && <Badge variant="neutral">Corregida en #{record.amended_by.join(', #')}</Badge>}
-                        <span className="text-xs text-surface-500 dark:text-surface-400">{formatDateTime(record.created_at)}</span>
-                        <span className="text-xs text-surface-500 dark:text-surface-400">· {getTimeAgo(record.created_at)}</span>
+          {!showNewNote && !selectedNote && (
+            <div className="space-y-3" data-testid="clinical-note-list">
+              {filteredHistory.length === 0 ? (
+                <EmptyState
+                  title={history.length === 0 ? 'Sin notas clínicas' : 'No hay coincidencias'}
+                  description={history.length === 0 ? 'No se han registrado notas para este paciente.' : 'Prueba con otro término de búsqueda.'}
+                />
+              ) : (
+                filteredHistory.map((record) => (
+                  <div key={record.id} data-testid={`clinical-note-summary-${record.id}`}>
+                    <Card className="border-surface-200 shadow-sm transition-shadow hover:shadow-md dark:border-surface-700">
+                      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+                        <div className="min-w-0 flex-1">
+                          <div className="mb-2 flex flex-wrap items-center gap-2">
+                            <Badge variant="info">Nota #{record.id}</Badge>
+                            {record.amends_id && <Badge variant="warning">Corrige la nota #{record.amends_id}</Badge>}
+                            {record.amended_by && record.amended_by.length > 0 && <Badge variant="neutral">Corregida en #{record.amended_by.join(', #')}</Badge>}
+                            <span className="text-xs text-surface-500 dark:text-surface-400">{formatDateTime(record.created_at)}</span>
+                          </div>
+                          <h4 className="truncate text-base font-semibold text-surface-900 dark:text-surface-100">
+                            {record.chief_complaint || 'Nota clínica sin motivo especificado'}
+                          </h4>
+                          <p className="mt-1 text-xs text-surface-500">
+                            {record.author_name ? `Escrita por ${record.author_name}` : 'Autor no registrado (anterior al control de autoría)'}
+                          </p>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-2">
+                          <Button size="sm" variant="secondary" onClick={() => setSelectedNoteId(record.id)}>Ver detalle</Button>
+                          <Button size="sm" variant="ghost" onClick={() => startCorrection(record)}>Corregir</Button>
+                        </div>
                       </div>
-                      <h4 className="text-base font-semibold text-surface-900 dark:text-surface-100">
-                        {record.chief_complaint || 'Sin motivo'}
-                      </h4>
-                      <p className="text-xs text-surface-500 mt-0.5">
-                        {record.author_name ? `Escrita por ${record.author_name}` : 'Autor no registrado (anterior al control de autoría)'}
-                        {record.short_hash && <span title="Huella de integridad de la nota"> · 🔒 {record.short_hash}</span>}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-1">
-                      <Button size="sm" variant="ghost" onClick={() => startCorrection(record)}>Corregir</Button>
-                    </div>
+                    </Card>
                   </div>
-
-                  {/* Expandable content */}
-                  <details className="group">
-                    <summary className="mb-2 flex cursor-pointer list-none items-center justify-between rounded-lg bg-surface-50 px-3 py-2 text-sm font-medium text-brand-700 hover:bg-brand-50 dark:bg-surface-800 dark:text-brand-300 dark:hover:bg-surface-700">
-                      <span>Contenido de la nota</span>
-                      <span className="text-xs text-surface-500 group-open:hidden">Mostrar</span>
-                      <span className="hidden text-xs text-surface-500 group-open:inline">Ocultar</span>
-                    </summary>
-                    <div className="grid grid-cols-1 gap-3 border-t border-surface-100 pt-4 md:grid-cols-2 dark:border-surface-700">
-                      {record.background && (
-                        <div className="rounded-lg border border-surface-200 bg-surface-50/70 p-3 dark:border-surface-700 dark:bg-surface-800/50">
-                          <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-surface-500">Antecedentes</p>
-                          <p className="whitespace-pre-wrap text-sm text-surface-700 dark:text-surface-200">{record.background}</p>
-                        </div>
-                      )}
-                      {record.assessment && (
-                        <div className="rounded-lg border border-surface-200 bg-surface-50/70 p-3 dark:border-surface-700 dark:bg-surface-800/50">
-                          <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-surface-500">Valoración</p>
-                          <p className="whitespace-pre-wrap text-sm text-surface-700 dark:text-surface-200">{record.assessment}</p>
-                        </div>
-                      )}
-                      {record.plan && (
-                        <div className="rounded-lg border border-surface-200 bg-surface-50/70 p-3 dark:border-surface-700 dark:bg-surface-800/50">
-                          <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-surface-500">Plan</p>
-                          <p className="whitespace-pre-wrap text-sm text-surface-700 dark:text-surface-200">{record.plan}</p>
-                        </div>
-                      )}
-                      {record.allergies && (
-                        <div className="rounded-lg border border-danger-200 bg-danger-50/60 p-3 dark:border-danger-900 dark:bg-danger-950/20">
-                          <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-danger-700 dark:text-danger-300">Alergias documentadas</p>
-                          <p className="whitespace-pre-wrap text-sm text-surface-800 dark:text-surface-100">{record.allergies}</p>
-                        </div>
-                      )}
-                      {record.medications && (
-                        <div className="rounded-lg border border-surface-200 bg-surface-50/70 p-3 dark:border-surface-700 dark:bg-surface-800/50">
-                          <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-surface-500">Medicación</p>
-                          <p className="whitespace-pre-wrap text-sm text-surface-700 dark:text-surface-200">{record.medications}</p>
-                        </div>
-                      )}
-                    </div>
-                  </details>
-                </Card>
-              ))}
+                ))
+              )}
             </div>
           )}
         </div>
