@@ -34,6 +34,7 @@ from app.schemas.plan import (
     PlanCreate,
     PlanOut,
     PlanUpdate,
+    PublicPlanOut,
 )
 from app.services.billing import (
     calculate_monthly_bill,
@@ -68,6 +69,27 @@ def _require_superadmin(user: User = Depends(get_current_user)):
 
 
 # ─── Plans ──────────────────────────────────────────────────────────────────
+
+@router.get("/catalog/plans", response_model=list[PublicPlanOut])
+def public_plan_catalog(db: Session = Depends(get_db)):
+    """List active plan prices and limits for the public website."""
+    plans = db.query(Plan).filter(Plan.is_active.is_(True)).order_by(Plan.monthly_price, Plan.id).all()
+    return [{
+        "name": plan.name,
+        "description": plan.description,
+        "monthly_price": float(plan.monthly_price),
+        "currency": plan.currency or "EUR",
+        "consultations_limit": plan.consultations_limit,
+        "doctors_limit": plan.doctors_limit,
+        "included_workstations": plan.included_workstations,
+        "storage_limit_gb": plan.storage_limit_gb,
+        "included_users": plan.included_users,
+        "excess_user_price": float(plan.excess_user_price or 0),
+        "excess_doctor_price": float(plan.excess_doctor_price or 0),
+        "excess_workstation_price": float(plan.excess_workstation_price or 0),
+        "is_free": bool(plan.is_free),
+    } for plan in plans]
+
 
 @router.get("/plans", response_model=list[PlanOut])
 def list_plans(
