@@ -1,7 +1,33 @@
 /// <reference types="cypress" />
 
 describe('Ficha clínica del paciente', () => {
+  let consentGranted: boolean
+  let createdNote: any
+
   beforeEach(() => {
+    consentGranted = false
+    createdNote = null
+    cy.intercept('GET', '**/rgpd/consent/14', (request) => {
+      request.reply({ body: consentGranted ? [{
+        id: 1,
+        consent_type: 'data_processing',
+        version: '1.0',
+        is_active: true,
+        consented_at: '2026-12-11T10:00:00Z',
+        signed: false,
+      }] : [] })
+    }).as('patientConsents')
+    cy.intercept('POST', '**/rgpd/consent/14*', (request) => {
+      consentGranted = true
+      request.reply({ body: { id: 1, consented_at: '2026-12-11T10:00:00Z', version: '1.0' } })
+    }).as('recordConsent')
+    cy.intercept('POST', '**/doctor/patients/14/history', (request) => {
+      const response = consentGranted
+        ? { statusCode: 200, body: { id: 141, patient_id: 14, chief_complaint: request.body.chief_complaint, created_at: '2026-12-11T10:01:00Z' } }
+        : { statusCode: 403, body: { detail: 'El paciente no tiene consentimiento activo de tratamiento de datos.' } }
+      if (consentGranted) createdNote = response.body
+      request.reply(response)
+    }).as('createNote')
     cy.intercept('GET', '**/auth/me*', {
       body: {
         id: 14,
@@ -21,18 +47,21 @@ describe('Ficha clínica del paciente', () => {
         created_at: '2026-12-01T10:00:00Z',
       }],
     }).as('patientList')
-    cy.intercept('GET', '**/doctor/patients/*/history*', {
-      body: [{
-        id: 140,
-        patient_id: 14,
-        chief_complaint: 'Revisión anual',
-        background: 'Antecedente de prueba',
-        assessment: 'Evolución estable',
-        plan: 'Seguimiento habitual',
-        allergies: 'Penicilina, Ibuprofeno',
-        medications: 'Tratamiento de prueba',
-        created_at: '2026-12-01T10:00:00Z',
-      }],
+    cy.intercept('GET', '**/doctor/patients/*/history*', (request) => {
+      request.reply({ body: [
+        ...(createdNote ? [createdNote] : []),
+        {
+          id: 140,
+          patient_id: 14,
+          chief_complaint: 'Revisión anual',
+          background: 'Antecedente de prueba',
+          assessment: 'Evolución estable',
+          plan: 'Seguimiento habitual',
+          allergies: 'Penicilina, Ibuprofeno',
+          medications: 'Tratamiento de prueba',
+          created_at: '2026-12-01T10:00:00Z',
+        },
+      ] })
     }).as('clinicalHistory')
     cy.intercept('GET', '**/doctor/patients/*/summary*', {
       body: { recent_visits: [] },
@@ -77,5 +106,34 @@ describe('Ficha clínica del paciente', () => {
       .and('have.class', 'col-span-full')
       .find('textarea')
       .should('be.visible')
+  })
+
+  it('permite gestionar el consentimiento desde el formulario de notas', () => {
+    cy.contains('button', 'Notas clínicas').click()
+    cy.contains('button', 'Nueva nota').click()
+
+    cy.contains('label', 'Motivo de consulta').parent().find('textarea').type('Consulta de prueba')
+    cy.contains('button', 'Guardar nota').click()
+    cy.wait('@createNote').its('response.statusCode').should('eq', 403)
+    cy.contains('El paciente no tiene consentimiento activo de tratamiento de datos.').should('be.visible')
+
+    cy.get('[data-testid="clinical-consent"]').within(() => {
+      cy.contains('Tratamiento de datos (RGPD)').should('be.visible')
+      cy.contains('li', 'Tratamiento de datos (RGPD)').within(() => {
+        cy.contains('button', 'Registrar').click()
+      })
+    })
+
+    cy.get('[role="dialog"]').within(() => {
+      cy.contains('p', 'El paciente puede firmar en pantalla; la firma es opcional.').should('be.visible')
+      cy.contains('button', 'Registrar').click()
+    })
+    cy.wait('@recordConsent').its('request.url').should('contain', 'consent_type=data_processing')
+    cy.get('[data-testid="clinical-consent"]').within(() => {
+      cy.contains('li', 'Tratamiento de datos (RGPD)').should('contain', 'Otorgado el')
+    })
+    cy.contains('button', 'Guardar nota').click()
+    cy.wait('@createNote').its('response.statusCode').should('eq', 200)
+    cy.contains('Nota #141').should('be.visible')
   })
 })
