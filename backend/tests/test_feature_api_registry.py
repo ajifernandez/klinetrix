@@ -34,11 +34,13 @@ def test_feature_registry_preserves_core_api_paths_and_contexts():
     }
 
 
-def test_clinic_settings_api_is_feature_owned_and_legacy_router_is_compatible():
+def test_clinic_settings_and_tariffs_are_feature_owned_and_legacy_router_is_compatible():
     from fastapi import FastAPI
 
     from app.api.clinic import (
         ClinicSettings as compatibility_settings,
+        PrivateRateIn as compatibility_private_rate,
+        ServiceIn as compatibility_service,
         get_settings as compatibility_get_settings,
         legacy_router,
         router as compatibility_router,
@@ -51,18 +53,25 @@ def test_clinic_settings_api_is_feature_owned_and_legacy_router_is_compatible():
         router as settings_router,
         update_settings,
     )
+    from app.features.clinic_operations.api.tariffs import (
+        PrivateRateIn,
+        ServiceIn,
+        router as tariffs_router,
+    )
 
     registered_routes = [
         (route.context, route.router)
         for route in FEATURE_ROUTES
-        if route.router is settings_router or route.router is legacy_router
+        if route.router in (settings_router, tariffs_router, legacy_router)
     ]
     compatibility_app = FastAPI()
     compatibility_app.include_router(compatibility_router, prefix="/clinic")
-    compatibility_paths = set(compatibility_app.openapi()["paths"])
+    compatibility_openapi = compatibility_app.openapi()
+    compatibility_paths = set(compatibility_openapi["paths"])
 
     feature_app = FastAPI()
     feature_app.include_router(settings_router, prefix="/clinic")
+    feature_app.include_router(tariffs_router, prefix="/clinic")
     feature_app.include_router(legacy_router, prefix="/clinic")
     feature_paths = set(feature_app.openapi()["paths"])
 
@@ -72,12 +81,33 @@ def test_clinic_settings_api_is_feature_owned_and_legacy_router_is_compatible():
 
     assert registered_routes == [
         ("clinic_operations", settings_router),
+        ("clinic_operations", tariffs_router),
         ("clinic_operations", legacy_router),
     ]
     assert compatibility_paths == feature_paths
     assert "/clinic/settings" in compatibility_paths
+    assert {"/clinic/services", "/clinic/private-rates"}.issubset(compatibility_paths)
+    assert {
+        "/clinic/services/{service_id}",
+        "/clinic/private-rates/{rate_id}",
+    }.issubset(compatibility_paths)
+    assert {"get", "post"}.issubset(
+        compatibility_openapi["paths"]["/clinic/services"].keys()
+    )
+    assert {"patch", "delete"}.issubset(
+        compatibility_openapi["paths"]["/clinic/services/{service_id}"].keys()
+    )
+    assert {"get", "post"}.issubset(
+        compatibility_openapi["paths"]["/clinic/private-rates"].keys()
+    )
+    assert {"patch", "delete"}.issubset(
+        compatibility_openapi["paths"]["/clinic/private-rates/{rate_id}"].keys()
+    )
     assert "/clinic/settings" not in legacy_paths
+    assert {"/clinic/services", "/clinic/private-rates"}.isdisjoint(legacy_paths)
     assert compatibility_settings is ClinicSettings
+    assert compatibility_private_rate is PrivateRateIn
+    assert compatibility_service is ServiceIn
     assert compatibility_get_settings is get_settings
     assert compatibility_update_settings is update_settings
 
