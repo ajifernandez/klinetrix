@@ -15,12 +15,16 @@ def test_feature_registry_preserves_core_api_paths_and_contexts():
         "/clinic/memberships",
         "/clinic/memberships/invitations",
         "/clinic/invitations/accept",
+        "/financial/summary",
+        "/financial/export/csv",
+        "/financial/dashboard-stats",
         "/consultations/public/clinic",
         "/portal/login-link",
     }.issubset(paths)
     assert contexts == {
         "clinical_care",
         "clinic_operations",
+        "clinic_analytics",
         "identity",
         "integrations",
         "operations",
@@ -51,6 +55,35 @@ def test_identity_membership_queries_are_feature_owned_and_compatibly_reexported
     assert membership_service.clinical_membership_filter is memberships.clinical_membership_filter
     assert membership_service.ensure_legacy_memberships is memberships.ensure_legacy_memberships
     assert membership_service.resolve_active_membership is memberships.resolve_active_membership
+
+
+def test_clinic_analytics_api_is_feature_owned_and_legacy_router_is_compatible():
+    from fastapi import FastAPI
+
+    from app.api.financial import router as compatibility_router
+    from app.features.api_registry import FEATURE_ROUTES
+    from app.features.clinic_analytics.api.dashboard import router as analytics_router
+    from app.api.financial import financial_router
+
+    registered_routes = [
+        (route.context, route.router)
+        for route in FEATURE_ROUTES
+        if route.router is financial_router or route.router is analytics_router
+    ]
+    compatibility_app = FastAPI()
+    compatibility_app.include_router(compatibility_router, prefix="/financial")
+    compatibility_paths = set(compatibility_app.openapi()["paths"])
+
+    feature_app = FastAPI()
+    feature_app.include_router(financial_router, prefix="/financial")
+    feature_app.include_router(analytics_router, prefix="/financial")
+    feature_paths = set(feature_app.openapi()["paths"])
+
+    assert registered_routes == [
+        ("clinic_operations", financial_router),
+        ("clinic_analytics", analytics_router),
+    ]
+    assert compatibility_paths == feature_paths
 
 
 def test_identity_membership_api_is_feature_owned_and_compatibly_reexported():
