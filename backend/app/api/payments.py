@@ -23,7 +23,7 @@ from app.models.consultation import (
 from app.models.clinic_ops import PatientInvoice
 from app.schemas.payment import PaymentMethod
 from app.models.user import User
-from app.services.membership_service import clinical_membership_filter
+from app.features.identity.memberships import clinical_membership_filter
 from app.schemas.consultation import (
     CheckoutSessionCreate,
     CheckoutSessionResponse,

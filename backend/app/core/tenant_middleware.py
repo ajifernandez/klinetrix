@@ -85,7 +85,7 @@ class TenantMiddleware(BaseHTTPMiddleware):
                         request.state.current_user = user
                         return await call_next(request)
                     else:
-                        from app.services.membership_service import resolve_active_membership
+                        from app.features.identity.memberships import resolve_active_membership
 
                         membership_id = payload.get("membership_id")
                         token_clinic_id = payload.get("clinic_id")

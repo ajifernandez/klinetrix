@@ -33,7 +33,7 @@ from app.models.documents import SelfInvoice
 from app.models.plan import Invoice
 from app.models.saas import ClinicBilling, InvoicePaymentAttempt
 from app.models.user import Patient, User
-from app.services.membership_service import clinical_membership_filter
+from app.features.identity.memberships import clinical_membership_filter
 
 router = APIRouter()
 

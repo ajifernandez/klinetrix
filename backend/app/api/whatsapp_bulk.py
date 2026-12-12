@@ -11,7 +11,7 @@ from app.db.session import get_db
 from app.models.consultation import Consultation, ConsultationStatus
 from app.models.extras import WhatsappBroadcast
 from app.models.user import User
-from app.services.membership_service import clinical_membership_filter
+from app.features.identity.memberships import clinical_membership_filter
 from app.services import reminder
 from app.services.whatsapp_queue import broadcast_status, enqueue_message, sender_snapshot
 
