@@ -12,7 +12,7 @@ type Doctor = { id: number; full_name: string; specialty?: string | null }
 function Booking() {
   const clinicParam = useSearchParams().get('clinic') || ''
   const q = clinicParam ? `?clinic=${encodeURIComponent(clinicParam)}` : ''
-  const [clinic, setClinic] = useState<{ id: number; name: string; primary_color?: string | null } | null>(null)
+  const [clinic, setClinic] = useState<{ id: number; name: string; primary_color?: string | null; portal?: boolean } | null>(null)
   const [doctors, setDoctors] = useState<Doctor[] | null>(null)
   const [step, setStep] = useState(1)
   const [doctor, setDoctor] = useState<Doctor | null>(null)
@@ -72,7 +72,7 @@ function Booking() {
             <div className="w-8 h-8 bg-brand-600 rounded-lg flex items-center justify-center"><IconStethoscope className="w-5 h-5 text-white" /></div>
             <span className="text-lg font-semibold text-surface-900">{clinic?.name || 'Reserva online'}</span>
           </div>
-          <div className="flex gap-4"><Link href={`/portal${q}`} className="text-sm text-surface-600 hover:text-surface-900">Mi portal</Link><Link href="/login" className="text-sm text-surface-600 hover:text-surface-900">Acceso profesionales</Link></div>
+          <div className="flex gap-4">{clinic?.portal && <Link href={`/portal${q}`} className="text-sm text-surface-600 hover:text-surface-900">Mi portal</Link>}<Link href="/login" className="text-sm text-surface-600 hover:text-surface-900">Acceso profesionales</Link></div>
         </div>
       </header>
 

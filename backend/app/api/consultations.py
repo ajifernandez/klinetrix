@@ -108,6 +108,7 @@ def public_clinic_info(clinic: str | None = None, db: Session = Depends(get_db))
         "slug": c.slug,
         "logo_url": c.logo_url,
         "primary_color": c.primary_color,
+        "portal": clinic_has_addon(db, c.id, "patient_portal"),
     }
 
 
@@ -228,7 +229,7 @@ def public_book_consultation(payload: PublicBookingCreate, request: Request, db:
             patient.email,
             patient.full_name,
             consultation,
-            booking_verify_url(consultation.id),
+            booking_verify_url(consultation.id, membership.clinic.slug if membership.clinic else None),
             clinic_name=clinic_name,
         )
         email_sent = bool(delivery.get("success", True)) if isinstance(delivery, dict) else delivery is not False
