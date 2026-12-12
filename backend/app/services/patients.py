@@ -16,6 +16,12 @@ def find_by_email(db: Session, clinic_id: int | None, email: str) -> Patient | N
     return q.first()
 
 
+def find_all_by_email_hash(db: Session, email_hash: str | None) -> list[Patient]:
+    if not email_hash:
+        return []
+    return db.query(Patient).filter(Patient.email_hash == email_hash).order_by(Patient.clinic_id, Patient.id).all()
+
+
 def search(patients: list[Patient], q: str | None) -> list[Patient]:
     if not q or not q.strip():
         return patients

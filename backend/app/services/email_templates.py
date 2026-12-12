@@ -258,11 +258,12 @@ def dunning(clinic_name: str, full_name: str, invoice_number: str, amount: float
 
 def portal_link(clinic_name: str, full_name: str, url: str, clinic_address: str = "") -> str:
     """One-time portal access link for patients."""
+    greeting = f"Hola {full_name}," if full_name else "Hola,"
     body = f"""<h2 style="font-size:20px;color:{TEXT_COLOR};margin:0 0 12px;font-family:Arial,sans-serif;">Tu acceso al portal del paciente</h2>
-<p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">Hola {full_name},</p>
-<p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">{clinic_name} te ha enviado un enlace para acceder a tu información médica:</p>"""
+<p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">{greeting}</p>
+<p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">Has solicitado un enlace para consultar la información disponible en las clínicas que ofrecen el portal:</p>"""
     body += _button(url, "Acceder al portal")
-    body += _alert("El enlace caduca en 15 minutos y solo funciona una vez por razones de seguridad.", "warning")
+    body += _alert("El enlace caduca en 30 minutos y solo funciona una vez por razones de seguridad.", "warning")
     return _wrap(clinic_name, body, clinic_address)
 
 

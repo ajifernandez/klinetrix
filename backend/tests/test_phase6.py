@@ -10,19 +10,19 @@ from tests.test_clinic_ops import H, enable, make_consultation, mk_user, world  
 PNG = "data:image/png;base64,iVBORw0KGgo="
 
 
-def portal_token(client, world, email="ana@a.es", clinic="a"):
+def portal_token(client, world, email="ana@a.es"):
     from app.api import portal
+    from app.core.security import blind_index
 
-    pid = world["pat_a"].id if email == "ana@a.es" else world["pat_b"].id
-    link = portal._token(pid, "portal_link", 15)
+    link = portal._login_link_token(blind_index(email))
     r = client.post("/api/v1/portal/verify", json={"token": link})
     return r
 
 
 def test_portal_requires_addon_and_never_leaks_which_emails_exist(client, world):
     # unknown/known e-mail answer identically
-    a = client.post("/api/v1/portal/login-link", json={"email": "ana@a.es", "clinic": "a"})
-    b = client.post("/api/v1/portal/login-link", json={"email": "nadie@x.es", "clinic": "a"})
+    a = client.post("/api/v1/portal/login-link", json={"email": "ana@a.es"})
+    b = client.post("/api/v1/portal/login-link", json={"email": "nadie@x.es"})
     assert a.status_code == b.status_code == 200 and a.json() == b.json()
     assert portal_verify_status(client, world) == 403          # clinic has no patient_portal add-on
     enable(world["db"], world["a"], "patient_portal")
@@ -45,18 +45,124 @@ def test_portal_login_email_link_completes_patient_session(client, world, monkey
     monkeypatch.setenv("FRONTEND_BASE_URL", "https://telemed.example")
     enable(world["db"], world["a"], "patient_portal")
 
-    response = client.post("/api/v1/portal/login-link", json={"email": "ana@a.es", "clinic": "a"})
+    response = client.post("/api/v1/portal/login-link", json={"email": "ana@a.es"})
 
     assert response.status_code == 200
     assert len(mail.links) == 1
     recipient, url, clinic_name = mail.links[0]
-    assert recipient == "ana@a.es" and clinic_name == "A"
+    assert recipient == "ana@a.es" and clinic_name == "Telemed"
     assert url.startswith("https://telemed.example/portal/verify?token=")
     token = parse_qs(urlparse(url).query)["token"][0]
     verified = client.post("/api/v1/portal/verify", json={"token": token})
     assert verified.status_code == 200
     headers = {"Authorization": f"Bearer {verified.json()['access_token']}"}
     assert client.get("/api/v1/portal/me", headers=headers).json()["full_name"] == "Ana A"
+
+
+def test_portal_login_combines_matching_email_across_enabled_clinics(client, world, db_session, monkeypatch):
+    from urllib.parse import parse_qs, urlparse
+
+    enable(db_session, world["a"], "patient_portal")
+    enable(db_session, world["b"], "patient_portal")
+    world["pat_b"].email = world["pat_a"].email
+    world["pat_b"].full_name = "Ana B"
+    db_session.commit()
+    appointment_a = make_consultation(world)
+    appointment_a.scheduled_at = datetime.utcnow() + timedelta(days=2)
+    appointment_b = make_consultation(world)
+    appointment_b.patient_id = world["pat_b"].id
+    appointment_b.doctor_id = world["doc_b"].id
+    appointment_b.clinic_id = world["b"].id
+    appointment_b.scheduled_at = datetime.utcnow() + timedelta(days=3)
+    db_session.add_all([
+        PatientInvoice(clinic_id=world["a"].id, number="A-PORTAL", issue_date=datetime.utcnow().date(),
+                       patient_id=world["pat_a"].id, subtotal=Decimal("20"), total=Decimal("20"), status="issued"),
+        PatientInvoice(clinic_id=world["b"].id, number="B-PORTAL", issue_date=datetime.utcnow().date(),
+                       patient_id=world["pat_b"].id, subtotal=Decimal("30"), total=Decimal("30"), status="issued"),
+    ])
+    db_session.commit()
+    document_a = client.post("/api/v1/documents", headers=H(world["doc_a"]), json={
+        "patient_id": world["pat_a"].id, "doc_type": "attendance", "body": "Informe A",
+    }).json()
+    document_b = client.post("/api/v1/documents", headers=H(world["doc_b"]), json={
+        "patient_id": world["pat_b"].id, "doc_type": "attendance", "body": "Informe B",
+    }).json()
+
+    class Mail:
+        links = []
+
+        def send_portal_link(self, to, name, url, clinic_name):
+            self.links.append((to, url, clinic_name))
+
+    mail = Mail()
+    from app.api import portal
+    monkeypatch.setattr(portal, "get_email_service", lambda: mail)
+    monkeypatch.setenv("FRONTEND_BASE_URL", "https://telemed.example")
+
+    response = client.post("/api/v1/portal/login-link", json={"email": "ana@a.es"})
+
+    assert response.status_code == 200
+    assert len(mail.links) == 1
+    assert mail.links[0][2] == "Telemed"
+    token = parse_qs(urlparse(mail.links[0][1]).query)["token"][0]
+    verified = client.post("/api/v1/portal/verify", json={"token": token})
+    assert verified.status_code == 200
+    headers = {"Authorization": f"Bearer {verified.json()['access_token']}"}
+    me = client.get("/api/v1/portal/me", headers=headers).json()
+    assert {clinic["name"] for clinic in me["clinics"]} == {"A", "B"}
+    appointments = client.get("/api/v1/portal/appointments", headers=headers).json()
+    assert {appointment["id"] for appointment in appointments} == {appointment_a.id, appointment_b.id}
+    assert {appointment["clinic"]["name"] for appointment in appointments} == {"A", "B"}
+    documents = client.get("/api/v1/portal/documents", headers=headers).json()
+    assert {document["id"] for document in documents} == {document_a["id"], document_b["id"]}
+    assert {document["clinic"]["name"] for document in documents} == {"A", "B"}
+    invoices = client.get("/api/v1/portal/invoices", headers=headers).json()
+    assert {invoice["number"] for invoice in invoices} == {"A-PORTAL", "B-PORTAL"}
+    assert {invoice["clinic"]["name"] for invoice in invoices} == {"A", "B"}
+
+
+def test_portal_global_session_ignores_matching_email_in_clinic_without_addon(client, world, db_session):
+    enable(db_session, world["a"], "patient_portal")
+    world["pat_b"].email = world["pat_a"].email
+    appointment_b = make_consultation(world)
+    appointment_b.patient_id = world["pat_b"].id
+    appointment_b.doctor_id = world["doc_b"].id
+    appointment_b.clinic_id = world["b"].id
+    db_session.commit()
+
+    token = portal_token(client, world).json()["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+    me = client.get("/api/v1/portal/me", headers=headers).json()
+    assert {clinic["name"] for clinic in me["clinics"]} == {"A"}
+    assert client.get("/api/v1/portal/appointments", headers=headers).json() == []
+
+
+def test_portal_link_expires_after_30_minutes_and_is_one_time(client, world, monkeypatch):
+    from urllib.parse import parse_qs, urlparse
+
+    import jwt
+
+    from app.api import portal
+
+    enable(world["db"], world["a"], "patient_portal")
+
+    class Mail:
+        links = []
+
+        def send_portal_link(self, to, name, url, clinic_name):
+            self.links.append(url)
+
+    mail = Mail()
+    monkeypatch.setattr(portal, "get_email_service", lambda: mail)
+    monkeypatch.setenv("FRONTEND_BASE_URL", "https://telemed.example")
+    client.post("/api/v1/portal/login-link", json={"email": "ana@a.es"})
+    token = parse_qs(urlparse(mail.links[0]).query)["token"][0]
+    payload = jwt.decode(token, portal.settings.SECRET_KEY, algorithms=[portal.settings.ALGORITHM])
+    remaining = datetime.utcfromtimestamp(payload["exp"]) - datetime.utcnow()
+    assert timedelta(minutes=29) < remaining <= timedelta(minutes=30, seconds=1)
+
+    assert client.post("/api/v1/portal/verify", json={"token": token}).status_code == 200
+    assert client.post("/api/v1/portal/verify", json={"token": token}).status_code == 400
 
 
 def portal_verify_status(client, world):
@@ -91,7 +197,8 @@ def test_portal_patient_sees_only_own_data_and_can_cancel(client, world, db_sess
     assert client.get("/api/v1/portal/me", headers=H(world["owner_a"])).status_code == 401
     # a login link cannot be used as a session
     from app.api import portal
-    link = portal._token(world["pat_a"].id, "portal_link", 15)
+    from app.core.security import blind_index
+    link = portal._login_link_token(blind_index(world["pat_a"].email))
     assert client.get("/api/v1/portal/me", headers={"Authorization": f"Bearer {link}"}).status_code == 401
 
 

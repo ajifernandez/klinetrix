@@ -18,7 +18,7 @@ export default function ClinicPublicPage() {
     <div className="min-h-screen bg-surface-50">
       <header className="bg-white border-b border-surface-200"><div className="max-w-4xl mx-auto px-6 h-16 flex items-center justify-between">
         <div className="flex items-center gap-3">{c.logo_url ? <img src={c.logo_url} alt="" className="w-9 h-9 object-contain" /> : <div className="w-9 h-9 bg-brand-600 rounded-lg flex items-center justify-center"><IconStethoscope className="w-5 h-5 text-white" /></div>}<span className="text-lg font-semibold text-surface-900">{c.name}</span></div>
-        <div className="flex gap-2">{c.portal && <Link href={`/portal?clinic=${c.slug}`}><Button variant="secondary" size="sm">Mi portal</Button></Link>}{c.booking && <Link href={`/booking?clinic=${c.slug}`}><Button size="sm">Pedir cita</Button></Link>}</div>
+        <div className="flex gap-2">{c.portal && <Link href="/portal"><Button variant="secondary" size="sm">Mi portal</Button></Link>}{c.booking && <Link href={`/booking?clinic=${c.slug}`}><Button size="sm">Pedir cita</Button></Link>}</div>
       </div></header>
       <main className="max-w-4xl mx-auto px-6 py-10 space-y-8">
         <section className="grid md:grid-cols-3 gap-4 text-sm">

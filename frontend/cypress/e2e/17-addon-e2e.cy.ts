@@ -68,19 +68,22 @@ describe('17 · Recorridos de add-ons en navegador', () => {
       body: { access_token: 'patient-portal-session', token_type: 'bearer' },
     }).as('verifyPortalLink')
     cy.intercept({ method: 'GET', pathname: '/api/v1/portal/me' }, {
-      body: { full_name: 'Paciente E2E', email: 'paciente@example.test', clinic: { name: 'Clínica E2E' } },
+      body: { full_name: 'Paciente E2E', email: 'paciente@example.test', clinics: [{ id: 1, name: 'Clínica E2E A' }, { id: 2, name: 'Clínica E2E B' }] },
     }).as('portalMe')
     cy.intercept({ method: 'GET', pathname: '/api/v1/portal/appointments' }, {
-      body: [{ id: 91, start: '2026-12-20T10:30:00', doctor: 'Dra. E2E', specialty: 'Medicina general', status: 'confirmed', can_cancel: true }],
+      body: [
+        { id: 91, start: '2026-12-20T10:30:00', doctor: 'Dra. E2E', specialty: 'Medicina general', status: 'confirmed', can_cancel: true, clinic: { id: 1, name: 'Clínica E2E A' } },
+        { id: 92, start: '2026-12-21T10:30:00', doctor: 'Dr. E2E', specialty: 'Medicina general', status: 'confirmed', can_cancel: false, clinic: { id: 2, name: 'Clínica E2E B' } },
+      ],
     }).as('portalAppointments')
     cy.intercept({ method: 'GET', pathname: '/api/v1/portal/documents' }, {
-      body: [{ id: 3, number: 'DOC-3', title: 'Informe clínico', created_at: '2026-12-12T10:00:00' }],
+      body: [{ id: 3, number: 'DOC-3', title: 'Informe clínico', created_at: '2026-12-12T10:00:00', clinic: { id: 1, name: 'Clínica E2E A' } }],
     }).as('portalDocuments')
     cy.intercept({ method: 'GET', pathname: '/api/v1/portal/invoices' }, {
-      body: [{ id: 4, number: 'F-4', date: '2026-12-12', total: 40, status: 'issued' }],
+      body: [{ id: 4, number: 'F-4', date: '2026-12-12', total: 40, status: 'issued', clinic: { id: 2, name: 'Clínica E2E B' } }],
     }).as('portalInvoices')
 
-    cy.visit('/portal?clinic=clinic-a', { onBeforeLoad: (win) => win.localStorage.clear() })
+    cy.visit('/portal', { onBeforeLoad: (win) => win.localStorage.clear() })
     cy.window().then((win) => cy.spy(win, 'fetch').as('portalFetch'))
     cy.get('input[type="email"]').should('be.enabled').type('paciente@example.com')
     cy.get('input[type="email"]').should(($input) => expect(($input[0] as HTMLInputElement).checkValidity()).to.equal(true))
@@ -88,8 +91,8 @@ describe('17 · Recorridos de add-ons en navegador', () => {
     cy.contains('button', 'Enviarme el enlace').click()
     cy.get('@portalFetch').should('have.been.called')
     cy.get('@portalFetch').its('firstCall.args.0').should('include', '/portal/login-link')
-    cy.wait('@requestPortalLink').its('request.body').should('deep.equal', { email: 'paciente@example.com', clinic: 'clinic-a' })
-    cy.contains('Si tu email está registrado').should('be.visible')
+    cy.wait('@requestPortalLink').its('request.body').should('deep.equal', { email: 'paciente@example.com' })
+    cy.contains('Si tu email está registrado en alguna clínica').should('be.visible')
 
     cy.visit('/portal/verify?token=one-time-link', { onBeforeLoad: (win) => win.localStorage.clear() })
     cy.wait('@verifyPortalLink').its('request.body').should('deep.equal', { token: 'one-time-link' })
@@ -97,6 +100,8 @@ describe('17 · Recorridos de add-ons en navegador', () => {
     cy.wait('@portalMe')
     cy.wait('@portalAppointments')
     cy.contains('Dra. E2E').should('be.visible')
+    cy.contains('Clínica E2E A').should('be.visible')
+    cy.contains('Clínica E2E B').should('be.visible')
     cy.contains('button', 'documentos').click()
     cy.wait('@portalDocuments')
     cy.contains('Informe clínico').should('be.visible')
