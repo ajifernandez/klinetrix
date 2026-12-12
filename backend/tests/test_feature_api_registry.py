@@ -12,12 +12,16 @@ def test_feature_registry_preserves_core_api_paths_and_contexts():
     assert {
         "/auth/login",
         "/clinic/settings",
+        "/financial/summary",
+        "/financial/export/csv",
+        "/financial/dashboard-stats",
         "/consultations/public/clinic",
         "/portal/login-link",
     }.issubset(paths)
     assert contexts == {
         "clinical_care",
         "clinic_operations",
+        "clinic_analytics",
         "identity",
         "integrations",
         "operations",
@@ -48,3 +52,28 @@ def test_identity_membership_queries_are_feature_owned_and_compatibly_reexported
     assert membership_service.clinical_membership_filter is memberships.clinical_membership_filter
     assert membership_service.ensure_legacy_memberships is memberships.ensure_legacy_memberships
     assert membership_service.resolve_active_membership is memberships.resolve_active_membership
+
+
+def test_clinic_analytics_api_is_feature_owned_and_legacy_router_is_compatible():
+    from app.api.financial import router as compatibility_router
+    from app.features.api_registry import FEATURE_ROUTES
+    from app.features.clinic_analytics.api.dashboard import router as analytics_router
+    from app.api.financial import financial_router
+
+    registered_routes = [
+        (route.context, route.router)
+        for route in FEATURE_ROUTES
+        if route.router is financial_router or route.router is analytics_router
+    ]
+    compatibility_paths = {route.path for route in compatibility_router.routes}
+    feature_paths = {
+        route.path
+        for feature_router in (financial_router, analytics_router)
+        for route in feature_router.routes
+    }
+
+    assert registered_routes == [
+        ("clinic_operations", financial_router),
+        ("clinic_analytics", analytics_router),
+    ]
+    assert compatibility_paths == feature_paths
