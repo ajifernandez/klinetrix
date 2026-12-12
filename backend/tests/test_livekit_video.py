@@ -263,7 +263,7 @@ def test_clinic_doctor_cannot_get_video_join_token_even_when_addon_is_enabled(cl
 
 
 def test_internal_video_routes_and_type_are_hidden_from_openapi(client):
-    schema = client.get("/openapi.json").json()
+    schema = client.get("/api/openapi.json").json()
     assert not any(path.startswith("/api/v1/video/") for path in schema["paths"])
     for model in ("ConsultationCreate", "StaffConsultationCreate", "PublicConsultation"):
         consultation_type = schema["components"]["schemas"][model]["properties"]["consultation_type"]

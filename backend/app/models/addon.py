@@ -6,7 +6,7 @@ from sqlalchemy.orm import relationship
 
 from app.db.session import Base
 
-RETIRED_ADDON_CODES = frozenset({"insurer_gateway", "signature_pad", "patient_invoicing", "video_consultation"})
+RETIRED_ADDON_CODES = frozenset({"insurer_gateway", "signature_pad", "patient_invoicing", "video_consultation", "e_signature"})
 
 
 class Addon(Base):

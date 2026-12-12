@@ -105,7 +105,7 @@ def test_video_and_whatsapp_flags_need_addons(client, world):
     start = next_monday_10()
     base = {"doctor_id": world["doc_a"].id, "patient_id": world["pat_a"].id, "start": start.isoformat()}
     h = H(world["owner_a"])
-    assert client.post("/api/v1/agenda/appointments", json={**base, "type": "video"}, headers=h).status_code == 402
+    assert client.post("/api/v1/agenda/appointments", json={**base, "type": "video"}, headers=h).status_code == 404
     assert client.post("/api/v1/agenda/appointments", json={**base, "remind_whatsapp": True}, headers=h).status_code == 402
     enable(world["db"], world["a"], "whatsapp_reminders")
     r = client.post("/api/v1/agenda/appointments", json={**base, "remind_whatsapp": True}, headers=h)

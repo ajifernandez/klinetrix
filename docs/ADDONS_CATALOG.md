@@ -17,12 +17,9 @@
 
 El pack **Autoservicio del paciente** combina reserva online y portal por **58 €/mes** (suma de las dos tarifas, sin descuento). WhatsApp no se incluye en ese pack.
 
-## No disponibles para venta o trial
-
-- **Firma electrónica (`e_signature`):** en desarrollo; no prometer firma cualificada ni validez legal.
-
 ## Retirados/no ofrecidos
 
+- **Firma electrónica (`e_signature`):** no se ofrece ni se muestra en el catálogo o suscripción de las clínicas; su registro se conserva desactivado para administración interna. No prometer firma cualificada ni validez legal.
 - **Pasarela de aseguradoras (`insurer_gateway`):** no se ofrece ni se planifica hasta que exista una cartera importante de clientes y una decisión de producto explícita. La gestión manual de aseguradoras no es una integración directa.
 - **Hardware/tabletas de firma (`signature_pad`):** no vendemos ni ofrecemos tabletas o dispositivos.
 - **Facturación al paciente (`patient_invoicing`):** es funcionalidad base incluida, no un add-on facturable.
@@ -43,4 +40,4 @@ Puede cotizarse una puesta en marcha asistida tras revisar el CSV de pacientes/c
 
 ## Despliegue
 
-Antes de desplegar esta versión en una base existente, aplicar la migración `sellable_addon_catalog` (`alembic upgrade head`). La migración actualiza descripciones/modelos de precio, desactiva códigos retirados y deshabilita filas históricas de add-ons no publicados sin borrar sus registros ni precios pactados.
+Antes de desplegar esta versión en una base existente, aplicar las migraciones hasta `retire_e_signature` (`alembic upgrade head`). Estas actualizan el catálogo y desactivan los add-ons retirados y sus activaciones históricas sin borrar registros ni precios pactados.
