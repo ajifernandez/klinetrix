@@ -11,7 +11,7 @@ from app.db.session import get_db
 from app.services import patients as patient_svc
 from app.models.consultation import Consultation, ConsultationStatus
 from app.models.membership import ClinicMembership
-from app.services.membership_service import clinical_membership_filter
+from app.features.identity.memberships import clinical_membership_filter
 from app.services.video_rooms import consultation_video_provider, consultation_video_url
 from app.models.user import Patient, User
 

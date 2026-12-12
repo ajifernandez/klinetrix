@@ -26,7 +26,7 @@ from app.schemas.consultation import (
 from app.api.agenda import assert_free, compute_slots
 from app.models.clinic import Clinic
 from app.models.membership import ClinicMembership
-from app.services.membership_service import clinical_membership_filter
+from app.features.identity.memberships import clinical_membership_filter
 from app.services import patients as patient_svc
 from app.services.email import get_email_service
 from app.services.usage_tracker import track_consultation

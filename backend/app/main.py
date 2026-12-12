@@ -135,7 +135,7 @@ def _backfill_tenancy():
         db.query(Plan).filter(Plan.excess_user_price == 0).update(
             {"excess_user_price": Decimal("5.00")}, synchronize_session=False)
         db.commit()
-        from app.services.membership_service import ensure_legacy_memberships
+        from app.features.identity.memberships import ensure_legacy_memberships
 
         ensure_legacy_memberships(db)
     except Exception as e:

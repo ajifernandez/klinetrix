@@ -19,7 +19,7 @@ from app.models.clinic_ops import ClinicService
 from app.models.consultation import Consultation, ConsultationStatus
 from app.models.plan import Plan
 from app.models.membership import ClinicMembership
-from app.services.membership_service import clinical_membership_filter
+from app.features.identity.memberships import clinical_membership_filter
 from app.models.user import Patient, User
 from app.services.plan_history import log_change
 from app.services.workstation_sessions import reserve_workstation_session

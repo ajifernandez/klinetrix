@@ -16,7 +16,7 @@ from app.models.consultation import Consultation, ConsultationStatus
 from app.models.user import User, Patient
 from app.models.clinic import Clinic
 from app.models.extras import StatusIncident, WhatsappMessageJob
-from app.services.membership_service import clinical_membership_filter
+from app.features.identity.memberships import clinical_membership_filter
 
 router = APIRouter()
 

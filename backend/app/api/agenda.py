@@ -12,7 +12,7 @@ from app.models.clinic_ops import ClinicService, PatientInvoice
 from app.models.consultation import Consultation, ConsultationStatus
 from app.models.extras import AgendaBlock
 from app.models.user import Patient, User
-from app.services.membership_service import clinical_membership_filter
+from app.features.identity.memberships import clinical_membership_filter
 from app.services import patients as patient_svc
 from app.services.video_rooms import consultation_video_provider
 
