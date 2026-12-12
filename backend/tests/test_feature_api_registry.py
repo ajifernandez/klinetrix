@@ -12,6 +12,9 @@ def test_feature_registry_preserves_core_api_paths_and_contexts():
     assert {
         "/auth/login",
         "/clinic/settings",
+        "/clinic/memberships",
+        "/clinic/memberships/invitations",
+        "/clinic/invitations/accept",
         "/financial/summary",
         "/financial/export/csv",
         "/financial/dashboard-stats",
@@ -77,3 +80,14 @@ def test_clinic_analytics_api_is_feature_owned_and_legacy_router_is_compatible()
         ("clinic_analytics", analytics_router),
     ]
     assert compatibility_paths == feature_paths
+
+
+def test_identity_membership_api_is_feature_owned_and_compatibly_reexported():
+    from app.api.memberships import router as compatibility_router
+    from app.features.api_registry import FEATURE_ROUTES
+    from app.features.identity.api.memberships import router as identity_router
+
+    registered_route = next(route for route in FEATURE_ROUTES if route.router is identity_router)
+
+    assert compatibility_router is identity_router
+    assert registered_route.context == "identity"
