@@ -21,7 +21,7 @@ from app.api.waiting_room import router as waiting_room_router
 from app.api.impersonation import router as impersonation_router
 
 from app.api.addons import router as addons_router
-from app.api.clinic import router as clinic_router
+from app.api.clinic import legacy_router as clinic_router
 from app.api.platform import router as platform_router
 from app.api.agenda import router as agenda_router
 from app.api.documents import router as documents_router
@@ -40,6 +40,7 @@ from app.api.version import router as version_router
 from app.core.permissions import require_addon
 from app.features.clinic_analytics.api.dashboard import router as clinic_analytics_router
 from app.features.clinic_operations.api.financial import router as clinic_financial_router
+from app.features.clinic_operations.api.settings import router as clinic_settings_router
 from app.features.identity.api.memberships import router as memberships_router
 
 
@@ -114,6 +115,12 @@ FEATURE_ROUTES = (
         impersonation_router,
         prefix="/impersonation",
         tags=("impersonation",),
+    ),
+    FeatureRoute(
+        "clinic_operations",
+        clinic_settings_router,
+        prefix="/clinic",
+        tags=("clinic",),
     ),
     FeatureRoute(
         "clinic_operations", clinic_router, prefix="/clinic", tags=("clinic",)

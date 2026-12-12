@@ -34,6 +34,54 @@ def test_feature_registry_preserves_core_api_paths_and_contexts():
     }
 
 
+def test_clinic_settings_api_is_feature_owned_and_legacy_router_is_compatible():
+    from fastapi import FastAPI
+
+    from app.api.clinic import (
+        ClinicSettings as compatibility_settings,
+        get_settings as compatibility_get_settings,
+        legacy_router,
+        router as compatibility_router,
+        update_settings as compatibility_update_settings,
+    )
+    from app.features.api_registry import FEATURE_ROUTES
+    from app.features.clinic_operations.api.settings import (
+        ClinicSettings,
+        get_settings,
+        router as settings_router,
+        update_settings,
+    )
+
+    registered_routes = [
+        (route.context, route.router)
+        for route in FEATURE_ROUTES
+        if route.router is settings_router or route.router is legacy_router
+    ]
+    compatibility_app = FastAPI()
+    compatibility_app.include_router(compatibility_router, prefix="/clinic")
+    compatibility_paths = set(compatibility_app.openapi()["paths"])
+
+    feature_app = FastAPI()
+    feature_app.include_router(settings_router, prefix="/clinic")
+    feature_app.include_router(legacy_router, prefix="/clinic")
+    feature_paths = set(feature_app.openapi()["paths"])
+
+    legacy_app = FastAPI()
+    legacy_app.include_router(legacy_router, prefix="/clinic")
+    legacy_paths = set(legacy_app.openapi()["paths"])
+
+    assert registered_routes == [
+        ("clinic_operations", settings_router),
+        ("clinic_operations", legacy_router),
+    ]
+    assert compatibility_paths == feature_paths
+    assert "/clinic/settings" in compatibility_paths
+    assert "/clinic/settings" not in legacy_paths
+    assert compatibility_settings is ClinicSettings
+    assert compatibility_get_settings is get_settings
+    assert compatibility_update_settings is update_settings
+
+
 def test_identity_dependencies_are_feature_owned_and_compatibly_reexported():
     from app.api.auth import get_current_user as auth_get_current_user
     from app.core.permissions import require_addon, require_perm, require_role
