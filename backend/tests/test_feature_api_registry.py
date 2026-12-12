@@ -57,13 +57,21 @@ def test_identity_membership_queries_are_feature_owned_and_compatibly_reexported
     assert membership_service.resolve_active_membership is memberships.resolve_active_membership
 
 
-def test_clinic_analytics_api_is_feature_owned_and_legacy_router_is_compatible():
+def test_financial_and_analytics_api_ownership_and_compatibility():
     from fastapi import FastAPI
 
-    from app.api.financial import router as compatibility_router
+    from app.api.financial import (
+        export_financial_csv as compatibility_export_csv,
+        get_financial_summary as compatibility_summary,
+        router as compatibility_router,
+    )
     from app.features.api_registry import FEATURE_ROUTES
     from app.features.clinic_analytics.api.dashboard import router as analytics_router
-    from app.api.financial import financial_router
+    from app.features.clinic_operations.api.financial import (
+        export_financial_csv,
+        get_financial_summary,
+        router as financial_router,
+    )
 
     registered_routes = [
         (route.context, route.router)
@@ -84,6 +92,8 @@ def test_clinic_analytics_api_is_feature_owned_and_legacy_router_is_compatible()
         ("clinic_analytics", analytics_router),
     ]
     assert compatibility_paths == feature_paths
+    assert compatibility_export_csv is export_financial_csv
+    assert compatibility_summary is get_financial_summary
 
 
 def test_identity_membership_api_is_feature_owned_and_compatibly_reexported():
