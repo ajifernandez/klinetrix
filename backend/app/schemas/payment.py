@@ -36,6 +36,7 @@ class PaymentUpdate(BaseModel):
     stripe_session_id: Optional[str] = None
     stripe_customer_id: Optional[str] = None
     completed_at: Optional[datetime] = None
+    payment_reference: Optional[str] = None
 
 
 class Payment(PaymentBase):
@@ -50,6 +51,7 @@ class Payment(PaymentBase):
     created_at: datetime
     updated_at: datetime
     completed_at: Optional[datetime] = None
+    payment_reference: Optional[str] = None
 
     @field_serializer('refund_amount')
     def serialize_refund_amount(self, value: Optional[Decimal], _info) -> Optional[float]:

@@ -64,11 +64,11 @@ def test_agenda_create_rejects_payment_method_without_service_price(client, worl
     )
 
     assert response.status_code == 422, response.text
-    assert "sin un servicio con precio" in response.json()["detail"]
+    assert "Emite una factura" in response.json()["detail"]
     assert world["db"].query(Consultation).count() == consultations_before
 
 
-def test_register_payment_requires_amount_when_consultation_has_no_price(client, world):
+def test_register_payment_requires_invoice_when_consultation_has_no_price(client, world):
     consultation = Consultation(
         patient_id=world["pat_a"].id,
         doctor_id=world["doc_a"].id,
@@ -89,7 +89,7 @@ def test_register_payment_requires_amount_when_consultation_has_no_price(client,
     )
 
     assert response.status_code == 422, response.text
-    assert "importe positivo" in response.json()["detail"]
+    assert "invoice_id" in response.text
     assert world["db"].query(Payment).filter(Payment.consultation_id == consultation.id).first() is None
 
 

@@ -128,9 +128,11 @@ export default function InvoiceDetailPage() {
             <div className="flex justify-between"><span className="text-surface-500">Base imponible</span><span>{money(inv.subtotal)}</span></div>
             <div className="flex justify-between"><span className="text-surface-500">IVA</span><span>{money(inv.tax_total)}</span></div>
             <div className="flex justify-between text-base font-bold pt-1 border-t border-surface-200"><span>Total</span><span>{money(inv.total)}</span></div>
+            <div className="flex justify-between"><span className="text-surface-500">Cobrado</span><span>{money(inv.collected_amount)}</span></div>
+            <div className="flex justify-between font-semibold"><span className="text-surface-500">Pendiente</span><span>{money(inv.balance_due)}</span></div>
           </div>
           {inv.notes && <p className="mt-6 text-sm text-surface-600">{inv.notes}</p>}
-          {inv.status === 'paid' && <p className="mt-4 text-sm text-success-700">Cobrada el {fmtDate(inv.paid_at)} ({inv.payment_method})</p>}
+          {inv.status === 'paid' && <p className="mt-4 text-sm text-success-700">Cobrada el {fmtDate(inv.paid_at)} ({inv.payment_method}){inv.payment_reference ? ` · Ref. ${inv.payment_reference}` : ''}</p>}
           <p className="mt-6 text-xs text-surface-500 dark:text-surface-400">Servicios sanitarios. Operación exenta de IVA según art. 20.Uno.3º LIVA cuando el IVA indicado es 0%.</p>
         </Card>
       )}

@@ -20,6 +20,7 @@ const STATUS_FLOW: [string, string][] = [
 const PAYMENT_METHODS: [string, string, string][] = [
   ['cash', 'Efectivo', '💵'],
   ['card', 'Tarjeta', '💳'],
+  ['transfer', 'Transferencia', '🏦'],
   ['insurance', 'Aseguradora', '🛡️'],
 ]
 
@@ -219,14 +220,12 @@ function Details({ item, doctors, addons, onClose, onChanged, onReload }: { item
   const [doc, setDoc] = useState(String(item.doctor_id))
   const [wa, setWa] = useState(item.remind_whatsapp)
   const [dur, setDur] = useState(String(item.duration))
-  const [paymentMethod, setPaymentMethod] = useState(item.payment_method || '')
   const [overlap, setOverlap] = useState(false)
   const manage = can(session, 'consultations.manage')
   const patch = (body: any) => act.run(async () => { await api(`/agenda/appointments/${item.id}`, { method: 'PATCH', json: body }); onChanged() })
 
   const appointmentChanged = when !== localDateTimeInput(item.start) || doc !== String(item.doctor_id) || dur !== String(item.duration)
-  const paymentChanged = paymentMethod !== (item.payment_method || '')
-  const hasChanges = appointmentChanged || paymentChanged
+  const hasChanges = appointmentChanged
 
   const saveChanges = () => act.run(async () => {
     if (appointmentChanged) {
@@ -235,12 +234,6 @@ function Details({ item, doctors, addons, onClose, onChanged, onReload }: { item
       await api(`/agenda/appointments/${item.id}`, {
         method: 'PATCH',
         json: { start: startUtc, doctor_id: Number(doc), duration: Number(dur), overlap },
-      })
-    }
-    if (item.type !== 'video' && paymentChanged && paymentMethod) {
-      await api(`/payments/consultations/${item.id}/register-payment`, {
-        method: 'POST',
-        json: { method: paymentMethod, amount: item.price || undefined },
       })
     }
     onChanged()
@@ -300,36 +293,25 @@ function Details({ item, doctors, addons, onClose, onChanged, onReload }: { item
           </div>
         )}
 
-        {/* Payment method */}
-        {item.type !== 'video' && item.price != null && item.price > 0 ? (
-          <div className="border-t border-surface-200 pt-3">
-            <div className="font-medium text-surface-800 mb-2">Método de pago</div>
-            <div className="flex flex-wrap gap-2">
-              {PAYMENT_METHODS.map(([m, label, emoji]) => (
-                <Button
-                  key={m}
-                  size="sm"
-                  variant={paymentMethod === m ? 'primary' : 'ghost'}
-                  disabled={act.busy}
-                  aria-pressed={paymentMethod === m}
-                  onClick={() => setPaymentMethod(m)}
-                >{emoji} {label}</Button>
-              ))}
+        {/* Payment status */}
+        <div className="border-t border-surface-200 pt-3">
+          <div className="font-medium text-surface-800 mb-2">Factura y cobro</div>
+          {item.invoice_count ? (
+            <div className="text-xs text-surface-600">
+              Facturado: cobrado {money(item.invoice_collected_amount || 0)} · pendiente {money(item.invoice_balance_due || 0)}
             </div>
-            {paymentMethod && (
-              <div className="mt-1 text-xs text-surface-500">
-                {paymentChanged ? 'Pendiente de guardar: ' : 'Pagado con: '}
-                {PAYMENT_METHODS.find(([m]) => m === paymentMethod)?.[1] || paymentMethod}
-              </div>
-            )}
-          </div>
-        ) : (
-          <div className="border-t border-surface-200 pt-3 text-xs text-surface-500">
-            {paymentMethod
-              ? `Método registrado: ${PAYMENT_METHODS.find(([m]) => m === paymentMethod)?.[1] || paymentMethod}`
-              : 'Para registrar un pago, la cita debe tener un importe configurado.'}
-          </div>
-        )}
+          ) : item.payment_method ? (
+            <div className="text-xs text-surface-600">
+              {item.payment_method === 'insurance' || item.payment_status !== 'completed'
+                ? `Pendiente de cobro: ${PAYMENT_METHODS.find(([m]) => m === item.payment_method)?.[1] || item.payment_method}`
+                : `Cobro registrado: ${PAYMENT_METHODS.find(([m]) => m === item.payment_method)?.[1] || item.payment_method}`}
+              {item.payment_reference && ` · Ref. ${item.payment_reference}`}
+            </div>
+          ) : <div className="text-xs text-surface-500">Sin cobro registrado.</div>}
+          {item.invoiced && can(session, 'billing.manage') && (
+            <Link href="/admin/invoices"><Button size="sm" variant="secondary" className="mt-2">Ver facturas y registrar cobros</Button></Link>
+          )}
+        </div>
 
         {/* Invoicing */}
         {item.type !== 'video' && can(session, 'billing.manage') && !item.invoiced && item.price != null && (
@@ -339,7 +321,7 @@ function Details({ item, doctors, addons, onClose, onChanged, onReload }: { item
               <Button size="sm" variant="secondary" disabled={act.busy}
                 onClick={() => act.run(async () => { const r = await api<any[]>(`/clinic/invoices/from-consultation/${item.id}`, { method: 'POST' }); setMsg(r.length ? 'Factura emitida: ' + r.map((i) => `${i.number} (${money(i.total)})${i.status === 'paid' && !i.total ? ' · bonificada' : ''}`).join(' + ') : 'Sesión descontada del bono del paciente.'); onReload() })}>
                 Facturar {money(item.price)}</Button>
-              <InvoiceAndPayModal consultationId={item.id} price={item.price} onMsg={setMsg} onReload={onReload} defaultMethod={item.payment_method || undefined} />
+              {item.payment_method !== 'insurance' && <InvoiceAndPayModal consultationId={item.id} price={item.price} onMsg={setMsg} onReload={onReload} defaultMethod={item.payment_method || undefined} />}
             </div>
           </div>
         )}
@@ -543,15 +525,17 @@ function SpecialtyView({ days, items, doctors, onSelect }: { days: Date[]; items
 
 function InvoiceAndPayModal({ consultationId, price, onMsg, onReload, defaultMethod }: { consultationId: number; price: number; onMsg: (m: string) => void; onReload: () => void; defaultMethod?: string }) {
   const [open, setOpen] = useState(false)
-  const [method, setMethod] = useState(defaultMethod || 'cash')
+  const [method, setMethod] = useState(defaultMethod && defaultMethod !== 'insurance' ? defaultMethod : 'cash')
   const [priceOverride, setPriceOverride] = useState('')
   const [notes, setNotes] = useState('')
+  const [reference, setReference] = useState('')
   const act = useAction()
 
   const submit = () => act.run(async () => {
     const body: any = { method }
     if (priceOverride) body.price_override = parseFloat(priceOverride)
     if (notes) body.notes = notes
+    if ((method === 'card' || method === 'transfer') && reference) body.reference = reference
     const r = await api(`/clinic/consultations/${consultationId}/invoice-and-pay`, { method: 'POST', json: body })
     onMsg(`${r.number} cobrada: ${money(r.total)} (${PAYMENT_METHODS.find(([m]) => m === method)?.[1] || method})`)
     onReload()
@@ -572,16 +556,19 @@ function InvoiceAndPayModal({ consultationId, price, onMsg, onReload, defaultMet
           <div>
             <label className="block text-sm font-medium text-surface-700 mb-1">Método de cobro</label>
             <div className="flex flex-wrap gap-2">
-              {PAYMENT_METHODS.map(([m, label, emoji]) => (
+              {PAYMENT_METHODS.filter(([m]) => m !== 'insurance').map(([m, label, emoji]) => (
                 <Button key={m} size="sm" variant={method === m ? 'primary' : 'ghost'}
-                  onClick={() => setMethod(m)}>{emoji} {label}</Button>
+                  onClick={() => { setMethod(m); if (m === 'cash') setReference('') }}>{emoji} {label}</Button>
               ))}
             </div>
           </div>
+          {(method === 'card' || method === 'transfer') && (
+            <Input label="Referencia del terminal o banco *" value={reference} onChange={(e) => setReference(e.target.value)} placeholder="Nº de operación o referencia" />
+          )}
           <Textarea label="Notas (opcional)" value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} />
           <div className="flex justify-end gap-2">
             <Button variant="secondary" onClick={() => setOpen(false)}>Cancelar</Button>
-            <Button onClick={submit} disabled={act.busy}>Confirmar cobro</Button>
+            <Button onClick={submit} disabled={act.busy || ((method === 'card' || method === 'transfer') && !reference.trim())}>Confirmar cobro</Button>
           </div>
         </div>
       </Modal>

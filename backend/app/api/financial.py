@@ -6,12 +6,13 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import StreamingResponse
-from sqlalchemy import func
+from sqlalchemy import and_, func, or_
 from sqlalchemy.orm import Session
 
 from app.api.auth import get_current_user
 from app.db.session import get_db
 from app.models.consultation import Consultation, Payment
+from app.models.clinic_ops import InsuranceCollection, PatientInvoice
 from app.models.user import Patient, User
 from app.schemas.financial import (
     DashboardStats,
@@ -36,22 +37,40 @@ def get_financial_summary(
     query = (
         db.query(Payment)
         .join(Consultation, Payment.consultation_id == Consultation.id)
-        .filter(Consultation.doctor_id == current_user.id, Consultation.consultation_type != "video")
+        .filter(
+            Consultation.doctor_id == current_user.id,
+            Consultation.consultation_type != "video",
+            or_(Payment.method != "insurance", Payment.method.is_(None)),
+        )
     )
 
-    # Apply date filters
+    # Collected payments use their receipt date; pending amounts use the consultation date.
     if start_date:
-        query = query.filter(Consultation.scheduled_at >= start_date)
+        start = datetime.combine(start_date, datetime.min.time())
+        query = query.filter(or_(
+            and_(Payment.status == "completed", or_(
+                Payment.completed_at >= start,
+                and_(Payment.completed_at.is_(None), Consultation.scheduled_at >= start),
+            )),
+            and_(Payment.status != "completed", Consultation.scheduled_at >= start),
+        ))
     if end_date:
-        query = query.filter(Consultation.scheduled_at <= end_date)
+        end = datetime.combine(end_date + timedelta(days=1), datetime.min.time())
+        query = query.filter(or_(
+            and_(Payment.status == "completed", or_(
+                Payment.completed_at < end,
+                and_(Payment.completed_at.is_(None), Consultation.scheduled_at < end),
+            )),
+            and_(Payment.status != "completed", Consultation.scheduled_at < end),
+        ))
 
     payments = query.all()
 
     # Calculate totals
     total_revenue = 0.0
     pending_revenue = 0.0
-    completed_consultations = 0
-    pending_consultations = 0
+    completed_consultation_ids = set()
+    pending_consultation_ids = set()
 
     # Group by patient
     patient_data: dict[int, dict] = {}
@@ -64,10 +83,8 @@ def get_financial_summary(
 
         if payment.status == "completed":
             total_revenue += amount
-            completed_consultations += 1
         elif payment.status == "pending":
             pending_revenue += amount
-            pending_consultations += 1
         elif payment.status in ("processing",):
             pending_revenue += amount
 
@@ -79,37 +96,110 @@ def get_financial_summary(
                 patient_data[pid] = {
                     "patient_id": pid,
                     "patient_name": patient.full_name or "Desconocido",
-                    "consultation_count": 0,
+                    "consultation_ids": set(),
                     "total_amount": 0.0,
                 }
-            patient_data[pid]["consultation_count"] += 1
+            patient_data[pid]["consultation_ids"].add(consultation.id)
             if payment.status == "completed":
                 patient_data[pid]["total_amount"] += amount
 
         # Monthly grouping
-        month_key = consultation.scheduled_at.strftime("%Y-%m")
+        received_at = payment.completed_at if payment.status == "completed" and payment.completed_at else consultation.scheduled_at
+        month_key = received_at.strftime("%Y-%m")
         if month_key not in monthly_data:
             monthly_data[month_key] = {
                 "month": month_key,
-                "consultation_count": 0,
+                "consultation_ids": set(),
                 "total_amount": 0.0,
             }
-        monthly_data[month_key]["consultation_count"] += 1
+        monthly_data[month_key]["consultation_ids"].add(consultation.id)
         if payment.status == "completed":
             monthly_data[month_key]["total_amount"] += amount
 
-    patient_revenue = sorted(
-        patient_data.values(), key=lambda x: x["total_amount"], reverse=True
+        if payment.status == "completed":
+            completed_consultation_ids.add(consultation.id)
+        elif payment.status in ("pending", "processing"):
+            pending_consultation_ids.add(consultation.id)
+
+    collection_query = (
+        db.query(InsuranceCollection, Consultation)
+        .join(Consultation, Consultation.id == InsuranceCollection.consultation_id)
+        .filter(Consultation.doctor_id == current_user.id, Consultation.consultation_type != "video")
     )
-    monthly_revenue = sorted(
-        monthly_data.values(), key=lambda x: x["month"], reverse=True
+    if start_date:
+        collection_query = collection_query.filter(InsuranceCollection.collection_date >= start_date)
+    if end_date:
+        collection_query = collection_query.filter(InsuranceCollection.collection_date < end_date + timedelta(days=1))
+    for collection, consultation in collection_query.all():
+        amount = float(collection.amount)
+        total_revenue += amount
+        completed_consultation_ids.add(consultation.id)
+        patient = consultation.patient
+        if patient:
+            pid = patient.id
+            if pid not in patient_data:
+                patient_data[pid] = {
+                    "patient_id": pid,
+                    "patient_name": patient.full_name or "Desconocido",
+                    "consultation_ids": set(),
+                    "total_amount": 0.0,
+                }
+            patient_data[pid]["consultation_ids"].add(consultation.id)
+            patient_data[pid]["total_amount"] += amount
+        month_key = collection.collection_date.strftime("%Y-%m")
+        if month_key not in monthly_data:
+            monthly_data[month_key] = {"month": month_key, "consultation_ids": set(), "total_amount": 0.0}
+        monthly_data[month_key]["consultation_ids"].add(consultation.id)
+        monthly_data[month_key]["total_amount"] += amount
+
+    invoice_query = (
+        db.query(PatientInvoice)
+        .join(Consultation, Consultation.id == PatientInvoice.consultation_id)
+        .filter(
+            Consultation.doctor_id == current_user.id,
+            Consultation.consultation_type != "video",
+            PatientInvoice.payer_type == "insurer",
+            PatientInvoice.status == "issued",
+        )
     )
+    if start_date:
+        invoice_query = invoice_query.filter(
+            Consultation.scheduled_at >= datetime.combine(start_date, datetime.min.time())
+        )
+    if end_date:
+        invoice_query = invoice_query.filter(
+            Consultation.scheduled_at < datetime.combine(end_date + timedelta(days=1), datetime.min.time())
+        )
+    for invoice in invoice_query.all():
+        received = sum((float(row.amount) for row in invoice.insurance_collections), 0.0)
+        balance_due = max(float(invoice.total) - received, 0.0)
+        if balance_due > 0:
+            pending_revenue += balance_due
+            pending_consultation_ids.add(invoice.consultation_id)
+
+    patient_revenue = [
+        {
+            **{key: value for key, value in row.items() if key != "consultation_ids"},
+            "consultation_count": len(row["consultation_ids"]),
+        }
+        for row in patient_data.values()
+    ]
+    monthly_revenue = [
+        {
+            **{key: value for key, value in row.items() if key != "consultation_ids"},
+            "consultation_count": len(row["consultation_ids"]),
+        }
+        for row in monthly_data.values()
+    ]
+
+    patient_revenue.sort(key=lambda x: x["total_amount"], reverse=True)
+    monthly_revenue.sort(key=lambda x: x["month"], reverse=True)
 
     return FinancialSummary(
         total_revenue=round(total_revenue, 2),
         pending_revenue=round(pending_revenue, 2),
-        completed_consultations=completed_consultations,
-        pending_consultations=pending_consultations,
+        completed_consultations=len(completed_consultation_ids),
+        pending_consultations=len(pending_consultation_ids),
         patient_revenue=patient_revenue,
         monthly_revenue=monthly_revenue,
     )
@@ -127,13 +217,31 @@ def export_financial_csv(
     query = (
         db.query(Payment)
         .join(Consultation, Payment.consultation_id == Consultation.id)
-        .filter(Consultation.doctor_id == current_user.id, Consultation.consultation_type != "video")
+        .filter(
+            Consultation.doctor_id == current_user.id,
+            Consultation.consultation_type != "video",
+            or_(Payment.method != "insurance", Payment.method.is_(None)),
+        )
     )
 
     if start_date:
-        query = query.filter(Consultation.scheduled_at >= start_date)
+        start = datetime.combine(start_date, datetime.min.time())
+        query = query.filter(or_(
+            and_(Payment.status == "completed", or_(
+                Payment.completed_at >= start,
+                and_(Payment.completed_at.is_(None), Consultation.scheduled_at >= start),
+            )),
+            and_(Payment.status != "completed", Consultation.scheduled_at >= start),
+        ))
     if end_date:
-        query = query.filter(Consultation.scheduled_at <= end_date)
+        end = datetime.combine(end_date + timedelta(days=1), datetime.min.time())
+        query = query.filter(or_(
+            and_(Payment.status == "completed", or_(
+                Payment.completed_at < end,
+                and_(Payment.completed_at.is_(None), Consultation.scheduled_at < end),
+            )),
+            and_(Payment.status != "completed", Consultation.scheduled_at < end),
+        ))
 
     payments = query.all()
 
@@ -141,7 +249,7 @@ def export_financial_csv(
     output = io.StringIO()
     writer = csv.writer(output)
     writer.writerow([
-        "Fecha", "Paciente", "Especialidad", "Estado",
+        "Fecha", "Paciente", "Especialidad", "Estado", "Método / pagador", "Referencia",
         "Monto", "Moneda", "Estado Pago"
     ])
 
@@ -149,13 +257,38 @@ def export_financial_csv(
         consultation = payment.consultation
         patient = consultation.patient
         writer.writerow([
-            consultation.scheduled_at.strftime("%Y-%m-%d") if consultation.scheduled_at else "",
+            (payment.completed_at or consultation.scheduled_at).strftime("%Y-%m-%d") if (payment.completed_at or consultation.scheduled_at) else "",
             patient.full_name if patient else "Desconocido",
             consultation.specialty,
             consultation.status,
+            payment.method or "—",
+            payment.payment_reference or payment.stripe_payment_intent_id or "",
             float(payment.amount),
             payment.currency,
             payment.status,
+        ])
+
+    collection_query = (
+        db.query(InsuranceCollection, Consultation)
+        .join(Consultation, Consultation.id == InsuranceCollection.consultation_id)
+        .filter(Consultation.doctor_id == current_user.id, Consultation.consultation_type != "video")
+    )
+    if start_date:
+        collection_query = collection_query.filter(InsuranceCollection.collection_date >= start_date)
+    if end_date:
+        collection_query = collection_query.filter(InsuranceCollection.collection_date < end_date + timedelta(days=1))
+    for collection, consultation in collection_query.all():
+        patient = consultation.patient
+        writer.writerow([
+            collection.collection_date.isoformat(),
+            patient.full_name if patient else "Desconocido",
+            consultation.specialty,
+            consultation.status,
+            collection.insurer.name if collection.insurer else "Aseguradora",
+            collection.reference or "",
+            float(collection.amount),
+            "EUR",
+            "completed",
         ])
 
     output.seek(0)
@@ -196,8 +329,9 @@ def get_dashboard_stats(
             detail="Usuario no asociado a una clínica",
         )
 
-    now = datetime.utcnow
+    now = datetime.utcnow()
     this_month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    next_month_start = (this_month_start + timedelta(days=31)).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
     last_month_start = (this_month_start - timedelta(days=1)).replace(
         day=1, hour=0, minute=0, second=0, microsecond=0
     )
@@ -300,6 +434,7 @@ def get_dashboard_stats(
 
     # 3. Revenue this month
     revenue_this_month = 0.0
+    revenue_consultation_ids = set()
     completed_consultations_with_payment = (
         db.query(Consultation)
         .join(Payment, Payment.consultation_id == Consultation.id)
@@ -307,14 +442,32 @@ def get_dashboard_stats(
             Consultation.clinic_id == clinic_id,
             Consultation.status == "completed",
             Consultation.consultation_type != "video",
-            Consultation.scheduled_at >= this_month_start,
+            Payment.completed_at >= this_month_start,
+            Payment.completed_at < next_month_start,
             Payment.status == "completed",
+            or_(Payment.method != "insurance", Payment.method.is_(None)),
         )
         .all()
     )
     for c in completed_consultations_with_payment:
         revenue_this_month += float(c.payment.amount)
-    avg_revenue = (revenue_this_month / len(completed_consultations_with_payment)) if completed_consultations_with_payment else 0.0
+        revenue_consultation_ids.add(c.id)
+    insurance_collections_this_month = (
+        db.query(InsuranceCollection, Consultation)
+        .join(Consultation, Consultation.id == InsuranceCollection.consultation_id)
+        .filter(
+            Consultation.clinic_id == clinic_id,
+            Consultation.status == "completed",
+            Consultation.consultation_type != "video",
+            InsuranceCollection.collection_date >= this_month_start.date(),
+            InsuranceCollection.collection_date < next_month_start.date(),
+        )
+        .all()
+    )
+    for collection, consultation in insurance_collections_this_month:
+        revenue_this_month += float(collection.amount)
+        revenue_consultation_ids.add(consultation.id)
+    avg_revenue = (revenue_this_month / len(revenue_consultation_ids)) if revenue_consultation_ids else 0.0
 
     # 4. Active patients
     active_patient_ids = (

@@ -18,7 +18,7 @@ from app.models.clinic import Clinic, ClinicWorkstationSession  # noqa: F401
 from app.models.consent import PatientConsent  # noqa: F401
 from app.models.plan import Plan, ClinicUsage, ClinicLimitOverride, Invoice  # noqa: F401
 from app.models.addon import Addon, ClinicAddon, AddonUsage, PlanChangeLog, RETIRED_ADDON_CODES  # noqa: F401
-from app.models.clinic_ops import ClinicService, InsuranceCollection, InsuranceProvider, PatientInvoice, PatientInvoiceLine, PatientPackage, PrivateConsultationRate  # noqa: F401
+from app.models.clinic_ops import CashRegisterClose, ClinicService, InsuranceCollection, InsuranceProvider, PatientInvoice, PatientInvoiceLine, PatientPackage, PrivateConsultationRate  # noqa: F401
 from app.models.extras import (  # noqa: F401
     AgendaBlock, ImagingStudy, LabResult, WhatsappBroadcast, WhatsappClinicAccount, WhatsappMessageJob,
 )

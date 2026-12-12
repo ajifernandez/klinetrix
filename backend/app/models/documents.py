@@ -58,4 +58,6 @@ class SelfInvoice(Base):
     consultations = Column(Integer, default=0)
     status = Column(String(12), default="issued")  # issued | paid | cancelled
     paid_at = Column(DateTime, nullable=True)
+    payment_method = Column(String(20), nullable=True)
+    payment_reference = Column(String(100), nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
