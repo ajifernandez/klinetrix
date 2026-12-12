@@ -9,7 +9,7 @@ from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from app.api.auth import get_current_user
+from app.features.identity.dependencies import get_current_user
 from app.core.config import get_settings
 from app.core.permissions import require_perm
 from app.core.security import get_password_hash

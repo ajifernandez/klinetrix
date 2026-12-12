@@ -11,7 +11,8 @@ from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import func, or_, text
 from sqlalchemy.orm import Session, joinedload
 
-from app.api.auth import generate_temporary_password, get_current_user
+from app.api.auth import generate_temporary_password
+from app.features.identity.dependencies import get_current_user
 from app.core.permissions import (
     ROLES,
     clinic_has_addon,

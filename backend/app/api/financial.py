@@ -9,7 +9,7 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy import and_, func, or_
 from sqlalchemy.orm import Session
 
-from app.api.auth import get_current_user
+from app.features.identity.dependencies import get_current_user
 from app.db.session import get_db
 from app.models.consultation import Consultation, Payment
 from app.models.clinic_ops import InsuranceCollection, PatientInvoice

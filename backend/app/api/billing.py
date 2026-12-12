@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
-from app.api.auth import get_current_user
+from app.features.identity.dependencies import get_current_user
 from app.db.session import get_db
 from app.models.clinic import Clinic
 from app.models.membership import ClinicMembership

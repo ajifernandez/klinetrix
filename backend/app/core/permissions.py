@@ -92,7 +92,7 @@ def home_for(user) -> str:
 
 def require_role(allowed_roles: list[str]):
     """FastAPI dependency: user's role must be in the allowed list."""
-    from app.api.auth import get_current_user
+    from app.features.identity.dependencies import get_current_user
 
     def dep(user=Depends(get_current_user)):
         role = getattr(user, "role", None) or ""
@@ -105,7 +105,7 @@ def require_role(allowed_roles: list[str]):
 
 def require_perm(*perms: str):
     """FastAPI dependency: user must hold ANY of the given permissions."""
-    from app.api.auth import get_current_user
+    from app.features.identity.dependencies import get_current_user
 
     def dep(user=Depends(get_current_user)):
         have = perms_for(user)
@@ -250,7 +250,7 @@ def enabled_addons(db: Session, clinic_id: int | None) -> list[str]:
 def require_addon(code: str):
     """Dependency factory: 402 unless the caller's clinic has the add-on enabled.
     Trial clinics may use active, released add-ons; roadmap and retired entries stay gated."""
-    from app.api.auth import get_current_user
+    from app.features.identity.dependencies import get_current_user
 
     def dep(user=Depends(get_current_user), db: Session = Depends(get_db)):
         if user.is_superuser:

@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session, joinedload
 
-from app.api.auth import get_current_user
+from app.features.identity.dependencies import get_current_user
 from app.db.session import get_db
 from app.core.security import create_access_token
 from app.models.user import User
