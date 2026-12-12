@@ -1,0 +1,1 @@
+"""HTTP adapters owned by the clinic operations feature."""
