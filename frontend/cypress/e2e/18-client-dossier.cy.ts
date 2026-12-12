@@ -361,17 +361,26 @@ describe('Capturas del dossier comercial con datos sintéticos', () => {
         request.reply({ statusCode: 200, body: responseFor(path, request.method, session) })
       })
 
-      cy.viewport(1440, 960)
       cy.visit(screen.path, {
         onBeforeLoad(window) {
           window.localStorage.setItem('access_token', 'synthetic-dossier-token')
           window.localStorage.setItem('refresh_token', 'synthetic-dossier-refresh')
           window.localStorage.setItem('auth_email', session.email)
           window.localStorage.setItem('telemed_workstation_id', 'synthetic-dossier-workstation')
+          window.localStorage.setItem('cookies_ack', '1')
         },
       })
+      cy.viewport(1440, 960)
+      cy.window().its('innerWidth').should('eq', 1440)
+      cy.window().its('innerHeight').should('eq', 960)
       cy.get('body').should('be.visible')
       cy.get('.animate-spin').should('not.exist')
+      cy.document().then((document) => {
+        document.documentElement.style.zoom = '85%'
+        document.documentElement.style.overflowX = 'hidden'
+        document.querySelector('nextjs-portal')?.remove()
+      })
+      cy.wait(100)
       cy.screenshot(screen.id, { capture: 'viewport', overwrite: true })
     })
   })

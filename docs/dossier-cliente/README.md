@@ -101,4 +101,4 @@ Estas pantallas sirven para completar el inventario visual del producto, pero mu
 
 **Capturas:** 74 pantallas, Cypress/Electron, entorno local con API interceptada y datos de demostración. Las pantallas reflejan el estado del código de esta rama; los flujos externos (correo, pagos, WhatsApp y vídeo) se muestran como interfaz, no como una validación de entrega real. Para compartir una copia estática, exporta este documento a PDF; excluye el anexo interno de plataforma.
 
-Para regenerar las capturas, desde `frontend` inicia Next.js en el puerto `3100` y ejecuta `npx cypress run --config-file cypress.mock.config.ts --spec cypress/e2e/18-client-dossier.cy.ts`.
+Para regenerar las capturas, desde `frontend` inicia Next.js en el puerto `3100` y ejecuta `npx cypress run --config-file cypress.dossier.config.ts`.
