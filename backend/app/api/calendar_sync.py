@@ -75,6 +75,7 @@ def ical_feed(token: str, db: Session = Depends(get_db)):
         Consultation.scheduled_at <= now + timedelta(days=180),
         Consultation.status.notin_(INACTIVE),
         Consultation.doctor_id == membership.user_id,
+        Consultation.consultation_type != "video",
     )
     esc = lambda s: (s or "").replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,").replace("\n", "\\n")  # noqa: E731
     f = lambda d: d.strftime("%Y%m%dT%H%M%SZ")  # noqa: E731

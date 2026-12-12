@@ -61,7 +61,7 @@ backend/
 │   ├── api/               # API endpoints
 │   │   ├── auth.py        # Authentication endpoints
 │   │   ├── payments.py    # Stripe webhooks
-│   │   ├── video.py       # Jitsi integration
+│   │   ├── video.py       # Internal-only video testing (support access)
 │   │   └── api_v1.py      # API router
 │   ├── core/              # Security and config
 │   │   ├── config.py      # Settings
@@ -101,7 +101,7 @@ STRIPE_WEBHOOK_SECRET=whsec_...
 SENDGRID_API_KEY=SG....
 SENDGRID_FROM_EMAIL=noreply@yourdomain.com
 
-# Jitsi
+# Jitsi provider for internal support testing only; not available to clinics/patients
 JITSI_DOMAIN=meet.yourdomain.com
 ```
 

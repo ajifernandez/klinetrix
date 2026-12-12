@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.orm import joinedload
 
 from app.api.auth import get_current_user
-from app.core.permissions import clinic_scoped, ensure_same_clinic, has_perm, require_perm
+from app.core.permissions import can_access_internal_video, clinic_scoped, ensure_same_clinic, has_perm, require_perm
 from app.db.session import get_db
 from app.services import patients as patient_svc
 from app.models.consultation import Consultation, ConsultationStatus
@@ -248,6 +248,8 @@ def list_consultations(
     query = clinic_scoped(db.query(Consultation), Consultation, current_user).options(
         joinedload(Consultation.patient), joinedload(Consultation.doctor), joinedload(Consultation.payment)
     )
+    if not can_access_internal_video(current_user):
+        query = query.filter(Consultation.consultation_type != "video")
 
     if day:
         from datetime import datetime, timedelta
@@ -331,6 +333,8 @@ def update_consultation(
         .first(),
         current_user,
     )
+    if consultation.consultation_type == "video" and not can_access_internal_video(current_user):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
     if not has_perm(current_user, "consultations.manage"):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized")
 

@@ -254,7 +254,12 @@ def _process_claimed(db: Session, claim: tuple[int, int, str], send_fn=None) -> 
 
         if consultation_id:
             consultation = db.query(Consultation).filter_by(id=consultation_id, clinic_id=clinic_id).first()
-            if not consultation or consultation.status not in REMINDABLE_STATUSES or consultation.scheduled_at <= datetime.utcnow():
+            if (
+                not consultation
+                or consultation.consultation_type == "video"
+                or consultation.status not in REMINDABLE_STATUSES
+                or consultation.scheduled_at <= datetime.utcnow()
+            ):
                 result = {"ok": False, "error": "La cita ya no está activa o ya ha pasado.", "status_code": 422}
             elif not clinic_has_addon(db, clinic_id, reminder.WHATSAPP_ADDON):
                 result = {"ok": False, "error": "El add-on de WhatsApp ya no está activo.", "status_code": 403}

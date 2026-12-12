@@ -39,18 +39,13 @@ def whatsapp_config(db: Session, clinic_id: int | None) -> dict:
 
 def render_message(template: str, consultation: Consultation, when: str) -> str:
     patient = consultation.patient
-    from app.services.patient_access import waiting_room_url
-
-    from app.services.video_rooms import consultation_video_url
-
-    link = f"Enlace de la videoconsulta: {waiting_room_url(consultation.id)}. " if consultation_video_url(consultation) else ""
     return template.format_map(_Safe(
         nombre=(patient.full_name if patient else "") or "",
         especialidad=consultation.specialty or "consulta",
         cuando=when,
         hora=consultation.scheduled_at.strftime("%H:%M") if consultation.scheduled_at else "",
         fecha=consultation.scheduled_at.strftime("%d/%m/%Y") if consultation.scheduled_at else "",
-        enlace=link,
+        enlace="",
     ))
 
 
@@ -157,6 +152,7 @@ def send_reminder_24h(db: Session) -> int:
             Consultation.scheduled_at > now,
             Consultation.scheduled_at <= now + timedelta(hours=24),
             Consultation.status.in_(ACTIVE),
+            Consultation.consultation_type != "video",
             or_(
                 Consultation.email_reminder_24h_sent_at.is_(None),
                 and_(Consultation.remind_whatsapp.is_(True), Consultation.reminder_24h_sent_at.is_(None)),
@@ -228,6 +224,7 @@ def send_reminder_1h(db: Session) -> int:
             Consultation.scheduled_at > now,
             Consultation.scheduled_at <= now + timedelta(hours=1),
             Consultation.status.in_(ACTIVE + [ConsultationStatus.WAITING]),
+            Consultation.consultation_type != "video",
             Consultation.reminder_1h_sent_at.is_(None),
         )
         .all()
@@ -266,6 +263,7 @@ def get_upcoming_consultations(db: Session, hours: int = 48) -> list[dict]:
             Consultation.scheduled_at >= now,
             Consultation.scheduled_at <= now + timedelta(hours=hours),
             Consultation.status.in_(ACTIVE),
+            Consultation.consultation_type != "video",
         )
         .order_by(Consultation.scheduled_at.asc())
         .all()

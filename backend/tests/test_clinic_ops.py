@@ -84,6 +84,8 @@ def test_public_addon_catalog_contains_only_sellable_released_products(client, w
               is_active=True, released=True),
         Addon(code="video_consultation", name="Videoconsulta", monthly_price=Decimal("35"),
               is_active=True, released=False),
+        Addon(code="e_signature", name="Firma electrónica", monthly_price=Decimal("19"),
+              is_active=True, released=True),
         Addon(code="insurer_gateway", name="Pasarela", monthly_price=Decimal("59"),
               is_active=False, released=False),
     ])
@@ -105,7 +107,11 @@ def test_trial_access_and_subscription_only_include_released_addons(client, worl
               is_active=True, released=True),
         Addon(code="video_consultation", name="Videoconsulta", monthly_price=Decimal("35"),
               is_active=True, released=False),
+        Addon(code="e_signature", name="Firma electrónica", monthly_price=Decimal("19"),
+              is_active=True, released=True),
     ])
+    db.flush()
+    db.add(ClinicAddon(clinic_id=world["a"].id, addon_code="e_signature", enabled=True))
     db.commit()
     enable(db, world["a"], "calendar_sync")
 
@@ -113,16 +119,18 @@ def test_trial_access_and_subscription_only_include_released_addons(client, worl
 
     assert clinic_has_addon(db, world["a"].id, "calendar_sync") is True
     assert clinic_has_addon(db, world["a"].id, "video_consultation") is False
+    assert clinic_has_addon(db, world["a"].id, "e_signature") is False
     assert "calendar_sync" in enabled_addons(db, world["a"].id)
     assert "video_consultation" not in enabled_addons(db, world["a"].id)
+    assert "e_signature" not in enabled_addons(db, world["a"].id)
 
     response = client.get("/api/v1/clinic/subscription", headers=H(world["owner_a"]))
     assert response.status_code == 200
     addons = {item["code"]: item for item in response.json()["addons"]}
     assert addons["calendar_sync"]["enabled"] is True
     assert addons["calendar_sync"]["trial_included"] is True
-    assert addons["video_consultation"]["enabled"] is False
-    assert addons["video_consultation"]["trial_included"] is False
+    assert "video_consultation" not in addons
+    assert "e_signature" not in addons
     assert response.json()["estimate"]["addons_charges"] == 0
 
 
@@ -133,11 +141,13 @@ def test_superadmin_cannot_activate_retired_or_unreleased_addons(client, world):
               is_active=False, released=False),
         Addon(code="video_consultation", name="Videoconsulta", monthly_price=Decimal("35"),
               is_active=True, released=False),
+        Addon(code="e_signature", name="Firma electrónica", monthly_price=Decimal("19"),
+              is_active=True, released=True),
     ])
     db.commit()
     admin = mk_user(db, "platform@telemed.test", "it_admin", None, is_superuser=True)
 
-    for code in ("insurer_gateway", "video_consultation"):
+    for code in ("insurer_gateway", "video_consultation", "e_signature"):
         response = client.put(
             f"/api/v1/platform/clinics/{world['a'].id}/addons/{code}",
             headers=H(admin),
@@ -165,13 +175,19 @@ def test_addon_catalog_seed_retires_unsupported_products_and_flattens_ical_prici
                    pricing_model="per_unit", is_active=True, released=False)
     base_feature = Addon(code="patient_invoicing", name="Facturación paciente", monthly_price=Decimal("0"),
                          pricing_model="flat", is_active=True, released=True)
-    db.add_all([calendar, retired, tablet, base_feature])
+    video = Addon(code="video_consultation", name="Videoconsulta", monthly_price=Decimal("35"),
+                  pricing_model="flat", is_active=True, released=True)
+    signature = Addon(code="e_signature", name="Firma electrónica", monthly_price=Decimal("19"),
+                      pricing_model="flat", is_active=True, released=True)
+    db.add_all([calendar, retired, tablet, base_feature, video, signature])
     db.flush()
     db.add_all([
         ClinicAddon(clinic_id=world["a"].id, addon_code="calendar_sync", enabled=True),
         ClinicAddon(clinic_id=world["a"].id, addon_code="insurer_gateway", enabled=True),
         ClinicAddon(clinic_id=world["a"].id, addon_code="signature_pad", enabled=True),
         ClinicAddon(clinic_id=world["a"].id, addon_code="patient_invoicing", enabled=True),
+        ClinicAddon(clinic_id=world["a"].id, addon_code="video_consultation", enabled=True),
+        ClinicAddon(clinic_id=world["a"].id, addon_code="e_signature", enabled=True),
     ])
     db.commit()
 
@@ -185,6 +201,8 @@ def test_addon_catalog_seed_retires_unsupported_products_and_flattens_ical_prici
     db.refresh(retired)
     db.refresh(tablet)
     db.refresh(base_feature)
+    db.refresh(video)
+    db.refresh(signature)
 
     assert calendar.pricing_model == "flat"
     assert calendar.monthly_price == Decimal("11")
@@ -192,7 +210,9 @@ def test_addon_catalog_seed_retires_unsupported_products_and_flattens_ical_prici
     assert retired.is_active is False
     assert tablet.is_active is False
     assert base_feature.is_active is False
-    for code in ("insurer_gateway", "signature_pad", "patient_invoicing"):
+    assert video.is_active is False
+    assert signature.is_active is False
+    for code in ("insurer_gateway", "signature_pad", "patient_invoicing", "video_consultation", "e_signature"):
         row = db.query(ClinicAddon).filter_by(clinic_id=world["a"].id, addon_code=code).one()
         assert row.enabled is False
 

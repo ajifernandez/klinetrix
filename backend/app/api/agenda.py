@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session, joinedload
 
-from app.core.permissions import clinic_has_addon, clinic_scoped, ensure_same_clinic, has_perm, require_perm
+from app.core.permissions import can_access_internal_video, clinic_has_addon, clinic_scoped, ensure_same_clinic, has_perm, require_perm
 from app.db.session import get_db
 from app.models.clinic import Clinic
 from app.models.clinic_ops import ClinicService, PatientInvoice
@@ -58,6 +58,7 @@ def assert_free(db: Session, doctor_id: int, start: datetime, minutes: int, igno
         db.query(Consultation)
         .filter(Consultation.doctor_id == doctor_id, Consultation.scheduled_at >= day - timedelta(hours=1),
                 Consultation.scheduled_at < day + timedelta(days=1, hours=1),
+                Consultation.consultation_type != "video",
                 Consultation.status.notin_(INACTIVE))
         .all()
     )
@@ -121,6 +122,8 @@ def week(
         joinedload(Consultation.patient), joinedload(Consultation.doctor), joinedload(Consultation.payment)
     ).filter(Consultation.scheduled_at >= datetime(start.year, start.month, start.day),
              Consultation.scheduled_at < datetime(end.year, end.month, end.day) + timedelta(days=1))
+    if not can_access_internal_video(user):
+        q = q.filter(Consultation.consultation_type != "video")
     if own_only:
         q = q.filter(Consultation.doctor_id == user.id)
     elif doctor_id:
@@ -148,12 +151,18 @@ def week(
     all_specialties = sorted({d.specialty for d in docs_q.all() if d.specialty})
     if specialty and not own_only:
         docs_q = docs_q.filter(User.specialty == specialty)
+    addons = {
+        "whatsapp": clinic_has_addon(db, user.clinic_id, "whatsapp_reminders"),
+        "calendar": clinic_has_addon(db, user.clinic_id, "calendar_sync"),
+    }
+    if can_access_internal_video(user):
+        from app.core.config import get_settings
+
+        addons["video"] = get_settings().VIDEO_PROVIDER != "disabled"
     return {
         "specialties": all_specialties,
         "config": clinic_hours(db, user.clinic_id),
-        "addons": {"whatsapp": clinic_has_addon(db, user.clinic_id, "whatsapp_reminders"),
-                   "calendar": clinic_has_addon(db, user.clinic_id, "calendar_sync"),
-                   "video": clinic_has_addon(db, user.clinic_id, "video_consultation")},
+        "addons": addons,
         "doctors": [{"id": d.id, "name": d.full_name, "specialty": d.specialty} for d in docs_q.order_by(User.full_name).all()],
         "items": [_item(r, invoiced) for r in rows],
         "blocks": [
@@ -186,6 +195,8 @@ def search_appointments(
         .options(joinedload(Consultation.patient), joinedload(Consultation.doctor))
         .filter(Consultation.scheduled_at >= now - timedelta(days=365), Consultation.scheduled_at <= now + timedelta(days=365))
     )
+    if not can_access_internal_video(user):
+        rows = rows.filter(Consultation.consultation_type != "video")
     search_own = own or not has_perm(user, "consultations.manage")
     if search_own:
         rows = rows.filter(Consultation.doctor_id == user.id)
@@ -237,11 +248,11 @@ class MoveAppointment(BaseModel):
 def _check_type(db: Session, user: User, t: str) -> None:
     if t not in TYPES:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Invalid type")
-    if t == "video" and not clinic_has_addon(db, user.clinic_id, "video_consultation"):
-        raise HTTPException(status.HTTP_402_PAYMENT_REQUIRED, detail="La videoconsulta es un add-on no contratado")
     if t == "video":
         from app.core.config import get_settings
 
+        if not can_access_internal_video(user):
+            raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not found")
         if get_settings().VIDEO_PROVIDER == "disabled":
             raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, detail="La videoconsulta no está disponible")
 
@@ -275,10 +286,14 @@ def create(p: NewAppointment, user: User = Depends(_agenda), db: Session = Depen
     if not doctor:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Doctor not found")
     _check_type(db, user, p.type)
-    _check_wa(db, user, p.remind_whatsapp)
+    is_video = p.type == "video"
+    remind_whatsapp = bool(p.remind_whatsapp and not is_video)
+    payment_method = p.payment_method if not is_video else None
+    if not is_video:
+        _check_wa(db, user, remind_whatsapp)
 
     svc = clinic_scoped(db.query(ClinicService), ClinicService, user).filter(ClinicService.id == p.service_id).first() if p.service_id else None
-    if p.payment_method and (svc is None or svc.price is None or svc.price <= 0):
+    if payment_method and (svc is None or svc.price is None or svc.price <= 0):
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="No se puede registrar un pago sin un servicio con precio. Crea la cita y registra el cobro después.",
@@ -302,20 +317,20 @@ def create(p: NewAppointment, user: User = Depends(_agenda), db: Session = Depen
         patient_id=patient.id, doctor_id=doctor.id, clinic_id=user.clinic_id, consultation_type=p.type,
         specialty=doctor.specialty or "Medicina general", reason_for_visit=p.reason, scheduled_at=_naive_utc(p.start),
         duration_minutes=minutes, status=ConsultationStatus.CONFIRMED.value, service_id=svc.id if svc else None,
-        price=svc.price if svc else None, remind_whatsapp=p.remind_whatsapp,
+        price=svc.price if svc and not is_video else None, remind_whatsapp=remind_whatsapp,
     )
     db.add(c)
     db.commit()
     db.refresh(c)
 
     # Register payment method at creation time if provided
-    if p.payment_method:
+    if payment_method:
         from app.models.consultation import Payment, PaymentStatus
         payment = Payment(
             consultation_id=c.id,
             amount=svc.price if svc else None,
             clinic_id=user.clinic_id,
-            method=p.payment_method,
+            method=payment_method,
             currency="EUR",
             status=PaymentStatus.COMPLETED,
             completed_at=datetime.utcnow(),
@@ -327,7 +342,7 @@ def create(p: NewAppointment, user: User = Depends(_agenda), db: Session = Depen
 
         set_consultation_video_room(c)
         db.commit()
-    if user.clinic_id:
+    if user.clinic_id and c.consultation_type != "video":
         track_consultation(user.clinic_id, db)
     return _item(c, set())
 
@@ -336,6 +351,8 @@ def create(p: NewAppointment, user: User = Depends(_agenda), db: Session = Depen
 def move(cid: int, p: MoveAppointment, user: User = Depends(_agenda), db: Session = Depends(get_db)):
     c = ensure_same_clinic(db.query(Consultation).options(joinedload(Consultation.patient), joinedload(Consultation.doctor))
                            .filter(Consultation.id == cid).first(), user)
+    if c.consultation_type == "video" and not can_access_internal_video(user):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not found")
     old_status = c.status
     manage = has_perm(user, "consultations.manage")
     if not manage and c.doctor_id != user.id:
@@ -346,7 +363,10 @@ def move(cid: int, p: MoveAppointment, user: User = Depends(_agenda), db: Sessio
     if "status" in data and data["status"] not in {s.value for s in ConsultationStatus}:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Invalid status")
     if "remind_whatsapp" in data:
-        _check_wa(db, user, bool(data["remind_whatsapp"]))
+        if c.consultation_type == "video":
+            data["remind_whatsapp"] = False
+        else:
+            _check_wa(db, user, bool(data["remind_whatsapp"]))
     if data.get("doctor_id") and data["doctor_id"] != c.doctor_id:
         if not manage:
             raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Not authorized")
@@ -366,10 +386,6 @@ def move(cid: int, p: MoveAppointment, user: User = Depends(_agenda), db: Sessio
             c.started_at = datetime.utcnow()
         if data["status"] == ConsultationStatus.COMPLETED.value and not c.ended_at:
             c.ended_at = datetime.utcnow()
-            db.flush()
-            from app.services.usage_tracker import meter_video_call
-
-            meter_video_call(db, c)
     if final_status in {
         ConsultationStatus.COMPLETED.value,
         ConsultationStatus.CANCELLED.value,
@@ -432,7 +448,8 @@ def compute_slots(db: Session, doctor: User, day: date, minutes: int | None = No
     close = datetime(day.year, day.month, day.day, cfg["end_hour"])
     busy = [(c.scheduled_at, _end(c)) for c in db.query(Consultation).filter(
         Consultation.doctor_id == doctor.id, Consultation.scheduled_at >= datetime(day.year, day.month, day.day) - timedelta(hours=1),
-        Consultation.scheduled_at < datetime(day.year, day.month, day.day) + timedelta(days=1), Consultation.status.notin_(INACTIVE)).all()]
+        Consultation.scheduled_at < datetime(day.year, day.month, day.day) + timedelta(days=1),
+        Consultation.consultation_type != "video", Consultation.status.notin_(INACTIVE)).all()]
     out = []
     while t + timedelta(minutes=step) <= close:
         e = t + timedelta(minutes=step)

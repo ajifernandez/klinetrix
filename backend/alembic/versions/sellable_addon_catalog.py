@@ -36,8 +36,8 @@ def upgrade() -> None:
             None,
         ),
         "video_consultation": (
-            "Videoconsulta",
-            "Videollamadas integradas con Jitsi. Disponible para venta y prueba solo después de validar audio, vídeo y reconexión desde redes externas.",
+            "Videoconsulta interna",
+            "Uso exclusivo para pruebas internas desde acceso de soporte. No se ofrece a clínicas ni pacientes.",
             False,
         ),
         "lab_integration": (
@@ -74,7 +74,7 @@ def upgrade() -> None:
             values["released"] = released
         bind.execute(sa.update(addons).where(addons.c.code == code).values(**values))
 
-    retired = ("insurer_gateway", "signature_pad", "patient_invoicing")
+    retired = ("insurer_gateway", "signature_pad", "patient_invoicing", "video_consultation")
     bind.execute(
         sa.update(addons)
         .where(addons.c.code.in_(retired))
@@ -89,7 +89,7 @@ def upgrade() -> None:
         )
         bind.execute(
             sa.update(clinic_addons)
-            .where(clinic_addons.c.addon_code.in_((*retired, "video_consultation")))
+            .where(clinic_addons.c.addon_code.in_(retired))
             .values(enabled=False)
         )
 

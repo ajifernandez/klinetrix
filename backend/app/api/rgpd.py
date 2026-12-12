@@ -168,6 +168,8 @@ def record_consent(
     if not (has_perm(current_user, "patients.write") or has_perm(current_user, "clinical.write")):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized")
     patient = ensure_same_clinic(db.query(Patient).filter(Patient.id == patient_id).first(), current_user)
+    if consent_type == "video_consultation":
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not found")
 
     consent = PatientConsent(
         patient_id=patient_id,
@@ -208,6 +210,8 @@ def revoke_consent(
     if not (has_perm(current_user, "patients.write") or has_perm(current_user, "clinical.write")):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized")
     ensure_same_clinic(db.query(Patient).filter(Patient.id == patient_id).first(), current_user)
+    if consent_type == "video_consultation":
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not found")
     consent = (
         db.query(PatientConsent)
         .filter(
@@ -245,7 +249,8 @@ def get_patient_consents(
     """Get all consents for a patient."""
     ensure_same_clinic(db.query(Patient).filter(Patient.id == patient_id).first(), current_user)
     consents = db.query(PatientConsent).filter(
-        PatientConsent.patient_id == patient_id
+        PatientConsent.patient_id == patient_id,
+        PatientConsent.consent_type != "video_consultation",
     ).order_by(PatientConsent.consented_at.desc()).all()
 
     return [

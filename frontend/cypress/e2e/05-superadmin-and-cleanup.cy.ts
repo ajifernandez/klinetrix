@@ -34,8 +34,6 @@ describe('05 · Super Admin y limpieza aislada', () => {
       })
       cy.apiCall('POST', `/billing/clinics/${clinicId}/suspend?reason=Prueba%20E2E`).its('status').should('eq', 200)
       cy.apiCall('POST', `/billing/clinics/${clinicId}/reactivate`).its('status').should('eq', 200)
-      cy.apiCall('PUT', `/platform/clinics/${clinicId}/addons/video_consultation`, { enabled: true }).its('status').should('eq', 200)
-      cy.apiCall('PUT', `/platform/clinics/${clinicId}/addons/video_consultation`, { enabled: false }).its('status').should('eq', 200)
     })
     })
   })

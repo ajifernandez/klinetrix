@@ -62,7 +62,6 @@ const SERVICE_OPTIONS = [
   { value: 'backend', label: 'Backend API' },
   { value: 'database', label: 'Base de datos' },
   { value: 'email', label: 'Email' },
-  { value: 'jitsi', label: 'Video (Jitsi)' },
   { value: 'stripe', label: 'Pagos (Stripe)' },
   { value: 'redis', label: 'Redis' },
 ]

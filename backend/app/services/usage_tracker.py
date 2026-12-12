@@ -123,16 +123,5 @@ def reset_monthly_usage(clinic_id: int, db: Session) -> None:
 
 
 def meter_video_call(db: Session, consultation) -> int:
-    """Bill a finished video consultation to the metered `video_consultation` add-on (whole minutes, min. 1)."""
-    import math
-
-    from app.services.billing import record_addon_usage
-
-    if consultation.consultation_type != "video" or not consultation.clinic_id:
-        return 0
-    end = consultation.ended_at or datetime.utcnow()
-    secs = (end - consultation.started_at).total_seconds() if consultation.started_at else (consultation.duration_minutes or 0) * 60
-    minutes = max(1, math.ceil(secs / 60))
-    record_addon_usage(db, consultation.clinic_id, "video_consultation", minutes)
-    track_video_minutes(consultation.clinic_id, minutes, db)
-    return minutes
+    """Video consultations are internal tests and do not consume billable usage."""
+    return 0

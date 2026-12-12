@@ -12,16 +12,8 @@ import httpx
 
 
 def _patient_room_link(consultation) -> str:
-    """Link patients get: the waiting room capability, never a provider room URL."""
-    if not getattr(consultation, "id", None):
-        return ""
-    from app.services.video_rooms import consultation_video_url
-
-    if not consultation_video_url(consultation):
-        return ""
-    from app.services.patient_access import waiting_room_url
-
-    return waiting_room_url(consultation.id)
+    """Patient-facing video links are disabled; video consultations are internal-only."""
+    return ""
 
 
 class PostmarkEmailError(RuntimeError):

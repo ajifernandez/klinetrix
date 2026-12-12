@@ -4,7 +4,7 @@ import json
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
-from sqlalchemy import and_, func
+from sqlalchemy import and_, func, or_
 from sqlalchemy.orm import Session
 
 from app.core.permissions import require_addon, require_perm
@@ -67,7 +67,11 @@ def get_whatsapp(user: User = Depends(require_addon(reminder.WHATSAPP_ADDON)), d
     cfg = reminder.whatsapp_config(db, user.clinic_id)
     upcoming = (
         db.query(Consultation)
-        .filter(Consultation.clinic_id == user.clinic_id, Consultation.reminder_24h_sent_at.isnot(None))
+        .filter(
+            Consultation.clinic_id == user.clinic_id,
+            Consultation.consultation_type != "video",
+            Consultation.reminder_24h_sent_at.isnot(None),
+        )
         .count()
     )
     from datetime import datetime as _dt
@@ -110,6 +114,8 @@ def send_now(
     from app.core.permissions import ensure_same_clinic, has_perm
 
     c = ensure_same_clinic(db.query(Consultation).filter(Consultation.id == consultation_id).first(), user)
+    if c.consultation_type == "video":
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not found")
     if not (has_perm(user, "consultations.manage") or c.doctor_id == user.id):
         raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Not authorized")
     if not (c.patient and c.patient.phone):
@@ -169,9 +175,17 @@ def whatsapp_jobs(
     db: Session = Depends(get_db),
 ):
     """Recent tenant-scoped job status without returning recipient numbers or message content."""
+    video_consultations = db.query(Consultation.id).filter(
+        Consultation.clinic_id == user.clinic_id,
+        Consultation.consultation_type == "video",
+    )
+    visible_jobs = or_(
+        WhatsappMessageJob.consultation_id.is_(None),
+        ~WhatsappMessageJob.consultation_id.in_(video_consultations),
+    )
     counts = dict(
         db.query(WhatsappMessageJob.status, func.count(WhatsappMessageJob.id))
-        .filter(WhatsappMessageJob.clinic_id == user.clinic_id)
+        .filter(WhatsappMessageJob.clinic_id == user.clinic_id, visible_jobs)
         .group_by(WhatsappMessageJob.status)
         .all()
     )
@@ -188,7 +202,7 @@ def whatsapp_jobs(
         .outerjoin(User, and_(
             User.id == WhatsappMessageJob.requested_by_user_id,
         ))
-        .filter(WhatsappMessageJob.clinic_id == user.clinic_id)
+        .filter(WhatsappMessageJob.clinic_id == user.clinic_id, visible_jobs)
         .order_by(WhatsappMessageJob.created_at.desc(), WhatsappMessageJob.id.desc())
         .limit(limit)
         .all()

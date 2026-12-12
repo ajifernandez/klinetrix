@@ -27,8 +27,6 @@ type Consultation = {
   duration_minutes: number
   status: string
   notes?: string | null
-  jitsi_room_name?: string | null
-  jitsi_room_url?: string | null
   created_at: string
   updated_at: string
   started_at?: string | null

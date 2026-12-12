@@ -150,7 +150,7 @@ def check_doctor_limit(clinic_id: int, db: Session) -> LimitCheckResult:
 
 
 def check_room_limit(clinic_id: int, db: Session) -> LimitCheckResult:
-    """Check if a clinic can create a new video room.
+    """Check whether a clinic can open another active consultation.
     
     Returns LimitCheckResult with allowed=False if limit is exceeded.
     """
@@ -182,6 +182,7 @@ def check_room_limit(clinic_id: int, db: Session) -> LimitCheckResult:
         .filter(
             Consultation.clinic_id == clinic_id,
             Consultation.status == ConsultationStatus.IN_PROGRESS,
+            Consultation.consultation_type != "video",
         )
         .count()
     )

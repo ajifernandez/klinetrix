@@ -1,12 +1,11 @@
 # Telemed - Plataforma de Telemedicina
 
-Plataforma SaaS de gestión clínica y telemedicina con consultas por video, historia clínica, pagos y soporte multi-clínica. Incluye controles y herramientas de privacidad; no constituye por sí misma una certificación de cumplimiento.
+Plataforma SaaS de gestión clínica con historia clínica, pagos y soporte multi-clínica. Incluye controles y herramientas de privacidad; no constituye por sí misma una certificación de cumplimiento.
 
 ## Características Principales
 
 ✅ **Sistema Multi-Rol** - IT Admin, Admin Médico y Doctor con paneles dedicados  
 ✅ **Autenticación Segura** - JWT con refresh tokens, contraseñas temporales, RBAC  
-✅ **Consultas por Video** - Jitsi Meet auto-alojado con salas efímeras  
 ✅ **Historial Clínico** - Registros médicos con plantillas reutilizables  
 ✅ **Panel de Ganancias** - Resumen financiero con filtros y exportación CSV  
 ✅ **Cifrado de datos** - Algunos campos PII se cifran con Fernet en base de datos
@@ -27,7 +26,7 @@ Precios mensuales en euros, antes de IVA. Cada paquete combina accesos simultán
 | Professional | 59€ | 3 | 6 | 14€/mes | 6€/mes |
 | Business | 119€ | 6 | 12 | 13€/mes | 5€/mes |
 
-El propietario y dos usuarios administrativos están incluidos; administrativo adicional: 5€/mes. Video, portal y otros add-ons se cobran aparte. Los puestos se configuran por clínica y se limitan técnicamente por concurrencia (409 `WORKSTATION_LIMIT` cuando están todos en uso). No hay descuento anual publicado.
+El propietario y dos usuarios administrativos están incluidos; administrativo adicional: 5€/mes. El portal y otros add-ons publicados se cobran aparte. Los puestos se configuran por clínica y se limitan técnicamente por concurrencia (409 `WORKSTATION_LIMIT` cuando están todos en uso). No hay descuento anual publicado.
 
 ## Stack Tecnológico
 
@@ -36,7 +35,6 @@ El propietario y dos usuarios administrativos están incluidos; administrativo a
 | **Backend** | FastAPI, Python 3.11+, SQLAlchemy, Alembic |
 | **Frontend** | Next.js 14 (App Router), TypeScript, Tailwind CSS |
 | **Base de datos** | PostgreSQL 15 con cifrado Fernet de campos PII seleccionados |
-| **Video** | Jitsi Meet auto-alojado (Prosody + Jicofo + JVB) |
 | **Proxy** | Nginx con TLS (Certbot) |
 | **Pagos** | Stripe (checkout + webhooks) |
 | **Email** | Postmark/SMTP |
@@ -50,7 +48,7 @@ El propietario y dos usuarios administrativos están incluidos; administrativo a
 - Python 3.11+ (para desarrollo local)
 - Node.js 18+ (para desarrollo frontend)
 - Nombre de dominio con DNS configurado (para producción)
-- Puertos 80, 443, 10000 (UDP) redirigidos (para producción)
+- Puertos 80 y 443 redirigidos (para producción)
 
 ### Instalación
 
@@ -67,7 +65,7 @@ make check
 
 # 4. Editar .env con tus API keys
 nano .env
-# Requeridos: STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, SENDGRID_API_KEY, JITSI_DOMAIN
+# Requeridos: STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, SENDGRID_API_KEY
 
 # 5. Desplegar la plataforma
 make deploy
@@ -95,7 +93,7 @@ make deploy
 │   │   │   ├── consultations.py # Gestión de consultas
 │   │   │   ├── financial.py     # Resumen financiero y exportación CSV
 │   │   │   ├── payments.py      # Integración Stripe
-│   │   │   ├── video.py         # Integración Jitsi
+│   │   │   ├── video.py         # Pruebas internas con acceso de soporte
 │   │   │   ├── templates.py     # Plantillas clínicas
 │   │   │   ├── pdf_clinica.py   # Generación de PDFs
 │   │   │   └── pdf.py           # PDFs alternativos
@@ -133,7 +131,7 @@ make deploy
 │   │   ├── it/                # Panel IT
 │   │   │   └── medical-professionals/ # Gestión de profesionales
 │   │   ├── dashboard/         # Dashboard alternativo
-│   │   └── video-room/         # Sala de videoconsulta
+│   │   └── video-room/         # Sala interna de pruebas (solo soporte)
 │   ├── Dockerfile
 │   └── package.json
 ├── infra/             # Infraestructura
@@ -183,7 +181,6 @@ La aplicación **no inicia** sin `SECRET_KEY` y `ENCRYPTION_KEY` configuradas co
 
 ### Cifrado en tránsito
 - HTTPS/TLS para todo el tráfico web (Nginx + Certbot)
-- Jitsi Meet con DTLS-SRTP para streams de video
 
 ### JWT con refresh tokens
 - Access tokens de corta duración (30 min por defecto)
@@ -229,7 +226,7 @@ La aplicación **no inicia** sin `SECRET_KEY` y `ENCRYPTION_KEY` configuradas co
 - **[Guía de Autenticación](docs/AUTHENTICATION.md)** - Flujo de autenticación de profesionales médicos
 - **[Guía de Mantenimiento](docs/MAINTENANCE.md)** - Backups, rotación de claves, actualizaciones
 - **[Cumplimiento RGPD](docs/LEGAL_RGPD.md)** - Resumen técnico RGPD
-- **[Integración Jitsi](docs/JITSI_INTEGRATION.md)** - Configuración de videoconsultas
+- **[Integración Jitsi interna](docs/JITSI_INTEGRATION.md)** - Configuración para pruebas de soporte; no disponible en clínicas
 - **[Onboarding](docs/ONBOARDING.md)** - Guía para clínicas
 - **[Recordatorios WhatsApp](docs/WHATSAPP_REMINDER.md)** - Configuración del proyecto de recordatorios
 
@@ -256,7 +253,7 @@ STRIPE_PUBLISHABLE_KEY=pk_test_...
 SENDGRID_API_KEY=SG....
 SENDGRID_FROM_EMAIL=noreply@yourdomain.com
 
-# Configuración Jitsi
+# Opcional: Jitsi para pruebas internas desde el backoffice con acceso de soporte
 JITSI_DOMAIN=meet.yourdomain.com
 
 # Usuario IT Admin (opcional, se crea automáticamente)
@@ -267,6 +264,7 @@ IT_ADMIN_FULL_NAME=IT Administrator
 # Frontend
 # Opcional en desarrollo local con Next.js; por defecto usa /api/v1 relativo a través de Nginx.
 NEXT_PUBLIC_API_BASE=http://localhost:8000/api/v1
+# Opcional: Jitsi para pruebas internas de soporte, no para clínicas/pacientes
 NEXT_PUBLIC_JITSI_DOMAIN=meet.yourdomain.com
 NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=pk_test_...
 ```
@@ -313,7 +311,7 @@ Las variables **obligatorias** son:
 | `POSTGRES_PASSWORD` | Contraseña de la base de datos |
 | `STRIPE_SECRET_KEY` | API key de Stripe |
 | `STRIPE_PUBLISHABLE_KEY` | API key pública de Stripe |
-| `JITSI_DOMAIN` | Dominio o IP para video (ej: `192.168.1.136:8888`) |
+| `JITSI_DOMAIN` | Opcional: dominio del servidor Jitsi para pruebas internas de soporte |
 
 El resto de variables tienen valores por defecto en `.env.dockge`. Consulta ese archivo para ver todas las opciones.
 
@@ -327,10 +325,10 @@ El resto de variables tienen valores por defecto en `.env.dockge`. Consulta ese 
 ### Acceder a la plataforma
 
 - **Frontend + API**: `http://tu-servidor:8080`
-- **Jitsi Video**: `http://tu-servidor:8888`
+- **Jitsi (pruebas internas de soporte)**: `http://tu-servidor:8888`
 - **Dockge UI**: `http://tu-servidor:5001`
 
-> **Puertos necesarios:** 8080 (web), 8888 (Jitsi web), 10000/UDP (Jitsi video).
+> **Puertos necesarios:** 8080 (web). Los puertos de Jitsi solo son necesarios si el equipo interno habilita pruebas de video.
 
 ### Actualizar a la última versión
 

@@ -31,6 +31,7 @@ from app.schemas.consultation import (
 from app.schemas.consultation import Consultation as ConsultationSchema
 from app.schemas.consultation import (
     ConsultationCreate,
+    ConsultationType,
     ConsultationUpdate,
     ConsultationWithPayment,
 )
@@ -91,6 +92,8 @@ def create_checkout_session(
         db.query(Consultation).filter(Consultation.id == checkout_data.consultation_id).first(),
         current_user,
     )
+    if consultation.consultation_type == "video":
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not found")
     # Return URLs must point at our own frontend (no open redirect via Stripe)
     for url in (checkout_data.success_url, checkout_data.cancel_url):
         if not _is_frontend_return_url(str(url)):
@@ -122,7 +125,7 @@ def create_checkout_session(
                     "price_data": {
                         "currency": "eur",
                         "product_data": {
-                            "name": f"Videoconsulta - {consultation.specialty}",
+                            "name": f"Consulta médica - {consultation.specialty}",
                             "description": (
                                 f"Consulta con {consultation.doctor.full_name}"
                             ),
@@ -267,6 +270,8 @@ def create_patient_payment_link(
     consultation = ensure_same_clinic(
         db.query(Consultation).filter(Consultation.id == consultation_id).first(), current_user
     )
+    if consultation.consultation_type == "video":
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not found")
     if not consultation:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Consulta no encontrada")
 
@@ -413,6 +418,8 @@ def create_consultation(
     db: Session = Depends(get_db),
 ):
     """Create a new consultation"""
+    if consultation_data.consultation_type == ConsultationType.VIDEO:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not found")
 
     # Verify doctor exists, is a medical professional and belongs to the caller's clinic
     from app.models.membership import ClinicMembership
@@ -461,6 +468,8 @@ def register_payment(
     consultation = ensure_same_clinic(
         db.query(Consultation).filter(Consultation.id == consultation_id).first(), current_user
     )
+    if consultation.consultation_type == "video":
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not found")
     if not consultation:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Consultation not found")
 
@@ -524,6 +533,8 @@ def update_consultation(
     """Update consultation status"""
 
     consultation = ensure_same_clinic(db.query(Consultation).filter(Consultation.id == consultation_id).first(), current_user)
+    if consultation.consultation_type == "video":
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not found")
 
     # Check permissions
     if (

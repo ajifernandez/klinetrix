@@ -20,12 +20,13 @@ def test_token_is_bound_to_the_consultation():
     assert f"id=5&t={t}" in waiting_room_url(5)
 
 
-def _setup(world, room="https://meet.example/Telemed_secret"):
+def _setup(world, room="https://meet.example/Telemed_secret", consultation_type="video"):
     from tests.test_clinic_ops import enable, make_consultation
 
     _reset_store()
     enable(world["db"], world["a"], "waiting_room")
     c = make_consultation(world)
+    c.consultation_type = consultation_type
     c.jitsi_room_url = room
     world["db"].commit()
     return c
@@ -45,28 +46,25 @@ def test_public_endpoints_404_when_clinic_lacks_the_addon(client, world):
 
     _reset_store()
     c = make_consultation(world)  # add-on not enabled
+    c.consultation_type = "in_person"
+    world["db"].commit()
     assert client.get(f"{P}/{c.id}?t={waiting_room_token(c.id)}").status_code == 404
 
 
-def test_patient_flow_hides_room_until_doctor_accepts(client, world, monkeypatch):
+def test_patient_and_clinic_users_cannot_access_video_room(client, world):
     from tests.test_clinic_ops import H
-    from app.core.config import get_settings
 
-    monkeypatch.setattr(get_settings(), "VIDEO_PROVIDER", "jitsi")
-    c = _setup(world)
+    c = _setup(world, consultation_type="video")
     t = waiting_room_token(c.id)
-    assert client.post(f"{P}/{c.id}/join?t={t}").json()["status"] == "waiting"
-    s = client.get(f"{P}/{c.id}?t={t}").json()
-    assert s["status"] == "waiting" and s["position_in_queue"] == 1
-    assert "jitsi_room_url" not in s and "Telemed_secret" not in str(s)
-
-    assert client.post(f"/api/v1/waiting-room/{c.id}/accept", headers=H(world["doc_a"])).status_code == 200
-    s = client.get(f"{P}/{c.id}?t={t}").json()
-    assert s["status"] == "in_progress" and s["jitsi_room_url"] == "https://meet.example/Telemed_secret"
+    assert client.post(f"{P}/{c.id}/join?t={t}").status_code == 404
+    assert client.get(f"{P}/{c.id}?t={t}").status_code == 404
+    assert client.post(f"{P}/{c.id}/leave?t={t}").status_code == 404
+    assert client.post(f"/api/v1/waiting-room/{c.id}/accept", headers=H(world["doc_a"])).status_code == 404
+    assert client.post(f"/api/v1/video/consultations/{c.id}/join-token", headers=H(world["doc_a"])).status_code == 404
 
 
 def test_patient_leave_goes_back_to_confirmed_not_cancelled(client, world):
-    c = _setup(world)
+    c = _setup(world, room=None, consultation_type="in_person")
     t = waiting_room_token(c.id)
     client.post(f"{P}/{c.id}/join?t={t}")
     assert client.post(f"{P}/{c.id}/leave?t={t}").json()["status"] == "confirmed"
@@ -81,22 +79,24 @@ def test_public_endpoints_rate_limited(client, world):
 def test_staff_status_and_leave_need_doctor_or_manager(client, world):
     from tests.test_clinic_ops import H, mk_user
 
-    c = _setup(world)
+    c = _setup(world, room=None, consultation_type="in_person")
     assert client.post(f"/api/v1/waiting-room/{c.id}/leave").status_code == 401
     assert client.get(f"/api/v1/waiting-room/patient/{c.id}", headers=H(world["doc_a"])).status_code == 200
 
 
-def test_booking_response_and_emails_carry_waiting_room_link_not_jitsi(monkeypatch):
+def test_patient_email_room_link_is_disabled():
     from types import SimpleNamespace
 
     from app.services.email import _patient_room_link
     from app.schemas.consultation import PublicConsultation
     from app.services.reminder import render_message
 
-    c = SimpleNamespace(id=9, jitsi_room_url="https://meet.example/Telemed_9_abc")
+    c = SimpleNamespace(id=9, patient=None, specialty="Consulta", scheduled_at=None,
+                        jitsi_room_url="https://meet.example/Telemed_9_abc")
     link = _patient_room_link(c)
-    assert "/waiting-room?id=9&t=" in link and "meet.example" not in link
+    assert link == ""
     assert _patient_room_link(SimpleNamespace(id=9, jitsi_room_url=None)) == ""
+    assert "videoconsulta" not in render_message("Cita {enlace}", c, "mañana").lower()
 
     out = PublicConsultation.model_validate(
         dict(id=1, patient_id=1, doctor_id=1, status="confirmed", specialty="x", scheduled_at="2026-01-01T10:00:00",
@@ -106,24 +106,19 @@ def test_booking_response_and_emails_carry_waiting_room_link_not_jitsi(monkeypat
     assert "jitsi_room_url" not in out and "jitsi_room_name" not in out
 
 
-def test_link_expires_when_consultation_ends_and_room_is_dropped(client, world, monkeypatch):
-    from tests.test_clinic_ops import H
-    from app.core.config import get_settings
+def test_internal_end_video_drops_room_and_patient_link_remains_unavailable(client, world):
+    from tests.test_clinic_ops import H, mk_user
 
-    monkeypatch.setattr(get_settings(), "VIDEO_PROVIDER", "jitsi")
-    c = _setup(world)
+    c = _setup(world, consultation_type="video")
+    c.status = "in_progress"
+    c.video_provider = "jitsi"
+    world["db"].commit()
     t = waiting_room_token(c.id)
-    client.post(f"{P}/{c.id}/join?t={t}")
-    assert client.post(f"/api/v1/waiting-room/{c.id}/accept", headers=H(world["doc_a"])).status_code == 200
-    assert client.get(f"{P}/{c.id}?t={t}").json()["jitsi_room_url"]
-
-    from tests.test_clinic_ops import enable
-
-    enable(world["db"], world["a"], "video_consultation")
-    assert client.post(f"/api/v1/video/consultations/{c.id}/end-video", headers=H(world["doc_a"])).status_code == 200
+    assert client.get(f"{P}/{c.id}?t={t}").status_code == 404
+    internal = mk_user(world["db"], "internal-video@telemed.test", "it_admin", None, is_superuser=True)
+    assert client.post(f"/api/v1/video/consultations/{c.id}/end-video", headers=H(internal)).status_code == 200
     world["db"].expire_all()
     assert c.status == "completed" and c.jitsi_room_url is None and c.jitsi_room_name is None  # room dropped
-    for call in (client.get(f"{P}/{c.id}?t={t}"), client.post(f"{P}/{c.id}/join?t={t}"), client.post(f"{P}/{c.id}/leave?t={t}")):
-        assert call.status_code == 410
-    # wrong token still looks like any unknown link, not "ended"
-    assert client.get(f"{P}/{c.id}?t=bad").status_code == 404
+    assert client.get(f"{P}/{c.id}?t={t}").status_code == 404
+    assert client.post(f"{P}/{c.id}/join?t={t}").status_code == 404
+    assert client.post(f"{P}/{c.id}/leave?t={t}").status_code == 404

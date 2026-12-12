@@ -81,7 +81,7 @@ def import_consultations(db: Session, clinic: Clinic, csv_content: bytes) -> dic
     - email_paciente: matches patient by email
     - doctor: matches doctor by email or name
     - fecha: ISO format (YYYY-MM-DD or YYYY-MM-DD HH:MM)
-    - tipo: presencial, video, telefonica
+    - tipo: presencial, telefonica
     - motivo: free text
     - observaciones: free text
     """
@@ -106,12 +106,13 @@ def import_consultations(db: Session, clinic: Clinic, csv_content: bytes) -> dic
                 skipped += 1
                 continue
 
-            # Find patient
-            patient = db.query(Patient).filter(
-                Patient.clinic_id == clinic.id,
-                Patient.email.isnot(None)
-            ).all()
-            patient = next((p for p in patient if p.email == patient_email), None)
+            if tipo == "video":
+                errors.append(f"Fila {i}: las videoconsultas no están disponibles para clínicas, omitida")
+                skipped += 1
+                continue
+
+            # Resolve encrypted patient emails through their deterministic blind index.
+            patient = patient_svc.find_by_email(db, clinic.id, patient_email)
             if not patient:
                 errors.append(f"Fila {i}: paciente {patient_email} no encontrado, omitida")
                 skipped += 1
@@ -143,8 +144,7 @@ def import_consultations(db: Session, clinic: Clinic, csv_content: bytes) -> dic
                 skipped += 1
                 continue
 
-            # Map tipo
-            consultation_type = "video" if tipo == "video" else "presencial"
+            consultation_type = "phone" if tipo in {"telefonica", "telefónica", "phone"} else "in_person"
 
             consultation = Consultation(
                 patient_id=patient.id,
@@ -186,5 +186,5 @@ def get_consultation_csv_template() -> str:
     return (
         "email_paciente,doctor,fecha,tipo,motivo,observaciones\n"
         "juan@ejemplo.com,dr.garcia@clinica.com,2025-01-15 10:00,presencial,Revisión HTA,Tensión controlada\n"
-        "maria@ejemplo.com,dr.garcia@clinica.com,2025-01-16 11:30,video,Seguimiento post-operatorio,Recuperación buena\n"
+        "maria@ejemplo.com,dr.garcia@clinica.com,2025-01-16 11:30,presencial,Seguimiento post-operatorio,Recuperación buena\n"
     )

@@ -22,7 +22,7 @@ class PatientConsent(Base):
     consent_type = Column(
         String(50), nullable=False, default="data_processing"
     )
-    # e.g., "data_processing", "video_consultation", "marketing"
+    # e.g., "data_processing", "marketing"
 
     # Version tracking
     version = Column(String(20), nullable=False, default="1.0")

@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.api.auth import get_current_user
 from app.core.config import get_settings
-from app.core.permissions import clinic_has_addon, clinic_scoped, ensure_same_clinic, has_perm, require_perm
+from app.core.permissions import can_access_internal_video, clinic_has_addon, clinic_scoped, ensure_same_clinic, has_perm, require_perm
 from app.db.session import get_db
 from app.models.consultation import Consultation, ConsultationStatus
 from app.models.user import User
@@ -18,6 +18,14 @@ from app.services.video_rooms import consultation_video_provider, consultation_v
 router = APIRouter()
 _ENDED = (ConsultationStatus.COMPLETED, ConsultationStatus.CANCELLED, ConsultationStatus.NO_SHOW)
 public_router = APIRouter()  # no login: authorised by the link token, add-on checked per clinic
+
+
+def require_waiting_room_access(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> User:
+    if not can_access_internal_video(current_user) and not clinic_has_addon(
+        db, current_user.clinic_id, "waiting_room"
+    ):
+        raise HTTPException(status.HTTP_402_PAYMENT_REQUIRED, detail="La sala de espera no está disponible")
+    return current_user
 
 
 def _require_doctor_or_manager(consultation: Consultation, user: User) -> None:
@@ -35,10 +43,7 @@ def _patient_consultation(consultation_id: int, t: str | None, request: Request,
     # same 404 for unknown id and bad token: no oracle for valid consultation ids
     if not consultation or not verify_waiting_room_token(consultation_id, t):
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not found")
-    if not (
-        clinic_has_addon(db, consultation.clinic_id, "waiting_room")
-        or clinic_has_addon(db, consultation.clinic_id, "video_consultation")
-    ):
+    if consultation.consultation_type == "video" or not clinic_has_addon(db, consultation.clinic_id, "waiting_room"):
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not found")
     # The link expires when the consultation ends (completed/cancelled/no-show), however it was closed.
     if consultation.status in _ENDED:
@@ -65,12 +70,7 @@ def public_waiting_status(consultation_id: int, request: Request, t: str | None 
             "estimated_wait_minutes": position * 30,
         }
     if c.status == ConsultationStatus.IN_PROGRESS:
-        # the room is revealed only once the doctor has accepted the patient
-        room_url = consultation_video_url(c)
-        return {"consultation_id": c.id, "status": c.status,
-                "message": "Your consultation has started" if room_url else "La videoconsulta no está disponible en este momento. Contacta con la clínica.",
-                "jitsi_room_url": c.jitsi_room_url if room_url and consultation_video_provider(c) == "jitsi" else None,
-                "video_provider": consultation_video_provider(c) if room_url else None}
+        return {"consultation_id": c.id, "status": c.status, "message": "Your consultation has started"}
     return {"consultation_id": c.id, "status": c.status, "message": "Consultation is not in waiting room"}
 
 
@@ -111,6 +111,8 @@ def join_waiting_room(
 ):
     """Patient joins the virtual waiting room. Changes status to WAITING."""
     consultation = ensure_same_clinic(db.query(Consultation).filter(Consultation.id == consultation_id).first(), current_user)
+    if consultation.consultation_type == "video" and not can_access_internal_video(current_user):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not found")
 
     # Only the patient's doctor can manage this, or staff
     role = getattr(current_user, "role", None)
@@ -155,6 +157,8 @@ def accept_from_waiting_room(
 ):
     """Doctor accepts the patient from waiting room. Starts the consultation."""
     consultation = ensure_same_clinic(db.query(Consultation).filter(Consultation.id == consultation_id).first(), current_user)
+    if consultation.consultation_type == "video" and not can_access_internal_video(current_user):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not found")
 
     if consultation.doctor_id != current_user.id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized")
@@ -170,6 +174,7 @@ def accept_from_waiting_room(
     if (
         consultation.consultation_type == "video"
         and configured_provider == "livekit"
+        and not can_access_internal_video(current_user)
         and not clinic_has_addon(db, consultation.clinic_id, "video_consultation")
     ):
         raise HTTPException(status.HTTP_402_PAYMENT_REQUIRED, detail="La videoconsulta no está disponible")
@@ -236,6 +241,11 @@ def get_doctor_waiting_queue(
             Consultation.doctor_id == doctor_id,
             Consultation.status == ConsultationStatus.WAITING,
         )
+        .filter(
+            Consultation.consultation_type != "video"
+            if not can_access_internal_video(current_user)
+            else Consultation.id > 0
+        )
         .order_by(Consultation.updated_at.asc())
         .all()
     )
@@ -271,6 +281,8 @@ def get_patient_waiting_status(
 ):
     """Staff view of a consultation's waiting status (patients use /waiting-room/public/...)."""
     consultation = ensure_same_clinic(db.query(Consultation).filter(Consultation.id == consultation_id).first(), current_user)
+    if consultation.consultation_type == "video" and not can_access_internal_video(current_user):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not found")
     _require_doctor_or_manager(consultation, current_user)
 
     if consultation.status == ConsultationStatus.WAITING:
@@ -323,6 +335,8 @@ def leave_waiting_room(
 ):
     """Staff removes a consultation from the waiting room. Cancels it."""
     consultation = ensure_same_clinic(db.query(Consultation).filter(Consultation.id == consultation_id).first(), current_user)
+    if consultation.consultation_type == "video" and not can_access_internal_video(current_user):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not found")
     _require_doctor_or_manager(consultation, current_user)
 
     if consultation.status != ConsultationStatus.WAITING:

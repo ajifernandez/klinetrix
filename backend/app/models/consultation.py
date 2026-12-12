@@ -44,7 +44,7 @@ class Consultation(Base):
     clinic_id = Column(Integer, ForeignKey("clinics.id"), nullable=True)
 
     # Consultation details
-    consultation_type = Column(String, default="video")  # video, phone, in-person
+    consultation_type = Column(String, default="in_person")  # in_person, phone, video (internal only)
     specialty = Column(String, nullable=False)
     # public bookings stay PENDING until the patient confirms by email; unconfirmed ones lapse at this time
     verification_expires_at = Column(DateTime, nullable=True)

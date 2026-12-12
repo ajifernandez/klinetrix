@@ -32,8 +32,8 @@ SELECT full_name, email, phone FROM patients LIMIT 1;
 
 ### Cifrado en tránsito
 
-- **HTTPS/TLS:** el Nginx incluido (`infra/nginx/conf.d/default.conf`) escucha **solo en HTTP (puerto 80)**. El cifrado en tránsito exige terminar TLS 1.2+ delante (proxy inverso, balanceador o Cloudflare) o añadir certificados al propio Nginx. Sin esa capa, credenciales, tokens y datos de salud viajan sin cifrar. El puerto 8888 de Jitsi también es HTTP.
-- **Jitsi Meet:** el vídeo/audio va cifrado **salto a salto** (DTLS-SRTP entre cada participante y el videopuente), **no de extremo a extremo**: el JVB accede al flujo. Las salas son URLs no listadas (`Telemed_{id}_{token}`); el Jitsi incluido no exige autenticación (`ENABLE_AUTH=0`) y usa STUN público si no se configura TURN propio.
+- **HTTPS/TLS:** el Nginx incluido (`infra/nginx/conf.d/default.conf`) escucha **solo en HTTP (puerto 80)**. El cifrado en tránsito exige terminar TLS 1.2+ delante (proxy inverso, balanceador o Cloudflare) o añadir certificados al propio Nginx. Sin esa capa, credenciales, tokens y datos de salud viajan sin cifrar.
+- **Video interno:** la videoconsulta no está disponible para clínicas ni pacientes y no debe procesar datos reales. Jitsi solo puede usarse para pruebas internas con datos sintéticos; su vídeo/audio va cifrado **salto a salto** (DTLS-SRTP entre cada participante y el videopuente), no de extremo a extremo, y el JVB accede al flujo.
 
 ---
 

@@ -1,8 +1,10 @@
 # Videoconsulta autohospedada con LiveKit
 
+> **Uso interno únicamente:** no está disponible para clínicas ni pacientes, ni como add-on, beta o trial. Solo soporte puede probarla desde el backoffice con datos sintéticos; no invites pacientes reales.
+
 ## Alcance y estado
 
-Telemed incluye una integración **opcional y experimental** con LiveKit Server, software de código abierto con licencia Apache-2.0. Los Compose de producción dejan la videoconsulta deshabilitada por defecto. LiveKit solo se activa al configurar explícitamente `VIDEO_PROVIDER=livekit` y el perfil Compose `livekit`; Jitsi se puede elegir explícitamente con `VIDEO_PROVIDER=jitsi`.
+Telemed conserva una integración experimental con LiveKit Server para pruebas internas. Los Compose de producción dejan el vídeo deshabilitado por defecto; no se ofrece ni se activa por clínica.
 
 Esta integración no certifica ni garantiza cumplimiento RGPD, LOPDGDD, normativa sanitaria, requisitos de conservación o reglas de contratación pública. El alojamiento propio evita enviar el medio a una nube de vídeo gestionada, pero el responsable de la operación sigue teniendo que proteger la infraestructura, definir roles legales, contratos, retención, gestión de incidentes y derechos de los interesados. No se deben tratar datos reales hasta una revisión jurídica y de seguridad independiente.
 
@@ -11,10 +13,10 @@ Durante el piloto: solo datos sintéticos; grabación, transcripción y egress d
 ## Arquitectura
 
 - El backend crea una sala opaca, limitada a dos participantes, y firma JWT temporales con permisos mínimos. La clave API/secret solo vive en backend y LiveKit; el navegador recibe el JWT de participante y una URL `wss://`.
-- El médico debe estar autenticado, pertenecer a la clínica de la consulta y ser el profesional asignado. El paciente obtiene un JWT únicamente con el enlace de sala de espera HMAC vigente y cuando la consulta está `in_progress`; la capacidad se guarda temporalmente en `sessionStorage` y se envía en el cuerpo POST, no como query de la URL LiveKit.
-- El token de LiveKit expira entre 5 y 60 minutos (5 por defecto). La capacidad del enlace del paciente no se copia al token ni se devuelve en consultas/API.
+- Solo una sesión de superadmin con acceso de soporte puede iniciar una consulta y solicitar tokens. Puede abrir dos sesiones internas con roles de médico y paciente simulado; las clínicas y pacientes no tienen acceso a esos endpoints ni a la sala.
+- El token de LiveKit expira entre 5 y 60 minutos (5 por defecto). No hay emisión de credenciales para pacientes reales; el segundo participante usa una sesión de paciente simulado iniciada por soporte.
 - LiveKit self-hosted no ofrece revocación individual del JWT ya emitido. Al terminar la consulta se elimina la sala y se deja de emitir tokens, pero un token copiado podría intentar volver a unirse hasta su expiración; el TTL corto reduce esa ventana, no la elimina de inmediato. Por eso esta integración solo se probará con datos sintéticos.
-- `VIDEO_PROVIDER=jitsi` conserva el flujo existente; `disabled` impide iniciar vídeo. LiveKit no cambia por sí solo las citas existentes ni elimina los contenedores Jitsi.
+- `VIDEO_PROVIDER=jitsi` o `VIDEO_PROVIDER=livekit` solo seleccionan el proveedor para pruebas internas; `disabled` impide iniciar vídeo.
 - No se configura grabación, chat persistente, analítica de contenido ni bots.
 
 ## Preparación (sin activar el proveedor)
@@ -32,9 +34,9 @@ TURN/UDP no resuelve redes que bloquean UDP. Esta configuración **no incluye TU
 
 ## Pruebas y activación
 
-Antes de ofrecerlo:
+Antes de ejecutar pruebas internas:
 
-- Probar en una clínica aislada con datos sintéticos; comprobar token expirado/inválido, rol equivocado, consulta de otro tenant, addon deshabilitado y sala terminada.
+- Probar en una sesión de soporte aislada con datos sintéticos; comprobar rechazo de usuarios de clínica/pacientes, token expirado/inválido, rol equivocado y sala terminada.
 - Probar Chrome/Firefox/Safari móvil desde dos redes externas distintas: audio, vídeo, permiso denegado, reconexión y cierre; revisar `candidate-pair` y errores sin guardar SDP/credenciales ICE.
 - Confirmar que no hay grabaciones/egress; comprobar qué metadatos de conexión (incluidas IPs) registran LiveKit, Nginx y el host, limitar acceso/retención y verificar que no se escriben JWT, SDP, PII ni payloads multimedia en logs. Rotar keys si se exponen.
 - Verificar restauración y borrado de la clínica de prueba; revisar el estado operativo y consumo de CPU/red bajo una llamada.
@@ -55,5 +57,5 @@ Si una prueba falla, volver a `VIDEO_PROVIDER=jitsi` o `disabled`, quitar `COMPO
 - Migración pendiente para cualquier despliegue: `add_livekit_video_rooms` añade `video_provider` y `video_room_name` a `consultations`.
 - En el CI del head anterior, frontend Cypress stubbed y typecheck pasaron; backend pytest reportó 21 fallos y Gitleaks detectó una cadena de prueba ficticia. La rama se consolida al guardar este estado para eliminarla del historial; los cambios de `requirements.txt` y `ENV` destinados a corregir fallos conocidos aún no se han validado con un CI nuevo.
 - La suite backend local completa se agotó por timeout en el 74%, sin fallos reportados antes del corte. La validación no está completa: no fusionar ni desplegar basándose solo en estos resultados.
-- Próximo paso al retomar: revisar el nuevo CI de la PR, resolver cualquier fallo backend restante y no fusionar hasta tener los checks requeridos en verde. Después validar migración, puertos/proxy y una llamada sintética externa antes de decidir si se habilita.
-- La videoconsulta autohospedada no constituye cumplimiento legal. Mantener el proveedor deshabilitado y usar solo datos sintéticos hasta revisión jurídica/seguridad y validación técnica completa.
+- Próximo paso al retomar: revisar el nuevo CI y resolver cualquier fallo backend restante. Mantener el proveedor deshabilitado para clínicas/pacientes y las pruebas limitadas a soporte hasta que exista una decisión de producto independiente.
+- La videoconsulta autohospedada no constituye cumplimiento legal. Mantener el proveedor deshabilitado para clínicas y pacientes; cualquier prueba interna debe usar datos sintéticos y una sesión de soporte.

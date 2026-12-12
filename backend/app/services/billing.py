@@ -80,10 +80,10 @@ def addon_units_used(clinic_id: int, code: str, month: str, db: Session) -> int:
 def record_addon_usage(
     db: Session, clinic_id: int | None, code: str, units: int = 1, *, commit: bool = True
 ) -> None:
-    """Meter consumption of a usage-priced add-on (WhatsApp messages, video minutes...)."""
-    from app.models.addon import AddonUsage
+    """Meter consumption of a usage-priced, non-retired add-on."""
+    from app.models.addon import AddonUsage, RETIRED_ADDON_CODES
 
-    if not clinic_id or units <= 0:
+    if not clinic_id or units <= 0 or code in RETIRED_ADDON_CODES:
         return
     month = datetime.utcnow().strftime("%Y-%m")
     row = db.query(AddonUsage).filter(
