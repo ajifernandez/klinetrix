@@ -1,0 +1,1 @@
+"""Feature ownership and composition boundaries for the modular monolith."""

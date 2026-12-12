@@ -9,7 +9,7 @@ from sqlalchemy.orm import joinedload
 
 from app.services.video_rooms import new_room_name, set_consultation_video_room
 from app.services.patient_access import booking_verify_url, verify_booking_token
-from app.api.auth import get_current_user
+from app.features.identity.dependencies import get_current_user
 from app.core.permissions import can_access_internal_video, clinic_has_addon, clinic_scoped, ensure_same_clinic, has_perm, require_perm
 from app.db.session import get_db
 from app.models.clinic_ops import ClinicService

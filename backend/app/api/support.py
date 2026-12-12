@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from app.api.auth import get_current_user
+from app.features.identity.dependencies import get_current_user
 from app.core.permissions import require_role
 from app.db.session import get_db
 from app.models.support import SupportMessage, SupportTicket

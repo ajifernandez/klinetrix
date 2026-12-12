@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
-from app.api.auth import get_current_user
+from app.features.identity.dependencies import get_current_user
 from app.core.permissions import can_access_internal_video, clinic_has_addon, ensure_same_clinic
 from app.db.session import get_db
 from app.models.consultation import Consultation

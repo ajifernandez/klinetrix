@@ -1,0 +1,40 @@
+def test_feature_registry_preserves_core_api_paths_and_contexts():
+    from fastapi import FastAPI
+
+    from app.api.api_v1 import api_router
+    from app.features.api_registry import FEATURE_ROUTES
+
+    app = FastAPI()
+    app.include_router(api_router)
+    paths = set(app.openapi()["paths"])
+    contexts = {route.context for route in FEATURE_ROUTES}
+
+    assert {
+        "/auth/login",
+        "/clinic/settings",
+        "/consultations/public/clinic",
+        "/portal/login-link",
+    }.issubset(paths)
+    assert contexts == {
+        "clinical_care",
+        "clinic_operations",
+        "identity",
+        "integrations",
+        "operations",
+        "patient_engagement",
+        "privacy_compliance",
+        "saas_platform",
+    }
+
+
+def test_identity_dependencies_are_feature_owned_and_compatibly_reexported():
+    from app.api.auth import get_current_user as auth_get_current_user
+    from app.core.permissions import require_addon, require_perm, require_role
+    from app.core.tenant_middleware import get_impersonation_info as middleware_impersonation_info
+    from app.features.identity.dependencies import get_current_user, get_impersonation_info
+
+    assert auth_get_current_user is get_current_user
+    assert middleware_impersonation_info is get_impersonation_info
+    assert require_perm("patients.read").__defaults__[0].dependency is get_current_user
+    assert require_role(["owner"]).__defaults__[0].dependency is get_current_user
+    assert require_addon("fhir_export").__defaults__[0].dependency is get_current_user

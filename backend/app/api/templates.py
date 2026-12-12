@@ -4,7 +4,7 @@ from typing import Any, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
-from app.api.auth import get_current_user
+from app.features.identity.dependencies import get_current_user
 from app.core.permissions import clinic_scoped, ensure_same_clinic, has_perm
 from app.db.session import get_db
 from app.models.clinical_layout_preference import ClinicalLayoutPreference
