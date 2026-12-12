@@ -1,0 +1,179 @@
+"""Ordered API router registry with an explicit feature owner for each route."""
+from dataclasses import dataclass
+from typing import Any
+
+from fastapi import APIRouter, Depends
+
+from app.api.admin import router as admin_router
+from app.api.auth import router as auth_router
+from app.api.memberships import router as memberships_router
+from app.api.billing import router as billing_router
+from app.api.consultations import router as consultations_router
+from app.api.doctor import router as doctor_router
+from app.api.financial import router as financial_router
+from app.api.payments import router as payments_router
+from app.api.rgpd import router as rgpd_router
+from app.api.video import router as video_router
+from app.api.templates import router as templates_router
+from app.api.pdf_clinica import router as pdf_router
+from app.api.monitoring import router as monitoring_router
+from app.api.waiting_room import public_router as waiting_room_public_router
+from app.api.waiting_room import require_waiting_room_access
+from app.api.waiting_room import router as waiting_room_router
+from app.api.impersonation import router as impersonation_router
+
+from app.api.addons import router as addons_router
+from app.api.clinic import router as clinic_router
+from app.api.platform import router as platform_router
+from app.api.agenda import router as agenda_router
+from app.api.documents import router as documents_router
+from app.api.portal import router as portal_router
+from app.api.labs import router as labs_router
+from app.api.leads import admin_router as leads_admin_router
+from app.api.leads import public_router as leads_public_router
+from app.api.signup import router as signup_router
+from app.api.whatsapp_bulk import router as whatsapp_bulk_router
+from app.api.imaging import router as imaging_router
+from app.api.calendar_sync import router as calendar_sync_router
+from app.api.fhir_export import router as fhir_export_router
+from app.api.webhooks import router as webhooks_router
+from app.api.support import router as support_router
+from app.api.version import router as version_router
+from app.core.permissions import require_addon
+
+
+@dataclass(frozen=True)
+class FeatureRoute:
+    """One API router registration and its current logical owner."""
+
+    context: str
+    router: APIRouter
+    prefix: str = ""
+    tags: tuple[str, ...] = ()
+    dependencies: tuple[Any, ...] = ()
+
+
+# Keep the existing registration order: it is part of the current HTTP routing
+# behavior. The context labels establish intended ownership, not code isolation.
+FEATURE_ROUTES = (
+    FeatureRoute("operations", version_router, tags=("version",)),
+    FeatureRoute("identity", auth_router, prefix="/auth", tags=("authentication",)),
+    FeatureRoute("identity", memberships_router, tags=("memberships",)),
+    FeatureRoute("clinic_operations", admin_router, prefix="/admin", tags=("admin",)),
+    FeatureRoute("saas_platform", billing_router, prefix="/billing", tags=("billing",)),
+    FeatureRoute(
+        "clinical_care",
+        consultations_router,
+        prefix="/consultations",
+        tags=("consultations",),
+    ),
+    FeatureRoute("clinical_care", doctor_router, prefix="/doctor", tags=("doctor",)),
+    FeatureRoute(
+        "clinic_operations",
+        financial_router,
+        prefix="/financial",
+        tags=("financial",),
+    ),
+    FeatureRoute(
+        "clinic_operations",
+        payments_router,
+        prefix="/payments",
+        tags=("payments",),
+    ),
+    FeatureRoute(
+        "privacy_compliance", rgpd_router, prefix="/rgpd", tags=("rgpd",)
+    ),
+    FeatureRoute(
+        "operations", monitoring_router, prefix="/monitoring", tags=("monitoring",)
+    ),
+    FeatureRoute(
+        "patient_engagement",
+        waiting_room_router,
+        tags=("waiting-room",),
+        dependencies=(Depends(require_waiting_room_access),),
+    ),
+    FeatureRoute(
+        "patient_engagement", waiting_room_public_router, tags=("waiting-room",)
+    ),
+    FeatureRoute(
+        "clinical_care", video_router, prefix="/video", tags=("video",)
+    ),
+    FeatureRoute(
+        "clinical_care", templates_router, prefix="/templates", tags=("templates",)
+    ),
+    FeatureRoute("clinical_care", pdf_router, prefix="/pdf", tags=("pdf",)),
+    FeatureRoute(
+        "identity",
+        impersonation_router,
+        prefix="/impersonation",
+        tags=("impersonation",),
+    ),
+    FeatureRoute(
+        "clinic_operations", clinic_router, prefix="/clinic", tags=("clinic",)
+    ),
+    FeatureRoute(
+        "saas_platform", platform_router, prefix="/platform", tags=("platform",)
+    ),
+    FeatureRoute("saas_platform", addons_router, prefix="/addons", tags=("addons",)),
+    FeatureRoute("clinical_care", agenda_router, prefix="/agenda", tags=("agenda",)),
+    FeatureRoute(
+        "clinical_care",
+        documents_router,
+        prefix="/documents",
+        tags=("documents",),
+    ),
+    FeatureRoute(
+        "patient_engagement",
+        portal_router,
+        prefix="/portal",
+        tags=("patient-portal",),
+    ),
+    FeatureRoute("clinical_care", labs_router, prefix="/labs", tags=("labs",)),
+    FeatureRoute(
+        "clinical_care",
+        imaging_router,
+        prefix="/imaging",
+        tags=("imaging",),
+        dependencies=(Depends(require_addon("medical_imaging")),),
+    ),
+    FeatureRoute("identity", signup_router, prefix="/public", tags=("public",)),
+    FeatureRoute(
+        "saas_platform", leads_public_router, prefix="/public", tags=("public",)
+    ),
+    FeatureRoute(
+        "saas_platform", leads_admin_router, prefix="/platform", tags=("platform",)
+    ),
+    FeatureRoute(
+        "patient_engagement",
+        whatsapp_bulk_router,
+        prefix="/addons",
+        tags=("addons",),
+        dependencies=(Depends(require_addon("whatsapp_reminders")),),
+    ),
+    FeatureRoute(
+        "integrations",
+        calendar_sync_router,
+        prefix="/calendar-sync",
+        tags=("calendar-sync",),
+    ),
+    FeatureRoute(
+        "integrations",
+        fhir_export_router,
+        prefix="/fhir-export",
+        tags=("fhir-export",),
+        dependencies=(Depends(require_addon("fhir_export")),),
+    ),
+    FeatureRoute("integrations", webhooks_router),
+    FeatureRoute("saas_platform", support_router),
+)
+
+
+def register_feature_routes(api_router: APIRouter) -> None:
+    """Compose feature-owned routers without changing their public API paths."""
+    for route in FEATURE_ROUTES:
+        api_router.include_router(
+            route.router,
+            prefix=route.prefix,
+            tags=list(route.tags) if route.tags else None,
+            dependencies=list(route.dependencies) if route.dependencies else None,
+        )

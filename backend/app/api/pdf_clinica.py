@@ -6,7 +6,7 @@ from fastapi.responses import Response
 from sqlalchemy.orm import Session
 from weasyprint import HTML
 
-from app.api.auth import get_current_user
+from app.features.identity.dependencies import get_current_user
 from app.core.permissions import clinic_scoped, ensure_same_clinic, has_perm, require_perm
 from app.api.doctor import _require_medical_user
 from app.db.session import get_db

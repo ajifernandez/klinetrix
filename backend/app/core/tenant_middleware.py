@@ -6,7 +6,7 @@ from starlette.requests import Request
 from starlette.responses import Response, JSONResponse
 from starlette.status import HTTP_403_FORBIDDEN
 
-from app.api.auth import get_impersonation_info
+from app.features.identity.dependencies import get_impersonation_info
 from app.models.clinic import Clinic
 from app.models.user import User
 from app.services.audit import log_access

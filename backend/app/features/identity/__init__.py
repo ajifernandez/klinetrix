@@ -1,0 +1,1 @@
+"""Identity feature dependencies and authentication context."""

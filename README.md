@@ -41,6 +41,8 @@ El propietario y dos usuarios administrativos están incluidos; administrativo a
 | **Tests** | pytest, httpx, factory-boy |
 | **Infra** | Docker Compose, Dockge compatible |
 
+Para los límites de features, el estado real de acoplamiento y la ruta gradual hacia microservicios, consulta [Límites de features y preparación para microservicios](docs/FEATURE_BOUNDARIES.md). La arquitectura propuesta no implica que existan microservicios desplegados.
+
 ## Inicio Rápido
 
 ### Prerrequisitos
