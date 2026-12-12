@@ -20,13 +20,13 @@ from app.features.identity.dependencies import (
     AuthenticatedUser,
     _token_data,
     _user_context,
-    active_memberships,
     get_current_user,
     get_current_user_from_refresh,
     get_active_workstation_session,
     get_impersonation_info,
     oauth2_scheme,
 )
+from app.features.identity.memberships import active_memberships
 from app.models.clinic import ClinicWorkstationSession
 from app.models.clinic import Clinic
 from app.models.membership import ClinicMembership

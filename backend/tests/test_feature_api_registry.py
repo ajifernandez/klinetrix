@@ -38,3 +38,13 @@ def test_identity_dependencies_are_feature_owned_and_compatibly_reexported():
     assert require_perm("patients.read").__defaults__[0].dependency is get_current_user
     assert require_role(["owner"]).__defaults__[0].dependency is get_current_user
     assert require_addon("fhir_export").__defaults__[0].dependency is get_current_user
+
+
+def test_identity_membership_queries_are_feature_owned_and_compatibly_reexported():
+    from app.features.identity import memberships
+    from app.services import membership_service
+
+    assert membership_service.active_memberships is memberships.active_memberships
+    assert membership_service.clinical_membership_filter is memberships.clinical_membership_filter
+    assert membership_service.ensure_legacy_memberships is memberships.ensure_legacy_memberships
+    assert membership_service.resolve_active_membership is memberships.resolve_active_membership

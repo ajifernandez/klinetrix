@@ -9,7 +9,7 @@ from app.db.session import get_db
 from app.models.clinic import Clinic
 from app.models.user import User
 from app.services.impersonation import get_active_support_access
-from app.services.membership_service import active_memberships, resolve_active_membership
+from app.features.identity.memberships import active_memberships, resolve_active_membership
 from app.services.workstation_sessions import get_active_workstation_session
 
 settings = get_settings()
