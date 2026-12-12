@@ -120,7 +120,7 @@ export function PrivacyCard({ patientId, patientName }: { patientId: number; pat
     URL.revokeObjectURL(url)
   })
   const fhir = () => act.run(async () => {
-    const data = await api<any>(`/rgpd/export/${patientId}/fhir`)
+    const data = await api<any>(`/fhir-export/export/${patientId}/fhir`)
     const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/fhir+json' }))
     const a = document.createElement('a')
     a.href = url

@@ -29,6 +29,36 @@ def test_portal_requires_addon_and_never_leaks_which_emails_exist(client, world)
     assert portal_verify_status(client, world) == 200
 
 
+def test_portal_login_email_link_completes_patient_session(client, world, monkeypatch):
+    from urllib.parse import parse_qs, urlparse
+
+    from app.api import portal
+
+    class Mail:
+        links = []
+
+        def send_portal_link(self, to, name, url, clinic_name):
+            self.links.append((to, url, clinic_name))
+
+    mail = Mail()
+    monkeypatch.setattr(portal, "get_email_service", lambda: mail)
+    monkeypatch.setenv("FRONTEND_BASE_URL", "https://telemed.example")
+    enable(world["db"], world["a"], "patient_portal")
+
+    response = client.post("/api/v1/portal/login-link", json={"email": "ana@a.es", "clinic": "a"})
+
+    assert response.status_code == 200
+    assert len(mail.links) == 1
+    recipient, url, clinic_name = mail.links[0]
+    assert recipient == "ana@a.es" and clinic_name == "A"
+    assert url.startswith("https://telemed.example/portal/verify?token=")
+    token = parse_qs(urlparse(url).query)["token"][0]
+    verified = client.post("/api/v1/portal/verify", json={"token": token})
+    assert verified.status_code == 200
+    headers = {"Authorization": f"Bearer {verified.json()['access_token']}"}
+    assert client.get("/api/v1/portal/me", headers=headers).json()["full_name"] == "Ana A"
+
+
 def portal_verify_status(client, world):
     return portal_token(client, world).status_code
 

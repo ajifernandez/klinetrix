@@ -4,19 +4,19 @@
 describe('09 · Confirmación de la reserva por email', () => {
   const open = (qs: string) => cy.visit(`/booking/confirm${qs}`, { onBeforeLoad: (w) => w.localStorage.clear() })
 
-  it('confirma con POST al abrir el enlace y ofrece la sala de espera', () => {
-    cy.intercept('POST', '**/consultations/public/confirm', { body: { status: 'confirmed', waiting_room_url: 'http://x.test/waiting-room?id=7&t=abc' } }).as('confirm')
-    open('?id=7&t=abc')
+  it('confirma con POST y no ofrece una sala de espera retirada', () => {
+    cy.intercept('POST', '**/consultations/public/confirm', { body: { status: 'confirmed', waiting_room_url: null } }).as('confirm')
+    open('?id=7&t=abc&clinic=clinica-a')
     cy.wait('@confirm').its('request.body').should('deep.equal', { id: 7, t: 'abc' })
     cy.contains('¡Cita confirmada!').should('be.visible')
-    cy.contains('a', 'Ir a la sala de espera').should('have.attr', 'href').and('contain', '/waiting-room?id=7')
+    cy.contains('a', 'Ir a la sala de espera').should('not.exist')
   })
 
   it('410: reserva caducada y enlace para reservar de nuevo', () => {
     cy.intercept('POST', '**/consultations/public/confirm', { statusCode: 410, body: { detail: 'x' } })
-    open('?id=7&t=abc')
+    open('?id=7&t=abc&clinic=clinica-a')
     cy.contains('La reserva ha caducado').should('be.visible')
-    cy.contains('a', 'Reservar de nuevo').should('have.attr', 'href', '/booking')
+    cy.contains('a', 'Reservar de nuevo').should('have.attr', 'href', '/booking?clinic=clinica-a')
   })
 
   it('sin token no llama a la API', () => {

@@ -5,6 +5,7 @@ waiting-room status/check-in/leave endpoints; the Jitsi URL is revealed only onc
 """
 import hashlib
 import hmac
+from urllib.parse import urlencode
 
 from app.core.config import get_settings
 
@@ -27,9 +28,12 @@ def verify_booking_token(consultation_id: int, token: str | None) -> bool:
     return bool(token) and hmac.compare_digest(booking_token(consultation_id), token)
 
 
-def booking_verify_url(consultation_id: int) -> str:
+def booking_verify_url(consultation_id: int, clinic_slug: str | None = None) -> str:
     base = get_settings().PUBLIC_APP_URL.rstrip("/")
-    return f"{base}/booking/confirm?id={consultation_id}&t={booking_token(consultation_id)}"
+    params = {"id": consultation_id, "t": booking_token(consultation_id)}
+    if clinic_slug:
+        params["clinic"] = clinic_slug
+    return f"{base}/booking/confirm?{urlencode(params)}"
 
 
 def waiting_room_url(consultation_id: int) -> str:

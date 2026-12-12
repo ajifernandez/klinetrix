@@ -11,6 +11,7 @@ function ConfirmContent() {
   const params = useSearchParams()
   const id = Number(params.get('id'))
   const t = params.get('t')
+  const clinic = params.get('clinic')
   const [state, setState] = useState<'busy' | 'ok' | 'expired' | 'error'>('busy')
   const [roomUrl, setRoomUrl] = useState<string | null>(null)
 
@@ -40,7 +41,7 @@ function ConfirmContent() {
         <h1 className="text-xl font-semibold text-surface-900">{copy[0]}</h1>
         <p role="status" aria-live="polite" className="mt-2 text-sm text-surface-600">{copy[1]}</p>
         {state === 'ok' && roomUrl && <a href={roomUrl} className="inline-block mt-5 rounded-lg bg-brand-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-brand-700">Ir a la sala de espera</a>}
-        {(state === 'expired' || state === 'error') && <Link href="/booking" className="inline-block mt-5 text-sm text-brand-600 hover:underline">Reservar de nuevo</Link>}
+        {(state === 'expired' || state === 'error') && <Link href={`/booking${clinic ? `?clinic=${encodeURIComponent(clinic)}` : ''}`} className="inline-block mt-5 text-sm text-brand-600 hover:underline">Reservar de nuevo</Link>}
       </div>
     </div>
   )

@@ -32,7 +32,9 @@ Abre **Agenda**, crea una cita y selecciona paciente, médico, fecha, hora y mod
 
 ## 8. Add-ons
 
-Durante el trial se pueden probar los add-ons habilitados. Revisa en la pantalla de suscripción el acceso, consumo y precio de los módulos contratados.
+Los add-ons publicados son reserva online (19 €/mes), portal del paciente (39 €/mes), recordatorios por WhatsApp (29 €/mes; 300 mensajes incluidos y 0,06 €/mensaje adicional) y exportación FHIR R4 (49 €/mes). Durante el trial pueden probarse sin coste si están habilitados; después requieren contratación. La activación se solicita desde **Administración → Suscripción** o a soporte.
+
+Consulta la [guía de configuración y aceptación de add-ons](./ADDONS_ONBOARDING.md) antes de compartir los enlaces o habilitar envíos. No están publicados actualmente sala de espera, laboratorio, imágenes clínicas ni calendario iCal.
 
 ## Soporte
 

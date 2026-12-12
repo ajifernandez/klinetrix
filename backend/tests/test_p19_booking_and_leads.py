@@ -56,6 +56,7 @@ def test_booking_is_pending_until_email_confirmed(client, world, monkeypatch):
     assert j["consultation"]["status"] == "pending" and "jitsi_room_url" not in j["consultation"]
     cid = j["consultation"]["id"]
     assert len(mail.verify) == 1 and f"id={cid}&t={booking_token(cid)}" in mail.verify[0][1]
+    assert "clinic=a" in mail.verify[0][1]
     assert mail.doctor == [] and mail.confirm == []  # nothing is confirmed or notified yet
 
     patient_count = world["db"].query(Patient).count()
