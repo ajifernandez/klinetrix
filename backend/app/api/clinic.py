@@ -19,14 +19,13 @@ from app.core.permissions import (
     clinic_scoped,
     ensure_same_clinic,
     has_perm,
-    is_video_consultation_service,
     require_perm,
 )
 from app.core.security import get_password_hash
 from app.db.session import get_db
 from app.models.addon import Addon, ClinicAddon, RETIRED_ADDON_CODES
 from app.models.clinic import Clinic, ClinicWorkstationSession
-from app.models.clinic_ops import CashRegisterClose, ClinicService, InsuranceCollection, InsuranceProvider, PatientInvoice, PatientInvoiceLine, PatientPackage, PrivateConsultationRate
+from app.models.clinic_ops import CashRegisterClose, ClinicService, InsuranceCollection, InsuranceProvider, PatientInvoice, PatientInvoiceLine, PatientPackage
 from app.models.consultation import Consultation, Payment
 from app.models.insurance import Insurance
 from app.models.documents import SelfInvoice
@@ -40,6 +39,23 @@ from app.features.clinic_operations.api.settings import (
     get_settings,
     router as clinic_settings_router,
     update_settings,
+)
+from app.features.clinic_operations.api.tariffs import (
+    PrivateRateIn,
+    PrivateRateUpdate,
+    ServiceIn,
+    ServiceUpdate,
+    _rate_out,
+    _service_out,
+    create_private_rate,
+    create_service,
+    delete_private_rate,
+    delete_service,
+    list_private_rates,
+    list_services,
+    router as clinic_tariffs_router,
+    update_private_rate,
+    update_service,
 )
 from app.features.clinic_operations.application.clinics import (
     ClinicNotAssignedError,
@@ -60,144 +76,6 @@ def _my_clinic(db: Session, user: User) -> Clinic:
 
 def _money(x) -> Decimal:
     return D(str(x or 0)).quantize(D("0.01"))
-
-
-# ─── Service tariffs ───────────────────────────────────────────────────────
-
-class ServiceIn(BaseModel):
-    name: str = Field(min_length=1, max_length=150)
-    specialty: str | None = None
-    price: float = Field(ge=0)
-    tax_pct: float = Field(0, ge=0, le=100)
-    duration_minutes: int = 30
-    first_visit_discount_pct: float | None = None
-    is_active: bool = True
-
-
-class ServiceUpdate(BaseModel):
-    name: str | None = None
-    specialty: str | None = None
-    price: float | None = Field(None, ge=0)
-    tax_pct: float | None = Field(None, ge=0, le=100)
-    duration_minutes: int | None = None
-    first_visit_discount_pct: float | None = None
-    is_active: bool | None = None
-
-
-def _service_out(s: ClinicService) -> dict:
-    return {
-        "id": s.id, "name": s.name, "specialty": s.specialty, "price": float(s.price),
-        "tax_pct": float(s.tax_pct), "duration_minutes": s.duration_minutes, "is_active": s.is_active,
-        "first_visit_discount_pct": float(s.first_visit_discount_pct or 0) if s.first_visit_discount_pct is not None else None,
-    }
-
-
-@router.get("/services")
-def list_services(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    rows = clinic_scoped(db.query(ClinicService), ClinicService, user).order_by(ClinicService.name).all()
-    return [_service_out(s) for s in rows]
-
-
-@router.post("/services", status_code=201)
-def create_service(
-    payload: ServiceIn, user: User = Depends(require_perm("services.manage")), db: Session = Depends(get_db)
-):
-    if is_video_consultation_service(payload.name):
-        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not found")
-    s = ClinicService(**payload.model_dump(), clinic_id=user.clinic_id)
-    db.add(s)
-    db.commit()
-    db.refresh(s)
-    return _service_out(s)
-
-
-@router.patch("/services/{service_id}")
-def update_service(
-    service_id: int, payload: ServiceUpdate,
-    user: User = Depends(require_perm("services.manage")), db: Session = Depends(get_db),
-):
-    s = ensure_same_clinic(db.query(ClinicService).filter(ClinicService.id == service_id).first(), user)
-    updates = payload.model_dump(exclude_unset=True)
-    if is_video_consultation_service(updates.get("name", s.name)):
-        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not found")
-    for k, v in updates.items():
-        setattr(s, k, v)
-    db.commit()
-    db.refresh(s)
-    return _service_out(s)
-
-
-@router.delete("/services/{service_id}")
-def delete_service(
-    service_id: int, user: User = Depends(require_perm("services.manage")), db: Session = Depends(get_db)
-):
-    s = ensure_same_clinic(db.query(ClinicService).filter(ClinicService.id == service_id).first(), user)
-    s.is_active = False  # soft delete: past invoices/consultations keep referencing it
-    db.commit()
-    return {"detail": "Service deactivated"}
-
-
-# ─── Private consultation rates ────────────────────────────────────────────
-
-class PrivateRateIn(BaseModel):
-    month: str = Field(min_length=7, max_length=7, pattern=r"^\d{4}-\d{2}$")
-    specialty: str | None = None
-    price: float = Field(gt=0)
-    is_active: bool = True
-
-
-class PrivateRateUpdate(BaseModel):
-    month: str | None = Field(None, pattern=r"^\d{4}-\d{2}$")
-    specialty: str | None = None
-    price: float | None = Field(None, gt=0)
-    is_active: bool | None = None
-
-
-def _rate_out(r: PrivateConsultationRate) -> dict:
-    return {
-        "id": r.id, "month": r.month, "specialty": r.specialty,
-        "price": float(r.price), "is_active": r.is_active,
-    }
-
-
-@router.get("/private-rates")
-def list_private_rates(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    rows = clinic_scoped(db.query(PrivateConsultationRate), PrivateConsultationRate, user).order_by(PrivateConsultationRate.month.desc()).all()
-    return [_rate_out(r) for r in rows]
-
-
-@router.post("/private-rates", status_code=201)
-def create_private_rate(
-    payload: PrivateRateIn, user: User = Depends(require_perm("services.manage")), db: Session = Depends(get_db)
-):
-    r = PrivateConsultationRate(**payload.model_dump(), clinic_id=user.clinic_id)
-    db.add(r)
-    db.commit()
-    db.refresh(r)
-    return _rate_out(r)
-
-
-@router.patch("/private-rates/{rate_id}")
-def update_private_rate(
-    rate_id: int, payload: PrivateRateUpdate,
-    user: User = Depends(require_perm("services.manage")), db: Session = Depends(get_db),
-):
-    r = ensure_same_clinic(db.query(PrivateConsultationRate).filter(PrivateConsultationRate.id == rate_id).first(), user)
-    for k, v in payload.model_dump(exclude_unset=True).items():
-        setattr(r, k, v)
-    db.commit()
-    db.refresh(r)
-    return _rate_out(r)
-
-
-@router.delete("/private-rates/{rate_id}")
-def delete_private_rate(
-    rate_id: int, user: User = Depends(require_perm("services.manage")), db: Session = Depends(get_db)
-):
-    r = ensure_same_clinic(db.query(PrivateConsultationRate).filter(PrivateConsultationRate.id == rate_id).first(), user)
-    r.is_active = False
-    db.commit()
-    return {"detail": "Tarifa desactivada"}
 
 
 # ─── Insurers (aseguradoras) ────────────────────────────────────────────────
@@ -2483,4 +2361,5 @@ def download_consultation_template(user: User = Depends(require_perm("settings.m
 legacy_router = router
 router = APIRouter()
 router.include_router(clinic_settings_router)
+router.include_router(clinic_tariffs_router)
 router.include_router(legacy_router)
