@@ -9,7 +9,6 @@ from app.api.auth import router as auth_router
 from app.api.billing import router as billing_router
 from app.api.consultations import router as consultations_router
 from app.api.doctor import router as doctor_router
-from app.api.financial import financial_router
 from app.api.payments import router as payments_router
 from app.api.rgpd import router as rgpd_router
 from app.api.video import router as video_router
@@ -40,6 +39,7 @@ from app.api.support import router as support_router
 from app.api.version import router as version_router
 from app.core.permissions import require_addon
 from app.features.clinic_analytics.api.dashboard import router as clinic_analytics_router
+from app.features.clinic_operations.api.financial import router as clinic_financial_router
 from app.features.identity.api.memberships import router as memberships_router
 
 
@@ -71,7 +71,7 @@ FEATURE_ROUTES = (
     FeatureRoute("clinical_care", doctor_router, prefix="/doctor", tags=("doctor",)),
     FeatureRoute(
         "clinic_operations",
-        financial_router,
+        clinic_financial_router,
         prefix="/financial",
         tags=("financial",),
     ),
