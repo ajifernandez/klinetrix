@@ -54,7 +54,6 @@ ADDON_CATALOG = [
     ("whatsapp_reminders", "Recordatorios por WhatsApp", "Recordatorios automatizados desde una cuenta vinculada por QR. Usa automatización de WhatsApp Web, no la API oficial de Meta; incluye un bono mensual de mensajes.", "29.00", "metered", True, 300, "0.06", "mensajes"),
     ("online_booking", "Reserva online", "Página pública de reserva con huecos libres de cada médico (/booking?clinic=...).", "19.00", "flat", True, 0, "0", None),
     ("waiting_room", "Sala de espera virtual", "Check-in del paciente y posición en la cola. El tiempo mostrado es orientativo.", "19.00", "flat", True, 0, "0", None),
-    ("video_consultation", "Videoconsulta", "Videollamadas integradas con Jitsi. Disponible para venta y prueba solo después de validar audio, vídeo y reconexión desde redes externas.", "35.00", "metered", False, 600, "0.03", "minutos"),
     ("patient_portal", "Portal del paciente", "Acceso del paciente por enlace de email a sus citas (con anulación), documentos y facturas.", "39.00", "flat", True, 0, "0", None),
     ("lab_integration", "Resultados de laboratorio", "Carga manual de resultados y recepción mediante API por clave de clínica. No incluye conectores preconfigurados con laboratorios.", "49.00", "flat", True, 0, "0", None),
     ("medical_imaging", "Adjuntos de imagen clínica", "Almacenamiento y visualización básica de imágenes PNG, JPG y WebP de hasta 4 MB. No es un PACS ni un visor DICOM.", "59.00", "flat", True, 0, "0", None),
@@ -82,7 +81,7 @@ def _seed_addons():
                 if row.released is None:
                     row.released = released
                 if row.pricing_model == "flat" and model == "metered" and not row.included_units:
-                    # first deploy of metering: move WhatsApp/video to bundle + overage (price edits stay untouched)
+                    # Preserve existing WhatsApp prices while moving usage to bundle + overage.
                     row.pricing_model, row.included_units = model, inc
                     row.unit_price, row.unit_label = Decimal(uprice), label
         for code in RETIRED_ADDON_CODES:
@@ -90,6 +89,14 @@ def _seed_addons():
             if row:
                 row.is_active = False
                 row.released = False
+                if code == "video_consultation":
+                    row.name = "Videoconsulta interna"
+                    row.description = "Disponible únicamente para pruebas internas desde acceso de soporte. No se ofrece a clínicas ni pacientes."
+                    row.monthly_price = Decimal("0")
+                    row.pricing_model = "flat"
+                    row.included_units = 0
+                    row.unit_price = Decimal("0")
+                    row.unit_label = None
                 db.query(ClinicAddon).filter(
                     ClinicAddon.addon_code == code, ClinicAddon.enabled.is_(True)
                 ).update({"enabled": False}, synchronize_session=False)
@@ -169,8 +176,7 @@ def _seed_clinic_defaults():
             return
         # patient_invoicing is a core feature (price 0) — no longer needs explicit seeding
         if not db.query(ClinicService).filter(ClinicService.clinic_id == clinic.id).count():
-            for name, price, mins in (("Primera consulta", "60", 45), ("Consulta de revisión", "40", 30),
-                                      ("Videoconsulta", "35", 20)):
+            for name, price, mins in (("Primera consulta", "60", 45), ("Consulta de revisión", "40", 30)):
                 db.add(ClinicService(clinic_id=clinic.id, name=name, price=Decimal(price),
                                      tax_pct=0, duration_minutes=mins))
         if not db.query(InsuranceProvider).filter(InsuranceProvider.clinic_id == clinic.id).count():

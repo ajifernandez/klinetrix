@@ -1,16 +1,18 @@
 # Jitsi Meet Integration Guide
 
+> **Uso interno únicamente:** la videoconsulta no está disponible para clínicas ni pacientes, ni como add-on, beta o trial. Esta guía solo sirve para pruebas del equipo de soporte desde el backoffice; usa datos sintéticos y no invites pacientes reales.
+
 ## Overview
 
-This guide explains how to integrate Jitsi Meet for secure video consultations in the telemedicine platform.
+This guide covers the optional Jitsi provider used for internal support testing. It does not enable video consultations for clinic or patient accounts.
 
 ## Options for Jitsi Deployment
 
-### 1. Jitsi Meet Cloud (Free)
+### 1. Jitsi Meet Cloud (synthetic internal tests only)
 - **URL**: `https://meet.jit.si`
 - **Cost**: Free
 - **Setup**: No configuration required
-- **Limitations**: Public servers, no custom branding
+- **Limitations**: Public servers, no custom branding; never use with real patient data
 
 ### 2. Jitsi Meet Self-Hosted (Recommended)
 - **Repository**: https://github.com/jitsi/docker-jitsi-meet
@@ -77,7 +79,7 @@ docker-compose ps
 
 ### 1. Update Environment Variables
 
-In your telemedicine platform `.env`:
+For internal support testing only, configure the optional provider in the private deployment environment:
 
 ```bash
 # Jitsi Configuration
@@ -113,7 +115,7 @@ jitsi_room_url = f"https://{jitsi_domain}/{room_name}"
 
 ### 2. Room Security
 - **Room Names**: Cryptographically secure random names
-- **Access Control**: Only authenticated participants
+- **Access Control**: Application endpoints require a support-access session; never expose or share direct room URLs with clinics or patients
 - **Time Limits**: Rooms expire after consultation
 
 ### 3. Network Security
@@ -130,21 +132,6 @@ jitsi_room_url = f"https://{jitsi_domain}/{room_name}"
 JICOFO_APP_NAME="Your Clinic Video"
 JIGASI_XMPP_SERVER=default
 JIGASI_XMPP_BOSH_URLS=default
-```
-
-### Recording (Optional)
-
-```bash
-# Enable recording
-ENABLE_RECORDING=1
-RECORDING_DIRECTORY=/config/recordings
-```
-
-### Live Streaming (Optional)
-
-```bash
-# Enable live streaming
-ENABLE_LIVESTREAM=1
 ```
 
 ## Troubleshooting
@@ -218,29 +205,9 @@ docker-compose exec jvb tar -czf /tmp/recordings-backup.tar.gz /config/recording
 docker cp jitsi_jvb:/tmp/recordings-backup.tar.gz ./
 ```
 
-## Integration Testing
+## Internal Integration Testing
 
-### Test Video Consultation Flow
-
-```bash
-# 1. Create test consultation
-curl -X POST http://localhost:8080/api/v1/payments/consultations \
-  -H "Content-Type: application/json" \
-  -H "Authorization: Bearer TOKEN" \
-  -d '{
-    "patient_id": 1,
-    "doctor_id": 1,
-    "specialty": "Test",
-    "scheduled_at": "2026-02-10T10:00:00Z"
-  }'
-
-# 2. Start video room
-curl -X POST http://localhost:8080/api/v1/video/consultations/1/start-video \
-  -H "Authorization: Bearer DOCTOR_TOKEN"
-
-# 3. Access room
-# Navigate to: https://meet.yourdomain.com/Telemed_1_abc123
-```
+Use the backoffice support-access flow to create an internal test appointment, then open both **Entrar como médico** and **Simular paciente** from its details. Do not create test calls through clinic accounts, use real patient data, or share room URLs.
 
 ## Best Practices
 

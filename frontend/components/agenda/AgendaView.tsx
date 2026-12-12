@@ -11,7 +11,6 @@ import { useAction, useLoad } from '@/lib/hooks'
 import { can, useSession } from '@/lib/session'
 import WeekCalendar, { AgendaItem, iso, startOfWeek } from './WeekCalendar'
 import { confirmDialog } from '@/components/ui/confirm'
-import { videoRoomHref } from '@/lib/video'
 
 const STATUS_FLOW: [string, string][] = [
   ['confirmed', 'Confirmada'], ['waiting', 'Ha llegado'], ['in_progress', 'En consulta'],
@@ -54,6 +53,7 @@ export default function AgendaView({ title, subtitle, own }: { title: string; su
   const specialties: string[] = data.data?.specialties || []
   const doctorIndex = useMemo(() => Object.fromEntries(doctors.map((d, i) => [d.id, i])), [doctors])
   const manage = can(session, 'consultations.manage')
+  const internalVideoAccess = !!session?.is_superuser || !!session?.support_access
 
   // Filter items by patient search query (client-side regex match on name, phone, reason)
   const filteredItems = useMemo(() => {
@@ -203,7 +203,7 @@ export default function AgendaView({ title, subtitle, own }: { title: string; su
       </Modal>
       {sel && <Details item={sel} doctors={doctors} addons={data.data?.addons || {}} onClose={() => setSel(null)}
         onChanged={() => { setSel(null); data.reload() }} onReload={() => data.reload()} />}
-      {create && <Create init={create} doctors={doctors} addons={data.data?.addons || {}} defaultDoctor={doctor} manage={manage}
+      {create && <Create init={create} doctors={doctors} addons={data.data?.addons || {}} defaultDoctor={doctor} manage={manage} internalVideoAccess={internalVideoAccess}
         onClose={() => setCreate(null)} onDone={() => { setCreate(null); data.reload() }} />}
     </SidebarLayout>
   )
@@ -211,6 +211,7 @@ export default function AgendaView({ title, subtitle, own }: { title: string; su
 
 function Details({ item, doctors, addons, onClose, onChanged, onReload }: { item: AgendaItem; doctors: any[]; addons: any; onClose: () => void; onChanged: () => void; onReload: () => void }) {
   const { session } = useSession()
+  const internalVideoAccess = !!session?.is_superuser || !!session?.support_access
   const act = useAction()
   const [msg, setMsg] = useState('')
   // Convert UTC start time to local for the datetime-local input
@@ -236,7 +237,7 @@ function Details({ item, doctors, addons, onClose, onChanged, onReload }: { item
         json: { start: startUtc, doctor_id: Number(doc), duration: Number(dur), overlap },
       })
     }
-    if (paymentChanged && paymentMethod) {
+    if (item.type !== 'video' && paymentChanged && paymentMethod) {
       await api(`/payments/consultations/${item.id}/register-payment`, {
         method: 'POST',
         json: { method: paymentMethod, amount: item.price || undefined },
@@ -285,7 +286,7 @@ function Details({ item, doctors, addons, onClose, onChanged, onReload }: { item
         </div>
 
         {/* WhatsApp reminder */}
-        {addons.whatsapp && (
+        {item.type !== 'video' && addons.whatsapp && (
           <div className="flex items-center justify-between border-t border-surface-200 pt-3">
             <div>
               <div className="font-medium text-surface-800">Recordar por WhatsApp</div>
@@ -300,7 +301,7 @@ function Details({ item, doctors, addons, onClose, onChanged, onReload }: { item
         )}
 
         {/* Payment method */}
-        {item.price != null && item.price > 0 ? (
+        {item.type !== 'video' && item.price != null && item.price > 0 ? (
           <div className="border-t border-surface-200 pt-3">
             <div className="font-medium text-surface-800 mb-2">Método de pago</div>
             <div className="flex flex-wrap gap-2">
@@ -331,7 +332,7 @@ function Details({ item, doctors, addons, onClose, onChanged, onReload }: { item
         )}
 
         {/* Invoicing */}
-        {can(session, 'billing.manage') && !item.invoiced && item.price != null && (
+        {item.type !== 'video' && can(session, 'billing.manage') && !item.invoiced && item.price != null && (
           <div className="border-t border-surface-200 pt-3">
             <div className="font-medium text-surface-800 mb-2">Facturación</div>
             <div className="flex flex-wrap gap-2">
@@ -349,8 +350,11 @@ function Details({ item, doctors, addons, onClose, onChanged, onReload }: { item
             {(can(session, 'clinical.read') || can(session, 'patients.read')) && (
               <Link href={`/doctor/patients/${item.patient_id}`}><Button size="sm" variant="secondary">Ficha del paciente</Button></Link>
             )}
-            {item.room_url && (
-              <a href={videoRoomHref(item.room_url)} target="_blank" rel="noreferrer"><Button size="sm" variant="secondary">Sala de vídeo</Button></a>
+            {internalVideoAccess && addons.video && item.type === 'video' && (
+              <div className="flex flex-wrap gap-2">
+                <Link href={`/video-room?consultation_id=${item.id}&participant=doctor`} target="_blank" rel="noreferrer"><Button size="sm" variant="secondary">Entrar como médico</Button></Link>
+                <Link href={`/video-room?consultation_id=${item.id}&participant=patient`} target="_blank" rel="noreferrer"><Button size="sm" variant="secondary">Simular paciente</Button></Link>
+              </div>
             )}
           </div>
           <div className="flex gap-2">
@@ -363,7 +367,7 @@ function Details({ item, doctors, addons, onClose, onChanged, onReload }: { item
   )
 }
 
-function Create({ init, doctors, addons, defaultDoctor, manage, onClose, onDone }: { init: { date: string; time: string }; doctors: any[]; addons: any; defaultDoctor: string; manage: boolean; onClose: () => void; onDone: () => void }) {
+function Create({ init, doctors, addons, defaultDoctor, manage, internalVideoAccess, onClose, onDone }: { init: { date: string; time: string }; doctors: any[]; addons: any; defaultDoctor: string; manage: boolean; internalVideoAccess: boolean; onClose: () => void; onDone: () => void }) {
   const patients = useLoad<any[]>('/admin/patients')
   const [f, setF] = useState({ patient_id: '', name: '', email: '', phone: '', doctor_id: defaultDoctor || String(doctors[0]?.id || ''), date: init.date, time: init.time, duration: '', overlap: false, type: 'in_person', reason: '', wa: !!addons.whatsapp })
   const [newPatient, setNewPatient] = useState(false)
@@ -379,7 +383,7 @@ function Create({ init, doctors, addons, defaultDoctor, manage, onClose, onDone 
     await api('/agenda/appointments', { method: 'POST', json: {
       doctor_id: manage ? Number(f.doctor_id) : undefined, patient_id: newPatient ? undefined : Number(f.patient_id),
       patient_name: newPatient ? f.name : undefined, patient_email: newPatient ? f.email : undefined, patient_phone: newPatient ? f.phone || undefined : undefined,
-      start: startUtc, duration: f.duration ? Number(f.duration) : undefined, overlap: f.overlap, type: f.type, reason: f.reason || undefined, remind_whatsapp: addons.whatsapp && f.wa,
+      start: startUtc, duration: f.duration ? Number(f.duration) : undefined, overlap: f.overlap, type: f.type, reason: f.reason || undefined, remind_whatsapp: f.type !== 'video' && addons.whatsapp && f.wa,
     } })
     onDone()
   })
@@ -412,12 +416,12 @@ function Create({ init, doctors, addons, defaultDoctor, manage, onClose, onDone 
           <Input label="Día" type="date" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} />
           <Input label="Hora" type="time" step={300} value={f.time} onChange={(e) => setF({ ...f, time: e.target.value })} />
           <Input label="Duración (min)" type="number" min={5} max={480} step={5} placeholder="30" value={f.duration} onChange={(e) => setF({ ...f, duration: e.target.value })} />
-          <Select label="Tipo" value={f.type} onChange={(e) => setF({ ...f, type: e.target.value })} options={[{ value: 'in_person', label: 'Presencial' }, { value: 'phone', label: 'Teléfono' }]} />
+          <Select label="Tipo" value={f.type} onChange={(e) => setF({ ...f, type: e.target.value, wa: e.target.value === 'video' ? false : f.wa })} options={[{ value: 'in_person', label: 'Presencial' }, { value: 'phone', label: 'Teléfono' }, ...(internalVideoAccess && addons.video ? [{ value: 'video', label: 'Videoconsulta (prueba interna)' }] : [])]} />
         </div>
         <Input label="Motivo" value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} />
-        <p className="text-xs text-surface-500">El cobro se registra cuando la cita tenga un importe configurado.</p>
+        {f.type !== 'video' && <p className="text-xs text-surface-500">El cobro se registra cuando la cita tenga un importe configurado.</p>}
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.overlap} onChange={(e) => setF({ ...f, overlap: e.target.checked })} />Encajar aunque se solape con otra cita del médico</label>
-        {addons.whatsapp && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.wa} onChange={(e) => setF({ ...f, wa: e.target.checked })} />Recordar por WhatsApp</label>}
+        {f.type !== 'video' && addons.whatsapp && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.wa} onChange={(e) => setF({ ...f, wa: e.target.checked })} />Recordar por WhatsApp</label>}
         <div className="flex justify-end gap-2"><Button variant="secondary" onClick={onClose}>Cancelar</Button>
           <Button onClick={submit} disabled={act.busy || (newPatient ? !f.name || !f.email : !f.patient_id) || (manage && !f.doctor_id)}>Crear cita</Button></div>
       </div>

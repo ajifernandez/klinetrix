@@ -36,7 +36,7 @@ def get_financial_summary(
     query = (
         db.query(Payment)
         .join(Consultation, Payment.consultation_id == Consultation.id)
-        .filter(Consultation.doctor_id == current_user.id)
+        .filter(Consultation.doctor_id == current_user.id, Consultation.consultation_type != "video")
     )
 
     # Apply date filters
@@ -127,7 +127,7 @@ def export_financial_csv(
     query = (
         db.query(Payment)
         .join(Consultation, Payment.consultation_id == Consultation.id)
-        .filter(Consultation.doctor_id == current_user.id)
+        .filter(Consultation.doctor_id == current_user.id, Consultation.consultation_type != "video")
     )
 
     if start_date:
@@ -215,6 +215,7 @@ def get_dashboard_stats(
             .filter(
                 Consultation.clinic_id == clinic_id,
                 Consultation.status == "completed",
+                Consultation.consultation_type != "video",
                 Consultation.scheduled_at >= m_start,
                 Consultation.scheduled_at < next_m_start,
             )
@@ -233,6 +234,7 @@ def get_dashboard_stats(
         .filter(
             Consultation.clinic_id == clinic_id,
             Consultation.status == "completed",
+            Consultation.consultation_type != "video",
             Consultation.scheduled_at >= this_month_start,
         )
         .count()
@@ -242,6 +244,7 @@ def get_dashboard_stats(
         .filter(
             Consultation.clinic_id == clinic_id,
             Consultation.status == "completed",
+            Consultation.consultation_type != "video",
             Consultation.scheduled_at >= last_month_start,
             Consultation.scheduled_at < this_month_start,
         )
@@ -254,6 +257,7 @@ def get_dashboard_stats(
         db.query(Consultation)
         .filter(
             Consultation.clinic_id == clinic_id,
+            Consultation.consultation_type != "video",
             Consultation.scheduled_at >= this_month_start,
         )
         .count()
@@ -263,6 +267,7 @@ def get_dashboard_stats(
         .filter(
             Consultation.clinic_id == clinic_id,
             Consultation.status == "no_show",
+            Consultation.consultation_type != "video",
             Consultation.scheduled_at >= this_month_start,
         )
         .count()
@@ -274,6 +279,7 @@ def get_dashboard_stats(
         db.query(Consultation)
         .filter(
             Consultation.clinic_id == clinic_id,
+            Consultation.consultation_type != "video",
             Consultation.scheduled_at >= last_month_start,
             Consultation.scheduled_at < this_month_start,
         )
@@ -284,6 +290,7 @@ def get_dashboard_stats(
         .filter(
             Consultation.clinic_id == clinic_id,
             Consultation.status == "no_show",
+            Consultation.consultation_type != "video",
             Consultation.scheduled_at >= last_month_start,
             Consultation.scheduled_at < this_month_start,
         )
@@ -299,6 +306,7 @@ def get_dashboard_stats(
         .filter(
             Consultation.clinic_id == clinic_id,
             Consultation.status == "completed",
+            Consultation.consultation_type != "video",
             Consultation.scheduled_at >= this_month_start,
             Payment.status == "completed",
         )
@@ -313,6 +321,7 @@ def get_dashboard_stats(
         db.query(Consultation.patient_id)
         .filter(
             Consultation.clinic_id == clinic_id,
+            Consultation.consultation_type != "video",
             Consultation.scheduled_at >= this_month_start,
         )
         .distinct()
@@ -333,6 +342,7 @@ def get_dashboard_stats(
         .filter(
             Consultation.clinic_id == clinic_id,
             Consultation.status == "completed",
+            Consultation.consultation_type != "video",
             Consultation.started_at.isnot(None),
             Consultation.ended_at.isnot(None),
             Consultation.scheduled_at >= this_month_start,

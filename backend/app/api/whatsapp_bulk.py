@@ -50,6 +50,7 @@ def _query(db: Session, user: User, day: date, shift: str, specialty: str | None
         .options(joinedload(Consultation.patient), joinedload(Consultation.doctor))
         .filter(Consultation.scheduled_at >= datetime(day.year, day.month, day.day),
                 Consultation.scheduled_at < datetime(day.year, day.month, day.day) + timedelta(days=1),
+                Consultation.consultation_type != "video",
                 Consultation.status.in_(REMINDABLE))
     )
     if doctor_id:

@@ -34,32 +34,11 @@ def test_status_email_mirrors_provider_selection(client, monkeypatch):
     assert _service(client, "Email")["status"] == "operational"
 
 
-def test_status_jitsi_reports_unreachable(client, monkeypatch):
-    monkeypatch.setenv("VIDEO_PROVIDER", "jitsi")
-    monkeypatch.setenv("JITSI_DOMAIN", "meet.example")
-    monkeypatch.setenv("JITSI_HEALTH_URL", "http://127.0.0.1:9/")  # nothing listens
-    monkeypatch.setattr("app.api.monitoring._REACH_CACHE", {})
-    assert _service(client, "Video (Jitsi)")["status"] == "error"
-
-
-def test_status_reports_livekit_signaling_without_claiming_media_is_healthy(client, monkeypatch):
-    monkeypatch.setenv("VIDEO_PROVIDER", "livekit")
-    monkeypatch.setattr("app.api.monitoring._tcp_reachable", lambda url: True)
-
-    service = _service(client, "Video (LiveKit)")
-
-    assert service["status"] == "operational"
-    assert "no valida medios WebRTC" in service["detail"]
-    services = client.get("/api/v1/monitoring/status").json()["services"]
-    assert not any(item["name"] == "Video (Jitsi)" for item in services)
-
-
-def test_status_marks_disabled_video_as_disabled(client, monkeypatch):
-    monkeypatch.setenv("VIDEO_PROVIDER", "disabled")
-
-    service = _service(client, "Videoconsulta")
-
-    assert service["status"] == "disabled"
+def test_status_never_lists_internal_video_services(client, monkeypatch):
+    for provider in ("jitsi", "livekit", "disabled"):
+        monkeypatch.setenv("VIDEO_PROVIDER", provider)
+        services = client.get("/api/v1/monitoring/status").json()["services"]
+        assert not any("video" in item["name"].casefold() for item in services)
 
 
 def test_status_explains_redis_memory_fallback(client, monkeypatch):

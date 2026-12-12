@@ -176,9 +176,6 @@ def consultation_confirmation(clinic_name: str, full_name: str, specialty: str, 
 <p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">Hola {full_name},</p>
 <p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">Tu cita ha sido confirmada. Aquí tienes los detalles:</p>
 {_info_table([("Especialidad", specialty), ("Fecha y hora", scheduled_at)])}"""
-    if room_url:
-        body += _button(room_url, "Acceder a la sala de video")
-        body += _alert("La sala estará disponible 10 minutos antes de la hora programada.", "info")
     body += _alert("Si necesitas cancelar o reprogramar, contacta con tu clínica lo antes posible.", "warning")
     return _wrap(clinic_name, body, clinic_address)
 
@@ -277,7 +274,6 @@ def welcome(clinic_name: str, full_name: str, dashboard_url: str = BRAND_URL + "
 <ul style="font-size:15px;line-height:1.8;color:{TEXT_COLOR};font-family:Arial,sans-serif;">
   <li>&#128197; Gestionar la agenda y citas de tu clínica</li>
   <li>&#128172; Llevar la historia clínica electrónica</li>
-  <li>&#127916; Realizar videoconsultas seguras</li>
   <li>&#128176; Facturar y gestionar pagos</li>
 </ul>
 {_button(dashboard_url, "Ir al dashboard")}
@@ -291,9 +287,6 @@ def reminder_24h(clinic_name: str, full_name: str, specialty: str, scheduled_at:
 <p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">Hola {full_name},</p>
 <p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">Te recordamos que tienes una cita programada para mañana:</p>
 {_info_table([("Especialidad", specialty), ("Fecha y hora", scheduled_at)])}"""
-    if room_url:
-        body += _button(room_url, "Acceder a la sala de video")
-        body += _alert("La sala estará disponible 10 minutos antes de la hora programada.", "info")
     body += _alert("Si necesitas cancelar o reprogramar, contacta con tu clínica.", "warning")
     return _wrap(clinic_name, body, clinic_address)
 
@@ -345,7 +338,6 @@ def trial_reminder(clinic_name: str, full_name: str, days_left: int, subscriptio
 <ul style="font-size:15px;line-height:1.8;color:{TEXT_COLOR};font-family:Arial,sans-serif;">
   <li>&#128197; Agenda y gestión de citas</li>
   <li>&#128172; Historia clínica electrónica</li>
-  <li>&#127916; Videoconsultas seguras</li>
 </ul>
 <p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">Cuando estés listo, añade una tarjeta para pasar a un plan de pago.</p>"""
     return _wrap(clinic_name, body, clinic_address)

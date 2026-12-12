@@ -3,7 +3,9 @@
 import { Suspense, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { LiveKitRoom, VideoConference } from '@livekit/components-react'
-import { api, getApiBase } from '@/lib/api'
+import '@livekit/components-styles'
+import { api } from '@/lib/api'
+import { useSession } from '@/lib/session'
 
 declare global {
   interface Window {
@@ -14,72 +16,80 @@ declare global {
 function VideoRoom() {
   const jitsiContainerRef = useRef<HTMLDivElement>(null)
   const params = useSearchParams()
-  // doctor and patient must land in the SAME room: it comes from the consultation (?room=)
+  const { session, loading: sessionLoading } = useSession()
+  const internalVideoAccess = !!session?.is_superuser || !!session?.support_access
   const room = params.get('room')
   const consultationId = params.get('consultation_id')
-  const patientJoin = params.get('participant') === 'patient'
-  // a configured Jitsi domain wins over ?domain= (the script from that host runs in our origin)
+  const participant = params.get('participant') === 'patient' ? 'patient' : 'doctor'
   const domain = process.env.NEXT_PUBLIC_JITSI_DOMAIN || params.get('domain') || 'meet.jit.si'
   const [state, setState] = useState<'loading' | 'ready' | 'error' | 'ended'>('loading')
   const [credentials, setCredentials] = useState<{ url: string; token: string } | null>(null)
+  const [jitsiRoom, setJitsiRoom] = useState(room)
+  const [jitsiDomain, setJitsiDomain] = useState(domain)
   const [errorMessage, setErrorMessage] = useState('')
   const [ending, setEnding] = useState(false)
   const finalizing = useRef(false)
 
   useEffect(() => {
-    if (consultationId) {
-      let cancelled = false
-      const join = async () => {
-        try {
-          const capability = patientJoin ? sessionStorage.getItem(`telemed_video_capability:${consultationId}`) : null
-          if (patientJoin && !capability) throw new Error('El enlace seguro no está disponible. Vuelve a la sala de espera desde el correo de tu cita.')
-          const result = patientJoin
-            ? await fetch(`${getApiBase()}/video/public/consultations/${encodeURIComponent(consultationId)}/join-token`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ capability_token: capability }),
-              }).then(async (response) => {
-                sessionStorage.removeItem(`telemed_video_capability:${consultationId}`)
-                if (!response.ok) throw new Error('El enlace de videoconsulta no es válido o ha caducado.')
-                return response.json()
-              })
-            : await api<{ url: string; token: string }>(`/video/consultations/${encodeURIComponent(consultationId)}/join-token`, { method: 'POST' })
-          if (!cancelled) {
-            setCredentials({ url: result.url, token: result.token })
-            setState('loading')
-          }
-        } catch (error) {
-          if (!cancelled) {
-            setErrorMessage(error instanceof Error ? error.message : 'No se pudo autorizar la videoconsulta.')
-            setState('error')
-          }
-        }
-      }
-      void join()
-      return () => { cancelled = true }
-    }
-    if (!room) {
+    if (sessionLoading) return
+    if (!internalVideoAccess) {
       setState('error')
-      setErrorMessage('Falta el identificador de la sala. Abre la videoconsulta desde tu cita o desde el enlace seguro de la sala de espera.')
+      setErrorMessage('Acceso reservado al equipo interno.')
       return
     }
-    // Load Jitsi External API script from the same (self-hosted) Jitsi domain
+    if (!consultationId) return
+    let cancelled = false
+    const start = async () => {
+      try {
+        const result = await api<{
+          provider: string; url?: string; token?: string; room_name?: string; jitsi_domain?: string
+        }>(`/video/consultations/${encodeURIComponent(consultationId)}/start-video?participant=${participant}`, { method: 'POST' })
+        if (!cancelled) {
+          setState('loading')
+          if (result.provider === 'livekit' && result.url && result.token) {
+            setCredentials({ url: result.url, token: result.token })
+          } else if (result.provider === 'jitsi' && result.room_name) {
+            setJitsiRoom(result.room_name)
+            setJitsiDomain(result.jitsi_domain || domain)
+          } else {
+            throw new Error('El proveedor de vídeo no está disponible.')
+          }
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setErrorMessage(error instanceof Error ? error.message : 'No se pudo autorizar la videoconsulta.')
+          setState('error')
+        }
+      }
+    }
+    void start()
+    return () => { cancelled = true }
+  }, [consultationId, domain, participant, sessionLoading, internalVideoAccess])
+
+  useEffect(() => {
+    if (sessionLoading || !internalVideoAccess || consultationId || room || jitsiRoom) return
+    setState('error')
+    setErrorMessage('Falta el identificador de la sala. Abre la sala desde la cita en el panel interno.')
+  }, [consultationId, internalVideoAccess, jitsiRoom, room, sessionLoading])
+
+  useEffect(() => {
+    if (sessionLoading || !internalVideoAccess || !jitsiRoom || credentials) return
     const script = document.createElement('script')
-    script.src = `https://${domain}/external_api.js`
+    script.src = `https://${jitsiDomain}/external_api.js`
     script.async = true
     script.onload = () => initJitsi()
     script.onerror = () => setState('error')
     document.body.appendChild(script)
 
     return () => {
-      document.body.removeChild(script)
+      if (document.body.contains(script)) document.body.removeChild(script)
     }
-  }, [room, domain, consultationId, patientJoin])
+  }, [jitsiRoom, jitsiDomain, credentials, sessionLoading, internalVideoAccess])
 
   const initJitsi = () => {
     if (jitsiContainerRef.current && window.JitsiMeetExternalAPI) {
       const options = {
-        roomName: room!,
+        roomName: jitsiRoom!,
         width: '100%',
         height: '100%',
         parentNode: jitsiContainerRef.current,
@@ -97,7 +107,7 @@ function VideoRoom() {
       }
 
       try {
-        const api = new window.JitsiMeetExternalAPI(domain, options)
+        const api = new window.JitsiMeetExternalAPI(jitsiDomain, options)
         api.addListener('videoConferenceJoined', () => setState('ready'))
         api.addListener('readyToClose', () => setState('ended'))
       } catch {
@@ -109,7 +119,7 @@ function VideoRoom() {
   }
 
   const finishConsultation = async () => {
-    if (!consultationId || patientJoin || ending) return
+    if (!consultationId || participant === 'patient' || ending) return
     setEnding(true)
     setErrorMessage('')
     try {
@@ -134,8 +144,8 @@ function VideoRoom() {
               <rect x="1" y="5" width="15" height="14" rx="2" />
             </svg>
           </div>
-          <h1 className="text-sm font-medium text-white">Sala de Videoconsulta</h1>
-          {(room || consultationId) && (
+          <h1 className="text-sm font-medium text-white">{sessionLoading ? 'Cargando…' : internalVideoAccess ? `Sala interna · ${participant === 'patient' ? 'Paciente simulado' : 'Médico'}` : 'Acceso restringido'}</h1>
+          {(jitsiRoom || consultationId) && (
             <div className="ml-4 flex items-center gap-2" role="status" aria-live="polite">
               <span className={`w-2 h-2 rounded-full ${state === 'ready' ? 'bg-success-500 animate-pulse' : state === 'error' ? 'bg-danger-500' : 'bg-surface-500'}`} />
               <span className="text-xs text-surface-400">
@@ -144,7 +154,7 @@ function VideoRoom() {
             </div>
           )}
         </div>
-        {consultationId && !patientJoin && credentials && state !== 'ended' && (
+        {consultationId && participant === 'doctor' && (credentials || jitsiRoom) && state !== 'ended' && (
           <button
             type="button"
             onClick={() => void finishConsultation()}
@@ -157,7 +167,7 @@ function VideoRoom() {
       </header>
       <div className="flex-1 p-0">
         {errorMessage && state === 'ready' && <p className="bg-danger-50 px-6 py-3 text-sm text-danger-800" role="alert">{errorMessage}</p>}
-        {state === 'error' ? <p className="p-8 text-surface-300 text-sm" role="alert">{errorMessage || 'No se pudo cargar la videoconsulta. Comprueba tu conexión y recarga la página; si persiste, contacta con la clínica.'}</p>
+        {state === 'error' ? <p className="p-8 text-surface-300 text-sm" role="alert">{errorMessage || 'No se pudo cargar la sala. Comprueba tu conexión y recarga la página; si persiste, contacta con soporte.'}</p>
         : state === 'ended' ? <div className="p-8 text-surface-300 text-sm">Has salido de la videoconsulta. <a href="/" className="underline">Volver al inicio</a></div>
         : credentials ? (
           <LiveKitRoom
@@ -175,7 +185,7 @@ function VideoRoom() {
                 setState('ended')
                 return
               }
-              setErrorMessage('La conexión se interrumpió. Vuelve a entrar desde tu cita o desde el enlace de la sala de espera.')
+              setErrorMessage('La conexión se interrumpió. Vuelve a entrar desde la cita en el panel interno.')
               setState('error')
             }}
             onError={() => {
@@ -188,7 +198,7 @@ function VideoRoom() {
           >
             <VideoConference />
           </LiveKitRoom>
-        ) : room ? <div ref={jitsiContainerRef} className="w-full min-h-[calc(100vh-3.5rem)] bg-surface-950" /> : <p className="p-8 text-surface-300 text-sm" role="alert">{errorMessage || 'Preparando la videoconsulta…'}</p>}
+        ) : jitsiRoom ? <div ref={jitsiContainerRef} className="w-full min-h-[calc(100vh-3.5rem)] bg-surface-950" /> : <p className="p-8 text-surface-300 text-sm" role="alert">{errorMessage || 'Preparando la sala…'}</p>}
       </div>
     </div>
   )

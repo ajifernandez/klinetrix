@@ -18,6 +18,7 @@ from app.core.permissions import (
     clinic_scoped,
     ensure_same_clinic,
     has_perm,
+    is_video_consultation_service,
     require_perm,
 )
 from app.core.security import get_password_hash
@@ -155,6 +156,8 @@ def list_services(user: User = Depends(get_current_user), db: Session = Depends(
 def create_service(
     payload: ServiceIn, user: User = Depends(require_perm("services.manage")), db: Session = Depends(get_db)
 ):
+    if is_video_consultation_service(payload.name):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not found")
     s = ClinicService(**payload.model_dump(), clinic_id=user.clinic_id)
     db.add(s)
     db.commit()
@@ -168,7 +171,10 @@ def update_service(
     user: User = Depends(require_perm("services.manage")), db: Session = Depends(get_db),
 ):
     s = ensure_same_clinic(db.query(ClinicService).filter(ClinicService.id == service_id).first(), user)
-    for k, v in payload.model_dump(exclude_unset=True).items():
+    updates = payload.model_dump(exclude_unset=True)
+    if is_video_consultation_service(updates.get("name", s.name)):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not found")
+    for k, v in updates.items():
         setattr(s, k, v)
     db.commit()
     db.refresh(s)
@@ -561,7 +567,9 @@ def _validate_invoice_refs(db: Session, user: User, patient_id, insurer_id, cons
     if insurer_id:
         ensure_same_clinic(db.query(InsuranceProvider).filter(InsuranceProvider.id == insurer_id).first(), user)
     if consultation_id:
-        ensure_same_clinic(db.query(Consultation).filter(Consultation.id == consultation_id).first(), user)
+        consultation = ensure_same_clinic(db.query(Consultation).filter(Consultation.id == consultation_id).first(), user)
+        if consultation.consultation_type == "video":
+            raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not found")
 
 
 @router.get("/invoices")
@@ -626,6 +634,8 @@ def invoice_from_consultation(
     clinic = _my_clinic(db, user)
     c = ensure_same_clinic(
         db.query(Consultation).filter(Consultation.id == consultation_id).first(), user)
+    if c.consultation_type == "video":
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not found")
     if db.query(PatientInvoice).filter(
         PatientInvoice.consultation_id == c.id, PatientInvoice.status != "cancelled"
     ).first():
@@ -822,6 +832,8 @@ def invoice_and_pay(
     clinic = _my_clinic(db, user)
     c = ensure_same_clinic(
         db.query(Consultation).filter(Consultation.id == consultation_id).first(), user)
+    if c.consultation_type == "video":
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not found")
 
     # Check if already invoiced
     if db.query(PatientInvoice).filter(
@@ -1142,6 +1154,8 @@ def create_insurance_collection(
     consultation = db.query(Consultation).filter(Consultation.id == payload.consultation_id).first()
     if not consultation:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Consulta no encontrada")
+    if consultation.consultation_type == "video":
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Consulta no encontrada")
     if consultation.clinic_id != clinic.id:
         raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Esta consulta no pertenece a tu clínica")
     from datetime import datetime as dt
@@ -1175,7 +1189,7 @@ def create_insurance_collection_batch(
     created = 0
     for item in payload.items:
         consultation = db.query(Consultation).filter(Consultation.id == item["consultation_id"]).first()
-        if not consultation or consultation.clinic_id != clinic.id:
+        if not consultation or consultation.clinic_id != clinic.id or consultation.consultation_type == "video":
             continue
         db.add(InsuranceCollection(
             clinic_id=clinic.id,
@@ -1199,9 +1213,7 @@ def delete_insurance_collection(
     db: Session = Depends(get_db),
 ):
     """Delete an insurance collection record."""
-    c = clinic_scoped(db.query(InsuranceCollection).filter(InsuranceCollection.id == collection_id).first(), user)
-    if not c:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Cobro no encontrado")
+    c = ensure_same_clinic(db.query(InsuranceCollection).filter(InsuranceCollection.id == collection_id).first(), user)
     db.delete(c)
     db.commit()
     return {"ok": True}

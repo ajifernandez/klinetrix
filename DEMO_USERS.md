@@ -58,7 +58,7 @@ Aislamiento: toda consulta se filtra por `clinic_id` del usuario; acceder por id
 * **Licencia de facultativo** (usuarios con acceso a historia clínica: especialistas, admin médico, cualquier profesional marcado): plan base incluye *N* (`doctors_limit`); cada uno extra se cobra (`excess_doctor_price`).
 * **Usuarios administrativos** (recepción, administración, propietarios adicionales): **el propietario + 2 administrativos son gratis**; el resto, `excess_user_price`/mes.
 * **Add-ons** con modelos de precio por clínica, por usuario/licencia o por consumo. Actualmente iCal tiene una cuota fija por clínica; WhatsApp incluye 300 mensajes y cobra el exceso según catálogo.
-* El consumo facturable se mide y aparece como línea de exceso. La videoconsulta está temporalmente fuera de venta y del trial hasta completar una prueba externa.
+* El consumo facturable se mide y aparece como línea de exceso. La videoconsulta no está disponible para clínicas ni pacientes; solo se puede probar internamente desde el backoffice con acceso de soporte.
 
 ## Agenda
 
@@ -79,7 +79,7 @@ clic en un hueco = nueva cita, arrastrar = mover, avisos de solape (409), línea
 | `online_booking` | Reserva online con huecos libres (`/booking?clinic=slug`) | disponible |
 | `waiting_room` | Sala de espera virtual (cola, posición, tiempo estimado) | disponible |
 | `patient_portal` | Portal del paciente (`/portal`): acceso por enlace de email, sus citas (puede anular con >2 h), documentos en PDF y facturas | disponible |
-| `video_consultation` | Citas de tipo vídeo con sala Jitsi | no disponible para venta/trial hasta validar desde redes externas |
+| `video_consultation` | Prueba interna desde la agenda del backoffice | Retirado para clínicas, sin venta/beta/trial; acceso de soporte únicamente |
 | `lab_integration` | Carga manual de resultados y recepción mediante API por clave de clínica; no hay conectores preconfigurados | disponible |
 | `medical_imaging` | Adjuntos y vista básica de imágenes PNG/JPG/WebP de hasta 4 MB; no es PACS/DICOM | disponible |
 | `calendar_sync` | Feed iCal privado, unidireccional y revocable de la agenda profesional | disponible; tarifa plana por clínica |

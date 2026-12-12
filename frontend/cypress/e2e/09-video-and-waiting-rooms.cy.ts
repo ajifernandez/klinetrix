@@ -8,10 +8,12 @@ const FAKE_JITSI = `
     this.addListener = function (e, f) { (l[e] = l[e] || []).push(f) };
   };`
 
-// both pages sit behind RouteAuthGuard, which validates the token against /auth/me
-const stubSession = () => cy.intercept('GET', '**/auth/me', { body: { id: 1, email: 'qa@example.com' } })
-const visitRoom = (qs: string) => {
-  stubSession()
+// The internal video room is available only in a superadmin support-access session.
+const stubSession = (internal = true) => cy.intercept('GET', '**/auth/me', {
+  body: { id: 1, email: 'qa@example.com', is_superuser: false, support_access: internal },
+})
+const visitRoom = (qs: string, internal = true) => {
+  stubSession(internal)
   return cy.visit(`/video-room${qs}`, { onBeforeLoad: (w) => { w.localStorage.clear(); w.localStorage.setItem('access_token', 't') } })
 }
 
@@ -24,7 +26,7 @@ describe('09 · Sala de vídeo', () => {
   it('muestra error (no pantalla negra) si falla la carga de Jitsi', () => {
     cy.intercept('GET', 'https://meet.example/external_api.js', { forceNetworkError: true })
     visitRoom('?room=abc&domain=meet.example')
-    cy.get('[role=alert]').should('contain', 'No se pudo cargar la videoconsulta')
+    cy.get('[role=alert]').should('contain', 'No se pudo cargar la sala')
     cy.contains('Sin conexión').should('be.visible')
   })
 
@@ -43,6 +45,12 @@ describe('09 · Sala de vídeo', () => {
     cy.window().then((w: any) => w.__jitsi.emit('readyToClose'))
     cy.contains('Has salido de la videoconsulta').should('be.visible')
     cy.contains('a', 'Volver al inicio').should('have.attr', 'href', '/')
+  })
+
+  it('no permite a una sesión de clínica abrir la sala interna', () => {
+    visitRoom('?room=abc&domain=meet.example', false)
+    cy.contains('Acceso reservado al equipo interno').should('be.visible')
+    cy.get('script[src="https://meet.example/external_api.js"]').should('not.exist')
   })
 })
 
@@ -82,13 +90,12 @@ describe('09 · Sala de espera del paciente', () => {
     cy.contains('1:05').should('be.visible')
   })
 
-  it('al ser aceptado entra por /video-room con sala y dominio', () => {
-    patientApi({ body: { status: 'in_progress', jitsi_room_url: 'https://meet.example/Telemed_5_abcd' } })
-    cy.intercept('GET', 'https://meet.example/external_api.js', { forceNetworkError: true })
+  it('al ser aceptado, el paciente ve el estado sin botón para unirse a video', () => {
+    patientApi({ body: { status: 'in_progress', video_provider: 'livekit' } })
     visitWaiting()
-    cy.contains('button', 'Entrar a la Videoconsulta').click()
-    cy.location('pathname').should('eq', '/video-room')
-    cy.location('search').should('contain', 'room=Telemed_5_abcd').and('contain', 'domain=meet.example')
+    cy.contains('Tu consulta está en curso.').should('be.visible')
+    cy.contains('button', 'Entrar a la Videoconsulta').should('not.exist')
+    cy.location('pathname').should('eq', '/waiting-room')
   })
 
   it('salir abre un diálogo accesible: Escape/Cancelar conservan el turno, Confirmar sale', () => {

@@ -69,7 +69,7 @@ Si ya tienes pacientes en otro sistema, puedes importarlos desde CSV:
    - `email_paciente` — debe coincidir con un paciente importado
    - `doctor` — email o nombre del médico de la clínica
    - `fecha` — formato YYYY-MM-DD o YYYY-MM-DD HH:MM
-   - `tipo` — presencial; el valor `video` solo conserva el tipo de una consulta histórica y no habilita una llamada
+   - `tipo` — presencial o telefónica
    - `motivo` y `observaciones` — opcionales
 4. Sube el archivo CSV
 
@@ -116,7 +116,6 @@ El paciente recibirá un email de confirmación con los detalles de la cita.
 | Función | Dónde | Descripción |
 |---------|-------|-------------|
 | **Historia clínica** | Pacientes → [nombre] → Historia | Registra notas, diagnósticos, alergias |
-| **Videoconsultas** | — | No disponible en esta beta hasta validar llamadas desde redes externas |
 | **Portal del paciente** | Pacientes → [nombre] → Portal | Enlace temporal para que el paciente vea sus datos |
 | **Facturación** | Pacientes → [nombre] → Facturar | Genera factura y envíala por email |
 | **Documentos** | Pacientes → [nombre] → Documentos | Informes clínicos, certificados, bajas |
@@ -134,7 +133,6 @@ Telemed ofrece funciones extra que puedes activar contactando a soporte o desde 
 - **Adjuntos de imagen clínica** — PNG/JPG/WebP de hasta 4 MB; no es PACS ni visor DICOM
 - **Calendario iCal privado** — feed de agenda unidireccional y revocable; no importa cambios desde Google Calendar/Outlook
 - **Exportación FHIR R4** — exportación unidireccional; no se garantiza compatibilidad con un receptor concreto
-- **Videoconsulta** — no disponible comercialmente mientras se completan pruebas externas
 
 No ofrecemos pasarela de conexión directa con aseguradoras ni hardware/tabletas de firma. La facturación a pacientes es funcionalidad base, no un add-on. La firma electrónica continúa en desarrollo y no se ofrece como firma con validez legal.
 

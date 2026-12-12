@@ -3,7 +3,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.api.auth import get_current_user
-from app.core.permissions import clinic_scoped, ensure_same_clinic, require_perm
+from app.core.permissions import can_access_internal_video, clinic_scoped, ensure_same_clinic, require_perm
 from app.db.session import get_db
 from app.models.consent import PatientConsent
 from app.models.consultation import Consultation
@@ -100,13 +100,13 @@ def get_patient_summary(
     medications = next((r.medications for r in records if r.medications and r.medications.strip()), None)
     background = next((r.background for r in records if r.background and r.background.strip()), None)
 
-    visits = (
+    visits_query = (
         db.query(Consultation)
         .filter(Consultation.patient_id == patient_id)
-        .order_by(Consultation.scheduled_at.desc())
-        .limit(5)
-        .all()
     )
+    if not can_access_internal_video(current_user):
+        visits_query = visits_query.filter(Consultation.consultation_type != "video")
+    visits = visits_query.order_by(Consultation.scheduled_at.desc()).limit(5).all()
     insurances = (
         db.query(Insurance)
         .filter(Insurance.patient_id == patient_id, Insurance.is_active.is_(True))
@@ -114,7 +114,11 @@ def get_patient_summary(
     )
     consents = (
         db.query(PatientConsent)
-        .filter(PatientConsent.patient_id == patient_id, PatientConsent.is_active.is_(True))
+        .filter(
+            PatientConsent.patient_id == patient_id,
+            PatientConsent.is_active.is_(True),
+            PatientConsent.consent_type != "video_consultation",
+        )
         .all()
     )
     return {
@@ -232,12 +236,13 @@ def get_doctor_consultations(
     db: Session = Depends(get_db),
 ):
     """Consultations assigned to the logged-in professional."""
-    return (
+    query = (
         db.query(Consultation)
         .filter(Consultation.doctor_id == current_user.id)
-        .order_by(Consultation.scheduled_at.desc())
-        .all()
     )
+    if not can_access_internal_video(current_user):
+        query = query.filter(Consultation.consultation_type != "video")
+    return query.order_by(Consultation.scheduled_at.desc()).all()
 
 
 @router.delete("/patients/{patient_id}/history/{record_id}", include_in_schema=False)

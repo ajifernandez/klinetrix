@@ -66,6 +66,18 @@ def has_perm(user, perm: str) -> bool:
     return perm in perms_for(user)
 
 
+def can_access_internal_video(user) -> bool:
+    """Video consultations are reserved for platform administrators and their support sessions."""
+    return bool(user.is_superuser or getattr(user, "support_access", False))
+
+
+def is_video_consultation_service(name: str | None) -> bool:
+    value = (name or "").casefold()
+    return "videoconsulta" in value or "teleconsulta" in value or (
+        "video" in value and "consult" in value
+    )
+
+
 def home_for(user) -> str:
     if user.is_superuser:
         return "/superadmin"
@@ -108,6 +120,38 @@ def clinic_scoped(query, model, user):
     """Restrict a query to the user's clinic. Superadmin sees everything."""
     if user.is_superuser:
         return query
+    from sqlalchemy import or_
+
+    from app.models.clinic_ops import ClinicService, InsuranceCollection, PatientInvoice
+    from app.models.consultation import Consultation
+    from app.models.consultation import Payment
+
+    if model is Consultation and not can_access_internal_video(user):
+        query = query.filter(Consultation.consultation_type != "video")
+    elif model is ClinicService and not can_access_internal_video(user):
+        query = query.filter(
+            ~or_(
+                ClinicService.name.ilike("%videoconsulta%"),
+                ClinicService.name.ilike("%teleconsulta%"),
+                ClinicService.name.ilike("%video%") & ClinicService.name.ilike("%consult%"),
+            )
+        )
+    elif model is Payment:
+        query = query.filter(Payment.consultation.has(Consultation.consultation_type != "video"))
+    elif model is PatientInvoice:
+        query = query.filter(
+            or_(
+                PatientInvoice.consultation_id.is_(None),
+                PatientInvoice.consultation.has(Consultation.consultation_type != "video"),
+            )
+        )
+    elif model is InsuranceCollection:
+        query = query.filter(
+            or_(
+                InsuranceCollection.consultation_id.is_(None),
+                InsuranceCollection.consultation.has(Consultation.consultation_type != "video"),
+            )
+        )
     from app.models.user import User
 
     if model is User:
@@ -124,6 +168,17 @@ def ensure_same_clinic(obj, user):
     """404 (not 403, don't leak existence) when obj belongs to another clinic."""
     if obj is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not found")
+    from app.models.clinic_ops import ClinicService, InsuranceCollection, PatientInvoice
+    from app.models.consultation import Consultation, Payment
+
+    if isinstance(obj, Consultation) and obj.consultation_type == "video" and not can_access_internal_video(user):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not found")
+    if isinstance(obj, ClinicService) and is_video_consultation_service(obj.name) and not can_access_internal_video(user):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not found")
+    if isinstance(obj, (InsuranceCollection, PatientInvoice, Payment)) and not can_access_internal_video(user):
+        consultation = getattr(obj, "consultation", None)
+        if consultation and consultation.consultation_type == "video":
+            raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not found")
     if not user.is_superuser:
         from app.models.user import User
 

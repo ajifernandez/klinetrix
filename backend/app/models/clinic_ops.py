@@ -98,6 +98,7 @@ class PatientInvoice(Base):
     lines = relationship("PatientInvoiceLine", back_populates="invoice", cascade="all, delete-orphan")
     patient = relationship("Patient")
     insurer = relationship("InsuranceProvider")
+    consultation = relationship("Consultation")
 
 
 class PrivateConsultationRate(Base):

@@ -495,6 +495,9 @@ export default function Home() {
           ) : (
             <p role="alert" className="mt-6 text-center text-sm text-surface-600">No se pudo cargar el catálogo. Solicita el precio vigente antes de contratar.</p>
           )}
+          <div className="mt-4 rounded-lg border border-surface-200 bg-surface-50 p-4 text-sm text-surface-700">
+            <strong>Videoconsulta:</strong> temporalmente no disponible en esta beta; se habilitará comercialmente cuando completemos las pruebas desde redes externas.
+          </div>
           <div className="mt-4 rounded-lg border border-surface-200 p-4 text-sm text-surface-700">
             <strong>Puesta en marcha y migración asistida:</strong> podemos revisar un CSV de pacientes y consultas para estimar el trabajo. No es una migración universal de historias clínicas ni de archivos. <Link href="/contact" className="inline-flex items-center gap-1 font-medium text-brand-600 hover:underline">Consultar alcance <IconArrowRight className="h-4 w-4" aria-hidden="true" /></Link>
           </div>
