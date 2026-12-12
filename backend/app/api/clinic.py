@@ -1,4 +1,4 @@
-"""Clinic back-office: settings, tariffs, insurers, patient insurance, invoicing,
+"""Clinic back-office: tariffs, insurers, patient insurance, invoicing,
 doctor settlements, staff and subscription view. Everything is scoped to the caller's clinic."""
 import csv
 import io
@@ -34,87 +34,32 @@ from app.models.plan import Invoice
 from app.models.saas import ClinicBilling, InvoicePaymentAttempt
 from app.models.user import Patient, User
 from app.features.identity.memberships import clinical_membership_filter
+from app.features.clinic_operations.api.settings import (
+    ClinicSettings,
+    _clinic_out,
+    get_settings,
+    router as clinic_settings_router,
+    update_settings,
+)
+from app.features.clinic_operations.application.clinics import (
+    ClinicNotAssignedError,
+    get_clinic,
+)
 
 router = APIRouter()
 
 D = Decimal
 
 
+def _my_clinic(db: Session, user: User) -> Clinic:
+    try:
+        return get_clinic(db, user.clinic_id)
+    except ClinicNotAssignedError as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+
+
 def _money(x) -> Decimal:
     return D(str(x or 0)).quantize(D("0.01"))
-
-
-# ─── Clinic settings ───────────────────────────────────────────────────────
-
-class ClinicSettings(BaseModel):
-    name: str | None = None
-    legal_name: str | None = None
-    tax_id: str | None = None
-    address: str | None = None
-    phone: str | None = None
-    email: str | None = None
-    logo_url: str | None = None
-    primary_color: str | None = None
-    invoice_prefix: str | None = None
-    default_tax_pct: float | None = None
-    email_invoices: bool | None = None
-    # Postmark multi-tenant email config
-    postmark_server_token: str | None = None
-    from_email: str | None = None
-    from_name: str | None = None
-    reply_to_email: str | None = None
-    custom_domain_verified: bool | None = None
-    agenda_start_hour: int | None = Field(None, ge=0, le=23)
-    agenda_end_hour: int | None = Field(None, ge=1, le=24)
-    slot_minutes: int | None = Field(None, ge=5, le=120)
-
-
-def _clinic_out(c: Clinic) -> dict:
-    return {
-        "id": c.id, "name": c.name, "slug": c.slug, "legal_name": c.legal_name, "tax_id": c.tax_id,
-        "address": c.address, "phone": c.phone, "email": c.email, "logo_url": c.logo_url,
-        "primary_color": c.primary_color, "logo_url": c.logo_url, "invoice_prefix": c.invoice_prefix or "F",
-        "default_tax_pct": float(c.default_tax_pct or 0),
-        "email_invoices": bool(c.email_invoices),
-        "postmark_server_token": c.postmark_server_token,
-        "from_email": c.from_email,
-        "from_name": c.from_name,
-        "reply_to_email": c.reply_to_email,
-        "custom_domain_verified": c.custom_domain_verified,
-        "agenda_start_hour": c.agenda_start_hour if c.agenda_start_hour is not None else 8,
-        "agenda_end_hour": c.agenda_end_hour if c.agenda_end_hour is not None else 21,
-        "slot_minutes": c.slot_minutes or 30,
-    }
-
-
-def _my_clinic(db: Session, user: User) -> Clinic:
-    clinic = db.query(Clinic).filter(Clinic.id == user.clinic_id).first()
-    if not clinic:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="No clinic assigned")
-    return clinic
-
-
-@router.get("/settings")
-def get_settings(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    return _clinic_out(_my_clinic(db, user))
-
-
-@router.patch("/settings")
-def update_settings(
-    payload: ClinicSettings,
-    user: User = Depends(require_perm("settings.manage")),
-    db: Session = Depends(get_db),
-):
-    clinic = _my_clinic(db, user)
-    for k, v in payload.model_dump(exclude_unset=True).items():
-        if k in ("name", "agenda_start_hour", "agenda_end_hour", "slot_minutes") and not v:
-            continue
-        if k == "logo_url":
-            continue  # managed by /clinic/logo
-        setattr(clinic, k, v)
-    db.commit()
-    db.refresh(clinic)
-    return _clinic_out(clinic)
 
 
 # ─── Service tariffs ───────────────────────────────────────────────────────
@@ -2533,3 +2478,9 @@ def download_consultation_template(user: User = Depends(require_perm("settings.m
 
     return Response(content=get_consultation_csv_template(), media_type="text/csv",
                     headers={"Content-Disposition": "attachment; filename=plantilla_consultas.csv"})
+
+
+legacy_router = router
+router = APIRouter()
+router.include_router(clinic_settings_router)
+router.include_router(legacy_router)
