@@ -9,6 +9,17 @@ import { confirmDialog } from '@/components/ui/confirm'
 
 type Tab = 'citas' | 'documentos' | 'facturas'
 
+function groupByClinic(rows: any[]) {
+  const groups = new Map<number, { clinic: any; rows: any[] }>()
+  rows.forEach((row) => {
+    const clinic = row.clinic || { id: 0, name: 'Clínica' }
+    const group = groups.get(clinic.id) || { clinic, rows: [] }
+    group.rows.push(row)
+    groups.set(clinic.id, group)
+  })
+  return Array.from(groups.values())
+}
+
 export default function PortalHome() {
   const [tab, setTab] = useState<Tab>('citas')
   const [me, setMe] = useState<any>(null)
@@ -31,14 +42,15 @@ export default function PortalHome() {
   }
   const openPdf = async (id: number) => { const b = await portalApi<Blob>(`/documents/${id}/pdf`); window.open(URL.createObjectURL(b), '_blank') }
   const rows = data[tab]
+  const groups = rows ? groupByClinic(rows) : []
 
   return (
     <div className="min-h-screen bg-surface-50">
       <header className="bg-white border-b border-surface-200">
         <div className="max-w-3xl mx-auto px-5 h-16 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            {me?.clinic?.logo_url ? <img src={me.clinic.logo_url} alt="" className="w-8 h-8 object-contain" /> : <div className="w-8 h-8 bg-brand-600 rounded-lg flex items-center justify-center"><IconStethoscope className="w-5 h-5 text-white" /></div>}
-            <div><div className="text-sm font-semibold text-surface-900">{me?.clinic?.name || 'Portal del paciente'}</div><div className="text-xs text-surface-500">{me?.full_name}</div></div>
+            <div className="w-8 h-8 bg-brand-600 rounded-lg flex items-center justify-center"><IconStethoscope className="w-5 h-5 text-white" /></div>
+            <div><div className="text-sm font-semibold text-surface-900">Portal del paciente</div><div className="text-xs text-surface-500">{me?.email}</div></div>
           </div>
           <button className="text-sm text-surface-600 hover:text-surface-900" onClick={() => { localStorage.removeItem(PORTAL_KEY); window.location.href = '/portal' }}>Salir</button>
         </div>
@@ -51,23 +63,33 @@ export default function PortalHome() {
           ))}
         </div>
         {!rows ? <Spinner /> : rows.length === 0 ? <EmptyState title="Nada por aquí todavía" /> : (
-          <div className="space-y-3">
-            {tab === 'citas' && rows.map((a) => (
-              <Card key={a.id}><div className="flex items-center justify-between gap-3">
-                <div><div className="font-medium text-surface-900">{fmtDateTime(a.start)}</div><div className="text-sm text-surface-500">{a.doctor} · {a.specialty}</div></div>
-                <div className="flex items-center gap-2"><StatusBadge status={a.status} />{a.can_cancel && <Button size="sm" variant="ghost" disabled={busy} onClick={() => cancel(a.id)}>Anular</Button>}
-                  {a.room_url && ['confirmed', 'waiting', 'in_progress'].includes(a.status) && <a href={a.room_url} target="_blank" rel="noreferrer"><Button size="sm">Entrar a la sala</Button></a>}</div>
-              </div></Card>
-            ))}
-            {tab === 'documentos' && rows.map((d) => (
-              <Card key={d.id}><div className="flex items-center justify-between"><div><div className="font-medium text-surface-900">{d.title}</div><div className="text-xs text-surface-500">{d.number} · {fmtDate(d.created_at)}</div></div><Button size="sm" variant="secondary" onClick={() => openPdf(d.id)}>Descargar PDF</Button></div></Card>
-            ))}
-            {tab === 'facturas' && rows.map((f) => (
-              <Card key={f.id}><div className="flex items-center justify-between"><div><div className="font-medium text-surface-900">{f.number}</div><div className="text-xs text-surface-500">{fmtDate(f.date)}</div></div><div className="flex items-center gap-3"><span className="font-medium">{money(f.total)}</span><StatusBadge status={f.status} /></div></div></Card>
+          <div className="space-y-6">
+            {groups.map((group) => (
+              <section key={group.clinic.id} className="space-y-3">
+                <div className="flex items-center justify-between border-b border-surface-200 pb-2">
+                  <h2 className="font-semibold text-surface-900">{group.clinic.name}</h2>
+                  {group.clinic.phone && <span className="text-xs text-surface-500">{group.clinic.phone}</span>}
+                </div>
+                <div className="space-y-3">
+                  {tab === 'citas' && group.rows.map((a) => (
+                    <Card key={a.id}><div className="flex items-center justify-between gap-3">
+                      <div><div className="font-medium text-surface-900">{fmtDateTime(a.start)}</div><div className="text-sm text-surface-500">{a.doctor} · {a.specialty}</div></div>
+                      <div className="flex items-center gap-2"><StatusBadge status={a.status} />{a.can_cancel && <Button size="sm" variant="ghost" disabled={busy} onClick={() => cancel(a.id)}>Anular</Button>}
+                        {a.room_url && ['confirmed', 'waiting', 'in_progress'].includes(a.status) && <a href={a.room_url} target="_blank" rel="noreferrer"><Button size="sm">Entrar a la sala</Button></a>}</div>
+                    </div></Card>
+                  ))}
+                  {tab === 'documentos' && group.rows.map((d) => (
+                    <Card key={d.id}><div className="flex items-center justify-between"><div><div className="font-medium text-surface-900">{d.title}</div><div className="text-xs text-surface-500">{d.number} · {fmtDate(d.created_at)}</div></div><Button size="sm" variant="secondary" onClick={() => openPdf(d.id)}>Descargar PDF</Button></div></Card>
+                  ))}
+                  {tab === 'facturas' && group.rows.map((f) => (
+                    <Card key={f.id}><div className="flex items-center justify-between"><div><div className="font-medium text-surface-900">{f.number}</div><div className="text-xs text-surface-500">{fmtDate(f.date)}</div></div><div className="flex items-center gap-3"><span className="font-medium">{money(f.total)}</span><StatusBadge status={f.status} /></div></div></Card>
+                  ))}
+                </div>
+              </section>
             ))}
           </div>
         )}
-        <p className="text-xs text-surface-500 dark:text-surface-400 mt-8">Para cambiar una cita con menos de 2 horas de antelación, llama a la clínica{me?.clinic?.phone ? `: ${me.clinic.phone}` : ''}.</p>
+        <p className="text-xs text-surface-500 dark:text-surface-400 mt-8">Para cambiar una cita con menos de 2 horas de antelación, contacta con la clínica correspondiente.</p>
       </main>
     </div>
   )

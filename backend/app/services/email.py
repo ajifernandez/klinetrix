@@ -263,7 +263,7 @@ class EmailService:
         from app.services import email_templates as et
 
         html = et.portal_link(clinic_name, full_name or "", url)
-        self._send(to_email, f"Tu acceso al portal de {clinic_name}", html)
+        self._send(to_email, "Tu enlace para el portal del paciente", html)
 
     def send_welcome_email(self, to_email: str, full_name: str, clinic_name: str = ""):
         from app.services import email_templates as et
@@ -416,7 +416,7 @@ class DevEmailService:
 
     @staticmethod
     def send_portal_link(to_email: str, full_name: str, url: str, clinic_name: str):
-        DevEmailService._print_dev(to_email, "Portal de paciente", f"{clinic_name}: {url}")
+        DevEmailService._print_dev(to_email, "Tu enlace para el portal del paciente", url)
 
     @staticmethod
     def send_welcome_email(to_email: str, full_name: str, clinic_name: str = ""):

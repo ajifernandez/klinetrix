@@ -28,6 +28,7 @@ Usage:
 import json
 import logging
 import time
+from threading import Lock
 from typing import Any
 
 logger = logging.getLogger(__name__)
@@ -42,6 +43,7 @@ class RedisStore:
         self._redis_url: str | None = None
         self._in_memory: dict[str, Any] = {}
         self._in_memory_expiry: dict[str, float] = {}
+        self._memory_token_lock = Lock()
         self._health_cache: tuple[float, dict[str, str]] | None = None
         self.configure(redis_url)
 
@@ -189,12 +191,34 @@ class RedisStore:
             return None
         return self._in_memory.get(key)
 
+    def consume_token(self, key: str) -> dict | None:
+        """Atomically retrieve and delete a token, if it has not expired."""
+        if self._redis:
+            try:
+                value = self._redis.eval(
+                    "local value = redis.call('GET', KEYS[1]); "
+                    "if value then redis.call('DEL', KEYS[1]); end; return value",
+                    1,
+                    key,
+                )
+                if value:
+                    return json.loads(value)
+            except Exception as e:
+                logger.warning("Redis token consume failed, using in-memory: %s", e)
+
+        with self._memory_token_lock:
+            expires_at = self._in_memory_expiry.get(key)
+            if expires_at and time.time() > expires_at:
+                self._in_memory.pop(key, None)
+                self._in_memory_expiry.pop(key, None)
+                return None
+            data = self._in_memory.pop(key, None)
+            self._in_memory_expiry.pop(key, None)
+            return data
+
     def delete_token(self, key: str) -> dict | None:
         """Consume-once: get and delete a token. Returns data or None."""
-        data = self.get_token(key)
-        if data is not None:
-            self.delete(key)
-        return data
+        return self.consume_token(key)
 
     # --- Idempotency sets ---
 
