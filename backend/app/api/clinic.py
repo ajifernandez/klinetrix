@@ -57,6 +57,21 @@ from app.features.clinic_operations.api.tariffs import (
     update_private_rate,
     update_service,
 )
+from app.features.clinic_operations.api.insurance import (
+    InsurerIn,
+    InsurerUpdate,
+    PolicyIn,
+    _insurer_out,
+    _policy_out,
+    add_patient_insurance,
+    create_insurer,
+    delete_patient_insurance,
+    list_insurers,
+    list_patient_insurances,
+    router as clinic_insurance_router,
+    update_insurer,
+    update_patient_insurance,
+)
 from app.features.clinic_operations.application.clinics import (
     ClinicNotAssignedError,
     get_clinic,
@@ -78,73 +93,7 @@ def _money(x) -> Decimal:
     return D(str(x or 0)).quantize(D("0.01"))
 
 
-# ─── Insurers (aseguradoras) ────────────────────────────────────────────────
-
-class InsurerIn(BaseModel):
-    name: str = Field(min_length=1, max_length=200)
-    tax_id: str | None = None
-    email: str | None = None
-    phone: str | None = None
-    address: str | None = None
-    payment_days: int = 30
-    default_coverage_pct: float = Field(100, ge=0, le=100)
-    notes: str | None = None
-    is_active: bool = True
-
-
-class InsurerUpdate(BaseModel):
-    name: str | None = None
-    tax_id: str | None = None
-    email: str | None = None
-    phone: str | None = None
-    address: str | None = None
-    payment_days: int | None = None
-    default_coverage_pct: float | None = Field(None, ge=0, le=100)
-    notes: str | None = None
-    is_active: bool | None = None
-
-
-def _insurer_out(i: InsuranceProvider) -> dict:
-    return {
-        "id": i.id, "name": i.name, "tax_id": i.tax_id, "email": i.email, "phone": i.phone,
-        "address": i.address, "payment_days": i.payment_days,
-        "default_coverage_pct": float(i.default_coverage_pct or 0), "notes": i.notes,
-        "is_active": i.is_active,
-    }
-
-
-@router.get("/insurers")
-def list_insurers(
-    user: User = Depends(require_perm("insurance.manage", "patients.read", "billing.view")),
-    db: Session = Depends(get_db),
-):
-    rows = clinic_scoped(db.query(InsuranceProvider), InsuranceProvider, user).order_by(InsuranceProvider.name).all()
-    return [_insurer_out(i) for i in rows]
-
-
-@router.post("/insurers", status_code=201)
-def create_insurer(
-    payload: InsurerIn, user: User = Depends(require_perm("insurance.manage")), db: Session = Depends(get_db)
-):
-    i = InsuranceProvider(**payload.model_dump(), clinic_id=user.clinic_id)
-    db.add(i)
-    db.commit()
-    db.refresh(i)
-    return _insurer_out(i)
-
-
-@router.patch("/insurers/{insurer_id}")
-def update_insurer(
-    insurer_id: int, payload: InsurerUpdate,
-    user: User = Depends(require_perm("insurance.manage")), db: Session = Depends(get_db),
-):
-    i = ensure_same_clinic(db.query(InsuranceProvider).filter(InsuranceProvider.id == insurer_id).first(), user)
-    for k, v in payload.model_dump(exclude_unset=True).items():
-        setattr(i, k, v)
-    db.commit()
-    db.refresh(i)
-    return _insurer_out(i)
-
+# ─── Insurer statement (invoice balance view) ───────────────────────────────
 
 @router.get("/insurers/{insurer_id}/statement")
 def insurer_statement(
@@ -174,87 +123,6 @@ def insurer_statement(
         "pending": float(sum((_invoice_balance(r) for r in rows), D(0))),
         "invoices": [_invoice_out(r) for r in rows],
     }
-
-
-# ─── Patient insurance policies ────────────────────────────────────────────
-
-class PolicyIn(BaseModel):
-    provider_id: int | None = None
-    provider_name: str | None = None
-    policy_number: str | None = None
-    group_number: str | None = None
-    coverage_percentage: float = Field(100, ge=0, le=100)
-    copay_amount: float | None = Field(None, ge=0)
-    start_date: date | None = None
-    end_date: date | None = None
-    notes: str | None = None
-    is_active: bool = True
-
-
-def _policy_out(i: Insurance) -> dict:
-    return {
-        "id": i.id, "patient_id": i.patient_id, "provider_id": i.provider_id,
-        "provider_name": i.provider_name, "policy_number": i.policy_number,
-        "group_number": i.group_number, "coverage_percentage": float(i.coverage_percentage or 0),
-        "copay_amount": float(i.copay_amount) if i.copay_amount is not None else None,
-        "start_date": i.start_date.isoformat() if i.start_date else None,
-        "end_date": i.end_date.isoformat() if i.end_date else None,
-        "notes": i.notes, "is_active": i.is_active,
-    }
-
-
-@router.get("/patients/{patient_id}/insurances")
-def list_patient_insurances(
-    patient_id: int, user: User = Depends(require_perm("patients.read")), db: Session = Depends(get_db)
-):
-    ensure_same_clinic(db.query(Patient).filter(Patient.id == patient_id).first(), user)
-    rows = db.query(Insurance).filter(Insurance.patient_id == patient_id).order_by(Insurance.id.desc()).all()
-    return [_policy_out(i) for i in rows]
-
-
-@router.post("/patients/{patient_id}/insurances", status_code=201)
-def add_patient_insurance(
-    patient_id: int, payload: PolicyIn,
-    user: User = Depends(require_perm("patients.write", "insurance.manage")), db: Session = Depends(get_db),
-):
-    patient = ensure_same_clinic(db.query(Patient).filter(Patient.id == patient_id).first(), user)
-    data = payload.model_dump()
-    if data.get("provider_id"):
-        prov = ensure_same_clinic(
-            db.query(InsuranceProvider).filter(InsuranceProvider.id == data["provider_id"]).first(), user
-        )
-        data["provider_name"] = prov.name
-    if not data.get("provider_name"):
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="provider_id or provider_name required")
-    i = Insurance(**data, patient_id=patient_id, clinic_id=patient.clinic_id)
-    db.add(i)
-    db.commit()
-    db.refresh(i)
-    return _policy_out(i)
-
-
-@router.patch("/insurances/{insurance_id}")
-def update_patient_insurance(
-    insurance_id: int, payload: PolicyIn,
-    user: User = Depends(require_perm("patients.write", "insurance.manage")), db: Session = Depends(get_db),
-):
-    i = ensure_same_clinic(db.query(Insurance).filter(Insurance.id == insurance_id).first(), user)
-    for k, v in payload.model_dump(exclude_unset=True).items():
-        setattr(i, k, v)
-    db.commit()
-    db.refresh(i)
-    return _policy_out(i)
-
-
-@router.delete("/insurances/{insurance_id}")
-def delete_patient_insurance(
-    insurance_id: int,
-    user: User = Depends(require_perm("patients.write", "insurance.manage")), db: Session = Depends(get_db),
-):
-    i = ensure_same_clinic(db.query(Insurance).filter(Insurance.id == insurance_id).first(), user)
-    db.delete(i)
-    db.commit()
-    return {"detail": "Insurance removed"}
 
 
 # ─── Invoices issued by the clinic ─────────────────────────────────────────
@@ -2362,4 +2230,5 @@ legacy_router = router
 router = APIRouter()
 router.include_router(clinic_settings_router)
 router.include_router(clinic_tariffs_router)
+router.include_router(clinic_insurance_router)
 router.include_router(legacy_router)
