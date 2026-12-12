@@ -41,6 +41,7 @@ from app.core.permissions import require_addon
 from app.features.clinic_analytics.api.dashboard import router as clinic_analytics_router
 from app.features.clinic_operations.api.financial import router as clinic_financial_router
 from app.features.clinic_operations.api.settings import router as clinic_settings_router
+from app.features.clinic_operations.api.tariffs import router as clinic_tariffs_router
 from app.features.identity.api.memberships import router as memberships_router
 
 
@@ -119,6 +120,12 @@ FEATURE_ROUTES = (
     FeatureRoute(
         "clinic_operations",
         clinic_settings_router,
+        prefix="/clinic",
+        tags=("clinic",),
+    ),
+    FeatureRoute(
+        "clinic_operations",
+        clinic_tariffs_router,
         prefix="/clinic",
         tags=("clinic",),
     ),
