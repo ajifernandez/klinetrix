@@ -10,7 +10,7 @@ import { useAction, useLoad } from '@/lib/hooks'
 import { can, useSession } from '@/lib/session'
 import { confirmDialog } from '@/components/ui/confirm'
 
-type Inv = { id: number; number: string; issue_date: string; patient_name: string | null; insurer_name: string | null; payer_type: string; total: number; status: string; consultation_id: number | null }
+type Inv = { id: number; number: string; issue_date: string; patient_name: string | null; insurer_name: string | null; payer_type: string; total: number; collected_amount: number; balance_due: number; status: string; payment_reference: string | null; consultation_id: number | null }
 type Line = { description: string; quantity: number; unit_price: number; tax_pct: number }
 
 export default function InvoicesPage() {
@@ -26,7 +26,19 @@ export default function InvoicesPage() {
   const manage = can(session, 'billing.manage')
 
   const reloadAll = () => { list.reload(); summary.reload() }
-  const pay = (i: Inv, method: string) => act.run(async () => { await api(`/clinic/invoices/${i.id}/pay`, { method: 'POST', json: { method } }); reloadAll() })
+  const pay = (i: Inv, method: string) => act.run(async () => {
+    let reference: string | null = null
+    if (method !== 'cash') {
+      reference = window.prompt(method === 'card' ? 'Referencia del terminal de tarjeta:' : 'Referencia de la transferencia:')
+      if (reference === null) return
+      if (!reference.trim()) {
+        window.alert('Introduce la referencia para poder conciliar este cobro.')
+        return
+      }
+    }
+    await api(`/clinic/invoices/${i.id}/pay`, { method: 'POST', json: { method, reference } })
+    reloadAll()
+  })
   const cancel = async (i: Inv) => (await confirmDialog(`¿Anular la factura ${i.number}?`)) && act.run(async () => { await api(`/clinic/invoices/${i.id}/cancel`, { method: 'POST' }); reloadAll() })
 
   return (
@@ -49,7 +61,7 @@ export default function InvoicesPage() {
 
       <Card padding={false}>
         {list.loading ? <Spinner /> : (
-          <Table head={['Nº', 'Fecha', 'Cliente', { label: 'Total', right: true }, { label: 'Estado', center: true }, '']}
+          <Table head={['Nº', 'Fecha', 'Cliente', { label: 'Total', right: true }, { label: 'Cobrado', right: true }, { label: 'Pendiente', right: true }, { label: 'Estado', center: true }, '']}
             empty={<EmptyState title="Sin facturas" description="Crea una factura o factura una cita desde Citas de la clínica." />}>
             {(list.data || []).map((i) => (
               <Tr key={i.id}>
@@ -57,15 +69,18 @@ export default function InvoicesPage() {
                 <Td>{fmtDate(i.issue_date)}</Td>
                 <Td>{i.payer_type === 'insurer' ? <>🏥 {i.insurer_name}</> : i.patient_name}</Td>
                 <Td right className="font-medium">{money(i.total)}</Td>
+                <Td right>{money(i.collected_amount)}</Td>
+                <Td right className={i.balance_due > 0 ? 'text-warning-700' : 'text-success-700'}>{money(i.balance_due)}</Td>
                 <Td center><StatusBadge status={i.status} /></Td>
                 <Td right>
                   {manage && i.status === 'issued' && (
                     <div className="flex gap-2 justify-end">
                       {i.payer_type === 'insurer'
-                        ? <Button size="sm" variant="success" disabled={act.busy} onClick={() => pay(i, 'transfer')}>Marcar cobrada</Button>
+                        ? <Link href="/admin/insurance-collections"><Button size="sm" variant="success">Registrar cobro recibido</Button></Link>
                         : <>
                             <Button size="sm" variant="success" disabled={act.busy} onClick={() => pay(i, 'cash')}>Efectivo</Button>
                             <Button size="sm" variant="secondary" disabled={act.busy} onClick={() => pay(i, 'card')}>Tarjeta</Button>
+                            <Button size="sm" variant="secondary" disabled={act.busy} onClick={() => pay(i, 'transfer')}>Transferencia</Button>
                           </>}
                       <Button size="sm" variant="ghost" onClick={() => cancel(i)}>Anular</Button>
                     </div>

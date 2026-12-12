@@ -32,7 +32,21 @@ export default function SelfInvoicesPage() {
     setMsg(r.created ? `${r.created} autofactura(s) generada${r.created > 1 ? 's' : ''}${who}.` : `No hay autofacturas nuevas que generar${who} (ya existen o no hay importes).`)
     list.reload()
   })
-  const action = (id: number, a: string) => act.run(async () => { await api(`/clinic/self-invoices/${id}/${a}`, { method: 'POST' }); list.reload() })
+  const action = (id: number, a: string) => act.run(async () => {
+    let options: RequestInit = { method: 'POST' }
+    if (a === 'pay') {
+      if (!(await confirmDialog('Confirma que la transferencia al profesional ya se ha realizado.'))) return
+      const reference = window.prompt('Referencia de la transferencia (opcional):')
+      if (reference === null) return
+      options = {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ method: 'transfer', reference: reference || null }),
+      }
+    }
+    await api(`/clinic/self-invoices/${id}/${a}`, options)
+    list.reload()
+  })
 
   return (
     <SidebarLayout title="Autofacturas" subtitle="Facturas que la clínica emite en nombre de cada profesional por lo cobrado en el mes"
@@ -64,11 +78,14 @@ export default function SelfInvoicesPage() {
                 <Td right>{money(s.base)}</Td>
                 <Td right>-{money(s.irpf_total)} <span className="text-xs text-surface-500">({s.irpf_pct}%)</span></Td>
                 <Td right className="font-semibold">{money(s.total)}</Td>
-                <Td center><StatusBadge status={s.status} /></Td>
+                <Td center>
+                  <StatusBadge status={s.status} />
+                  {s.status === 'paid' && <div className="text-xs text-surface-500 mt-1">{s.payment_method === 'transfer' ? 'Transferencia' : s.payment_method === 'cash' ? 'Efectivo' : s.payment_method === 'other' ? 'Otro método' : 'Pago registrado'}{s.payment_reference ? ` · ${s.payment_reference}` : ''}</div>}
+                </Td>
                 <Td right>
                   <div className="flex gap-2 justify-end">
                     <Button size="sm" variant="secondary" onClick={() => openFile(`/clinic/self-invoices/${s.id}/pdf`)}>PDF</Button>
-                    {staff && s.status === 'issued' && <Button size="sm" variant="success" onClick={() => action(s.id, 'pay')}>Marcar pagada</Button>}
+                    {staff && s.status === 'issued' && <Button size="sm" variant="success" onClick={() => action(s.id, 'pay')}>Registrar transferencia</Button>}
                     {staff && s.status !== 'cancelled' && <Button size="sm" variant="ghost" onClick={async () => (await confirmDialog('¿Anular esta autofactura?')) && action(s.id, 'cancel')}>Anular</Button>}
                   </div>
                 </Td>

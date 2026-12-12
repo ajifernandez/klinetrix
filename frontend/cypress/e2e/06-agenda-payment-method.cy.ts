@@ -1,9 +1,9 @@
 /// <reference types="cypress" />
 
-describe('06 · Método de pago en el detalle de cita', () => {
+describe('06 · Cobros ligados a facturas', () => {
   beforeEach(() => cy.loginAsE2EOwner())
 
-  it('keeps a selected payment method pending until saving appointment changes', () => {
+  it('shows invoice status and routes payment registration through the invoice list', () => {
     const localIso = (date: Date) => {
       const offset = -date.getTimezoneOffset()
       const sign = offset >= 0 ? '+' : '-'
@@ -37,6 +37,8 @@ describe('06 · Método de pago en el detalle de cita', () => {
         price: 40,
         service_id: 1,
         payment_method: null,
+        payment_reference: null,
+        payment_status: null,
         remind_whatsapp: false,
         invoiced: true,
         room_url: null,
@@ -48,8 +50,8 @@ describe('06 · Método de pago en el detalle de cita', () => {
     cy.intercept('GET', /\/api\/v1\/agenda\/?\?.*/, { body: agenda }).as('loadAgenda')
     cy.intercept('POST', `**/payments/consultations/${appointmentId}/register-payment`, (request) => {
       paymentRequests += 1
-      request.reply({ statusCode: 200, body: { id: 1, method: 'cash' } })
-    }).as('registerPayment')
+      request.continue()
+    })
 
     cy.visit('/admin/agenda', {
       onBeforeLoad(window) {
@@ -60,17 +62,14 @@ describe('06 · Método de pago en el detalle de cita', () => {
     cy.contains('button', 'Paciente de prueba').click()
 
     cy.contains('button', 'Guardar cambios').should('be.disabled')
-    cy.contains('button', 'Efectivo').click()
+    cy.contains('Factura y cobro').should('be.visible')
+    cy.contains('Sin cobro registrado.').should('be.visible')
+    cy.contains('button', 'Ver facturas y registrar cobros').should('be.visible')
+    cy.contains('button', 'Efectivo').should('not.exist')
     cy.then(() => expect(paymentRequests).to.equal(0))
-    cy.contains('button', 'Efectivo').should('have.attr', 'aria-pressed', 'true')
-    cy.contains('button', 'Guardar cambios').should('be.enabled')
-
-    cy.contains('button', 'Guardar cambios').click()
-    cy.wait('@registerPayment').its('response.statusCode').should('eq', 200)
-    cy.then(() => expect(paymentRequests).to.equal(1))
   })
 
-  it('does not offer a payment method for an appointment without a price', () => {
+  it('does not offer an unlinked payment action for an appointment without a price', () => {
     const start = new Date()
     start.setHours(11, 0, 0, 0)
     const end = new Date(start.getTime() + 30 * 60 * 1000)
@@ -96,6 +95,8 @@ describe('06 · Método de pago en el detalle de cita', () => {
         price: null,
         service_id: null,
         payment_method: null,
+        payment_reference: null,
+        payment_status: null,
         remind_whatsapp: false,
         invoiced: false,
         room_url: null,
@@ -112,7 +113,7 @@ describe('06 · Método de pago en el detalle de cita', () => {
     cy.wait('@loadUnpricedAgenda')
     cy.contains('button', 'Cita sin precio').click()
 
-    cy.contains('Para registrar un pago, la cita debe tener un importe configurado.').should('be.visible')
+    cy.contains('Sin cobro registrado.').should('be.visible')
     cy.contains('button', 'Efectivo').should('not.exist')
   })
 })

@@ -7,7 +7,7 @@ import { IconCheck, IconClock, IconDollarSign } from '@/components/ui/icons'
 import { fmtDateTime, money } from '@/lib/api'
 import { useLoad } from '@/lib/hooks'
 
-const METHOD: Record<string, string> = { card: 'Tarjeta', cash: 'Efectivo', insurance: 'Aseguradora' }
+const METHOD: Record<string, string> = { card: 'Tarjeta', cash: 'Efectivo', transfer: 'Transferencia', insurance: 'Aseguradora' }
 
 export default function AdminPaymentsPage() {
   const { data, loading } = useLoad<any[]>('/clinic/payments')
@@ -16,13 +16,13 @@ export default function AdminPaymentsPage() {
 
   const rows = useMemo(
     () => (data || []).filter((p) => (!status || p.status === status) &&
-      `${p.patient_name} ${p.doctor_name} ${p.specialty}`.toLowerCase().includes(q.toLowerCase())),
+      `${p.patient_name} ${p.doctor_name} ${p.specialty} ${p.payment_reference}`.toLowerCase().includes(q.toLowerCase())),
     [data, q, status],
   )
   const sum = (st: string[]) => rows.filter((p) => st.includes(p.status)).reduce((t, p) => t + p.amount, 0)
 
   return (
-    <SidebarLayout title="Cobros" subtitle="Pagos directos de pacientes privados (sin aseguradora)">
+    <SidebarLayout title="Cobros" subtitle="Pagos de pacientes registrados contra factura; las aseguradoras tienen un registro separado">
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
         <StatCard label="Cobrado" value={money(sum(['completed']))} color="success" icon={<IconCheck className="w-5 h-5" />} />
         <StatCard label="Pendiente" value={money(sum(['pending', 'processing']))} color="warning" icon={<IconClock className="w-5 h-5" />} />
@@ -34,7 +34,7 @@ export default function AdminPaymentsPage() {
       </div>
       <Card padding={false}>
         {loading ? <Spinner /> : (
-          <Table head={['Paciente', 'Médico', 'Especialidad', 'Fecha', 'Método', { label: 'Importe', right: true }, { label: 'Estado', center: true }]}
+          <Table head={['Paciente', 'Médico', 'Especialidad', 'Fecha', 'Método', 'Referencia', { label: 'Importe', right: true }, { label: 'Estado', center: true }]}
             empty={<EmptyState title="Sin cobros" description="Aún no hay pagos registrados." />}>
             {rows.map((p) => (
               <Tr key={p.id}>
@@ -43,6 +43,7 @@ export default function AdminPaymentsPage() {
                 <Td>{p.specialty || '—'}</Td>
                 <Td>{fmtDateTime(p.completed_at || p.created_at)}</Td>
                 <Td>{METHOD[p.method] || p.method || '—'}</Td>
+                <Td className="max-w-[160px] truncate">{p.payment_reference || '—'}</Td>
                 <Td right className="font-medium">{money(p.amount, p.currency)}</Td>
                 <Td center><StatusBadge status={p.status} /></Td>
               </Tr>

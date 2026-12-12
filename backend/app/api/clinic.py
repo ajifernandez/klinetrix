@@ -8,7 +8,7 @@ from decimal import Decimal
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, EmailStr, Field
-from sqlalchemy import func, text
+from sqlalchemy import func, or_, text
 from sqlalchemy.orm import Session, joinedload
 
 from app.api.auth import generate_temporary_password, get_current_user
@@ -25,7 +25,7 @@ from app.core.security import get_password_hash
 from app.db.session import get_db
 from app.models.addon import Addon, ClinicAddon, RETIRED_ADDON_CODES
 from app.models.clinic import Clinic, ClinicWorkstationSession
-from app.models.clinic_ops import ClinicService, InsuranceCollection, InsuranceProvider, PatientInvoice, PatientInvoiceLine, PatientPackage, PrivateConsultationRate
+from app.models.clinic_ops import CashRegisterClose, ClinicService, InsuranceCollection, InsuranceProvider, PatientInvoice, PatientInvoiceLine, PatientPackage, PrivateConsultationRate
 from app.models.consultation import Consultation, Payment
 from app.models.insurance import Insurance
 from app.models.documents import SelfInvoice
@@ -341,13 +341,13 @@ def insurer_statement(
         q = q.filter(PatientInvoice.issue_date >= start.date(), PatientInvoice.issue_date < end.date())
     rows = q.order_by(PatientInvoice.issue_date.desc()).all()
     invoiced = sum((r.total for r in rows), D(0))
-    paid = sum((r.total for r in rows if r.status == "paid"), D(0))
+    paid = sum((_invoice_collected(r) for r in rows), D(0))
     return {
         "insurer": _insurer_out(ins),
         "month": month,
         "invoiced": float(invoiced),
         "collected": float(paid),
-        "pending": float(invoiced - paid),
+        "pending": float(sum((_invoice_balance(r) for r in rows), D(0))),
         "invoices": [_invoice_out(r) for r in rows],
     }
 
@@ -453,14 +453,16 @@ class InvoiceIn(BaseModel):
 
 
 class PayIn(BaseModel):
-    method: str = Field("cash", pattern="^(cash|card|transfer|insurance)$")
+    method: str = Field("cash", pattern="^(cash|card|transfer)$")
+    reference: str | None = Field(None, max_length=100)
 
 
 class InvoiceAndPayIn(BaseModel):
     """Generate invoice and register payment in one step from a consultation."""
-    method: str = Field("cash", pattern="^(cash|card|transfer|insurance)$")
+    method: str = Field("cash", pattern="^(cash|card|transfer)$")
     price_override: float | None = Field(None, ge=0)
     notes: str | None = None
+    reference: str | None = Field(None, max_length=100)
 
 
 def _month_bounds(month: str) -> tuple[datetime, datetime]:
@@ -485,6 +487,7 @@ def _next_number(db: Session, clinic: Clinic, issue: date) -> str:
 
 
 def _invoice_out(inv: PatientInvoice, detail: bool = False) -> dict:
+    collected = _invoice_collected(inv)
     out = {
         "id": inv.id, "number": inv.number, "issue_date": inv.issue_date.isoformat(),
         "due_date": inv.due_date.isoformat() if inv.due_date else None,
@@ -492,9 +495,10 @@ def _invoice_out(inv: PatientInvoice, detail: bool = False) -> dict:
         "consultation_id": inv.consultation_id, "payer_type": inv.payer_type,
         "insurer_id": inv.insurer_id, "insurer_name": inv.insurer.name if inv.insurer else None,
         "subtotal": float(inv.subtotal), "tax_total": float(inv.tax_total), "total": float(inv.total),
+        "collected_amount": float(collected), "balance_due": float(max(D(str(inv.total)) - collected, D(0))),
         "currency": inv.currency, "status": inv.status,
         "paid_at": inv.paid_at.isoformat() if inv.paid_at else None,
-        "payment_method": inv.payment_method, "notes": inv.notes,
+        "payment_method": inv.payment_method, "payment_reference": inv.payment_reference, "notes": inv.notes,
         "hash": (inv.record_hash or "")[:16] or None,
         "email_status": inv.email_status or "pending",
         "postmark_message_id": inv.postmark_message_id,
@@ -515,6 +519,19 @@ def _invoice_out(inv: PatientInvoice, detail: bool = False) -> dict:
         )
         out["insurer"] = _insurer_out(inv.insurer) if inv.insurer else None
     return out
+
+
+def _invoice_collected(inv: PatientInvoice) -> Decimal:
+    if inv.payer_type != "insurer":
+        return _money(inv.total) if inv.status == "paid" else D(0)
+    receipts = sum((D(str(c.amount)) for c in inv.insurance_collections), D(0))
+    if receipts == 0 and inv.status == "paid":  # preserve legacy invoices already marked paid
+        return _money(inv.total)
+    return _money(receipts)
+
+
+def _invoice_balance(inv: PatientInvoice) -> Decimal:
+    return max(_money(inv.total) - _invoice_collected(inv), D(0))
 
 
 def _record_hash(inv: PatientInvoice) -> str:
@@ -672,7 +689,13 @@ def invoice_from_consultation(
         first_disc = _money(fee * D(str(svc.first_visit_discount_pct)) / 100)
     fee_billable = fee - first_disc
 
-    policy = _active_policy(db, c.patient_id) if fee_billable > 0 else None
+    payment = db.query(Payment).filter(Payment.consultation_id == c.id).first()
+    direct_payment_received = bool(
+        payment and payment.status == "completed" and payment.method in {"cash", "card", "transfer"}
+    )
+    # A direct payment recorded from the agenda belongs to the patient. Do not
+    # also create an insurer receivable for the same consultation.
+    policy = _active_policy(db, c.patient_id) if fee_billable > 0 and not direct_payment_received else None
     created = []
     if first_disc > 0:
         desc_first = {"description": f"Descuento primera consulta ({float(svc.first_visit_discount_pct):g}%)", "quantity": 1,
@@ -706,11 +729,18 @@ def invoice_from_consultation(
             consultation_id=c.id, lines=lines, due_date=None, notes=None))
     if first_disc > 0 and policy and policy.provider_id and created:
         created[-1].notes = ((created[-1].notes or "") + f" Incluye descuento de primera consulta ({first_disc} €).").strip()
+    if direct_payment_received:
+        patient_invoice = next((inv for inv in created if inv.payer_type == "patient"), None)
+        if patient_invoice and D(str(payment.amount)) >= _money(patient_invoice.total):
+            patient_invoice.status = "paid"
+            patient_invoice.paid_at = payment.completed_at or datetime.utcnow()
+            patient_invoice.payment_method = payment.method
+            patient_invoice.payment_reference = payment.payment_reference
     db.commit()
     for inv in created:
         db.refresh(inv)
         if inv.payer_type == "patient" and inv.status == "paid":
-            _sync_consultation_payment(db, inv, "bonificada")
+            _sync_consultation_payment(db, inv, inv.payment_method or "bonificada")
     db.commit()
     _maybe_email_invoices(db, clinic, created)
     return [_invoice_out(i, detail=True) for i in created]
@@ -772,10 +802,12 @@ def get_invoice(invoice_id: int, user: User = Depends(require_perm("billing.view
 
 def _sync_consultation_payment(db: Session, inv: PatientInvoice, method: str):
     """Paid invoices feed doctor earnings/settlements through the consultation's Payment row."""
-    if not inv.consultation_id:
+    if not inv.consultation_id or inv.payer_type != "patient":
         return
     paid_total = db.query(func.coalesce(func.sum(PatientInvoice.total), 0)).filter(
-        PatientInvoice.consultation_id == inv.consultation_id, PatientInvoice.status == "paid"
+        PatientInvoice.consultation_id == inv.consultation_id,
+        PatientInvoice.payer_type == "patient",
+        PatientInvoice.status == "paid",
     ).scalar()
     pay = db.query(Payment).filter(Payment.consultation_id == inv.consultation_id).first()
     if not pay:
@@ -785,6 +817,7 @@ def _sync_consultation_payment(db: Session, inv: PatientInvoice, method: str):
     pay.method = method
     pay.status = "completed"
     pay.completed_at = datetime.utcnow()
+    pay.payment_reference = inv.payment_reference
 
 
 @router.post("/invoices/{invoice_id}/pay")
@@ -793,10 +826,13 @@ def pay_invoice(
     user: User = Depends(require_perm("billing.manage")), db: Session = Depends(get_db),
 ):
     inv = ensure_same_clinic(db.query(PatientInvoice).filter(PatientInvoice.id == invoice_id).first(), user)
+    if inv.payer_type == "insurer":
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Registra el ingreso real desde Cobros de aseguradoras")
     if inv.status != "issued":
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=f"Invoice is {inv.status}")
     inv.status, inv.paid_at = "paid", datetime.utcnow()
     inv.payment_method = "insurance" if inv.payer_type == "insurer" else payload.method
+    inv.payment_reference = payload.reference
     db.flush()
     _sync_consultation_payment(db, inv, inv.payment_method)
     db.commit()
@@ -811,6 +847,11 @@ def cancel_invoice(
     inv = ensure_same_clinic(db.query(PatientInvoice).filter(PatientInvoice.id == invoice_id).first(), user)
     if inv.status == "cancelled":
         return _invoice_out(inv)
+    if _invoice_collected(inv) > 0:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            detail="La factura tiene cobros registrados. Registra primero la devolución o nota de crédito correspondiente.",
+        )
     was_paid = inv.status == "paid"
     inv.status = "cancelled"
     db.flush()
@@ -834,6 +875,12 @@ def invoice_and_pay(
         db.query(Consultation).filter(Consultation.id == consultation_id).first(), user)
     if c.consultation_type == "video":
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not found")
+    policy = _active_policy(db, c.patient_id)
+    if policy and policy.provider_id:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            detail="Este paciente tiene aseguradora. Emite las facturas por pagador y registra los cobros reales por separado.",
+        )
 
     # Check if already invoiced
     if db.query(PatientInvoice).filter(
@@ -863,6 +910,7 @@ def invoice_and_pay(
     inv.status = "paid"
     inv.paid_at = datetime.utcnow()
     inv.payment_method = payload.method
+    inv.payment_reference = payload.reference
     db.flush()
     _sync_consultation_payment(db, inv, payload.method)
     db.commit()
@@ -872,6 +920,7 @@ def invoice_and_pay(
     result = _invoice_out(inv, detail=True)
     result["payment"] = {
         "method": payload.method,
+        "reference": payload.reference,
         "amount": float(inv.total),
         "status": "completed"
     }
@@ -889,6 +938,7 @@ def clinic_payments(
         clinic_scoped(db.query(Payment), Payment, user)
         .options(joinedload(Payment.consultation).joinedload(Consultation.patient),
                  joinedload(Payment.consultation).joinedload(Consultation.doctor))
+        .filter(or_(Payment.method != "insurance", Payment.method.is_(None)))
         .order_by(Payment.created_at.desc())
         .limit(min(limit, 1000))
         .all()
@@ -897,6 +947,7 @@ def clinic_payments(
         {
             "id": p.id, "amount": float(p.amount), "currency": p.currency, "status": p.status,
             "method": p.method, "created_at": p.created_at.isoformat() if p.created_at else None,
+            "payment_reference": p.payment_reference or p.stripe_payment_intent_id,
             "completed_at": p.completed_at.isoformat() if p.completed_at else None,
             "consultation_id": p.consultation_id,
             "patient_name": p.consultation.patient.full_name if p.consultation and p.consultation.patient else None,
@@ -910,20 +961,100 @@ def clinic_payments(
 @router.get("/billing/summary")
 def billing_summary(user: User = Depends(require_perm("billing.view")), db: Session = Depends(get_db)):
     """Clinic cash position: issued / collected / pending, by payer type."""
-    rows = clinic_scoped(db.query(PatientInvoice), PatientInvoice, user).filter(
-        PatientInvoice.status != "cancelled").all()
+    rows = clinic_scoped(db.query(PatientInvoice), PatientInvoice, user).options(
+        joinedload(PatientInvoice.insurance_collections),
+    ).filter(PatientInvoice.status != "cancelled").all()
+    collected = {r.id: _invoice_collected(r) for r in rows}
+    pending = {r.id: _invoice_balance(r) for r in rows}
 
-    def tot(fn):
-        return float(sum((r.total for r in rows if fn(r)), D(0)))
+    def tot(fn, values=None):
+        return float(sum(((values or {}).get(r.id, r.total) for r in rows if fn(r)), D(0)))
 
     return {
         "invoiced": tot(lambda r: True),
-        "collected": tot(lambda r: r.status == "paid"),
-        "pending": tot(lambda r: r.status == "issued"),
-        "pending_patients": tot(lambda r: r.status == "issued" and r.payer_type == "patient"),
-        "pending_insurers": tot(lambda r: r.status == "issued" and r.payer_type == "insurer"),
+        "collected": tot(lambda r: True, collected),
+        "pending": tot(lambda r: r.status == "issued", pending),
+        "pending_patients": tot(lambda r: r.status == "issued" and r.payer_type == "patient", pending),
+        "pending_insurers": tot(lambda r: r.status == "issued" and r.payer_type == "insurer", pending),
         "count": len(rows),
     }
+
+
+class CashRegisterCloseIn(BaseModel):
+    business_date: date
+    opening_balance: Decimal = Field(Decimal("0"), ge=0, max_digits=10, decimal_places=2)
+    withdrawals: Decimal = Field(Decimal("0"), ge=0, max_digits=10, decimal_places=2)
+    counted_balance: Decimal = Field(ge=0, max_digits=10, decimal_places=2)
+    notes: str | None = None
+
+
+def _cash_close_out(close: CashRegisterClose) -> dict:
+    return {
+        "id": close.id, "business_date": close.business_date.isoformat(),
+        "opening_balance": float(close.opening_balance), "cash_received": float(close.cash_received),
+        "withdrawals": float(close.withdrawals), "expected_balance": float(close.expected_balance),
+        "counted_balance": float(close.counted_balance), "difference": float(close.difference),
+        "notes": close.notes, "created_at": close.created_at.isoformat() if close.created_at else None,
+    }
+
+
+@router.get("/cash-register")
+def cash_register(
+    business_date: date = Query(default_factory=date.today),
+    user: User = Depends(require_perm("billing.view")), db: Session = Depends(get_db),
+):
+    """Cash movement for one day and recent immutable cash closes."""
+    start = datetime.combine(business_date, datetime.min.time())
+    end = start + timedelta(days=1)
+    cash_received = clinic_scoped(db.query(Payment), Payment, user).filter(
+        Payment.status == "completed", Payment.method == "cash",
+        Payment.completed_at >= start, Payment.completed_at < end,
+    ).with_entities(func.coalesce(func.sum(Payment.amount), 0)).scalar()
+    close = db.query(CashRegisterClose).filter(
+        CashRegisterClose.clinic_id == user.clinic_id,
+        CashRegisterClose.business_date == business_date,
+    ).first()
+    recent = db.query(CashRegisterClose).filter(
+        CashRegisterClose.clinic_id == user.clinic_id,
+    ).order_by(CashRegisterClose.business_date.desc()).limit(30).all()
+    return {
+        "business_date": business_date.isoformat(), "cash_received": float(cash_received or 0),
+        "close": _cash_close_out(close) if close else None,
+        "recent_closes": [_cash_close_out(row) for row in recent],
+    }
+
+
+@router.post("/cash-register/close", status_code=status.HTTP_201_CREATED)
+def close_cash_register(
+    payload: CashRegisterCloseIn,
+    user: User = Depends(require_perm("billing.manage")), db: Session = Depends(get_db),
+):
+    existing = db.query(CashRegisterClose).filter(
+        CashRegisterClose.clinic_id == user.clinic_id,
+        CashRegisterClose.business_date == payload.business_date,
+    ).first()
+    if existing:
+        raise HTTPException(status.HTTP_409_CONFLICT, detail="La caja de ese día ya está cerrada")
+    start = datetime.combine(payload.business_date, datetime.min.time())
+    end = start + timedelta(days=1)
+    cash_received = clinic_scoped(db.query(Payment), Payment, user).filter(
+        Payment.status == "completed", Payment.method == "cash",
+        Payment.completed_at >= start, Payment.completed_at < end,
+    ).with_entities(func.coalesce(func.sum(Payment.amount), 0)).scalar()
+    received = _money(cash_received)
+    expected = _money(payload.opening_balance + received - payload.withdrawals)
+    close = CashRegisterClose(
+        clinic_id=user.clinic_id, business_date=payload.business_date,
+        opening_balance=payload.opening_balance, cash_received=received,
+        withdrawals=payload.withdrawals, expected_balance=expected,
+        counted_balance=payload.counted_balance,
+        difference=_money(payload.counted_balance - expected),
+        notes=payload.notes, closed_by_id=user.id,
+    )
+    db.add(close)
+    db.commit()
+    db.refresh(close)
+    return _cash_close_out(close)
 
 
 # ─── Doctor settlements (liquidación a profesionales) ──────────────────────
@@ -958,7 +1089,10 @@ def settlements(
     pays = (
         clinic_scoped(db.query(Payment), Payment, user)
         .options(joinedload(Payment.consultation))
-        .filter(Payment.status == "completed", Payment.completed_at >= start, Payment.completed_at < end)
+        .filter(
+            Payment.status == "completed", Payment.completed_at >= start, Payment.completed_at < end,
+            or_(Payment.method != "insurance", Payment.method.is_(None)),
+        )
         .all()
     )
     # Insurance collections registered in the month (insurer paid in this month)
@@ -972,12 +1106,14 @@ def settlements(
     pending = (
         clinic_scoped(db.query(Payment), Payment, user)
         .options(joinedload(Payment.consultation))
-        .filter(Payment.status.in_(["pending", "processing"]))
+        .filter(Payment.status.in_(["pending", "processing"]),
+                or_(Payment.method != "insurance", Payment.method.is_(None)))
         .all()
     )
     # Pending insurer invoices (issued but not yet collected)
     pending_invoices = (
         clinic_scoped(db.query(PatientInvoice), PatientInvoice, user)
+        .options(joinedload(PatientInvoice.consultation), joinedload(PatientInvoice.insurance_collections))
         .filter(PatientInvoice.payer_type == "insurer", PatientInvoice.status == "issued")
         .all()
     )
@@ -990,16 +1126,19 @@ def settlements(
         # Insurance collections for this doctor
         mine_ins = [c for c in ins_collections if c.consultation and c.consultation.doctor_id == d.id]
         collected = sum((D(str(p.amount)) for p in mine_payments), D(0)) + sum((D(str(c.amount)) for c in mine_ins), D(0))
-        total_consultations = len(mine_payments) + len(mine_ins)
+        consultation_ids = {
+            *(p.consultation_id for p in mine_payments),
+            *(c.consultation_id for c in mine_ins),
+        }
+        total_consultations = len(consultation_ids)
         pct = D(str(membership.commission_pct or 0))
         share = _money(collected * pct / 100)
         # Pending: payments + insurer invoices for this doctor's consultations
         pending_payments = sum(
             (D(str(p.amount)) for p in pending if p.consultation and p.consultation.doctor_id == d.id), D(0))
         pending_insurer = sum(
-            (D(str(inv.total)) for inv in pending_invoices
-             if inv.consultation_id and db.query(Consultation).filter(
-                 Consultation.id == inv.consultation_id, Consultation.doctor_id == d.id).first()), D(0))
+            (_invoice_balance(inv) for inv in pending_invoices
+             if inv.consultation and inv.consultation.doctor_id == d.id), D(0))
         out.append({
             "doctor_id": d.id, "doctor_name": d.full_name, "specialty": d.specialty,
             "consultations": total_consultations,
@@ -1049,11 +1188,14 @@ def list_completed_consultations(
     user: User = Depends(require_perm("settlements.view")),
     db: Session = Depends(get_db),
 ):
-    """List completed consultations with patient and doctor info, for insurance collection registration.
-    Optionally filter by date/month and exclude already-collected consultations."""
-    q = clinic_scoped(db.query(Consultation), Consultation, user)\
-        .options(joinedload(Consultation.patient), joinedload(Consultation.doctor))\
-        .filter(Consultation.status == "completed")
+    """List unpaid insurer invoices, including their remaining balance, for receipt entry."""
+    q = clinic_scoped(db.query(PatientInvoice), PatientInvoice, user)\
+        .join(Consultation, Consultation.id == PatientInvoice.consultation_id)\
+        .options(joinedload(PatientInvoice.consultation).joinedload(Consultation.patient),
+                 joinedload(PatientInvoice.consultation).joinedload(Consultation.doctor),
+                 joinedload(PatientInvoice.insurer))\
+        .filter(PatientInvoice.payer_type == "insurer", PatientInvoice.status == "issued",
+                Consultation.status == "completed")
 
     if date:
         d = datetime.strptime(date, "%Y-%m-%d").date()
@@ -1063,42 +1205,57 @@ def list_completed_consultations(
         start, end = _month_bounds(month)
         q = q.filter(Consultation.scheduled_at >= start, Consultation.scheduled_at < end)
 
-    if exclude_collected:
-        collected_ids = db.query(InsuranceCollection.consultation_id).filter(
-            InsuranceCollection.clinic_id == user.clinic_id
-        ).subquery()
-        q = q.filter(Consultation.id.notin_(db.query(collected_ids.c.consultation_id)))
-
-    rows = q.order_by(Consultation.scheduled_at.desc()).limit(500).all()
-    return [{
-        "id": c.id,
-        "patient_id": c.patient_id,
-        "patient": {"full_name": c.patient.full_name} if c.patient else None,
-        "doctor_id": c.doctor_id,
-        "doctor": {"full_name": c.doctor.full_name} if c.doctor else None,
-        "scheduled_at": c.scheduled_at.isoformat() if c.scheduled_at else None,
-        "scheduled_date": c.scheduled_at.strftime("%Y-%m-%d") if c.scheduled_at else None,
-        "status": c.status,
-    } for c in rows]
+    rows = q.order_by(Consultation.scheduled_at.desc(), PatientInvoice.id.desc()).limit(500).all()
+    result = []
+    for inv in rows:
+        consultation = inv.consultation
+        collected = _invoice_collected(inv)
+        balance_due = max(D(str(inv.total)) - collected, D(0))
+        if balance_due <= 0:
+            continue
+        result.append({
+            "id": inv.id, "invoice_id": inv.id, "invoice_number": inv.number,
+            "consultation_id": consultation.id,
+            "patient_id": consultation.patient_id,
+            "patient": {"full_name": consultation.patient.full_name} if consultation.patient else None,
+            "doctor_id": consultation.doctor_id,
+            "doctor": {"full_name": consultation.doctor.full_name} if consultation.doctor else None,
+            "insurer_id": inv.insurer_id,
+            "insurer_name": inv.insurer.name if inv.insurer else None,
+            "total": float(inv.total), "collected_amount": float(collected),
+            "amount_due": float(balance_due),
+            "scheduled_at": consultation.scheduled_at.isoformat() if consultation.scheduled_at else None,
+            "scheduled_date": consultation.scheduled_at.strftime("%Y-%m-%d") if consultation.scheduled_at else None,
+            "status": consultation.status,
+        })
+    return result
 
 
 # ─── Insurance Collections (cobros de aseguradoras por día) ────────────────
 
 class InsuranceCollectionIn(BaseModel):
+    invoice_id: int | None = None
     consultation_id: int
     insurer_id: int | None = None
-    collection_date: str  # YYYY-MM-DD
-    amount: float
+    collection_date: date
+    amount: Decimal = Field(gt=0, max_digits=10, decimal_places=2)
     reference: str | None = None
+    notes: str | None = None
+
+
+class InsuranceCollectionBatchItem(BaseModel):
+    invoice_id: int | None = None
+    consultation_id: int
+    amount: Decimal = Field(gt=0, max_digits=10, decimal_places=2)
     notes: str | None = None
 
 
 class InsuranceCollectionBatchIn(BaseModel):
     """Register multiple collections at once (one batch from an insurer)."""
     insurer_id: int | None = None
-    collection_date: str  # YYYY-MM-DD
+    collection_date: date
     reference: str | None = None
-    items: list[dict]  # [{consultation_id, amount, notes?}]
+    items: list[InsuranceCollectionBatchItem] = Field(min_length=1)
 
 
 def _collection_out(c: InsuranceCollection) -> dict:
@@ -1106,6 +1263,8 @@ def _collection_out(c: InsuranceCollection) -> dict:
     insurer = c.insurer
     return {
         "id": c.id,
+        "invoice_id": c.invoice_id,
+        "invoice_number": c.invoice.number if c.invoice else None,
         "consultation_id": c.consultation_id,
         "insurer_id": c.insurer_id,
         "insurer_name": insurer.name if insurer else None,
@@ -1149,30 +1308,109 @@ def create_insurance_collection(
     user: User = Depends(require_perm("settlements.view")),
     db: Session = Depends(get_db),
 ):
-    """Register a single insurance collection for one consultation."""
+    """Register real insurer money against the matching issued invoice."""
     clinic = _my_clinic(db, user)
-    consultation = db.query(Consultation).filter(Consultation.id == payload.consultation_id).first()
-    if not consultation:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Consulta no encontrada")
-    if consultation.consultation_type == "video":
-        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Consulta no encontrada")
-    if consultation.clinic_id != clinic.id:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Esta consulta no pertenece a tu clínica")
-    from datetime import datetime as dt
-
-    collection_date = dt.strptime(payload.collection_date, "%Y-%m-%d").date()
-    db.add(InsuranceCollection(
-        clinic_id=clinic.id,
-        consultation_id=payload.consultation_id,
-        insurer_id=payload.insurer_id,
-        collection_date=collection_date,
-        amount=D(str(payload.amount)),
-        reference=payload.reference,
-        notes=payload.notes,
-        created_by_id=user.id,
-    ))
+    collection = _record_insurance_collection(
+        db, clinic, user, invoice_id=payload.invoice_id, consultation_id=payload.consultation_id,
+        insurer_id=payload.insurer_id, collection_date=payload.collection_date,
+        amount=payload.amount, reference=payload.reference, notes=payload.notes,
+    )
     db.commit()
-    return {"ok": True, "message": f"Cobro registrado: {payload.amount}€ para la consulta {payload.consultation_id}"}
+    return {"ok": True, "collection_id": collection.id, "invoice_id": collection.invoice_id,
+            "message": f"Cobro registrado: {payload.amount}€ para la factura {collection.invoice.number}"}
+
+
+def _record_insurance_collection(
+    db: Session, clinic: Clinic, user: User, *, invoice_id: int | None, consultation_id: int,
+    insurer_id: int | None, collection_date: date, amount: Decimal, reference: str | None,
+    notes: str | None,
+) -> InsuranceCollection:
+    consultation = db.query(Consultation).filter(
+        Consultation.id == consultation_id, Consultation.clinic_id == clinic.id,
+    ).first()
+    if not consultation or consultation.consultation_type == "video":
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Consulta no encontrada")
+
+    if invoice_id is not None:
+        invoice = clinic_scoped(db.query(PatientInvoice), PatientInvoice, user).filter(
+            PatientInvoice.id == invoice_id,
+        ).with_for_update().first()
+    else:
+        q = clinic_scoped(db.query(PatientInvoice), PatientInvoice, user).filter(
+            PatientInvoice.consultation_id == consultation_id,
+            PatientInvoice.payer_type == "insurer",
+            PatientInvoice.status == "issued",
+        )
+        if insurer_id is not None:
+            q = q.filter(PatientInvoice.insurer_id == insurer_id)
+        candidates = q.with_for_update().all()
+        if len(candidates) != 1:
+            raise HTTPException(
+                status.HTTP_409_CONFLICT,
+                detail="Selecciona una factura de aseguradora pendiente antes de registrar el cobro",
+            )
+        invoice = candidates[0]
+    if not invoice or invoice.payer_type != "insurer" or invoice.consultation_id != consultation_id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Factura de aseguradora no encontrada")
+    if invoice.status == "cancelled":
+        raise HTTPException(status.HTTP_409_CONFLICT, detail="La factura está anulada")
+    if insurer_id is not None and invoice.insurer_id != insurer_id:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="La aseguradora no coincide con la factura")
+
+    # Attach older unlinked receipts to the only matching insurer invoice so they
+    # reduce the due balance instead of being silently collected a second time.
+    legacy = db.query(InsuranceCollection).filter(
+        InsuranceCollection.clinic_id == clinic.id,
+        InsuranceCollection.consultation_id == consultation_id,
+        InsuranceCollection.insurer_id == invoice.insurer_id,
+        InsuranceCollection.invoice_id.is_(None),
+    ).with_for_update().all()
+    if legacy:
+        invoice_count = db.query(PatientInvoice.id).filter(
+            PatientInvoice.clinic_id == clinic.id,
+            PatientInvoice.consultation_id == consultation_id,
+            PatientInvoice.payer_type == "insurer",
+            PatientInvoice.insurer_id == invoice.insurer_id,
+            PatientInvoice.status != "cancelled",
+        ).count()
+        if invoice_count != 1:
+            raise HTTPException(
+                status.HTTP_409_CONFLICT,
+                detail="Hay cobros antiguos sin factura asociada y varias facturas posibles. Asocia cada recibo manualmente antes de registrar otro ingreso.",
+            )
+    for receipt in legacy:
+        receipt.invoice = invoice
+    db.flush()
+    previously_collected = db.query(func.coalesce(func.sum(InsuranceCollection.amount), 0)).filter(
+        InsuranceCollection.invoice_id == invoice.id,
+    ).scalar()
+    balance = _money(invoice.total) - _money(previously_collected)
+    if invoice.status == "paid" and _money(previously_collected) == 0:
+        raise HTTPException(status.HTTP_409_CONFLICT, detail="La factura ya está marcada como cobrada")
+    if balance <= 0:
+        raise HTTPException(status.HTTP_409_CONFLICT, detail="La factura ya no tiene saldo pendiente")
+    if invoice.status == "paid":
+        invoice.status, invoice.paid_at, invoice.payment_method = "issued", None, None
+    amount = _money(amount)
+    if amount > balance:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            detail=f"El cobro supera el saldo pendiente de {balance:.2f} €",
+        )
+
+    collection = InsuranceCollection(
+        clinic_id=clinic.id, invoice=invoice, consultation_id=consultation_id,
+        insurer_id=invoice.insurer_id, collection_date=collection_date, amount=amount,
+        reference=reference, notes=notes, created_by_id=user.id,
+    )
+    db.add(collection)
+    db.flush()
+    total_collected = _money(previously_collected) + amount
+    if total_collected >= _money(invoice.total):
+        invoice.status, invoice.paid_at, invoice.payment_method = (
+            "paid", datetime.combine(collection_date, datetime.min.time()), "insurance",
+        )
+    return collection
 
 
 @router.post("/insurance-collections/batch")
@@ -1181,26 +1419,22 @@ def create_insurance_collection_batch(
     user: User = Depends(require_perm("settlements.view")),
     db: Session = Depends(get_db),
 ):
-    """Register multiple insurance collections at once (e.g., a batch payment from an insurer)."""
+    """Register an insurer batch atomically, associating each amount with its invoice."""
     clinic = _my_clinic(db, user)
-    from datetime import datetime as dt
-
-    collection_date = dt.strptime(payload.collection_date, "%Y-%m-%d").date()
     created = 0
+    batch_insurer_id = payload.insurer_id
+    first_item = True
     for item in payload.items:
-        consultation = db.query(Consultation).filter(Consultation.id == item["consultation_id"]).first()
-        if not consultation or consultation.clinic_id != clinic.id or consultation.consultation_type == "video":
-            continue
-        db.add(InsuranceCollection(
-            clinic_id=clinic.id,
-            consultation_id=item["consultation_id"],
-            insurer_id=payload.insurer_id,
-            collection_date=collection_date,
-            amount=D(str(item["amount"])),
-            reference=payload.reference,
-            notes=item.get("notes"),
-            created_by_id=user.id,
-        ))
+        collection = _record_insurance_collection(
+            db, clinic, user, invoice_id=item.invoice_id, consultation_id=item.consultation_id,
+            insurer_id=payload.insurer_id, collection_date=payload.collection_date,
+            amount=item.amount, reference=payload.reference, notes=item.notes,
+        )
+        if first_item:
+            batch_insurer_id = collection.insurer_id
+            first_item = False
+        elif collection.insurer_id != batch_insurer_id:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Un lote no puede mezclar aseguradoras")
         created += 1
     db.commit()
     return {"ok": True, "created": created, "message": f"{created} cobros registrados"}
@@ -1214,7 +1448,15 @@ def delete_insurance_collection(
 ):
     """Delete an insurance collection record."""
     c = ensure_same_clinic(db.query(InsuranceCollection).filter(InsuranceCollection.id == collection_id).first(), user)
+    invoice = c.invoice
     db.delete(c)
+    db.flush()
+    if invoice:
+        remaining = db.query(func.coalesce(func.sum(InsuranceCollection.amount), 0)).filter(
+            InsuranceCollection.invoice_id == invoice.id,
+        ).scalar()
+        if D(str(remaining or 0)) < D(str(invoice.total)):
+            invoice.status, invoice.paid_at, invoice.payment_method = "issued", None, None
     db.commit()
     return {"ok": True}
 
@@ -1943,6 +2185,7 @@ def _self_out(s: SelfInvoice, doctor: User | None = None) -> dict:
         "irpf_pct": float(s.irpf_pct), "irpf_total": float(s.irpf_total), "total": float(s.total),
         "consultations": s.consultations, "status": s.status,
         "paid_at": s.paid_at.isoformat() if s.paid_at else None,
+        "payment_method": s.payment_method, "payment_reference": s.payment_reference,
     }
 
 
@@ -1998,13 +2241,22 @@ def list_self_invoices(
     return [_self_out(r, docs.get(r.doctor_id)) for r in rows]
 
 
+class SelfInvoicePaymentIn(BaseModel):
+    method: str = Field(pattern="^(transfer|cash|other)$")
+    reference: str | None = Field(None, max_length=100)
+
+
 @router.post("/self-invoices/{sid}/{action}")
 def self_invoice_action(
-    sid: int, action: str, user: User = Depends(require_perm("settlements.view")), db: Session = Depends(get_db)
+    sid: int, action: str, payload: SelfInvoicePaymentIn | None = None,
+    user: User = Depends(require_perm("settlements.view")), db: Session = Depends(get_db)
 ):
     s = ensure_same_clinic(db.query(SelfInvoice).filter(SelfInvoice.id == sid).first(), user)
     if action == "pay" and s.status == "issued":
+        if payload is None:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Registra el método y la referencia del pago realizado")
         s.status, s.paid_at = "paid", datetime.utcnow()
+        s.payment_method, s.payment_reference = payload.method, payload.reference
     elif action == "cancel" and s.status != "cancelled":
         s.status = "cancelled"
     else:
@@ -2037,6 +2289,7 @@ def self_invoice_pdf(
     <tr><td>IVA ({float(s.vat_pct):g}%)</td><td class="r">{money(s.vat_total)}</td></tr>
     <tr><td>Retención IRPF ({float(s.irpf_pct):g}%)</td><td class="r">-{money(s.irpf_total)}</td></tr>
     <tr><td>Total a pagar</td><td class="r">{money(s.total)}</td></tr></table>
+    {('<p class="muted">Pagada el ' + s.paid_at.strftime('%d/%m/%Y') + ' · ' + escape(s.payment_method or 'Método no especificado') + (' · Ref. ' + escape(s.payment_reference) if s.payment_reference else '') + '</p>') if s.status == 'paid' and s.paid_at else ''}
     {'<p style="color:#dc2626"><b>ANULADA</b></p>' if s.status == 'cancelled' else ''}
     <div class="footer-note">Documento generado por Telemed — {s.issue_date:%d/%m/%Y}</div>"""
     return Response(render_pdf(inner), media_type="application/pdf",
@@ -2064,7 +2317,7 @@ def patient_invoice_pdf(db: Session, inv: PatientInvoice) -> bytes:
     <table class="tot" style="margin-top:12px;width:260px;margin-left:auto">
     <tr><td>Base imponible</td><td class="r">{money(inv.subtotal)}</td></tr><tr><td>IVA</td><td class="r">{money(inv.tax_total)}</td></tr>
     <tr><td>Total</td><td class="r">{money(inv.total)}</td></tr></table>
-    <p class="muted" style="margin-top:18px">{'Pagada el ' + inv.paid_at.strftime('%d/%m/%Y') + ' (' + (inv.payment_method or '') + ').' if inv.status == 'paid' and inv.paid_at else ''}
+    <p class="muted" style="margin-top:18px">{'Pagada el ' + inv.paid_at.strftime('%d/%m/%Y') + ' (' + (inv.payment_method or '') + ').' + (' Ref. ' + escape(inv.payment_reference) if inv.payment_reference else '') if inv.status == 'paid' and inv.paid_at else ''}
     {escape(inv.notes or '')}</p>
     {'<p style="color:#dc2626"><b>ANULADA</b></p>' if inv.status == 'cancelled' else ''}
     <p class="muted" style="margin-top:14px">Servicios sanitarios. Operación exenta de IVA según art. 20.Uno.3º LIVA cuando el IVA indicado es 0%. Huella: {(inv.record_hash or '')[:16]}</p>

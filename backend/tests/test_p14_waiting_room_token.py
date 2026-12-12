@@ -63,11 +63,11 @@ def test_patient_and_clinic_users_cannot_access_video_room(client, world):
     assert client.post(f"/api/v1/video/consultations/{c.id}/join-token", headers=H(world["doc_a"])).status_code == 404
 
 
-def test_patient_leave_goes_back_to_confirmed_not_cancelled(client, world):
+def test_patient_leave_is_hidden_when_waiting_room_addon_is_retired(client, world):
     c = _setup(world, room=None, consultation_type="in_person")
     t = waiting_room_token(c.id)
-    client.post(f"{P}/{c.id}/join?t={t}")
-    assert client.post(f"{P}/{c.id}/leave?t={t}").json()["status"] == "confirmed"
+    assert client.post(f"{P}/{c.id}/join?t={t}").status_code == 404
+    assert client.post(f"{P}/{c.id}/leave?t={t}").status_code == 404
 
 
 def test_public_endpoints_rate_limited(client, world):
@@ -76,12 +76,12 @@ def test_public_endpoints_rate_limited(client, world):
     assert codes[59] == 404 and codes[60:] == [429, 429]
 
 
-def test_staff_status_and_leave_need_doctor_or_manager(client, world):
+def test_staff_status_is_gated_when_waiting_room_addon_is_retired(client, world):
     from tests.test_clinic_ops import H, mk_user
 
     c = _setup(world, room=None, consultation_type="in_person")
     assert client.post(f"/api/v1/waiting-room/{c.id}/leave").status_code == 401
-    assert client.get(f"/api/v1/waiting-room/patient/{c.id}", headers=H(world["doc_a"])).status_code == 200
+    assert client.get(f"/api/v1/waiting-room/patient/{c.id}", headers=H(world["doc_a"])).status_code == 402
 
 
 def test_patient_email_room_link_is_disabled():
