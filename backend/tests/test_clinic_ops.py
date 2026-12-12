@@ -378,7 +378,10 @@ def test_public_pages_do_not_guess_clinic_when_several_exist(client, world):
     enable(world["db"], world["b"], "online_booking")
     assert client.get("/api/v1/consultations/public/clinic").status_code == 404
     assert client.get("/api/v1/consultations/public/doctors").status_code == 404
-    assert client.get("/api/v1/consultations/public/clinic?clinic=a").status_code == 200
+    clinic = client.get("/api/v1/consultations/public/clinic?clinic=a").json()
+    assert clinic["portal"] is False
+    enable(world["db"], world["a"], "patient_portal")
+    assert client.get("/api/v1/consultations/public/clinic?clinic=a").json()["portal"] is True
 
 
 # ─── permissions ────────────────────────────────────────────────────────────

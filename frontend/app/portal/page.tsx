@@ -1,6 +1,6 @@
 'use client'
 
-import { Suspense, useState } from 'react'
+import { Suspense, useEffect, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { Alert, Button, Card, Input, Spinner } from '@/components/ui/components'
 import { IconStethoscope } from '@/components/ui/icons'
@@ -12,6 +12,9 @@ function Login() {
   const [sent, setSent] = useState(false)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
+  const [hydrated, setHydrated] = useState(false)
+
+  useEffect(() => { setHydrated(true) }, [])
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -34,8 +37,8 @@ function Login() {
           <form onSubmit={submit} className="space-y-4">
             <p className="text-sm text-surface-600">Escribe el email con el que te registraste en la clínica y te enviaremos un enlace para entrar, sin contraseña.</p>
             {err && <Alert variant="error">{err}</Alert>}
-            <Input label="Email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
-            <Button type="submit" disabled={busy} className="w-full">{busy ? 'Enviando…' : 'Enviarme el enlace'}</Button>
+            <Input label="Email" type="email" required disabled={!hydrated} value={email} onChange={(e) => setEmail(e.target.value)} />
+            <Button type="submit" disabled={busy || !hydrated} className="w-full">{busy ? 'Enviando…' : 'Enviarme el enlace'}</Button>
           </form>
         )}
       </Card>

@@ -116,27 +116,25 @@ El paciente recibirá un email de confirmación con los detalles de la cita.
 | Función | Dónde | Descripción |
 |---------|-------|-------------|
 | **Historia clínica** | Pacientes → [nombre] → Historia | Registra notas, diagnósticos, alergias |
-| **Portal del paciente** | Pacientes → [nombre] → Portal | Enlace temporal para que el paciente vea sus datos |
-| **Facturación** | Pacientes → [nombre] → Facturar | Genera factura y envíala por email |
-| **Documentos** | Pacientes → [nombre] → Documentos | Informes clínicos, certificados, bajas |
-| **Analytics** | Clínica → Analytics | Métricas de rendimiento de tu clínica |
+| **Reserva online** | Página pública de la clínica | Solicitudes de cita que el paciente confirma desde el email; requiere el addon correspondiente |
+| **Portal del paciente** | Página pública de la clínica → Mi portal | Enlace temporal para consultar sus propios datos; requiere el addon correspondiente |
+| **Recordatorios WhatsApp** | Administración → Recordatorios por WhatsApp | Vinculación de la cuenta y envío/seguimiento de recordatorios; requiere el addon correspondiente |
+| **Exportación FHIR** | Ficha del paciente → Protección de datos (RGPD) | Descarga un Bundle FHIR R4; requiere permiso clínico y el addon correspondiente |
 
 ---
 
 ## Paso 10: Configura los add-ons (opcional)
 
-Telemed ofrece funciones extra que puedes activar contactando a soporte o desde el panel de administración:
+Los cuatro add-ons publicados son reserva online, portal del paciente, recordatorios por WhatsApp y exportación FHIR R4. La disponibilidad de cada uno se consulta en **Administración → Suscripción**; si no está activo, solicita su activación a soporte. No se ofrecen actualmente sala de espera, resultados de laboratorio, imágenes clínicas ni calendario iCal.
 
-- **WhatsApp** — recordatorios de citas por WhatsApp
-- **Portal del paciente** — acceso web para que los pacientes vean citas, documentos y facturas
-- **Resultados de laboratorio** — carga manual y recepción por API con clave de clínica; no hay conectores preconfigurados
-- **Adjuntos de imagen clínica** — PNG/JPG/WebP de hasta 4 MB; no es PACS ni visor DICOM
-- **Calendario iCal privado** — feed de agenda unidireccional y revocable; no importa cambios desde Google Calendar/Outlook
-- **Exportación FHIR R4** — exportación unidireccional; no se garantiza compatibilidad con un receptor concreto
+- Durante el trial solo se habilitan sin coste los addons publicados; al terminar, cada uno requiere contratación para seguir activo.
+- Configura primero los datos de clínica, profesionales y agenda. Para reserva online y portal, el correo saliente debe estar operativo.
+- Para WhatsApp, la clínica vincula su propio número desde su sesión; no pidas ni guardes credenciales del teléfono.
+- Para FHIR, el usuario que exporta necesita permiso de lectura clínica; acuerda y valida con el receptor la estructura antes de usarla como integración.
 
-No ofrecemos pasarela de conexión directa con aseguradoras ni hardware/tabletas de firma. La facturación a pacientes es funcionalidad base, no un add-on. La firma electrónica continúa en desarrollo y no se ofrece como firma con validez legal.
+Consulta la [guía de configuración y aceptación de add-ons](./ADDONS_ONBOARDING.md) y el [catálogo comercial](./ADDONS_CATALOG.md) para los requisitos, el recorrido de prueba y los límites de cada producto.
 
-**Nota:** Durante el trial de 14 días solo están disponibles sin coste los add-ons publicados; no se cobran excesos de consumo. Al finalizar, cada complemento requiere contratación para seguir activo. Consulta el [catálogo comercial](./ADDONS_CATALOG.md).
+Las guías de puesta en marcha no sustituyen la revisión de consentimientos, privacidad y permisos que corresponde a la clínica.
 
 ---
 
