@@ -12,6 +12,9 @@ def test_feature_registry_preserves_core_api_paths_and_contexts():
     assert {
         "/auth/login",
         "/clinic/settings",
+        "/clinic/memberships",
+        "/clinic/memberships/invitations",
+        "/clinic/invitations/accept",
         "/consultations/public/clinic",
         "/portal/login-link",
     }.issubset(paths)
@@ -48,3 +51,14 @@ def test_identity_membership_queries_are_feature_owned_and_compatibly_reexported
     assert membership_service.clinical_membership_filter is memberships.clinical_membership_filter
     assert membership_service.ensure_legacy_memberships is memberships.ensure_legacy_memberships
     assert membership_service.resolve_active_membership is memberships.resolve_active_membership
+
+
+def test_identity_membership_api_is_feature_owned_and_compatibly_reexported():
+    from app.api.memberships import router as compatibility_router
+    from app.features.api_registry import FEATURE_ROUTES
+    from app.features.identity.api.memberships import router as identity_router
+
+    registered_route = next(route for route in FEATURE_ROUTES if route.router is identity_router)
+
+    assert compatibility_router is identity_router
+    assert registered_route.context == "identity"
