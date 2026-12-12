@@ -561,10 +561,10 @@ def test_whatsapp_sender_uses_only_the_internal_tenant_endpoint(monkeypatch):
 
 def test_new_addon_can_be_created_and_priced(client, world, superadmin_auth_headers):
     r = client.post("/api/v1/platform/addons", headers=superadmin_auth_headers, json={
-        "code": "lab_integration", "name": "Laboratorio", "monthly_price": 19, "pricing_model": "flat"})
+        "code": "custom_clinical_addon", "name": "Complemento clínico", "monthly_price": 19, "pricing_model": "flat"})
     assert r.status_code == 201
     assert client.post("/api/v1/platform/addons", headers=superadmin_auth_headers,
-                       json={"code": "lab_integration", "name": "dup"}).status_code == 400
+                       json={"code": "custom_clinical_addon", "name": "dup"}).status_code == 400
 
 
 # ─── SaaS billing (what the clinic owes the platform) ───────────────────────

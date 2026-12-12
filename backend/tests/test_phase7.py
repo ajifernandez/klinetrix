@@ -152,18 +152,12 @@ def test_agenda_blocks_prevent_booking_and_hide_slots(client, world):
     assert client.delete(f"/api/v1/agenda/blocks/{r.json()['id']}", headers=H(world["owner_b"])).status_code == 404
 
 
-def test_ical_feed_is_private_and_addon_gated(client, world, db_session):
+def test_ical_feed_remains_gated_for_retired_addon(client, world, db_session):
     h = H(world["doc_a"])
     assert client.get("/api/v1/calendar-sync/ical-link", headers=h).status_code == 402
     enable(db_session, world["a"], "calendar_sync")
-    c = make_consultation(world)
-    path = client.get("/api/v1/calendar-sync/ical-link", headers=h).json()["path"]
-    ics = client.get(path)
-    assert ics.status_code == 200 and ics.headers["content-type"].startswith("text/calendar")
-    assert "BEGIN:VEVENT" in ics.text and f"consulta-{c.id}@telemed" in ics.text and "Ana A" in ics.text
-    assert client.get("/api/v1/calendar-sync/ical/not-a-real-token-at-all-xxxx.ics").status_code == 404
-    new = client.post("/api/v1/calendar-sync/ical-link/reset", headers=h).json()["path"]
-    assert new != path and client.get(path).status_code == 404 and client.get(new).status_code == 200
+    assert client.get("/api/v1/calendar-sync/ical-link", headers=h).status_code == 402
+    assert client.post("/api/v1/calendar-sync/ical-link/reset", headers=h).status_code == 402
 
 
 def test_fhir_bundle_needs_addon(client, world, db_session):
@@ -180,43 +174,28 @@ def test_fhir_bundle_needs_addon(client, world, db_session):
     assert client.get(f"/api/v1/fhir-export/export/{pid}/fhir", headers=H(world["doc_b"])).status_code == 404
 
 
-def test_lab_results_manual_and_laboratory_push(client, world, db_session):
+def test_lab_results_remain_gated_for_retired_addon(client, world, db_session):
     h = H(world["doc_a"])
     pid = world["pat_a"].id
     assert client.get(f"/api/v1/labs/patient/{pid}", headers=h).status_code == 402
     enable(db_session, world["a"], "lab_integration")
-    t0 = datetime.utcnow() - timedelta(days=60)
-    for v, when in ((95, t0), (130, datetime.utcnow())):
-        r = client.post(f"/api/v1/labs/patient/{pid}", headers=h, json={"parameter": "Glucosa", "value": v, "unit": "mg/dL", "ref_min": 70, "ref_max": 110, "taken_at": when.isoformat()})
-        assert r.status_code == 201
-    series = client.get(f"/api/v1/labs/patient/{pid}", headers=h).json()["parameters"][0]
-    assert series["parameter"] == "Glucosa" and [p["flag"] for p in series["points"]] == ["ok", "high"] and series["latest"]["value"] == 130
-    # the lab pushes with the clinic's key, idempotently, and cannot reach another clinic's patients
-    key = client.get("/api/v1/labs/api-key", headers=H(world["owner_a"])).json()["api_key"]
-    payload = {"patient_email": "ana@a.es", "results": [{"parameter": "Colesterol", "value": 210, "unit": "mg/dL", "ref_max": 200, "external_id": "L1"}]}
-    assert client.post("/api/v1/labs/import", json=payload, headers={"X-Lab-Key": key}).json() == {"created": 1, "skipped": 0}
-    assert client.post("/api/v1/labs/import", json=payload, headers={"X-Lab-Key": key}).json() == {"created": 0, "skipped": 1}
-    assert client.post("/api/v1/labs/import", json=payload, headers={"X-Lab-Key": "lab_wrong"}).status_code == 401
-    other = {**payload, "patient_email": "beto@b.es"}
-    assert client.post("/api/v1/labs/import", json=other, headers={"X-Lab-Key": key}).status_code == 404
-    assert client.get("/api/v1/labs/api-key", headers=h).status_code == 403
+    assert client.get(f"/api/v1/labs/patient/{pid}", headers=h).status_code == 402
+    assert client.post(f"/api/v1/labs/patient/{pid}", headers=h, json={"parameter": "Glucosa", "value": 95}).status_code == 402
+    assert client.get("/api/v1/labs/api-key", headers=H(world["owner_a"])).status_code == 402
 
 
-def test_medical_imaging_upload_view_and_isolation(client, world, db_session):
+def test_medical_imaging_remains_gated_for_retired_addon(client, world, db_session):
     h = H(world["doc_a"])
     pid = world["pat_a"].id
-    png = bytes.fromhex("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d49444154789c6360000002000001e221bc330000000049454e44ae426082")
     assert client.get(f"/api/v1/imaging/patient/{pid}", headers=h).status_code == 402
     enable(db_session, world["a"], "medical_imaging")
-    r = client.post(f"/api/v1/imaging/patient/{pid}", headers=h, data={"title": "Rx tórax", "modality": "Rx"}, files={"file": ("x.png", png, "image/png")})
-    assert r.status_code == 201, r.text
-    iid = r.json()["id"]
-    assert client.get(f"/api/v1/imaging/{iid}/file", headers=h).content == png
-    assert client.post(f"/api/v1/imaging/patient/{pid}", headers=h, data={"title": "x"}, files={"file": ("x.gif", b"GIF89a", "image/gif")}).status_code == 400
-    assert client.get(f"/api/v1/imaging/{iid}/file", headers=H(world["doc_b"])).status_code == 402   # other clinic: no add-on
-    enable(db_session, world["b"], "medical_imaging")
-    assert client.get(f"/api/v1/imaging/{iid}/file", headers=H(world["doc_b"])).status_code == 404   # ...and still not theirs
-    assert client.get(f"/api/v1/imaging/patient/{pid}", headers=H(world["recep_a"])).status_code == 403
+    assert client.get(f"/api/v1/imaging/patient/{pid}", headers=h).status_code == 402
+    assert client.post(
+        f"/api/v1/imaging/patient/{pid}",
+        headers=h,
+        data={"title": "Rx tórax", "modality": "Rx"},
+        files={"file": ("x.png", b"not-an-image", "image/png")},
+    ).status_code == 402
 
 
 def test_prescription_safety_endpoint_is_not_available(client, world):

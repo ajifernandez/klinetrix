@@ -117,8 +117,8 @@ def test_waiting_room_and_online_booking_are_independent_addons(client, world):
     wr = f"/api/v1/waiting-room/patient/{c.id}"
     assert client.get(wr, headers=H(world["doc_a"])).status_code == 402
     assert client.get("/api/v1/consultations/public/doctors?clinic=a").status_code == 404
-    enable(world["db"], world["a"], "waiting_room")          # waiting room alone does not open public booking
-    assert client.get(wr, headers=H(world["doc_a"])).status_code == 200
+    enable(world["db"], world["a"], "waiting_room")          # historical activation cannot revive the retired add-on
+    assert client.get(wr, headers=H(world["doc_a"])).status_code == 402  # retired add-on cannot be re-enabled
     assert client.get("/api/v1/consultations/public/doctors?clinic=a").status_code == 404
     enable(world["db"], world["a"], "online_booking")
     assert client.get("/api/v1/consultations/public/doctors?clinic=a").status_code == 200
@@ -241,7 +241,12 @@ def test_self_invoice_generation_and_pdf(client, world, db_session):
     # the doctor can read only their own; reception cannot generate
     assert len(client.get("/api/v1/clinic/self-invoices", headers=H(world["doc_a"])).json()) == 1
     assert client.post(f"/api/v1/clinic/self-invoices/generate?month={month}", headers=H(world["recep_a"])).status_code == 403
-    assert client.post(f"/api/v1/clinic/self-invoices/{rows[0]['id']}/pay", headers=h).json()["status"] == "paid"
+    paid = client.post(
+        f"/api/v1/clinic/self-invoices/{rows[0]['id']}/pay",
+        headers=h,
+        json={"method": "transfer", "reference": "test-transfer"},
+    )
+    assert paid.status_code == 200 and paid.json()["status"] == "paid"
 
 
 # ─── platform invoicing, Plytix style ──────────────────────────────────────
