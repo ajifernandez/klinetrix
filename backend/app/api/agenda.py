@@ -84,10 +84,11 @@ def _utc_iso(dt: datetime) -> str:
     return dt.isoformat()
 
 
-def _item(c: Consultation, invoiced: set[int]) -> dict:
+def _item(c: Consultation, invoiced: set[int], invoice_summaries: dict[int, dict] | None = None) -> dict:
     from app.services.video_rooms import consultation_video_url
 
     p = c.payment
+    invoice_summary = (invoice_summaries or {}).get(c.id, {})
     return {
         "id": c.id, "doctor_id": c.doctor_id, "doctor_name": c.doctor.full_name if c.doctor else None,
         "patient_id": c.patient_id, "patient_name": c.patient.full_name if c.patient else None,
@@ -96,6 +97,11 @@ def _item(c: Consultation, invoiced: set[int]) -> dict:
         "status": c.status, "type": c.consultation_type, "specialty": c.specialty, "reason": c.reason_for_visit,
         "price": float(c.price) if c.price is not None else None, "service_id": c.service_id,
         "payment_method": p.method if p else None,
+        "payment_reference": p.payment_reference if p else None,
+        "payment_status": p.status if p else None,
+        "invoice_count": invoice_summary.get("count", 0),
+        "invoice_collected_amount": invoice_summary.get("collected", 0.0),
+        "invoice_balance_due": invoice_summary.get("balance_due", 0.0),
         "remind_whatsapp": bool(c.remind_whatsapp), "invoiced": c.id in invoiced,
         "room_url": consultation_video_url(c),
     }
@@ -132,8 +138,28 @@ def week(
         spec_ids = [u.id for u in clinic_scoped(db.query(User), User, user).filter(User.specialty == specialty).all()]
         q = q.filter(Consultation.doctor_id.in_(spec_ids or [0]))
     rows = q.order_by(Consultation.scheduled_at).all()
-    invoiced = {i for (i,) in db.query(PatientInvoice.consultation_id).filter(
-        PatientInvoice.consultation_id.in_([r.id for r in rows]), PatientInvoice.status != "cancelled").all()} if rows else set()
+    invoice_summaries: dict[int, dict] = {}
+    if rows:
+        invoice_rows = db.query(PatientInvoice).options(
+            joinedload(PatientInvoice.insurance_collections),
+        ).filter(
+            PatientInvoice.consultation_id.in_([row.id for row in rows]),
+            PatientInvoice.status != "cancelled",
+        ).all()
+        for invoice in invoice_rows:
+            if invoice.payer_type == "insurer":
+                collected = sum((float(receipt.amount) for receipt in invoice.insurance_collections), 0.0)
+                if collected == 0 and invoice.status == "paid":
+                    collected = float(invoice.total)
+            else:
+                collected = float(invoice.total) if invoice.status == "paid" else 0.0
+            summary = invoice_summaries.setdefault(invoice.consultation_id, {
+                "count": 0, "collected": 0.0, "balance_due": 0.0,
+            })
+            summary["count"] += 1
+            summary["collected"] += collected
+            summary["balance_due"] += max(float(invoice.total) - collected, 0.0)
+    invoiced = set(invoice_summaries)
     from app.models.membership import ClinicMembership
 
     docs_q = (
@@ -164,7 +190,7 @@ def week(
         "config": clinic_hours(db, user.clinic_id),
         "addons": addons,
         "doctors": [{"id": d.id, "name": d.full_name, "specialty": d.specialty} for d in docs_q.order_by(User.full_name).all()],
-        "items": [_item(r, invoiced) for r in rows],
+        "items": [_item(r, invoiced, invoice_summaries) for r in rows],
         "blocks": [
             {"id": b.id, "doctor_id": b.doctor_id, "start": _utc_iso(b.start), "end": _utc_iso(b.end), "reason": b.reason}
             for b in clinic_scoped(db.query(AgendaBlock), AgendaBlock, user)
@@ -232,7 +258,7 @@ class NewAppointment(BaseModel):
     reason: str | None = None
     remind_whatsapp: bool = False
     overlap: bool = False   # allow stacking on top of another appointment
-    payment_method: str | None = None  # register payment method at creation time
+    payment_method: str | None = None  # deprecated: a payment must be registered against an invoice
 
 
 class MoveAppointment(BaseModel):
@@ -289,15 +315,15 @@ def create(p: NewAppointment, user: User = Depends(_agenda), db: Session = Depen
     is_video = p.type == "video"
     remind_whatsapp = bool(p.remind_whatsapp and not is_video)
     payment_method = p.payment_method if not is_video else None
+    if payment_method:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Emite una factura antes de registrar el cobro.",
+        )
     if not is_video:
         _check_wa(db, user, remind_whatsapp)
 
     svc = clinic_scoped(db.query(ClinicService), ClinicService, user).filter(ClinicService.id == p.service_id).first() if p.service_id else None
-    if payment_method and (svc is None or svc.price is None or svc.price <= 0):
-        raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="No se puede registrar un pago sin un servicio con precio. Crea la cita y registra el cobro después.",
-        )
 
     patient = None
     if p.patient_id:
@@ -323,20 +349,6 @@ def create(p: NewAppointment, user: User = Depends(_agenda), db: Session = Depen
     db.commit()
     db.refresh(c)
 
-    # Register payment method at creation time if provided
-    if payment_method:
-        from app.models.consultation import Payment, PaymentStatus
-        payment = Payment(
-            consultation_id=c.id,
-            amount=svc.price if svc else None,
-            clinic_id=user.clinic_id,
-            method=payment_method,
-            currency="EUR",
-            status=PaymentStatus.COMPLETED,
-            completed_at=datetime.utcnow(),
-        )
-        db.add(payment)
-        db.commit()
     if p.type == "video":
         from app.services.video_rooms import set_consultation_video_room
 

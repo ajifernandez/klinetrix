@@ -7,6 +7,7 @@ from urllib.parse import urlsplit
 import stripe
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from app.api.auth import get_current_user
@@ -19,6 +20,7 @@ from app.models.consultation import (
     Payment,
     PaymentStatus,
 )
+from app.models.clinic_ops import PatientInvoice
 from app.schemas.payment import PaymentMethod
 from app.models.user import User
 from app.services.membership_service import clinical_membership_filter
@@ -371,7 +373,10 @@ def get_doctor_payments(
             Consultation,
             current_user,
         )
-        .filter(Consultation.doctor_id == current_user.id)
+        .filter(
+            Consultation.doctor_id == current_user.id,
+            or_(Payment.method != "insurance", Payment.method.is_(None)),
+        )
         .order_by(Payment.created_at.desc())
         .offset(skip)
         .limit(limit)
@@ -453,7 +458,9 @@ def create_consultation(
 
 class RegisterPaymentRequest(BaseModel):
     method: PaymentMethod
+    invoice_id: int
     amount: Optional[Decimal] = Field(default=None, gt=0, max_digits=10, decimal_places=2)
+    reference: Optional[str] = Field(default=None, max_length=100)
 
 
 @router.post("/consultations/{consultation_id}/register-payment", response_model=PaymentWithPatient)
@@ -463,7 +470,7 @@ def register_payment(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Register a payment for a consultation (cash, card, insurance). Creates or updates the payment record."""
+    """Register a full receipt against one issued patient invoice."""
 
     consultation = ensure_same_clinic(
         db.query(Consultation).filter(Consultation.id == consultation_id).first(), current_user
@@ -484,15 +491,37 @@ def register_payment(
             detail="Not authorized to register payment for this consultation",
         )
 
-    # Find or create payment record
+    if payload.method == PaymentMethod.INSURANCE:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            detail="La aseguradora no es un pago recibido. Registra el ingreso desde Cobros de aseguradoras.",
+        )
+
+    patient_invoice = db.query(PatientInvoice).filter(
+        PatientInvoice.id == payload.invoice_id,
+        PatientInvoice.clinic_id == current_user.clinic_id,
+        PatientInvoice.consultation_id == consultation_id,
+        PatientInvoice.payer_type == "patient",
+    ).with_for_update().first()
+    if not patient_invoice or patient_invoice.status != "issued":
+        raise HTTPException(status.HTTP_409_CONFLICT, detail="Selecciona una factura de paciente pendiente de esta consulta")
+
+    # Manual receipts are always recorded against one invoice and must close its
+    # remaining balance; partial receipts use the invoice collection workflow.
     payment = db.query(Payment).filter(Payment.consultation_id == consultation_id).first()
+    registered_amount = payload.amount if payload.amount is not None else (
+        payment.amount if payment else consultation.price
+    )
+    if Decimal(str(registered_amount or 0)) != Decimal(str(patient_invoice.total)):
+        raise HTTPException(status.HTTP_409_CONFLICT, detail="El importe debe coincidir con el saldo pendiente de la factura")
+    payment_status = PaymentStatus.COMPLETED
     if payment:
         payment.method = payload.method
-        payment.status = PaymentStatus.COMPLETED
+        payment.status = payment_status
+        payment.payment_reference = payload.reference
         if payload.amount is not None:
             payment.amount = payload.amount
-        if not payment.completed_at:
-            payment.completed_at = datetime.utcnow()
+        payment.completed_at = datetime.utcnow()
     else:
         amount = payload.amount
         if amount is None:
@@ -507,11 +536,17 @@ def register_payment(
             amount=amount,
             clinic_id=consultation.clinic_id,
             method=payload.method,
+            payment_reference=payload.reference,
             currency="EUR",
-            status=PaymentStatus.COMPLETED,
+            status=payment_status,
             completed_at=datetime.utcnow(),
         )
         db.add(payment)
+
+    patient_invoice.status = "paid"
+    patient_invoice.paid_at = payment.completed_at or datetime.utcnow()
+    patient_invoice.payment_method = payload.method.value
+    patient_invoice.payment_reference = payload.reference
 
     # Mark consultation as confirmed if pending
     if consultation.status == ConsultationStatus.PENDING:

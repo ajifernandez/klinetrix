@@ -150,6 +150,7 @@ def import_consultations(db: Session, clinic: Clinic, csv_content: bytes) -> dic
                 patient_id=patient.id,
                 doctor_id=doctor.id,
                 clinic_id=clinic.id,
+                specialty="General",
                 scheduled_at=scheduled_at,
                 consultation_type=consultation_type,
                 status="completed",

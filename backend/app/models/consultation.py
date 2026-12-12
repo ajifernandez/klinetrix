@@ -98,6 +98,7 @@ class Payment(Base):
     currency = Column(String, default="EUR")
     status = Column(String, default=PaymentStatus.PENDING)
     method = Column(String, nullable=True, default="card")  # card | cash | transfer | insurance
+    payment_reference = Column(String(100), nullable=True)
 
     # Stripe integration
     stripe_payment_intent_id = Column(String, nullable=True, unique=True)

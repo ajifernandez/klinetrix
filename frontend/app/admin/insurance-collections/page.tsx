@@ -18,14 +18,12 @@ export default function InsuranceCollectionsPage() {
 
   // Single collection form
   const [formConsultation, setFormConsultation] = useState('')
-  const [formInsurer, setFormInsurer] = useState('')
   const [formDate, setFormDate] = useState(new Date().toISOString().slice(0, 10))
   const [formAmount, setFormAmount] = useState('')
   const [formReference, setFormReference] = useState('')
   const [formNotes, setFormNotes] = useState('')
 
   // Batch form — checklist style
-  const [batchInsurer, setBatchInsurer] = useState('')
   const [batchDate, setBatchDate] = useState(new Date().toISOString().slice(0, 10))
   const [batchReference, setBatchReference] = useState('')
   const [batchFilterDate, setBatchFilterDate] = useState('')
@@ -35,7 +33,7 @@ export default function InsuranceCollectionsPage() {
 
   const collections = useLoad<any[]>(`/clinic/insurance-collections?month=${month}${insurerFilter ? `&insurer_id=${insurerFilter}` : ''}`)
   const insurers = useLoad<any[]>('/clinic/insurers')
-  // Load only uncollected consultations, optionally filtered by date or month
+  // Load issued insurer invoices with an outstanding balance.
   const batchQuery = batchFilterDate
     ? `/clinic/consultations/completed?date=${batchFilterDate}&exclude_collected=true`
     : batchFilterMonth
@@ -109,8 +107,9 @@ export default function InsuranceCollectionsPage() {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        consultation_id: parseInt(formConsultation),
-        insurer_id: formInsurer ? parseInt(formInsurer) : null,
+        invoice_id: parseInt(formConsultation),
+        consultation_id: selectedInvoice?.consultation_id,
+        insurer_id: selectedInvoice?.insurer_id,
         collection_date: formDate,
         amount: parseFloat(formAmount),
         reference: formReference || null,
@@ -127,23 +126,34 @@ export default function InsuranceCollectionsPage() {
   })
 
   const registerBatch = () => act.run(async () => {
-    const items = Array.from(selectedConsultations).map(id => ({
-      consultation_id: id,
-      amount: parseFloat(batchAmounts[id] || '0'),
-      notes: null,
-    })).filter(i => i.amount > 0)
+    const items = Array.from(selectedConsultations).map(id => {
+      const invoice = (consultations.data || []).find((c: any) => c.invoice_id === id)
+      return {
+        invoice_id: id,
+        consultation_id: invoice?.consultation_id,
+        insurer_id: invoice?.insurer_id,
+        amount: parseFloat(batchAmounts[id] || '0'),
+        notes: null,
+      }
+    }).filter(i => i.consultation_id && i.amount > 0)
     if (items.length === 0) {
       setMsg('Selecciona al menos una consulta con importe')
       return
     }
+    const insurerIds = new Set(items.map((item) => item.insurer_id ?? null))
+    if (insurerIds.size > 1) {
+      setMsg('Un lote debe corresponder a una sola aseguradora. Separa los cobros por pagador.')
+      return
+    }
+    const insurerId = items[0].insurer_id ?? null
     await api('/clinic/insurance-collections/batch', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        insurer_id: batchInsurer ? parseInt(batchInsurer) : null,
+        insurer_id: insurerId,
         collection_date: batchDate,
         reference: batchReference || null,
-        items,
+        items: items.map(({ invoice_id, consultation_id, amount, notes }) => ({ invoice_id, consultation_id, amount, notes })),
       }),
     })
     setMsg(`${items.length} cobros registrados correctamente`)
@@ -163,6 +173,7 @@ export default function InsuranceCollectionsPage() {
   })
 
   const completedConsultations = consultations.data || []
+  const selectedInvoice = completedConsultations.find((c: any) => String(c.invoice_id) === formConsultation)
 
   return (
     <SidebarLayout title="Cobros de aseguradoras" subtitle="Registra el dinero que pagan las aseguradoras por día, incluso meses después de la consulta"
@@ -192,7 +203,7 @@ export default function InsuranceCollectionsPage() {
       {collections.data && collections.data.length > 0 && (
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
           <StatCard label="Total cobrado en el mes" value={money(totalCollected)} color="success" />
-          <StatCard label="Consultas cobradas" value={collections.data.length} />
+          <StatCard label="Recibos registrados" value={collections.data.length} />
           <StatCard label="Por aseguradora" value={byInsurer.length} color="warning" />
         </div>
       )}
@@ -200,12 +211,13 @@ export default function InsuranceCollectionsPage() {
       <Card padding={false}>
         {collections.loading ? <Spinner /> : (
           <Table
-            head={['Fecha cobro', 'Aseguradora', 'Consulta', 'Paciente', 'Médico', 'Fecha consulta', { label: 'Importe', right: true }, 'Ref.', { label: '', right: true }]}
+            head={['Fecha cobro', 'Aseguradora', 'Factura', 'Consulta', 'Paciente', 'Médico', 'Fecha consulta', { label: 'Importe', right: true }, 'Ref.', { label: '', right: true }]}
             empty={<EmptyState title="Sin cobros registrados" description="Registra manualmente el dinero que pagan las aseguradoras. Puedes hacerlo uno a uno o por lote." />}>
             {(collections.data || []).map((c: any) => (
               <Tr key={c.id}>
                 <Td className="font-medium">{c.collection_date ? fmtDate(c.collection_date) : '—'}</Td>
                 <Td>{c.insurer_name || '—'}</Td>
+                <Td>{c.invoice_number || '—'}</Td>
                 <Td>#{c.consultation_id}</Td>
                 <Td>{c.patient_name || '—'}</Td>
                 <Td>{c.doctor_name || '—'}</Td>
@@ -229,34 +241,25 @@ export default function InsuranceCollectionsPage() {
       <Modal open={showRegister} onClose={() => setShowRegister(false)} title="Registrar cobro de aseguradora" size="lg">
         <div className="space-y-4">
           <div>
-            <label className="block text-sm font-medium text-surface-700 mb-1">Consulta *</label>
+            <label className="block text-sm font-medium text-surface-700 mb-1">Factura de aseguradora *</label>
             <select className="w-full rounded-lg border border-surface-300 px-3 py-2 text-sm"
               value={formConsultation} onChange={(e) => setFormConsultation(e.target.value)}>
-              <option value="">Seleccionar consulta...</option>
+              <option value="">Seleccionar factura...</option>
               {completedConsultations.map((c: any) => (
-                <option key={c.id} value={c.id}>
-                  #{c.id} — {c.patient?.full_name || 'Paciente'} — {c.scheduled_at ? fmtDate(c.scheduled_at) : ''} — Dr/a. {c.doctor?.full_name || ''}
+                <option key={c.invoice_id} value={c.invoice_id}>
+                  {c.invoice_number} — {money(c.amount_due)} pendientes — {c.patient?.full_name || 'Paciente'} — {c.scheduled_at ? fmtDate(c.scheduled_at) : ''} — Dr/a. {c.doctor?.full_name || ''}
                 </option>
               ))}
             </select>
           </div>
           <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="block text-sm font-medium text-surface-700 mb-1">Aseguradora</label>
-              <select className="w-full rounded-lg border border-surface-300 px-3 py-2 text-sm"
-                value={formInsurer} onChange={(e) => setFormInsurer(e.target.value)}>
-                <option value="">Sin aseguradora</option>
-                {(insurers.data || []).map((i: any) => (
-                  <option key={i.id} value={i.id}>{i.name}</option>
-                ))}
-              </select>
-            </div>
+            <div className="text-sm text-surface-600">{selectedInvoice ? `Aseguradora: ${selectedInvoice.insurer_name || '—'} · Pendiente: ${money(selectedInvoice.amount_due)}` : 'El cobro se asociará a la factura seleccionada.'}</div>
             <div>
               <Input label="Fecha de cobro *" type="date" value={formDate} onChange={(e) => setFormDate(e.target.value)} />
             </div>
           </div>
           <div className="grid grid-cols-2 gap-4">
-            <Input label="Importe cobrado (€) *" type="number" step="0.01" value={formAmount} onChange={(e) => setFormAmount(e.target.value)} />
+            <Input label={`Importe recibido (€) · pendiente ${selectedInvoice ? money(selectedInvoice.amount_due) : '—'}`} type="number" min="0.01" max={selectedInvoice?.amount_due} step="0.01" value={formAmount} onChange={(e) => setFormAmount(e.target.value)} />
             <Input label="Referencia del pago" value={formReference} onChange={(e) => setFormReference(e.target.value)} placeholder="Nº lote, referencia..." />
           </div>
           <div>
@@ -277,21 +280,11 @@ export default function InsuranceCollectionsPage() {
       <Modal open={showBatch} onClose={() => { setShowBatch(false); setSelectedConsultations(new Set()); setBatchAmounts({}); setBatchFilterDate(''); setBatchFilterMonth(''); }} title="Registrar cobro por lote" size="xl">
         <div className="space-y-4">
           <p className="text-sm text-surface-600">
-            Selecciona las consultas cobradas por la aseguradora. Las consultas ya registradas no aparecen. Filtra por día o mes para encontrar las que necesitas.
+            Selecciona facturas de una sola aseguradora y registra solo el importe realmente recibido. El importe no puede superar el saldo pendiente de cada factura.
           </p>
 
           {/* Common fields */}
-          <div className="grid grid-cols-3 gap-4">
-            <div>
-              <label className="block text-sm font-medium text-surface-700 mb-1">Aseguradora</label>
-              <select className="w-full rounded-lg border border-surface-300 px-3 py-2 text-sm"
-                value={batchInsurer} onChange={(e) => setBatchInsurer(e.target.value)}>
-                <option value="">Sin aseguradora</option>
-                {(insurers.data || []).map((i: any) => (
-                  <option key={i.id} value={i.id}>{i.name}</option>
-                ))}
-              </select>
-            </div>
+          <div className="grid grid-cols-2 gap-4">
             <Input label="Fecha de cobro *" type="date" value={batchDate} onChange={(e) => setBatchDate(e.target.value)} />
             <Input label="Referencia del lote" value={batchReference} onChange={(e) => setBatchReference(e.target.value)} />
           </div>
@@ -344,7 +337,7 @@ export default function InsuranceCollectionsPage() {
                       <span className="text-sm font-semibold text-surface-800">
                         {dateStr ? fmtDate(dateStr) : 'Sin fecha'}
                       </span>
-                      <span className="text-xs text-surface-500">({items.length} consulta{items.length !== 1 ? 's' : ''})</span>
+                      <span className="text-xs text-surface-500">({items.length} factura{items.length !== 1 ? 's' : ''})</span>
                       <div className="ml-auto flex gap-1">
                         <Button size="sm" variant="ghost" onClick={() => selectAllDay(dateStr)} className="text-xs">
                           Seleccionar día
@@ -362,17 +355,17 @@ export default function InsuranceCollectionsPage() {
                           className="h-4 w-4 rounded border-surface-300 text-brand-600" />
                         <div className="flex-1 min-w-0">
                           <span className="text-sm font-medium text-surface-800">
-                            {c.patient?.full_name || 'Paciente'}
+                            {c.invoice_number} · {c.insurer_name || 'Aseguradora'} · {c.patient?.full_name || 'Paciente'} · pendiente {money(c.amount_due)}
                           </span>
                           <span className="text-xs text-surface-500 ml-2">
                             Dr/a. {c.doctor?.full_name || ''}
                           </span>
                         </div>
-                        <input type="number" step="0.01" min="0"
+                        <input type="number" step="0.01" min="0.01" max={c.amount_due}
                           className="w-24 rounded border border-surface-300 px-2 py-1 text-sm text-right"
                           value={batchAmounts[c.id] || ''}
                           onChange={(e) => setAmount(c.id, e.target.value)}
-                          placeholder="0.00" />
+                          placeholder="Importe recibido" />
                       </div>
                     ))}
                   </div>

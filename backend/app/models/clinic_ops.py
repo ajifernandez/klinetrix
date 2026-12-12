@@ -1,7 +1,7 @@
 """Clinic-side operations: service tariffs, insurers, and patient invoicing."""
 from datetime import datetime
 
-from sqlalchemy import Boolean, Column, Date, DateTime, ForeignKey, Integer, Numeric, String, Text
+from sqlalchemy import Boolean, Column, Date, DateTime, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint
 from sqlalchemy.orm import relationship
 
 from app.db.session import Base
@@ -83,6 +83,7 @@ class PatientInvoice(Base):
     status = Column(String(12), nullable=False, default="issued")  # issued | paid | cancelled
     paid_at = Column(DateTime, nullable=True)
     payment_method = Column(String(20), nullable=True)  # cash | card | transfer | insurance
+    payment_reference = Column(String(100), nullable=True)
     notes = Column(Text, nullable=True)
     created_by_id = Column(Integer, ForeignKey("users.id"), nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
@@ -96,6 +97,7 @@ class PatientInvoice(Base):
     email_error_detail = Column(String, nullable=True)
 
     lines = relationship("PatientInvoiceLine", back_populates="invoice", cascade="all, delete-orphan")
+    insurance_collections = relationship("InsuranceCollection", back_populates="invoice")
     patient = relationship("Patient")
     insurer = relationship("InsuranceProvider")
     consultation = relationship("Consultation")
@@ -139,6 +141,7 @@ class InsuranceCollection(Base):
     id = Column(Integer, primary_key=True, index=True)
     clinic_id = Column(Integer, ForeignKey("clinics.id"), nullable=False, index=True)
     insurer_id = Column(Integer, ForeignKey("insurance_providers.id"), nullable=True, index=True)
+    invoice_id = Column(Integer, ForeignKey("patient_invoices.id"), nullable=True, index=True)
     consultation_id = Column(Integer, ForeignKey("consultations.id"), nullable=False, index=True)
 
     # The date the insurer actually paid (not the consultation date)
@@ -155,3 +158,23 @@ class InsuranceCollection(Base):
 
     consultation = relationship("Consultation")
     insurer = relationship("InsuranceProvider")
+    invoice = relationship("PatientInvoice", back_populates="insurance_collections")
+
+
+class CashRegisterClose(Base):
+    """Immutable daily reconciliation of cash received at the clinic."""
+    __tablename__ = "cash_register_closes"
+    __table_args__ = (UniqueConstraint("clinic_id", "business_date", name="uq_cash_register_close_day"),)
+
+    id = Column(Integer, primary_key=True, index=True)
+    clinic_id = Column(Integer, ForeignKey("clinics.id"), nullable=False, index=True)
+    business_date = Column(Date, nullable=False, index=True)
+    opening_balance = Column(Numeric(10, 2), nullable=False, default=0)
+    cash_received = Column(Numeric(10, 2), nullable=False, default=0)
+    withdrawals = Column(Numeric(10, 2), nullable=False, default=0)
+    expected_balance = Column(Numeric(10, 2), nullable=False, default=0)
+    counted_balance = Column(Numeric(10, 2), nullable=False, default=0)
+    difference = Column(Numeric(10, 2), nullable=False, default=0)
+    notes = Column(Text, nullable=True)
+    closed_by_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)

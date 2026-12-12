@@ -20,7 +20,23 @@ _ENDED = (ConsultationStatus.COMPLETED, ConsultationStatus.CANCELLED, Consultati
 public_router = APIRouter()  # no login: authorised by the link token, add-on checked per clinic
 
 
-def require_waiting_room_access(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> User:
+def require_waiting_room_access(
+    request: Request,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> User:
+    consultation_id = request.path_params.get("consultation_id")
+    if consultation_id is not None and str(consultation_id).isdigit():
+        query = db.query(Consultation).filter(Consultation.id == int(consultation_id))
+        if not current_user.is_superuser:
+            query = query.filter(Consultation.clinic_id == current_user.clinic_id)
+        consultation = query.first()
+        if (
+            consultation
+            and consultation.consultation_type == "video"
+            and not can_access_internal_video(current_user)
+        ):
+            raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not found")
     if not can_access_internal_video(current_user) and not clinic_has_addon(
         db, current_user.clinic_id, "waiting_room"
     ):

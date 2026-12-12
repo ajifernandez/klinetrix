@@ -148,8 +148,9 @@ def test_clinic_csv_import_skips_video_consultations_and_imports_regular_appoint
     result = import_consultations(world["db"], world["a"], content)
     appointments = world["db"].query(Consultation).all()
 
-    assert result["created"] == 1 and result["skipped"] == 1
+    assert result["created"] == 1 and result["skipped"] == 1, result["errors"]
     assert len(appointments) == 1 and appointments[0].consultation_type == "in_person"
+    assert appointments[0].specialty == "General"
 
 
 def test_internal_video_creation_does_not_bill_or_queue_patient_notifications(client, world, monkeypatch):

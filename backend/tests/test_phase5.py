@@ -64,11 +64,11 @@ def test_agenda_create_rejects_payment_method_without_service_price(client, worl
     )
 
     assert response.status_code == 422, response.text
-    assert "sin un servicio con precio" in response.json()["detail"]
+    assert "Emite una factura" in response.json()["detail"]
     assert world["db"].query(Consultation).count() == consultations_before
 
 
-def test_register_payment_requires_amount_when_consultation_has_no_price(client, world):
+def test_register_payment_requires_invoice_when_consultation_has_no_price(client, world):
     consultation = Consultation(
         patient_id=world["pat_a"].id,
         doctor_id=world["doc_a"].id,
@@ -89,7 +89,7 @@ def test_register_payment_requires_amount_when_consultation_has_no_price(client,
     )
 
     assert response.status_code == 422, response.text
-    assert "importe positivo" in response.json()["detail"]
+    assert "invoice_id" in response.text
     assert world["db"].query(Payment).filter(Payment.consultation_id == consultation.id).first() is None
 
 
@@ -117,8 +117,8 @@ def test_waiting_room_and_online_booking_are_independent_addons(client, world):
     wr = f"/api/v1/waiting-room/patient/{c.id}"
     assert client.get(wr, headers=H(world["doc_a"])).status_code == 402
     assert client.get("/api/v1/consultations/public/doctors?clinic=a").status_code == 404
-    enable(world["db"], world["a"], "waiting_room")          # waiting room alone does not open public booking
-    assert client.get(wr, headers=H(world["doc_a"])).status_code == 200
+    enable(world["db"], world["a"], "waiting_room")          # historical activation cannot revive the retired add-on
+    assert client.get(wr, headers=H(world["doc_a"])).status_code == 402  # retired add-on cannot be re-enabled
     assert client.get("/api/v1/consultations/public/doctors?clinic=a").status_code == 404
     enable(world["db"], world["a"], "online_booking")
     assert client.get("/api/v1/consultations/public/doctors?clinic=a").status_code == 200
@@ -241,7 +241,12 @@ def test_self_invoice_generation_and_pdf(client, world, db_session):
     # the doctor can read only their own; reception cannot generate
     assert len(client.get("/api/v1/clinic/self-invoices", headers=H(world["doc_a"])).json()) == 1
     assert client.post(f"/api/v1/clinic/self-invoices/generate?month={month}", headers=H(world["recep_a"])).status_code == 403
-    assert client.post(f"/api/v1/clinic/self-invoices/{rows[0]['id']}/pay", headers=h).json()["status"] == "paid"
+    paid = client.post(
+        f"/api/v1/clinic/self-invoices/{rows[0]['id']}/pay",
+        headers=h,
+        json={"method": "transfer", "reference": "test-transfer"},
+    )
+    assert paid.status_code == 200 and paid.json()["status"] == "paid"
 
 
 # ─── platform invoicing, Plytix style ──────────────────────────────────────
