@@ -24,16 +24,18 @@ Esta guía describe cómo activar y comprobar de extremo a extremo los cuatro ad
 
 ## Portal del paciente — `patient_portal`
 
-**Requisitos:** addon activo; paciente ya registrado en esa clínica con el email correcto; correo saliente operativo.
+**Requisitos:** add-on activo en cada clínica que se quiera mostrar; paciente ya registrado con el mismo email en esas clínicas; correo saliente operativo.
 
-1. Dirige al paciente a `/portal?clinic=<slug>` o a **Mi portal** en la página pública `/c/<slug>`.
-2. El paciente introduce el mismo email que figura en su ficha y solicita el enlace. La respuesta es deliberadamente genérica para no revelar si ese email pertenece a un paciente.
-3. El enlace enviado por email caduca a los 15 minutos. Al abrirlo, inicia una sesión de portal de 12 horas; no requiere contraseña.
-4. El portal muestra las citas, documentos emitidos y facturas del propio paciente que existan. Las citas de vídeo no se muestran. La anulación solo está disponible para las citas elegibles con más de dos horas de antelación; en otro caso debe contactar con la clínica.
+1. Dirige al paciente a `/portal` o a **Mi portal** en la página pública de cualquiera de sus clínicas.
+2. El paciente introduce el email asociado a sus fichas. La respuesta es deliberadamente genérica para no revelar si ese email pertenece a un paciente.
+3. El enlace genérico enviado por email caduca a los 30 minutos y solo se puede usar una vez. Al abrirlo, inicia una sesión de portal de 12 horas; no requiere contraseña.
+4. El portal reúne las fichas que usan ese mismo email en clínicas activas con el add-on habilitado y separa citas, documentos y facturas por clínica. Las citas de vídeo no se muestran. La anulación solo está disponible para las citas elegibles con más de dos horas de antelación; en otro caso debe contactar con la clínica.
 
-**Prueba de aceptación:** crea o usa un paciente ficticio con una cita futura y, si se quiere comprobar esas pestañas, un documento emitido y una factura. Solicita el enlace, ábrelo desde el buzón de prueba, comprueba los datos, descarga un PDF si existe y confirma que no aparecen registros de otro paciente.
+**Privacidad:** el email es el criterio de agrupación entre clínicas. Si un buzón compartido figura en fichas de personas distintas, esas fichas se mostrarán juntas; usa un email personal y contacta con las clínicas si las fichas no corresponden a la misma persona.
 
-**Si falla:** la respuesta genérica de la pantalla no confirma que se haya enviado un email. Verifica addon, clínica/slug, email exacto y entrega del proveedor; el operador debe comprobar que `FRONTEND_BASE_URL` coincide con el dominio desde el que el paciente abre el enlace.
+**Prueba de aceptación:** crea o usa un paciente ficticio con el mismo email en dos clínicas con el add-on activo, una cita futura y, si se quiere comprobar esas pestañas, un documento emitido y una factura en cada clínica. Solicita el enlace una sola vez, ábrelo desde el buzón de prueba, comprueba que los datos aparecen separados por clínica, descarga un PDF si existe y confirma que no aparecen registros de pacientes con otro email.
+
+**Si falla:** la respuesta genérica de la pantalla no confirma que se haya enviado un email. Verifica que el add-on está activo en las clínicas deseadas, el email exacto y la entrega del proveedor; el operador debe comprobar que `FRONTEND_BASE_URL` coincide con el dominio desde el que el paciente abre el enlace.
 
 ## Recordatorios por WhatsApp — `whatsapp_reminders`
 
