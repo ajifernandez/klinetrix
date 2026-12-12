@@ -376,12 +376,10 @@ describe('Capturas del dossier comercial con datos sintéticos', () => {
       cy.get('body').should('be.visible')
       cy.get('.animate-spin').should('not.exist')
       cy.document().then((document) => {
-        document.documentElement.style.zoom = '85%'
-        document.documentElement.style.overflowX = 'hidden'
         document.querySelector('nextjs-portal')?.remove()
       })
       cy.wait(100)
-      cy.screenshot(screen.id, { capture: 'viewport', overwrite: true })
+      cy.screenshot(screen.id, { capture: 'fullPage', overwrite: true, scale: false })
     })
   })
 })

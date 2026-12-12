@@ -2,7 +2,7 @@
 
 Recorrido visual de las pantallas web de Telemed, pensado para presentar el producto sin dar acceso a la aplicación. Las capturas se generaron en navegador local con respuestas API y cuentas completamente sintéticas; no contienen datos de pacientes ni credenciales de producción.
 
-> **Antes de compartirlo:** utiliza las secciones públicas y de producto. El anexo de plataforma (superadmin) es material interno de Telemed y no debe enviarse a clientes.
+Este documento contiene únicamente pantallas de producto para clínicas y pacientes. Las capturas usan nombres y datos de demostración.
 
 ## Producto y páginas públicas
 
@@ -65,40 +65,17 @@ Recorrido visual de las pantallas web de Telemed, pensado para presentar el prod
 
 ## Pacientes y acceso a la cuenta
 
-Las capturas 53 (sesión de soporte) y 55 (acceso de IT) son material interno; no las compartas con clientes.
-
 ![51 · Cambio de contraseña](capturas/18-client-dossier.cy.ts/51-change-password.png)
 ![52 · Panel de inicio](capturas/18-client-dossier.cy.ts/52-dashboard.png)
-![53 · Sesión de soporte](capturas/18-client-dossier.cy.ts/53-impersonation-dashboard.png)
 ![54 · Aceptar invitación](capturas/18-client-dossier.cy.ts/54-invitation-acceptance.png)
-![55 · Acceso de IT](capturas/18-client-dossier.cy.ts/55-it-login.png)
 ![56 · Portal del paciente](capturas/18-client-dossier.cy.ts/56-patient-portal.png)
 ![57 · Inicio del portal del paciente](capturas/18-client-dossier.cy.ts/57-patient-portal-home.png)
 ![58 · Verificación del portal](capturas/18-client-dossier.cy.ts/58-patient-portal-verification.png)
 ![59 · Sala de espera](capturas/18-client-dossier.cy.ts/59-waiting-room.png)
 ![60 · Videoconsulta](capturas/18-client-dossier.cy.ts/60-video-room.png)
 
-## Anexo interno de plataforma — no compartir con clientes
-
-Estas pantallas sirven para completar el inventario visual del producto, pero muestran herramientas exclusivas del equipo de Telemed.
-
-![61 · Resumen de plataforma](capturas/18-client-dossier.cy.ts/61-superadmin-home.png)
-![62 · Catálogo de add-ons](capturas/18-client-dossier.cy.ts/62-superadmin-addons.png)
-![63 · Analítica SaaS](capturas/18-client-dossier.cy.ts/63-superadmin-analytics.png)
-![64 · Facturación de plataforma](capturas/18-client-dossier.cy.ts/64-superadmin-billing.png)
-![65 · Gestión interna de clínica](capturas/18-client-dossier.cy.ts/65-superadmin-clinic.png)
-![66 · Registro DPO](capturas/18-client-dossier.cy.ts/66-superadmin-dpo-register.png)
-![67 · Acceso de soporte](capturas/18-client-dossier.cy.ts/67-superadmin-impersonation.png)
-![68 · Emisor de plataforma](capturas/18-client-dossier.cy.ts/68-superadmin-issuer.png)
-![69 · Acceso de superadministración](capturas/18-client-dossier.cy.ts/69-superadmin-login.png)
-![70 · Planes SaaS](capturas/18-client-dossier.cy.ts/70-superadmin-plans.png)
-![71 · Estado de plataforma](capturas/18-client-dossier.cy.ts/71-superadmin-status.png)
-![72 · Tickets de soporte global](capturas/18-client-dossier.cy.ts/72-superadmin-support.png)
-![73 · Usuarios de plataforma](capturas/18-client-dossier.cy.ts/73-superadmin-users.png)
-![74 · Perfil de usuario de plataforma](capturas/18-client-dossier.cy.ts/74-superadmin-user-detail.png)
-
 ---
 
-**Capturas:** 74 pantallas, Cypress/Electron, entorno local con API interceptada y datos de demostración. Las pantallas reflejan el estado del código de esta rama; los flujos externos (correo, pagos, WhatsApp y vídeo) se muestran como interfaz, no como una validación de entrega real. Para compartir una copia estática, exporta este documento a PDF; excluye el anexo interno de plataforma.
+**Capturas:** 58 pantallas de producto, Cypress/Electron, entorno local con API interceptada y datos sintéticos. Los flujos externos (correo, pagos, WhatsApp y vídeo) se muestran como interfaz; no representan una validación real de entrega. Para compartir una copia estática, exporta este documento a PDF.
 
 Para regenerar las capturas, desde `frontend` inicia Next.js en el puerto `3100` y ejecuta `npx cypress run --config-file cypress.dossier.config.ts`.
