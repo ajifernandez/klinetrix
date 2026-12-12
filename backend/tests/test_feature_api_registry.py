@@ -58,6 +58,8 @@ def test_identity_membership_queries_are_feature_owned_and_compatibly_reexported
 
 
 def test_clinic_analytics_api_is_feature_owned_and_legacy_router_is_compatible():
+    from fastapi import FastAPI
+
     from app.api.financial import router as compatibility_router
     from app.features.api_registry import FEATURE_ROUTES
     from app.features.clinic_analytics.api.dashboard import router as analytics_router
@@ -68,12 +70,14 @@ def test_clinic_analytics_api_is_feature_owned_and_legacy_router_is_compatible()
         for route in FEATURE_ROUTES
         if route.router is financial_router or route.router is analytics_router
     ]
-    compatibility_paths = {route.path for route in compatibility_router.routes}
-    feature_paths = {
-        route.path
-        for feature_router in (financial_router, analytics_router)
-        for route in feature_router.routes
-    }
+    compatibility_app = FastAPI()
+    compatibility_app.include_router(compatibility_router, prefix="/financial")
+    compatibility_paths = set(compatibility_app.openapi()["paths"])
+
+    feature_app = FastAPI()
+    feature_app.include_router(financial_router, prefix="/financial")
+    feature_app.include_router(analytics_router, prefix="/financial")
+    feature_paths = set(feature_app.openapi()["paths"])
 
     assert registered_routes == [
         ("clinic_operations", financial_router),
