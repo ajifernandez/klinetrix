@@ -38,7 +38,7 @@ def test_feature_registry_preserves_core_api_paths_and_contexts():
     }
 
 
-def test_clinic_settings_and_tariffs_are_feature_owned_and_legacy_router_is_compatible():
+def test_clinic_settings_tariffs_and_insurance_are_feature_owned_and_legacy_router_is_compatible():
     from fastapi import FastAPI
 
     from app.api.clinic import (
@@ -62,11 +62,12 @@ def test_clinic_settings_and_tariffs_are_feature_owned_and_legacy_router_is_comp
         ServiceIn,
         router as tariffs_router,
     )
+    from app.features.clinic_operations.api.insurance import router as insurance_router
 
     registered_routes = [
         (route.context, route.router)
         for route in FEATURE_ROUTES
-        if route.router in (settings_router, tariffs_router, legacy_router)
+        if route.router in (settings_router, tariffs_router, insurance_router, legacy_router)
     ]
     compatibility_app = FastAPI()
     compatibility_app.include_router(compatibility_router, prefix="/clinic")
@@ -76,6 +77,7 @@ def test_clinic_settings_and_tariffs_are_feature_owned_and_legacy_router_is_comp
     feature_app = FastAPI()
     feature_app.include_router(settings_router, prefix="/clinic")
     feature_app.include_router(tariffs_router, prefix="/clinic")
+    feature_app.include_router(insurance_router, prefix="/clinic")
     feature_app.include_router(legacy_router, prefix="/clinic")
     feature_paths = set(feature_app.openapi()["paths"])
 
@@ -86,6 +88,7 @@ def test_clinic_settings_and_tariffs_are_feature_owned_and_legacy_router_is_comp
     assert registered_routes == [
         ("clinic_operations", settings_router),
         ("clinic_operations", tariffs_router),
+        ("clinic_operations", insurance_router),
         ("clinic_operations", legacy_router),
     ]
     assert compatibility_paths == feature_paths
