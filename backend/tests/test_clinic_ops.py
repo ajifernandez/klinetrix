@@ -792,6 +792,44 @@ def test_superadmin_creates_clinic_with_owner(client, world, superadmin_auth_hea
 
 # ─── clinic invoicing, insurers, settlements ────────────────────────────────
 
+def test_insurer_and_patient_insurance_endpoints_are_tenant_scoped(client, world):
+    headers_a = H(world["owner_a"])
+    headers_b = H(world["owner_b"])
+    provider_response = client.post(
+        "/api/v1/clinic/insurers",
+        headers=headers_a,
+        json={"name": "Aseguradora A", "default_coverage_pct": 80},
+    )
+    assert provider_response.status_code == 201
+    provider = provider_response.json()
+
+    assert client.get("/api/v1/clinic/insurers", headers=headers_b).json() == []
+    assert client.patch(
+        f"/api/v1/clinic/insurers/{provider['id']}",
+        headers=headers_b,
+        json={"name": "No autorizado"},
+    ).status_code == 404
+
+    policy_response = client.post(
+        f"/api/v1/clinic/patients/{world['pat_a'].id}/insurances",
+        headers=headers_a,
+        json={"provider_id": provider["id"], "policy_number": "POL-123", "coverage_percentage": 80},
+    )
+    assert policy_response.status_code == 201
+    policy = policy_response.json()
+    assert policy["provider_name"] == "Aseguradora A"
+    assert policy["policy_number"] == "POL-123"
+    assert client.get(
+        f"/api/v1/clinic/patients/{world['pat_a'].id}/insurances", headers=headers_a
+    ).json() == [policy]
+    assert client.get(
+        f"/api/v1/clinic/patients/{world['pat_a'].id}/insurances", headers=headers_b
+    ).status_code == 404
+    assert client.delete(
+        f"/api/v1/clinic/insurances/{policy['id']}", headers=headers_b
+    ).status_code == 404
+
+
 def test_invoice_split_between_insurer_and_patient_and_settlement(client, world, db_session):
     db = db_session
     prov = InsuranceProvider(clinic_id=world["a"].id, name="Adeslas")

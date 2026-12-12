@@ -12,6 +12,10 @@ def test_feature_registry_preserves_core_api_paths_and_contexts():
     assert {
         "/auth/login",
         "/clinic/settings",
+        "/clinic/insurers",
+        "/clinic/insurers/{insurer_id}",
+        "/clinic/patients/{patient_id}/insurances",
+        "/clinic/insurances/{insurance_id}",
         "/clinic/memberships",
         "/clinic/memberships/invitations",
         "/clinic/invitations/accept",
@@ -110,6 +114,89 @@ def test_clinic_settings_and_tariffs_are_feature_owned_and_legacy_router_is_comp
     assert compatibility_service is ServiceIn
     assert compatibility_get_settings is get_settings
     assert compatibility_update_settings is update_settings
+
+
+def test_clinic_insurance_api_is_feature_owned_and_legacy_router_is_compatible():
+    from fastapi import FastAPI
+
+    from app.api.clinic import (
+        InsurerIn as compatibility_insurer,
+        InsurerUpdate as compatibility_insurer_update,
+        PolicyIn as compatibility_policy,
+        create_insurer as compatibility_create_insurer,
+        legacy_router,
+        list_insurers as compatibility_list_insurers,
+        router as compatibility_router,
+    )
+    from app.features.api_registry import FEATURE_ROUTES
+    from app.features.clinic_operations.api.insurance import (
+        InsurerIn,
+        InsurerUpdate,
+        PolicyIn,
+        create_insurer,
+        list_insurers,
+        router as insurance_router,
+    )
+    from app.features.clinic_operations.api.settings import router as settings_router
+    from app.features.clinic_operations.api.tariffs import router as tariffs_router
+
+    registered_routes = [
+        (route.context, route.router)
+        for route in FEATURE_ROUTES
+        if route.router in (settings_router, tariffs_router, insurance_router, legacy_router)
+    ]
+    compatibility_app = FastAPI()
+    compatibility_app.include_router(compatibility_router, prefix="/clinic")
+    compatibility_openapi = compatibility_app.openapi()
+    compatibility_paths = set(compatibility_openapi["paths"])
+
+    feature_app = FastAPI()
+    feature_app.include_router(settings_router, prefix="/clinic")
+    feature_app.include_router(tariffs_router, prefix="/clinic")
+    feature_app.include_router(insurance_router, prefix="/clinic")
+    feature_app.include_router(legacy_router, prefix="/clinic")
+    feature_paths = set(feature_app.openapi()["paths"])
+
+    legacy_app = FastAPI()
+    legacy_app.include_router(legacy_router, prefix="/clinic")
+    legacy_paths = set(legacy_app.openapi()["paths"])
+
+    assert registered_routes == [
+        ("clinic_operations", settings_router),
+        ("clinic_operations", tariffs_router),
+        ("clinic_operations", insurance_router),
+        ("clinic_operations", legacy_router),
+    ]
+    assert compatibility_paths == feature_paths
+    assert {
+        "/clinic/insurers",
+        "/clinic/insurers/{insurer_id}",
+        "/clinic/patients/{patient_id}/insurances",
+        "/clinic/insurances/{insurance_id}",
+        "/clinic/insurers/{insurer_id}/statement",
+    }.issubset(compatibility_paths)
+    assert {"get", "post"}.issubset(
+        compatibility_openapi["paths"]["/clinic/insurers"].keys()
+    )
+    assert "patch" in compatibility_openapi["paths"]["/clinic/insurers/{insurer_id}"]
+    assert {"get", "post"}.issubset(
+        compatibility_openapi["paths"]["/clinic/patients/{patient_id}/insurances"].keys()
+    )
+    assert {"patch", "delete"}.issubset(
+        compatibility_openapi["paths"]["/clinic/insurances/{insurance_id}"].keys()
+    )
+    assert "/clinic/insurers/{insurer_id}/statement" in legacy_paths
+    assert {
+        "/clinic/insurers",
+        "/clinic/insurers/{insurer_id}",
+        "/clinic/patients/{patient_id}/insurances",
+        "/clinic/insurances/{insurance_id}",
+    }.isdisjoint(legacy_paths)
+    assert compatibility_insurer is InsurerIn
+    assert compatibility_insurer_update is InsurerUpdate
+    assert compatibility_policy is PolicyIn
+    assert compatibility_create_insurer is create_insurer
+    assert compatibility_list_insurers is list_insurers
 
 
 def test_identity_dependencies_are_feature_owned_and_compatibly_reexported():
