@@ -240,7 +240,7 @@ def test_clinic_owner_invites_existing_cross_clinic_user(client: TestClient, db_
             self.to_email = to_email
 
     email_service = FakeEmailService()
-    monkeypatch.setattr("app.api.memberships.get_email_service", lambda: email_service)
+    monkeypatch.setattr("app.features.identity.api.memberships.get_email_service", lambda: email_service)
     response = client.post(
         "/api/v1/clinic/memberships/invitations",
         headers={
@@ -305,7 +305,7 @@ def test_invitation_email_failure_keeps_invitation_and_returns_copyable_link(
         def send_clinic_invitation(self, *args, **kwargs):
             raise RuntimeError("Postmark unavailable")
 
-    monkeypatch.setattr("app.api.memberships.get_email_service", lambda: FailedEmailService())
+    monkeypatch.setattr("app.features.identity.api.memberships.get_email_service", lambda: FailedEmailService())
     response = client.post(
         "/api/v1/clinic/memberships/invitations",
         headers=headers,
@@ -352,7 +352,7 @@ def test_resending_invitation_rotates_token_and_returns_delivery_status(
             self.invite_url = invite_url
 
     email_service = CapturingEmailService()
-    monkeypatch.setattr("app.api.memberships.get_email_service", lambda: email_service)
+    monkeypatch.setattr("app.features.identity.api.memberships.get_email_service", lambda: email_service)
     response = client.post(
         f"/api/v1/clinic/memberships/invitations/{invitation_id}/resend",
         headers=headers,
@@ -403,7 +403,7 @@ def test_copy_link_rotates_token_without_sending_email_and_is_clinic_scoped(
         def send_clinic_invitation(self, *args, **kwargs):
             raise AssertionError("Copying a link must not send email")
 
-    monkeypatch.setattr("app.api.memberships.get_email_service", lambda: UnexpectedEmailService())
+    monkeypatch.setattr("app.features.identity.api.memberships.get_email_service", lambda: UnexpectedEmailService())
     response = client.post(
         f"/api/v1/clinic/memberships/invitations/{invitation_a_id}/link",
         headers=headers,
