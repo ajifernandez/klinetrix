@@ -52,9 +52,14 @@ def test_feature_routes_map_to_target_services_without_changing_booking_paths():
         public_booking_router,
     )
 
-    route_by_router = {route.router: route for route in FEATURE_ROUTES}
-    booking_route = route_by_router[public_booking_router]
-    clinical_route = route_by_router[clinical_consultations_router]
+    booking_route = next(
+        route for route in FEATURE_ROUTES if route.router is public_booking_router
+    )
+    clinical_route = next(
+        route
+        for route in FEATURE_ROUTES
+        if route.router is clinical_consultations_router
+    )
     notifications_route = next(
         route for route in FEATURE_ROUTES if route.context == "notifications"
     )

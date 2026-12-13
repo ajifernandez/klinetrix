@@ -51,6 +51,23 @@ def test_publisher_confirms_and_routes_a_persistent_event():
     finally:
         connection.close()
 
+    publisher.publish(envelope)
+
+    connection = pika.BlockingConnection(pika.URLParameters(url))
+    try:
+        channel = connection.channel()
+        method, properties, body = channel.basic_get(
+            queue=NOTIFICATIONS_QUEUE, auto_ack=False
+        )
+        assert method is not None
+        assert method.exchange == EVENT_EXCHANGE
+        assert properties.message_id == str(event.event_id)
+        assert properties.delivery_mode == 2
+        assert json.loads(body) == envelope
+        channel.basic_ack(method.delivery_tag)
+    finally:
+        connection.close()
+
 
 def test_rejected_notification_is_routed_to_dead_letter_queue():
     url = os.environ["RABBITMQ_TEST_URL"]
@@ -96,22 +113,5 @@ def test_rejected_notification_is_routed_to_dead_letter_queue():
         assert dead_properties.message_id == envelope["event_id"]
         assert json.loads(dead_body) == envelope
         channel.basic_ack(dead_method.delivery_tag)
-    finally:
-        connection.close()
-
-    publisher.publish(envelope)
-
-    connection = pika.BlockingConnection(pika.URLParameters(url))
-    try:
-        channel = connection.channel()
-        method, properties, body = channel.basic_get(
-            queue=NOTIFICATIONS_QUEUE, auto_ack=False
-        )
-        assert method is not None
-        assert method.exchange == EVENT_EXCHANGE
-        assert properties.message_id == str(event.event_id)
-        assert properties.delivery_mode == 2
-        assert json.loads(body) == envelope
-        channel.basic_ack(method.delivery_tag)
     finally:
         connection.close()

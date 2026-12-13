@@ -100,7 +100,7 @@ class RabbitMQPublisher:
             channel = connection.channel()
             self._declare_topology(channel)
             channel.confirm_delivery()
-            confirmed = channel.basic_publish(
+            channel.basic_publish(
                 exchange=EVENT_EXCHANGE,
                 routing_key=event_type,
                 body=json.dumps(event, separators=(",", ":")).encode("utf-8"),
@@ -117,8 +117,6 @@ class RabbitMQPublisher:
                 ),
                 mandatory=True,
             )
-            if not confirmed:
-                raise RuntimeError("RabbitMQ did not confirm the event publish.")
         finally:
             if connection.is_open:
                 connection.close()
