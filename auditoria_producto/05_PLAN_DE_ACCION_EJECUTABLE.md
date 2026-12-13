@@ -1,8 +1,8 @@
 # PLAN DE ACCIÓN EJECUTABLE
 
-**Fecha:** 24 de noviembre de 2026 (tarifa híbrida v2, 41 tareas completadas)
+**Documento histórico:** plan iniciado el 24 de noviembre de 2026; contiene 41 tareas documentadas.
 
-> Nota de estado (11 de diciembre de 2026): este plan conserva detalles históricos. La emisión y gestión de recetas se retiró; el esquema se conserva solo para exportar y anonimizar registros antiguos.
+> **Revisión:** 13 de diciembre de 2026. Este archivo conserva detalles, rutas y estados del plan original; no es un backlog ni una descripción completa del producto actual. Estado vigente: cuatro add-ons publicados; el backend limita sesiones simultáneas mediante leases renovables de navegador de cinco minutos; la videoconsulta no se ofrece comercialmente; la creación y gestión de recetas se retiró, aunque la exportación RGPD incluye registros antiguos. El estado de pagos depende de `PAYMENTS_ENABLED` (predeterminado en el código: `1`); confirmar `0` en el entorno beta antes de ofrecer cobros. Consulta [`README.md`](./README.md) y las fuentes de referencia enlazadas allí.
 
 ---
 
@@ -26,8 +26,8 @@
 1. **Schema.org JSON-LD** — Marcado estructurado SoftwareApplication con precio y categoría HealthApplication.
 2. **Navegación** — Logo Telemed, enlace "Soy paciente" (/portal), "Iniciar sesión" (/login), CTA "Probar gratis" (/signup).
 3. **Hero orientado a problema** — Trial de 14 días sin tarjeta, CTA dual y señales de confianza; sin porcentajes de resultados no verificados.
-4. **Pain points** — Sección "¿Te suena familiar?" con 5 dolores específicos: no-shows, papeleo, videoconsulta cara, reescritura de historias, falta de visibilidad.
-5. **6 Feature cards** — Agenda, historia clínica, videoconsulta opcional, facturación clínica, portal opcional y controles de acceso/consentimiento.
+4. **Pain points** — La versión histórica incluía no-shows, papeleo, videoconsulta y otras dificultades; no reutilizar la videoconsulta como oferta vigente.
+5. **6 Feature cards** — La propuesta anterior incluía videoconsulta como opcional; actualmente no se ofrece comercialmente.
 6. **Tabla de precios** — actualizada en P2-29 a Starter (29€/mes), Professional (59€/mes) y Business (119€/mes), con puestos y profesionales incluidos y extras mensuales desglosados.
 7. **Incluido en todos los planes** — historial clínico, agenda, RGPD y actualizaciones.
 8. **3 testimonios de ejemplo** — Identificados como ejemplos; sustituir por testimonios auténticos antes de una campaña pública.
@@ -126,9 +126,9 @@
 - Opción B: `EMAIL_PROVIDER=smtp` + credenciales SMTP en `.env`
 - El sistema ya soporta ambos — cuando se configuren, `get_email_service()` usará el provider real automáticamente.
 
-### P0-5: Crear consulta IN_PROGRESS para demo de video ✅ IMPLEMENTADO
+### P0-5: Crear consulta IN_PROGRESS para demo de video — antecedente histórico
 
-**Impacto:** Sin consulta activa, no se puede demostrar Jitsi en vivo.
+**Impacto histórico:** Sin consulta activa, no se podía demostrar Jitsi en vivo. Esta integración no forma parte de la oferta comercial vigente; su acceso se reserva a uso interno/soporte.
 **Archivos:** `backend/app/services/commercial_seed.py`
 **Tiempo estimado:** 30 minutos → **Completado**
 
@@ -214,7 +214,7 @@
 5. **Logging completo**: Cada evento se loggea con `event_id`, `event_type`, y resultados de las acciones.
 
 **Configuración requerida:**
-- `STRIPE_WEBHOOK_SECRET` debe estar configurado en `.env` (se obtiene del dashboard de Stripe → Developers → Webhooks → crear endpoint → ver signing secret).
+- Inyectar `STRIPE_WEBHOOK_SECRET` desde un gestor de secretos o variable protegida en cada entorno. La configuración efectiva no se verificó en esta revisión; no guardar el valor en el repositorio.
 - El endpoint público será: `POST /api/v1/webhooks/stripe-saas`
 
 **Limitaciones conocidas:**
@@ -301,8 +301,8 @@
 6. La UI se recarga con el nuevo plan activo.
 
 **Limitaciones conocidas:**
-- El prorrateo solo considera la diferencia del precio base del plan, no los add-ons ni las licencias extra. Para un prorrateo completo, se necesitaría recalcular toda la factura del mes (P2).
-- Si la invoice del mes actual ya existe y el downgrade genera un credit note, este se aplica a la invoice existente. Si no existe aún (ej. cambio antes del día 1), el crédito se pierde.
+- El cálculo actual incluye el precio base y los excesos de profesionales, puestos y usuarios administrativos; no incluye add-ons ni IVA.
+- Si no existe una invoice del mes que pueda recibir el crédito de un downgrade, el flujo registra `no_invoice_to_credit`; confirmar el tratamiento comercial de ese caso antes de ofrecer cambios de plan.
 
 ### P1-5: Implementar trial de 14 días ✅ IMPLEMENTADO
 
@@ -442,7 +442,7 @@
    - `paciente` — datos personales (nombre, email, teléfono, NIF, dirección, fecha de nacimiento).
    - `consultas` — todas las consultas con especialidad, tipo, estado, motivo, notas, precios.
    - `historia_clinica` — todas las notas clínicas con motivo, antecedentes, diagnóstico, plan, alergias, medicamentos, campos personalizados.
-   - `recetas` — datos de prescripción heredados, solo si existen, para portabilidad RGPD.
+   - `recetas` — datos de prescripción heredados, solo si existen, para exportación de datos; no habilita la creación de recetas nuevas.
    - `facturas` — todas las facturas con líneas detalladas, impuestos, estado de pago.
    - `consentimientos` — todos los consentimientos RGPD con tipo, versión, estado, IP.
    - `seguros` — pólizas de seguro con cobertura, copago, vigencia.
@@ -451,7 +451,7 @@
 3. **Generación de PDFs dentro del ZIP:**
    - `pdfs/historia_clinica.pdf` — historia clínica completa reutilizando `_generate_patient_history_pdf()`.
    - `pdfs/consulta_*.pdf` — un PDF por cada consulta reutilizando `_generate_consultation_pdf()`.
-   - `pdfs/receta_*.pdf` — un PDF por cada registro heredado, generado solo como parte de la exportación RGPD.
+   - `pdfs/receta_*.pdf` — un PDF por cada registro heredado, generado solo como parte de la exportación; no habilita la creación de recetas nuevas.
 
 4. **Autorización:** el paciente puede exportar sus propios datos (`current_user.id == patient_id`) o cualquier staff con `clinical.read`.
 
@@ -585,7 +585,7 @@
 - Stripe Payment Links no soportan `success_url`/`cancel_url` personalizados — el paciente ve la página genérica de Stripe tras pagar.
 - No se genera factura PDF automáticamente al completar el pago (mejora futura).
 - En FakeGateway, el link es un URL fake — el webhook no se dispara automáticamente. Para demos, usar `register-payment` manualmente.
-- En la beta pública los pagos externos de pacientes están desactivados; no ofrecer este flujo hasta habilitar y validar explícitamente la pasarela.
+- El flujo está condicionado por `PAYMENTS_ENABLED` (predeterminado en código: `1`); no ofrecerlo hasta confirmar que beta lo establece a `0` y validar la configuración en entorno autorizado.
 
 ### P2-7: Panel de analytics para el cliente ✅ IMPLEMENTADO
 
@@ -635,16 +635,16 @@
 | P0 | 5 tareas | ~10-14 horas | Demo comercial viable | ✅ 5/5 completadas |
 | P1 | 6 tareas | ~13-18 horas | Capacidad de cobrar | ✅ 6/6 completadas |
 | P2 | 30 tareas | ~50-60 horas | Crecimiento, retención, escalabilidad, catálogo completo, pricing híbrido y mejoras de conversión | ✅ 30/30 documentadas |
-| **Total** | **41 tareas** | **~75-110 horas** | **Producto demo-ready con tarifa híbrida transparente, facturación desglosada, puestos configurables y protección de condiciones existentes** | ✅ **41/41 documentadas** |
+| **Total** | **41 tareas** | **~75-110 horas** | **Registro histórico de tareas; no demuestra aprobación para producción ni que todas las funciones sigan vigentes** | ✅ **41/41 documentadas en este plan** |
 
 ---
 
 ## ORDEN DE EJECUCIÓN RECOMENDADO
 
-1. ✅ **Semana 1:** P0-1 a P0-5 (landing, Stripe, seed, email, video) → Demo viable
-2. ✅ **Semana 2:** P1-1 a P1-6 (gating, webhook, scheduler, upgrade, trial, emails) → Cobro viable
-3. ✅ **Semana 3:** P2-1 a P2-28 (seguridad, RGPD, tracking, pagos paciente, analytics, precios, Redis, catálogo add-ons, CAPTCHA, trial reminders, addon_usage UI, soporte visible, import CSV, onboarding docs, dashboard SaaS, modo oscuro, emails profesionales, panel de soporte, audit log mejorado, consentimiento explícito, trial de add-on individual, datos fiscales obligatorios, status page, páginas legales, registro DPO) → Producto maduro, escalable, protegido, con onboarding autónomo, visibilidad total de negocio, soporte integrado, cumplimiento RGPD completo (páginas legales + registro DPO Art. 30), capacidad de probar add-ons individuales, validación fiscal antes de cobrar y transparencia operativa
-4. ✅ **Post-plan:** P2-17 (configurar STRIPE_WEBHOOK_SECRET real en Stripe dashboard) → Webhook funcional en producción
+1. ✅ **Semana 1:** P0-1 a P0-5 (landing, Stripe, seed, email, video interno) → tareas registradas; no equivale a aprobación comercial
+2. ✅ **Semana 2:** P1-1 a P1-6 (gating, webhook, scheduler, upgrade, trial, emails) → tareas documentadas; no se revalidó aquí el cobro en producción
+3. ✅ **Semana 3:** P2-1 a P2-28 (seguridad, RGPD, tracking, pagos paciente, analytics, precios, Redis, catálogo add-ons y otras mejoras) → tareas documentadas; no constituyen una certificación de seguridad, cumplimiento RGPD ni preparación para producción
+4. ⚠️ **Post-plan:** P2-17 requiere confirmar el secreto webhook por entorno; su configuración actual no se verificó en esta revisión
 
 ---
 
@@ -1009,7 +1009,7 @@ Cada tarjeta tiene icono SVG inline, hover con borde azul y sombra, y diseño re
 
 **Impacto:** Sin el webhook secret real, los eventos de Stripe (pagos fallidos, pagos exitosos, setup de tarjeta) no se procesan — las clínicas no se suspenden/reactivan automáticamente y los pagos no se marcan.
 
-**Estado actual:** El `.env` tiene `STRIPE_WEBHOOK_SECRET=whsec_...` (placeholder). Se necesita el valor real del dashboard de Stripe.
+**Estado según el plan original:** Se anotó que el `.env` contenía un placeholder y que faltaba el valor real. Esta revisión no inspeccionó la configuración; confirmar el secreto en cada entorno de despliegue y no guardar su valor en documentación ni en el repositorio.
 
 **Pasos para configurar (acción del usuario):**
 
@@ -1034,9 +1034,9 @@ Cada tarjeta tiene icono SVG inline, hover con borde azul y sombra, y diseño re
    - Tras crear el endpoint, Stripe muestra un `whsec_...` (ej. `whsec_a1b2c3d4e5f6...`)
    - Copia este valor
 
-4. **Actualiza el `.env`:**
+4. **Configura el entorno de despliegue:**
    ```
-   # Reemplaza el placeholder con el valor real
+   # Inyecta el valor mediante el gestor de secretos o una variable protegida
    STRIPE_WEBHOOK_SECRET=whsec_TU_VALOR_REAL_AQUI
    ```
 
@@ -1047,13 +1047,13 @@ Cada tarjeta tiene icono SVG inline, hover con borde azul y sombra, y diseño re
    - El backend debe loguear el evento de prueba
    - El endpoint devuelve `200 OK`
 
-**Nota:** El webhook ya está implementado en `backend/app/api/webhooks.py` (P1-2). Solo falta configurar el secret real.
+**Nota:** El webhook ya está implementado en `backend/app/api/webhooks.py` (P1-2). La configuración efectiva del secreto y su recepción deben probarse en cada entorno antes de habilitar los cobros.
 
 ---
 
 ## P2-20: Add-ons publicados disponibles durante el trial ✅ IMPLEMENTADO
 
-**Impacto:** Durante los 14 días de trial, las clínicas no podían probar los add-ons (videoconsulta, WhatsApp, portal del paciente, etc.) porque el gating de `require_addon()` devolvía 402. Esto limitaba la experiencia de prueba y reducía la probabilidad de conversión a pago, ya que el cliente no veía el valor completo del producto.
+**Impacto histórico:** Durante los 14 días de trial, el gating impedía probar add-ons. El estado actual incluye en trial solo productos publicados: reserva online, portal, recordatorios por WhatsApp y exportación FHIR R4; la videoconsulta no forma parte de esa oferta.
 **Archivos:** `backend/app/core/permissions.py`
 **Tiempo estimado:** 0.5 horas → **Completado**
 
@@ -1185,7 +1185,7 @@ Cada tarjeta tiene icono SVG inline, hover con borde azul y sombra, y diseño re
 
 ## P2-26: Datos fiscales obligatorios para upgrade a plan de pago ✅ IMPLEMENTADO
 
-**Impacto:** No había forma de ver ni editar los datos fiscales de una clínica desde el panel del superadmin. Además, no existía validación de que una clínica tuviera datos fiscales completos antes de pasarla a un plan de pago, lo que haría imposible emitir facturas legales (violación de la ley de hacienda).
+**Impacto histórico:** No había forma de ver ni editar los datos fiscales de una clínica desde el panel del superadmin. La validación de campos requeridos mejora la calidad de los datos para facturación, pero no determina por sí sola la validez fiscal de una factura ni el cumplimiento tributario.
 **Archivos:** `backend/app/api/billing.py`, `backend/app/schemas/plan.py`, `frontend/components/superadmin/ClinicFiscal.tsx` (nuevo), `frontend/app/superadmin/clinics/[id]/page.tsx`, `backend/app/api/clinic.py`
 **Tiempo estimado:** 1.5 horas → **Completado**
 
@@ -1257,9 +1257,9 @@ Cada tarjeta tiene icono SVG inline, hover con borde azul y sombra, y diseño re
 
 ---
 
-## P2-28: Páginas legales públicas y Registro DPO (Art. 30 RGPD) ✅ IMPLEMENTADO
+## P2-28: Páginas legales públicas y registro de actividades ✅ IMPLEMENTADO
 
-**Impacto:** El footer de la landing enlazaba a `/privacidad` y `/terminos` pero esas páginas no existían (404). Además, no había registro de procesamiento de datos (Art. 30 RGPD) — obligatorio para cualquier empresa que trate datos personales. Sin estas páginas, el producto no cumple con la obligación legal de informar a los usuarios sobre el tratamiento de sus datos, y no puede presentar el registro a la AEPD si se le solicita.
+**Impacto histórico:** El plan registró la creación de páginas públicas y una herramienta de registro de actividades. Este informe no verifica el texto legal actual, la aplicabilidad de obligaciones a cada organización ni el cumplimiento normativo; se requiere revisión jurídica independiente.
 **Archivos:** `frontend/app/privacidad/page.tsx` (nueva), `frontend/app/terminos/page.tsx` (nueva), `backend/app/models/extras.py`, `backend/app/api/rgpd.py`, `frontend/app/superadmin/dpo-register/page.tsx` (nueva), `frontend/lib/nav.ts`
 **Tiempo estimado:** 2 horas → **Completado**
 
@@ -1271,7 +1271,7 @@ Cada tarjeta tiene icono SVG inline, hover con borde azul y sombra, y diseño re
    - Base legal del tratamiento (Art. 6 y 9 RGPD)
    - Destinatarios y subresponsables (Stripe, Postmark, Jitsi, infraestructura)
    - Medidas de seguridad (cifrado, RBAC, audit log, anonimización)
-   - Plazo de conservación (25 años historia clínica, 4 años facturación, etc.)
+   - Plazo de conservación (el texto histórico menciona 25 años para historia clínica y 4 años para facturación; verificar su validez jurídica y ámbito antes de aplicarlo)
    - Derechos del usuario (Arts. 15-22 RGPD) con enlace a la AEPD
    - Cookies (solo esenciales)
    - Modificaciones con aviso de 30 días
@@ -1285,12 +1285,14 @@ Cada tarjeta tiene icono SVG inline, hover con borde azul y sombra, y diseño re
    - Obligaciones del cliente (legislación sanitaria, consentimientos)
    - Propiedad intelectual
    - Protección de datos (responsable vs subresponsable)
-   - Disponibilidad y SLA (99.5%)
+   - Disponibilidad y SLA (99.5% en la versión histórica; confirmar que ese compromiso sigue en el contrato antes de anunciarlo)
    - Limitación de responsabilidad
    - Modificaciones del servicio
    - Resolución del contrato (export 30 días, anonimización)
    - Legislación aplicable y jurisdicción
    - Contacto legal
+
+La descripción anterior enumera secciones técnicas del contenido que se propuso; no constituye una evaluación legal del contenido vigente ni confirma un SLA contractual.
 
 3. **Modelo `DataProcessingRegister`** (`extras.py`) — tabla con todos los campos del Art. 30 RGPD:
    - `processing_name`, `purpose`, `data_categories`, `recipients`
@@ -1317,7 +1319,7 @@ Cada tarjeta tiene icono SVG inline, hover con borde azul y sombra, y diseño re
 
 **Comportamiento:**
 - Las páginas legales son públicas, accesibles sin login, con diseño consistente con la app y modo oscuro.
-- El registro DPO es solo para el superadmin — permite cumplir con el Art. 30 RGPD de forma demostrable.
+- El registro de actividades es solo para el superadmin; contar con la herramienta no acredita por sí solo el cumplimiento del Art. 30 RGPD.
 - Cada entrada puede marcarse como revisada anualmente para mantener el registro actualizado.
 
 ---
@@ -1340,7 +1342,7 @@ Cada tarjeta tiene icono SVG inline, hover con borde azul y sombra, y diseño re
 - Superadmin configura puestos contratados en la ficha de clínica; las cuentas profesionales siguen siendo individuales y no compartibles.
 - El prorrateo de cambio de plan incluye cuotas y sobrecostes de licencias; add-ons no cambian con el plan y quedan fuera de ese diferencial.
 - La actualización del catálogo crea condiciones heredadas para clínicas existentes: conserva cuotas y límites previos y no agrega cargos por puestos. Las clínicas con precio especial requieren soporte para cambiar de plan.
-- El producto no mide ni bloquea concurrencia de sesiones; el puesto es actualmente un compromiso contractual que se factura según lo configurado, no una restricción técnica.
+- El backend limita las sesiones de puesto activas conforme al número configurado para la clínica. La reserva/renovación usa una lease de navegador de cinco minutos; no detecta ni cuenta ordenadores físicos.
 
 **Ejemplos probados:** 3 profesionales/2 puestos = 52€ con Starter o 59€ con capacidad de Professional; 15 profesionales/8 puestos = 160€ con Business.
 
@@ -1353,7 +1355,7 @@ Los siguientes items se han identificado como mejoras post-plan que no bloquean 
 | Prioridad | Tarea | Impacto |
 |-----------|-------|---------|
 | P2 | ✅ Añadir CAPTCHA real al signup — P2-11: Cloudflare Turnstile invisible | Seguridad |
-| P2 | ✅ Configurar `STRIPE_WEBHOOK_SECRET` real — P2-17: webhook signing secret configurado | Webhook funcional |
+| P2 | ⚠️ Verificar `STRIPE_WEBHOOK_SECRET` por entorno — P2-17; no verificado en esta revisión | Webhook funcional |
 | P2 | ✅ Emails de recordatorio de trial — P2-12: día 10, 12, 14 automáticos | Conversión de trial a pago |
 | P2 | ✅ Mostrar `addon_usage[]` en la UI — P2-13: barras de progreso y overage | Transparencia para el cliente |
 | P3 | ✅ Sección de soporte visible en la landing — P2-14: email, teléfono, chat | Confianza |
@@ -1363,13 +1365,13 @@ Los siguientes items se han identificado como mejoras post-plan que no bloquean 
 | P2 | ✅ Add-ons disponibles en trial — P2-20: bypass de gating para clínicas en trial | Conversión de trial a pago |
 | P2 | ✅ Templates de emails profesionales — P2-21: 10 templates con branding, tablas HTML, botones CTA | Percepción de calidad |
 | P2 | ✅ Panel de soporte integrado — P2-22: sistema de tickets con API, UI clínica y panel superadmin | Soporte escalable |
-| P2 | ✅ Audit log mejorado — P2-23: filtros avanzados en API, UI modernizada con stats y filtros dinámicos | Cumplimiento RGPD |
-| P2 | ✅ Consentimiento explícito — P2-24: validación antes de crear historia clínica + endpoint de check | Blindaje legal |
+| P2 | ✅ Audit log mejorado — P2-23: filtros avanzados en API, UI modernizada con stats y filtros dinámicos | Herramientas de trazabilidad; no certificación |
+| P2 | ✅ Consentimiento explícito — P2-24: validación antes de crear historia clínica + endpoint de check | Control técnico; no acredita cumplimiento legal completo |
 | P2 | ✅ Trial de add-on individual — P2-25: activar cualquier add-on durante 14 días desde /superadmin/clinics/{id} con badge de días restantes y botón de revocar | Demo de add-ons |
-| P2 | ✅ Datos fiscales obligatorios para upgrade — P2-26: panel de datos fiscales en /superadmin/clinics/{id} con validación antes de asignar plan de pago (superadmin y self-service) | Cumplimiento legal |
+| P2 | ✅ Datos fiscales obligatorios para upgrade — P2-26: panel de datos fiscales en /superadmin/clinics/{id} con validación antes de asignar plan de pago (superadmin y self-service) | Validación de campos; no determina cumplimiento tributario |
 | P2 | ✅ Status page pública — P2-27: página /status con estado en tiempo real de 6 servicios, historial de incidencias, uptime 30 días y panel de gestión en /superadmin/status | Transparencia operativa |
-| P2 | ✅ Páginas legales públicas — P2-28: /privacidad (9 secciones RGPD) y /terminos (14 secciones) accesibles desde el footer | Cumplimiento legal |
-| P2 | ✅ Registro DPO (Art. 30 RGPD) — P2-28: modelo + API CRUD + panel /superadmin/dpo-register con estadísticas y revisión anual | Cumplimiento RGPD |
+| P2 | ✅ Páginas legales públicas — P2-28: /privacidad (9 secciones RGPD) y /terminos (14 secciones) accesibles desde el footer | Contenido requiere revisión jurídica |
+| P2 | ✅ Registro de actividades — P2-28: modelo + API CRUD + panel /superadmin/dpo-register con estadísticas y revisión anual | Herramienta de apoyo; no garantiza cumplimiento |
 | P2 | ✅ Tarifa híbrida — P2-29: cuota, puestos y profesionales nominativos, migración de catálogo y preservación de tarifas anteriores | Competitividad y transparencia |
 
 ### Mejoras futuras (no bloquean demos ni ventas)

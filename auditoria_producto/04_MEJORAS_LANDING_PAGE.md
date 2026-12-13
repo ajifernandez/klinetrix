@@ -1,7 +1,9 @@
 # MEJORAS DE LA LANDING PAGE
 
-**Fecha:** 1 de diciembre de 2026 (catálogo dinámico y claims comerciales revisados)
-**Estado:** ✅ ACTUALIZADO — La landing carga add-ons/precios desde la API y aclara las funciones no disponibles.
+**Revisión documental:** 13 de diciembre de 2026
+**Estado:** Revisión de conversión; la landing carga el catálogo publicado desde la API.
+
+> Las propuestas de copy de este informe son una referencia histórica, no el texto vigente ni copy autorizado para campañas. Contrastar la oferta con [`docs/ADDONS_CATALOG.md`](../docs/ADDONS_CATALOG.md), no prometer productos no publicados ni afirmar cumplimiento legal a partir de controles técnicos.
 
 ---
 
@@ -22,9 +24,9 @@
 | Banner cookies | ❌ Ausente | ✅ Con localStorage persistence |
 | Schema.org | ❌ Ausente | ✅ JSON-LD SoftwareApplication |
 
-### Puntuación de conversión: 3/10 → 8/10
+### Puntuación de conversión: evaluación subjetiva histórica, no medida
 
-La landing ahora responde a las 4 preguntas clave:
+La evaluación original consideró que la landing respondía a estas cuatro preguntas; la versión actual no se revalidó visualmente en esta actualización documental:
 1. ✅ **Qué problema resuelve** — sección de pain points antes de features
 2. ✅ **Por qué elegir Telemed** — diferenciación en hero y features
 3. ✅ **Cuánto cuesta** — tabla de precios con puestos y profesionales nominativos separados
@@ -32,13 +34,13 @@ La landing ahora responde a las 4 preguntas clave:
 
 ---
 
-## 2. COPYWRITING IMPLEMENTADO (P0-1)
+## 2. COPYWRITING PROPUESTO (P0-1; referencia histórica)
 
-El siguiente copywriting se implementó en `frontend/app/page.tsx` (543 líneas). Se mantiene aquí como referencia para futuras iteraciones.
+Los siguientes bloques no se deben tratar como una transcripción de la landing actual ni copiar directamente en una campaña. Verificar texto, precios, disponibilidad, canales de contacto y condiciones contractuales contra el sitio y las fuentes vigentes antes de reutilizarlos.
 
 ### Hero Section
 
-**Actual:**
+**Texto de una versión anterior (no verificado como actual):**
 ```
 Telemedicina profesional
 segura y eficiente
@@ -48,7 +50,7 @@ Historial clínico electrónico, gestión de citas y facturación — todo en un
 cumpliendo con RGPD.
 ```
 
-**Propuesto:**
+**Propuesta histórica:**
 ```
 Tu clínica, gestionada en la nube.
 Tus pacientes, más cerca que nunca.
@@ -118,7 +120,7 @@ Telemed resuelve todo esto en una sola plataforma.
 
 ¿Necesitas más capacidad o varias sedes? [Contactar ventas para una propuesta personalizada]
 
-Precios mensuales en euros, antes de IVA. Cada profesional usa una cuenta individual; no se comparten credenciales. Los puestos se configuran contractualmente y no se limitan técnicamente todavía.
+Precios mensuales en euros, antes de IVA. Cada profesional usa una cuenta individual; no se comparten credenciales. El límite de sesiones de puesto se aplica en backend mediante leases renovables del navegador; no se cuenta el número de ordenadores físicos.
 
 Todos los planes incluyen:
 ✓ Historial clínico electrónico con templates
@@ -158,10 +160,10 @@ Telemed dispone de controles de acceso, funciones de consentimiento y exportaci�
 La videoconsulta todavía no está habilitada para contratar en esta beta. La ofreceremos cuando validemos audio, vídeo y reconexión desde redes externas.
 
 **¿Puedo cancelar en cualquier momento?**
-Sí. Sin permanencia, sin penalizaciones. Tus datos los puedes exportar cuando quieras.
+Confirmar el procedimiento y condiciones vigentes del contrato antes de publicar una respuesta. No asumir ausencia de permanencia o penalizaciones ni disponibilidad ilimitada de exportaciones.
 
 **¿Ofrecéis soporte en español?**
-El soporte se ofrece mediante el sistema de tickets; consulta los canales y horarios vigentes antes de contratar.
+Confirmar idiomas, canales y horarios de soporte vigentes antes de publicar la respuesta.
 
 **¿Cumple con VeriFactu?**
 La plataforma incluye funciones de facturación clínica. Confirma con Telemed el alcance de VeriFactu aplicable antes de tomar una decisión basada en ese requisito.

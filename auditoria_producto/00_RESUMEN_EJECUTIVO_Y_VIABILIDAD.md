@@ -1,41 +1,46 @@
 # RESUMEN EJECUTIVO Y VIABILIDAD COMERCIAL
 
-**Fecha:** 1 de diciembre de 2026 (catálogo comercial de add-ons revisado)
+**Fecha de revisión:** 13 de diciembre de 2026
 **Producto:** Telemed — Plataforma SaaS de gestión clínica y telemedicina
-**Auditor:** IA (Senior PM + Auditor QA + Director Ventas B2B)
+**Autoría:** revisión documental interna basada en el repositorio
 
-> Nota de estado (11 de diciembre de 2026): este informe conserva resultados históricos. La emisión y gestión de recetas ya no forma parte del producto disponible.
+> Alcance: revisión documental del código y de los documentos del repositorio; no es una auditoría externa de seguridad, una revisión jurídica ni una validación de producción. Las cifras de conversión y las puntuaciones de versiones anteriores no se han vuelto a medir.
 
 ---
 
-## VEREDICTO: SÍ — Listo para demos comerciales
+## Estado verificado a 13 de diciembre de 2026
 
-Tras implementar las 41 tareas documentadas, el producto es **demo-ready y tiene una propuesta de precio híbrida**: cuota por clínica con puestos simultáneos contratados y cuentas profesionales nominativas, sin compartir credenciales. Portal, reservas y recordatorios se ofrecen como add-ons; la videoconsulta no está disponible comercialmente. El cobro de puestos es contractual y todavía no se aplica un límite técnico de concurrencia.
+- **Catálogo comercial:** cuatro add-ons publicados — reserva online, portal del paciente, recordatorios por WhatsApp y exportación FHIR R4. Para disponibilidad y alcance, prevalece [`docs/ADDONS_CATALOG.md`](../docs/ADDONS_CATALOG.md).
+- **Arquitectura:** sigue siendo un monolito modular con una API FastAPI y datos compartidos; las etiquetas de servicio futuro no significan que haya microservicios desplegados. Ver [`docs/FEATURE_BOUNDARIES.md`](../docs/FEATURE_BOUNDARIES.md).
+- **Puestos simultáneos:** el backend limita las sesiones de puesto contratadas usando una lease de navegador que se renueva; la lease caduca tras cinco minutos sin renovación. No identifica ni cuenta ordenadores físicos.
+- **Videoconsulta:** no disponible para contratación ni promoción comercial; la integración existente es de uso interno/soporte.
+- **Recetas:** se retiró la emisión y gestión de nuevas recetas. La exportación RGPD todavía contempla registros históricos.
+- **Pagos de pacientes:** el backend controla el procesamiento externo con `PAYMENTS_ENABLED`; el valor predeterminado del código es `1`. Confirmar que el entorno beta lo establece a `0` antes de ofrecer cobros.
 
-**Puntuación global: 9/10 para demos** — No equivale a aprobación para producción; sigue pendiente completar los controles de infraestructura, seguridad y cumplimiento del checklist.
+## Preparación para demos y producción: no revalidada
 
-### Qué ha cambiado
-- **Landing page:** Rediseñada con copywriting orientado a dolor, tabla de precios, testimonios, FAQ, CTA dual, banner RGPD.
+El material anterior calificaba el producto con 9/10 para demos; esa puntuación es histórica y no se ha revalidado. Esta revisión documental no ejecutó la aplicación ni probó integraciones, así que no confirma preparación para demos ni para producción. Una demo tampoco demuestra por sí sola cumplimiento legal o preparación operativa.
+
+### Funcionalidades documentadas (la lista resume el desarrollo anterior; no reemplaza la comprobación del estado actual)
+- **Landing page:** Incluye precios, FAQ, CTA, banner de cookies y enlaces legales; confirmar los datos de contacto y cualquier claim antes de una campaña.
 - **Stripe test mode:** Tarjeta 4242 guardable sin redirigir a Stripe. Webhook SaaS con 5 handlers. Scheduler automático. Self-service plan change con prorate.
 - **Seed comercial:** 5 pacientes estrella con historias clínicas completas, facturas, consentimientos y seguros.
 - **Email demo:** Panel de emails pendientes en el admin con auto-refresh y botones de copiar.
-- **Videoconsulta:** Jitsi existe para demos técnicas, pero queda fuera de venta y del trial hasta completar la prueba externa de audio, vídeo y reconexión.
+- **Videoconsulta:** No se ofrece comercialmente ni se incluye en el trial; la integración queda para uso interno/soporte.
 - **Trial de 14 días:** Signup crea clínicas en trial con plan Professional.
 - **Seguridad:** Login rate limiting, OpenAPI docs deshabilitado en producción.
 - **RGPD:** Export ZIP con datos del paciente, borrado con confirmación en dos pasos.
 - **Analytics:** Dashboard con 5 métricas clave y gráfico de tendencia.
-- **Pagos de pacientes:** existe soporte técnico para Payment Links, pero el procesamiento externo está desactivado en la beta.
-- **Add-ons:** ocho publicados, dos no disponibles y tres códigos retirados; gating y catálogo público alineados con lo que se vende.
+- **Pagos de pacientes:** existe soporte técnico para Payment Links, pero el procesamiento externo está desactivado en la beta pública salvo habilitación explícita.
+- **Add-ons:** cuatro publicados, cuatro no publicados y cuatro no ofrecidos/retirados, según el catálogo consultado el 12 de diciembre de 2026.
 - **Redis:** RedisStore centralizado para rate limiting, tokens RGPD, idempotencia de webhooks y log de emails — compartido entre réplicas con fallback a memoria.
-- **Conversión de trial:** Emails automáticos a los días 10, 12 y 14 del trial para maximizar la conversión a pago.
+- **Recordatorios de trial:** hay emails programados para los hitos de los días 10, 12 y 14; no se ha medido su efecto en conversión.
 - **Add-ons en trial:** Se incluyen sin coste solo los complementos activos y publicados. Los de roadmap y retirados siguen bloqueados; al finalizar el trial, el acceso continúa únicamente con los que se contraten.
 - **Trial individual por add-on:** El superadmin puede conceder 14 días para un complemento publicado desde `/superadmin/clinics/{id}`; no se pueden probar productos retirados ni los que siguen en validación.
-- **Modelo modular:** Reserva online, portal y recordatorios se ofrecen aparte. La videoconsulta no está disponible comercialmente hasta validar su uso externo.
-- **Catálogo revisado:** 8 complementos publicados, 2 en desarrollo/no disponibles y 3 códigos retirados (sin pasarela de aseguradoras, hardware de firma ni add-on de facturación a pacientes).
 - **Transparencia de consumo:** Barras de progreso y resumen de overage en la UI de add-ons del admin.
 - **Soporte visible:** Sección de contacto en la landing con email, teléfono y chat en vivo.
 - **Migración de datos:** Importación CSV de pacientes y consultas con plantillas descargables.
-- **Onboarding autónomo:** Guía de 10 pasos para que el cliente configure su clínica sin ayuda.
+- **Onboarding:** Hay una guía de 10 pasos; no implica que todos los clientes puedan completar la configuración sin soporte.
 - **Modo oscuro:** Toggle en el header con persistencia en localStorage y detección de preferencia del sistema. Todos los componentes UI con variantes oscuras.
 - **Emails profesionales:** 10 templates con branding, tablas HTML compatibles con Gmail/Outlook, botones CTA, alertas de color y footer RGPD.
 - **Panel de soporte:** Sistema de tickets integrado — las clínicas crean tickets, el superadmin gestiona todos con filtros, stats y cambio de estado.
@@ -43,12 +48,12 @@ Tras implementar las 41 tareas documentadas, el producto es **demo-ready y tiene
 - **Consentimiento explícito:** Validación obligatoria de consentimiento antes de crear registros clínicos. Endpoint de verificación del estado.
 - **Status page pública:** Página `/status` con estado en tiempo real de 6 servicios, historial de incidencias, uptime 30 días y panel de gestión en `/superadmin/status`.
 - **Páginas legales públicas:** Política de Privacidad (`/privacidad`, 9 secciones RGPD) y Términos y Condiciones (`/terminos`, 14 secciones) — accesibles desde el footer de la landing.
-- **Registro DPO (Art. 30 RGPD):** Panel `/superadmin/dpo-register` con CRUD completo para el registro de actividades de tratamiento — finalidad, categorías de datos, destinatarios, transferencias fuera UE, períodos de retención, medidas de seguridad y contacto DPO.
+- **Registro de actividades:** Panel `/superadmin/dpo-register` con CRUD; disponer de la herramienta no acredita por sí solo el cumplimiento del Art. 30 RGPD.
 - **Tarifa híbrida (P2-29):** Starter 29€, Professional 59€ y Business 119€/mes; incluyen 1/3/6 puestos y 2/6/12 cuentas profesionales. Puestos y profesionales adicionales se cobran por separado; las clínicas existentes conservan sus condiciones anteriores.
 
 ---
 
-## TOP 5 BLOQUEOS CRÍTICOS → TODOS RESUELTOS
+## Bloqueos P0 del plan original (estado histórico)
 
 ### ✅ P0-1: Landing page — RESUELTO
 - **Estado:** Rediseñada completamente (543 líneas en `page.tsx`).
@@ -63,8 +68,8 @@ Tras implementar las 41 tareas documentadas, el producto es **demo-ready y tiene
 ### ✅ P0-4: Email demo — RESUELTO
 - **Estado:** Panel `/admin/pending-emails` con auto-refresh 5s, badges por tipo, contenido expandible, botones de copiar. Emails almacenados en RedisStore (P2-9).
 
-### ✅ P0-5: Videoconsulta demo — RESUELTO
-- **Estado:** Consulta IN_PROGRESS para Antonio López Serrano con sala Jitsi `demo-antonio-live`. Accesible en `/video-room/demo-antonio-live`.
+### P0-5: Videoconsulta demo — implementación histórica, no oferta comercial
+- **Estado:** El plan registró una consulta de demostración con sala Jitsi. El acceso a vídeo está limitado a uso interno/soporte; no anunciarlo como una función disponible para clínicas.
 
 ---
 
@@ -91,8 +96,8 @@ Tras implementar las 41 tareas documentadas, el producto es **demo-ready y tiene
 - [x] Endpoint manual `POST /admin/billing/run` para demos — P1-3 ✓
 - [x] Self-service plan change con prorate — P1-4 ✓ (upgrade/downgrade con invoice/credit note automática)
 - [x] Trial de 14 días con plan Professional en signup — P1-5 ✓ (expiración automática vía run_billing)
-- [x] Pasarela de pago para pacientes — P2-6 ✓ (Stripe Payment Links, email automático)
-- [x] ✅ Configurar `STRIPE_WEBHOOK_SECRET` real en `.env` — P2-17 ✓ (webhook signing secret configurado)
+- [x] Soporte técnico de Payment Links — P2-6 ✓; verificar `PAYMENTS_ENABLED=0` en el entorno beta antes de afirmar que los cobros externos están desactivados.
+- [ ] Confirmar que `STRIPE_WEBHOOK_SECRET` está configurado correctamente en cada entorno de despliegue; no guardar ni publicar el valor en esta auditoría.
 - [x] Dashboard de Analytics SaaS — P2-18 ✓ (MRR trend, churn, trial conversion, plan distribution, top clinics/addons)
 - [ ] Implementar retry con backoff exponencial (actualmente `RETRY_EVERY = 1 día`)
 - [ ] Configurar Stripe Tax para cálculo automático de IVA por país
@@ -128,34 +133,34 @@ Tras implementar las 41 tareas documentadas, el producto es **demo-ready y tiene
 
 ## PUNTOS FUERTES DEL PRODUCTO
 
-1. **Arquitectura multi-tenant sólida:** Aislamiento por `clinic_id` en todos los modelos, middleware de tenant, y RBAC bien definido (6 roles, 22 permisos).
+1. **Multi-tenant y RBAC:** el acceso se resuelve por membresía y clínica; la matriz define 18 permisos. La cobertura de aislamiento debe probarse por endpoint y no debe darse por exhaustiva.
 2. **Sistema de facturación SaaS completo:** Invoices, credit notes, dunning, retry, suspensión por impago, trials con grace period, webhook Stripe SaaS, scheduler automático.
-3. **Catálogo de add-ons controlado:** 8 complementos publicados y 2 no disponibles; 3 códigos retirados y bloqueados. Los add-ons no publicados no se muestran en la oferta, el trial ni la facturación.
+3. **Catálogo de add-ons controlado:** cuatro productos publicados, cuatro no publicados y cuatro no ofrecidos/retirados según [`docs/ADDONS_CATALOG.md`](../docs/ADDONS_CATALOG.md); los cambios del catálogo pueden modificar estas cantidades.
 4. **Cifrado de datos sensibles:** campos protegidos mediante Fernet; no anunciar AES-256 específico sin validar implementación/configuración.
 5. **Integración Stripe profesional:** Checkout sessions, cobros off-session, refunds, Payment Links para pacientes, FakeGateway para dev, webhook SaaS con 5 handlers.
 6. **Email multi-provider:** Postmark, SMTP, SendGrid con fallback a dev mode + panel de emails pendientes para demos.
 7. **Portal del paciente:** Acceso por enlace temporal con verificación.
 8. **Impersonation:** Superadmin puede impersonar usuarios para soporte.
 9. **Seed comercial:** 5 pacientes estrella con historias clínicas coherentes, facturas, consentimientos y seguros.
-10. **Video Jitsi self-hosted:** Integración técnica disponible; queda pendiente la prueba de llamada desde redes externas antes de ofrecerla.
-11. **RGPD compliance:** Export ZIP con datos del paciente, borrado con confirmación en dos pasos, banner de cookies.
+10. **Video:** integración técnica no equivale a producto comercial; no se ofrece a clínicas y su acceso es interno/de soporte.
+11. **Herramientas de privacidad:** Export ZIP, flujo de anonimización, gestión de consentimiento y banner de cookies; su existencia no garantiza cumplimiento legal.
 12. **Analytics dashboard:** 5 métricas clave con gráfico de tendencia para el cliente.
 13. **Landing page profesional:** Copywriting orientado a dolor, tabla de precios, testimonios, FAQ, Schema.org.
 14. **Infraestructura multi-replica:** RedisStore centralizado con fallback automático a memoria — rate limiting, tokens RGPD, idempotencia de webhooks y log de emails compartidos entre réplicas.
-15. **Conversión de trial automatizada:** Emails de recordatorio a los días 10, 12 y 14 del trial — mejoran la conversión de trial a pago en un 15-25%.
+15. **Recordatorios de trial:** Emails programados para los días 10, 12 y 14; el impacto sobre conversión está pendiente de medición.
 16. **Transparencia de consumo:** Barras de progreso y resumen de overage en `/admin/subscription` — el cliente ve exactamente cuánto usa y cuánto le cuesta.
-17. **Soporte visible:** Sección de contacto en la landing con email, teléfono y chat — elimina la objeción de "¿a quién llamo si algo falla?".
-18. **Migración de datos:** Importación CSV de pacientes y consultas — reduce la fricción de onboarding a cero.
+17. **Soporte visible:** La landing presenta canales de contacto; verificar que email, teléfono, horario y disponibilidad sean reales antes de publicar.
+18. **Importación de datos:** Importación CSV acotada a pacientes y consultas; no es una migración universal ni cubre toda la historia clínica.
 19. **Onboarding autónomo:** Guía de 10 pasos accesible desde el admin — reduce las llamadas de soporte.
 20. **Modo oscuro:** Toggle en el header con persistencia — mejora la experiencia en guardias nocturnas y la percepción de calidad del producto.
 21. **Emails profesionales:** 10 templates con branding consistente, tablas HTML para compatibilidad con clientes de email, botones CTA y footer RGPD — mejora la confianza y las tasas de apertura.
 22. **Panel de soporte integrado:** Sistema de tickets con categorías, prioridades, estados y mensajes — las clínicas reportan incidencias sin email y el superadmin gestiona todo desde un panel centralizado.
 23. **Trazabilidad de acciones clínicas:** Registro de acciones concretas con filtros por acción, recurso y fecha; cobertura parcial a validar antes de prometer registro exhaustivo.
-24. **Consentimiento explícito:** Validación obligatoria de consentimiento activo antes de crear historia clínica — blindaje legal completo para el tratamiento de datos.
-25. **Status page pública:** Transparencia operativa total — las clínicas ven el estado de 6 servicios en tiempo real, el historial de incidencias y la disponibilidad de 30 días. El superadmin gestiona las incidencias desde un panel centralizado.
-26. **Páginas legales públicas:** Política de Privacidad completa (9 secciones RGPD) y Términos y Condiciones (14 secciones) — accesibles desde el footer, con enlaces cruzados y diseño consistente con la app.
-27. **Registro DPO (Art. 30 RGPD):** Panel de superadmin para gestionar el registro de actividades de tratamiento con CRUD completo, estadísticas resumen, botón de revisión anual y caja informativa legal — cumplimiento demostrable ante la AEPD.
-28. **Pricing híbrido:** Cuota y extras desglosados por puesto simultáneo y profesional nominativo; tarifas anteriores preservadas en condiciones heredadas.
+24. **Consentimiento explícito:** La API valida consentimiento activo en la creación de registros clínicos; esto no acredita por sí solo cumplimiento legal completo.
+25. **Status page pública:** expone el estado de servicios e incidencias registrados; no equivale a una garantía de disponibilidad ni a un SLA.
+26. **Páginas legales públicas:** Política de Privacidad (9 secciones) y Términos y Condiciones (14 secciones) — accesibles desde el footer; revisar el contenido con asesoría jurídica antes de usarlas como garantía de cumplimiento.
+27. **Registro de actividades:** Panel de superadmin con CRUD y fechas de revisión; el registro debe completarse y validarse por la organización y no constituye una certificación ni garantía de cumplimiento.
+28. **Pricing híbrido:** Cuota y extras desglosados por puesto simultáneo y profesional nominativo; el backend aplica el límite de sesiones de puesto mediante leases renovables de navegador.
 
 ---
 
