@@ -1,6 +1,8 @@
 # AUDITORÍA DE ROLES, PERMISOS Y QA FUNCIONAL
 
-**Fecha:** 24 de noviembre de 2026 (actualizado post-P2-29, 41 tareas documentadas)
+**Revisión documental:** 13 de diciembre de 2026
+
+> Esta es una actualización focalizada de la matriz RBAC y de los hallazgos que se pudieron contrastar en código. Los puntos marcados para revisar no equivalen a vulnerabilidades confirmadas; no se ejecutó una auditoría de seguridad ni una batería de pruebas en esta revisión. Algunas rutas siguen componiéndose desde `backend/app/api/`, aunque sus handlers se han movido a `backend/app/features/`; consulta [`docs/FEATURE_BOUNDARIES.md`](../docs/FEATURE_BOUNDARIES.md) para ubicar el código actual.
 
 ---
 
@@ -11,15 +13,15 @@
 | Rol | Archivo definición | Descripción |
 |-----|-------------------|-------------|
 | `owner` | `core/permissions.py` | Propietario de clínica — todos los permisos |
-| `it_admin` | `core/permissions.py` | Administrador IT de la plataforma (superadmin) |
+| `it_admin` | `core/permissions.py` | Entrada de permisos heredada; no forma parte de los roles que puede asignar la API estándar de membresías de clínica |
 | `medical_admin` | `core/permissions.py` | Admin médico de la clínica |
 | `administration` | `core/permissions.py` | Administrativo/recepción con billing |
 | `reception` | `core/permissions.py` | Recepción básica |
 | `specialist` | `core/permissions.py` | Médico especialista |
 | `admin` | `core/permissions.py` (alias) | Alias legacy de `medical_admin` |
-| `is_superuser` | `models/user.py` (flag) | Superadmin de plataforma — bypass total |
+| `is_superuser` | `models/user.py` (flag) | Atributo de plataforma; bypass global de permisos. No es un rol de membresía clínica |
 
-### Matriz de permisos (22 permisos definidos)
+### Matriz de permisos (18 permisos definidos en `ALL_PERMS`)
 
 | Permiso | owner | it_admin | medical_admin | administration | reception | specialist |
 |---------|:-----:|:--------:|:-------------:|:--------------:|:---------:|:----------:|
@@ -40,11 +42,11 @@
 | audit.view | ✓ | ✓ | ✓ | | | |
 | monitoring.view | ✓ | ✓ | ✓ | | | |
 | templates.manage | ✓ | | ✓ | | | ✓ |
-| earnings.own | ✓ | | | | | ✓* |
+| earnings.own | ✓ | | | | | ✓ |
 
-*`earnings.own` está en `ALL_PERMS` pero NO aparece en ningún `ROLE_PERMS`. Solo lo tiene `owner` por tener todos los permisos. Los specialists NO pueden ver sus ganancias a menos que sean `is_medical_professional` (que hereda los permisos de `specialist`, pero `earnings.own` no está en esa lista).
+`earnings.own` se asigna a `owner` y `specialist`. `admin` es un alias heredado de `medical_admin`; `it_admin` se conserva en `ROLE_PERMS`, pero no es un rol permitido en la API estándar de gestión de membresías.
 
-### Hallazgo: `is_medical_professional` flag como bypass implícito
+### Revisión pendiente: alcance de `is_medical_professional`
 
 **Archivo:** `core/permissions.py:60-62`
 **Severidad:** Medio
@@ -54,7 +56,7 @@ if user.is_medical_professional:
     perms |= ROLE_PERMS["specialist"]
 ```
 
-Cualquier usuario con `is_medical_professional=True` hereda los permisos de `specialist` independientemente de su rol. Esto significa que un `reception` marcado como `is_medical_professional` podría acceder a historias clínicas.
+El flag añade los permisos de `specialist` independientemente del rol de membresía. La API de gestión de personal restringe el cambio del flag a owner, medical_admin o superuser; hay que conservar pruebas que verifiquen esa restricción y decidir si conceder permisos clínicos a otros roles es una regla intencional.
 
 **Recomendación:** Documentar este comportamiento y considerar si es intencional. El flag concede acceso a la historia clínica independientemente del rol.
 
@@ -62,19 +64,19 @@ Cualquier usuario con `is_medical_professional=True` hereda los permisos de `spe
 
 ## 2. BRECHAS DE SEGURIDAD DETECTADAS
 
-### 🔴 Crítico: Endpoints sin protección de permisos
+### Puntos de autorización observados (no todos son brechas)
 
 Varios endpoints API no usan `require_perm()` ni `require_addon()`:
 
 | Endpoint | Archivo | Problema |
 |----------|---------|----------|
-| `GET /api/v1/auth/me` | `api/auth.py:423` | Cualquier usuario autenticado accede. OK, pero devuelve `billing` solo si tiene `settings.manage`. |
-| `GET /api/v1/billing/my-plan` | `api/billing.py:453` | Cualquier usuario autenticado accede. Debería requerir al menos `subscription.view`. |
-| `POST /api/v1/public/signup` | `api/signup.py:108` | Público intencionalmente. ✅ RESUELTO (P2-11) — Cloudflare Turnstile invisible con fallback a honeypot + rate limiting. |
-| `GET /api/v1/public/c/{slug}` | `api/signup.py:104` | Público — expone servicios, precios y equipo de cualquier clínica activa. |
-| Webhook Postmark | `api/webhooks.py:25` | Protegido por secret, OK. Pero sin rate limiting. |
+| `GET /api/v1/auth/me` | `backend/app/api/auth.py` | Cualquier usuario autenticado accede para recuperar su propio contexto y permisos; no se considera por sí solo un hallazgo. |
+| `GET /api/v1/billing/my-plan` | `backend/app/api/billing.py:597` | Cualquier usuario autenticado con clínica puede consultar plan y consumo; actualmente no exige `subscription.view`. Confirmar si todos los roles de clínica deben ver estos datos comerciales. |
+| `POST /api/v1/public/signup` | `backend/app/api/signup.py` | Público intencionalmente; incluye honeypot, rate limit y verificación Turnstile según configuración. |
+| `GET /api/v1/public/c/{slug}` | `api/signup.py:177` | Público por diseño — publica identidad, servicios, precios y equipo de la clínica; revisar que cada dato sea deliberadamente público. El antiguo condicional `and False` ya no aparece. |
+| Webhook Postmark | `backend/app/api/webhooks.py` | La revisión previa lo describía como protegido por secret; en esta actualización no se revalidó la firma, el scope por clínica ni el rate limiting. |
 
-### 🟡 Alto: IDOR potencial en endpoints sin `ensure_same_clinic`
+### Pendiente de revalidación: aislamiento por clínica
 
 Algunos endpoints filtran por `clinic_id` del usuario, pero otros dependen solo del RBAC sin verificar que el recurso pertenece a la clínica del usuario:
 
@@ -114,21 +116,21 @@ Algunos endpoints filtran por `clinic_id` del usuario, pero otros dependen solo 
 
 **Archivos modificados:** `backend/app/api/auth.py` (funciones `_login_rate_limit()`, `_record_login_failure()`, integración en ambos endpoints).
 
-### 🟢 Medio: Password reset token en DB sin hash
+### ✅ Resuelto: hash del token de restablecimiento de contraseña
 
 **Archivo:** `api/auth.py:257-262`
-**Severidad:** Medio
+**Estado:** Resuelto en el código actual
 
-El reset token se guarda en texto plano en la DB (`user.password_reset_token = reset_token`). Si la DB se filtra, todos los tokens activos son comprometidos.
+El token se almacena como SHA-256 (`hash_reset_token`) y se compara con el hash recibido. El endpoint de solicitud también limita peticiones por IP y por email con RedisStore.
 
-**Recomendación:** Almacenar hash del token (como se hace con passwords) y comparar hashes.
+**Referencia:** `backend/app/api/auth.py` (`hash_reset_token`, `/reset-password`).
 
-### 🟢 Medio: Impersonation sin audit log explícito
+### ✅ Resuelto: registro del inicio de impersonation
 
 **Archivo:** `api/impersonation.py`
-**Severidad:** Medio
+**Estado:** Hay registro explícito del inicio; no se afirma cobertura exhaustiva de todas las acciones posteriores.
 
-La impersonation existe pero verificar que cada sesión de impersonation queda registrada en el audit log con quién impersonó a quién y cuándo.
+`POST /impersonate` registra `START_IMPERSONATION` con actor, usuario objetivo, clínica, IP y motivo; `support_access` también crea una sesión revocable. La revisión de retención y de todos los eventos de cierre/uso permanece fuera de este contraste.
 
 ---
 
@@ -150,9 +152,9 @@ La impersonation existe pero verificar que cada sesión de impersonation queda r
 
 | Endpoint | Archivo | Problema | Severidad |
 |----------|---------|----------|-----------|
-| `POST /auth/register-medical-professional` | `api/auth.py:306` | `TODO: Validate registration_token` en línea ~321. El token de registro no se valida. Cualquier admin puede crear profesionales sin token. | Alto |
+| `POST /auth/register-medical-professional` | `api/auth.py:326` | `TODO: Validate registration_token`; el endpoint no valida el token. El alta requiere owner, medical_admin o superuser, pero sigue pendiente decidir si se debe exigir el token. | Alto |
 | `POST /billing/invoices/generate/{month}` | `api/billing.py:403` | ✅ RESUELTO (P1-3) — Scheduler automático cada 10 min + endpoint manual `POST /admin/billing/run`. | Medio → Resuelto |
-| `GET /public/c/{slug}` | `api/signup.py:110` | `c.plan.is_free and False` — la condición `and False` hace que nunca se evalúe. Las clínicas Free SÍ aparecen. ¿Es intencional? | Bajo |
+| `GET /public/c/{slug}` | `api/signup.py:177` | Endpoint público por diseño; el código actual devuelve servicios, precios, equipo y datos de contacto. Confirmar con cada clínica qué campos quiere publicar. | Revisión |
 | Email templates | `services/email.py:123-124` | ✅ RESUELTO (P1-6) — Las líneas 125 y 132 faltaban el prefix `f` para interpolar `{self.from_name}`. | Alto → Resuelto |
 
 ### ✅ RESUELTO (P1-6): Bug en email templates
@@ -186,10 +188,10 @@ La impersonation existe pero verificar que cada sesión de impersonation queda r
 - **Nota:** Templates clínicos disponibles para acelerar la creación.
 
 ### Paso 4: Facturar al paciente
-- **Estado:** ✓ El flujo existe en código; pagos externos desactivados en la beta salvo habilitación explícita.
+- **Estado:** ✓ El flujo existe en código; `PAYMENTS_ENABLED` controla el cobro (el valor por defecto es `1`). Verificar que la beta lo establece a `0` antes de ofrecer pagos externos.
 - **Archivo:** `api/payments.py`, `services/gateway.py`
 - **Nota:** 
-  - **Stripe Payment Links:** el endpoint existe, pero el procesamiento de pagos externos está desactivado en la beta salvo habilitación explícita.
+  - **Stripe Payment Links:** el endpoint existe; comprobar `PAYMENTS_ENABLED` en el entorno de despliegue (el valor por defecto del código es `1`).
   - Email automático con el enlace de pago y botón estilizado.
   - Webhook existente marca `Payment.COMPLETED` y `Consultation.CONFIRMED` al pagar.
   - Las facturas al paciente (`PatientInvoice`) son funcionalidad base; `patient_invoicing` está retirado como add-on.
@@ -203,35 +205,34 @@ La impersonation existe pero verificar que cada sesión de impersonation queda r
 
 ## 5. MULTI-TENANT AISLAMIENTO
 
-### Verificación
+### Estado documental; no es una verificación exhaustiva de aislamiento
 
 | Aspecto | Estado | Notas |
 |---------|--------|-------|
-| `clinic_id` en modelos | ✓ | Todos los modelos principales tienen `clinic_id` |
-| `TenantMiddleware` | ✓ | Filtra por header o JWT. Suspended clinics get 403. |
-| `clinic_scoped()` helper | ✓ | Usa `model.clinic_id == user.clinic_id` |
-| `ensure_same_clinic()` | ✓ | Retorna 404 (no 403) para no leak existence |
-| Backfill tenancy | ✓ | `_backfill_tenancy()` asigna rows huérfanas a la primera clínica |
-| Superadmin bypass | ✓ | `is_superuser` bypass tenant filtering |
+| Contexto de clínica | Presente | La identidad resuelve la membresía activa y el tenant desde el contexto autenticado; no confiar en un `clinic_id` enviado por el cliente. |
+| Middleware y dependencias | Presente | `TenantMiddleware` y dependencias de identidad comparten el contexto; la cobertura de cada ruta requiere pruebas específicas. |
+| `clinic_scoped()` / `ensure_same_clinic()` | Helpers disponibles | La existencia de los helpers no demuestra que todos los endpoints los utilicen correctamente. |
+| Modelos y datos históricos | Revisar por modelo | No afirmar que todas las tablas/modelos tienen `clinic_id`; hay ownership compartido y migraciones históricas. |
+| Acceso de superadmin/soporte | Contextual | `is_superuser` es privilegio de plataforma; soporte puede operar mediante una sesión de acceso limitada a una clínica. |
 
-### Hallazgo: Webhook de Postmark sin tenant check
+### Pendiente de revalidación: webhook de Postmark y alcance por clínica
 
 **Archivo:** `api/webhooks.py:60-62`
 **Severidad:** Bajo
 
-El webhook busca `PatientInvoice` por ID sin verificar que pertenece a una clínica específica. Dado que es un webhook externo protegido por secret, el riesgo es bajo, pero un ID malicioso podría actualizar la factura de otra clínica si el attacker conoce el ID.
+El informe anterior observó una búsqueda de `PatientInvoice` por ID en un webhook protegido por secret. No se volvió a trazar aquí la validación de firma, el vínculo de la factura con la clínica ni los efectos del evento; tratarlo como una hipótesis de revisión, no como una vulnerabilidad confirmada.
 
-**Recomendación:** No es crítico para el webhook, pero documentar la limitación.
+**Recomendación:** Revalidar autorización y firma del webhook y añadir una prueba de aislamiento entre clínicas si el evento modifica registros clínicos.
 
 ---
 
 ## 6. RESUMEN DE HALLAZGOS POR SEVERIDAD
 
-| Severidad | Cantidad | Items clave |
-|-----------|----------|-------------|
-| Crítico | 1 | Endpoints sin protección de permisos |
-| Alto | 1 | IDOR potencial |
-| Medio | 3 | `is_medical_professional` bypass, password token sin hash, impersonation audit |
-| Bajo | 3 | Login duplicados en frontend, `and False` en signup, webhook sin tenant check |
+| Estado | Hallazgos identificados en esta revisión |
+|--------|-----------------------------------------|
+| Confirmado / decidir política | `/billing/my-plan` es accesible para cualquier miembro autenticado con clínica; confirmar si debe exigir `subscription.view`. |
+| Pendiente de revalidación | Aislamiento por clínica en consultas/documentos, publicación de `/public/c/{slug}` y validación de firma/alcance del webhook Postmark. |
+| Resuelto en código actual | Token de reset almacenado como hash; registro `START_IMPERSONATION`; permisos `earnings.own` para `specialist`; condicional `and False` retirado. |
+| Sigue abierto en código | `register_token` todavía no se valida en `/register-medical-professional`; el alta sigue restringida a owner, medical_admin o superuser. |
 
-**Nota:** Los hallazgos "Login sin rate limiting" (Alto), "OpenAPI expuesto" (Alto), "email templates rotos" (Alto) y "run_billing sin cron" (Medio) se han resuelto con P2-1, P2-2, P1-6 y P1-3. La cantidad de hallazgos altos activos baja de 4 a 1 (IDOR potencial). P2-9 (RedisStore) ha resuelto la limitación de datos en memoria para rate limiting, tokens RGPD e idempotencia de webhooks. P2-10 ha completado el catálogo de add-ons con routers dedicados para `calendar_sync` y `fhir_export` con gating a nivel de router. P2-11 añade Cloudflare Turnstile invisible al signup. P2-23 ha mejorado el audit log con filtros avanzados. P2-24 añade validación obligatoria de consentimiento activo antes de crear historia clínica. P2-25 permite trial individual de add-ons durante 14 días. P2-26 valida datos fiscales antes de upgrade a plan de pago. P2-27 añade status page pública con transparencia operativa. P2-28 añade páginas legales públicas y registro DPO (Art. 30 RGPD).
+**Nota de alcance:** la tabla registra solo hechos contrastados en esta actualización documental. No es un recuento de vulnerabilidades de toda la aplicación ni sustituye una auditoría endpoint por endpoint; los cambios de módulos y rutas recientes también requieren mantener actualizadas las referencias de archivo.

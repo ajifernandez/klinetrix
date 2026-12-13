@@ -1,8 +1,9 @@
 """Bulk WhatsApp reminders (add-on whatsapp_reminders): pick a day and a shift (+ specialty or doctor),
 review who will get it, send to all of them in one go."""
 from datetime import date, datetime, timedelta
+from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session, joinedload
 
@@ -12,8 +13,12 @@ from app.models.consultation import Consultation, ConsultationStatus
 from app.models.extras import WhatsappBroadcast
 from app.models.user import User
 from app.features.identity.memberships import clinical_membership_filter
+from app.messaging.context import request_id_for
+from app.messaging.events import create_event, event_timestamp
+from app.messaging.outbox import enqueue_event
 from app.services import reminder
-from app.services.whatsapp_queue import broadcast_status, enqueue_message, sender_snapshot
+from app.services.reminder import _normalize_e164
+from app.services.whatsapp_queue import broadcast_status, sender_snapshot
 
 router = APIRouter()
 
@@ -106,7 +111,13 @@ class BulkSend(BaseModel):
 
 
 @router.post("/whatsapp/bulk/send", status_code=status.HTTP_202_ACCEPTED)
-def send_bulk(p: BulkSend, user: User = Depends(_perm), _=_addon, db: Session = Depends(get_db)):
+def send_bulk(
+    p: BulkSend,
+    request: Request,
+    user: User = Depends(_perm),
+    _=_addon,
+    db: Session = Depends(get_db),
+):
     rows = _query(db, user, p.day, p.shift, p.specialty, p.doctor_id)       # re-resolved server-side: the client cannot widen the audience
     if p.consultation_ids is not None:
         chosen = set(p.consultation_ids)
@@ -122,14 +133,22 @@ def send_bulk(p: BulkSend, user: User = Depends(_perm), _=_addon, db: Session = 
     eligible = []
     for c in rows:
         name = c.patient.full_name if c.patient else "?"
-        if not (c.patient and c.patient.phone):
+        phone = _normalize_e164(c.patient.phone if c.patient else None)
+        if not phone:
             skipped.append({"id": c.id, "patient": name, "reason": "Sin teléfono"})
             continue
         if c.whatsapp_last_sent_at and c.whatsapp_last_sent_at.date() == date.today() and not p.resend:
             skipped.append({"id": c.id, "patient": name, "reason": "Ya recibió un mensaje hoy"})
             continue
-        eligible.append(c)
-    doctor_name = next((c.doctor.full_name for c in eligible if c.doctor), None) if p.doctor_id else None
+        if c.whatsapp_last_queued_at and c.whatsapp_last_queued_at.date() == date.today() and not p.resend:
+            skipped.append({"id": c.id, "patient": name, "reason": "Ya tiene un mensaje en cola hoy"})
+            continue
+        eligible.append((c, phone))
+    doctor_name = (
+        next((c.doctor.full_name for c, _phone in eligible if c.doctor), None)
+        if p.doctor_id
+        else None
+    )
     parts = [x for x in (doctor_name, p.specialty, SHIFT_LABEL[p.shift]) if x]
     broadcast = WhatsappBroadcast(
         clinic_id=user.clinic_id,
@@ -137,6 +156,7 @@ def send_bulk(p: BulkSend, user: User = Depends(_perm), _=_addon, db: Session = 
         user_name=user.full_name,
         day=p.day.isoformat(),
         filters=" · ".join(parts),
+        notification_group_id=str(uuid4()),
         total=len(rows),
         queued=len(eligible),
         skipped=len(skipped),
@@ -145,18 +165,35 @@ def send_bulk(p: BulkSend, user: User = Depends(_perm), _=_addon, db: Session = 
     )
     db.add(broadcast)
     db.flush()
-    for c in eligible:
-        enqueue_message(
+    clinic_timezone = getattr(user.clinic, "timezone", None) or "Europe/Madrid"
+    request_id = request_id_for(request)
+    for c, phone in eligible:
+        enqueue_event(
             db,
-            clinic_id=user.clinic_id,
-            phone=c.patient.phone,
-            message=reminder.render_message(template, c, when),
-            message_type="bulk",
-            requested_by_user_id=user.id,
-            consultation_id=c.id,
-            broadcast_id=broadcast.id,
-            dedupe_key=f"bulk:{broadcast.id}:{c.id}",
+            create_event(
+                event_type="AppointmentReminderDue",
+                tenant_id=str(user.clinic_id),
+                request_id=request_id,
+                producer="clinical_management",
+                payload={
+                    "appointment_id": str(c.id),
+                    "reminder_kind": "manual",
+                    "notification_group_id": broadcast.notification_group_id,
+                    "channel": "whatsapp",
+                    "recipient": {
+                        "phone": phone,
+                        "display_name": c.patient.full_name,
+                    },
+                    "template_key": "appointment_reminder",
+                    "message": reminder.render_message(template, c, when),
+                    "clinic_name": getattr(user.clinic, "name", None) or "Telemed",
+                    "appointment_start_at": event_timestamp(c.scheduled_at),
+                    "timezone": clinic_timezone,
+                    "locale": "es",
+                },
+            ),
         )
+        c.whatsapp_last_queued_at = datetime.utcnow()
     db.commit()
     return {
         "id": broadcast.id,

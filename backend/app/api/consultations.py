@@ -1,6 +1,6 @@
-import logging
 import os
 from datetime import datetime, timedelta
+from uuid import uuid4
 
 from pydantic import BaseModel
 from fastapi import APIRouter, Depends, HTTPException, Request, status
@@ -28,11 +28,12 @@ from app.models.clinic import Clinic
 from app.models.membership import ClinicMembership
 from app.features.identity.memberships import clinical_membership_filter
 from app.services import patients as patient_svc
-from app.services.email import get_email_service
+from app.messaging.context import request_id_for
+from app.messaging.events import create_event, event_timestamp
+from app.messaging.outbox import enqueue_event
 from app.services.usage_tracker import track_consultation
 
 router = APIRouter()
-_logger = logging.getLogger(__name__)
 
 PUBLIC_BOOKINGS_PER_HOUR = int(os.getenv("PUBLIC_BOOKINGS_PER_HOUR", "10"))
 
@@ -126,15 +127,41 @@ def _generate_jitsi_room(consultation_id: int) -> tuple[str, str]:
 BOOKING_VERIFY_MINUTES = 30
 
 
-def _expire_unverified(db: Session) -> None:
+def _expire_unverified(db: Session) -> int:
     """Free the slots of public bookings nobody confirmed in time."""
-    n = (db.query(Consultation)
-         .filter(Consultation.status == ConsultationStatus.PENDING,
-                 Consultation.verification_expires_at.isnot(None),
-                 Consultation.verification_expires_at < datetime.utcnow())
-         .update({"status": ConsultationStatus.CANCELLED, "verification_expires_at": None}, synchronize_session=False))
-    if n:
+    expired = (
+        db.query(Consultation)
+        .filter(
+            Consultation.status == ConsultationStatus.PENDING,
+            Consultation.verification_expires_at.isnot(None),
+            Consultation.verification_expires_at < datetime.utcnow(),
+        )
+        .with_for_update(skip_locked=True)
+        .all()
+    )
+    for consultation in expired:
+        clinic = consultation.clinic
+        enqueue_event(
+            db,
+            create_event(
+                event_type="AppointmentCancelled",
+                tenant_id=str(consultation.clinic_id),
+                request_id=str(uuid4()),
+                producer="clinical_management",
+                payload={
+                    "appointment_id": str(consultation.id),
+                    "clinic_name": getattr(clinic, "name", None) or "Telemed",
+                    "appointment_start_at": event_timestamp(consultation.scheduled_at),
+                    "timezone": getattr(clinic, "timezone", None) or "Europe/Madrid",
+                    "locale": "es",
+                },
+            ),
+        )
+        consultation.status = ConsultationStatus.CANCELLED
+        consultation.verification_expires_at = None
+    if expired:
         db.commit()
+    return len(expired)
 
 
 @router.post("/public/book", response_model=PublicBookingResponse)
@@ -218,40 +245,42 @@ def public_book_consultation(payload: PublicBookingCreate, request: Request, db:
         verification_expires_at=datetime.utcnow() + timedelta(minutes=BOOKING_VERIFY_MINUTES),
     )
     db.add(consultation)
+    db.flush()
+
+    # Keep verification delivery durable with the pending booking transaction.
+    clinic_name = membership.clinic.name if membership.clinic else ""
+    clinic_timezone = getattr(membership.clinic, "timezone", None) or "Europe/Madrid"
+    event = create_event(
+        event_type="BookingVerificationRequested",
+        tenant_id=str(clinic_id),
+        request_id=request_id_for(request),
+        producer="clinical_management",
+        payload={
+            "appointment_id": str(consultation.id),
+            "recipient": {
+                "email": patient.email,
+                "display_name": patient.full_name,
+            },
+            "clinic_name": clinic_name or "Telemed",
+            "verification_url": booking_verify_url(
+                consultation.id, membership.clinic.slug if membership.clinic else None
+            ),
+            "expires_at": event_timestamp(consultation.verification_expires_at),
+            "appointment_start_at": event_timestamp(consultation.scheduled_at),
+            "timezone": clinic_timezone,
+            "locale": "es",
+        },
+    )
+    enqueue_event(db, event)
     db.commit()
     db.refresh(consultation)
-
-    # The booking only counts once the patient proves the email is theirs (double opt-in).
-    clinic_name = membership.clinic.name if membership.clinic else ""
-    email_sent = False
-    try:
-        delivery = get_email_service().send_booking_verification(
-            patient.email,
-            patient.full_name,
-            consultation,
-            booking_verify_url(consultation.id, membership.clinic.slug if membership.clinic else None),
-            clinic_name=clinic_name,
-        )
-        email_sent = bool(delivery.get("success", True)) if isinstance(delivery, dict) else delivery is not False
-    except Exception:  # noqa: BLE001
-        _logger.exception(
-            "Booking verification email failed for consultation %s", consultation.id
-        )
-
-    if not email_sent:
-        _logger.warning(
-            "Booking verification email was not delivered for consultation %s",
-            consultation.id,
-        )
-        consultation.status = ConsultationStatus.CANCELLED
-        consultation.verification_expires_at = None
-        db.commit()
 
     return {
         "consultation": consultation,
         "waiting_room_url": None,
         "verification_required": True,
-        "patient_email_sent": email_sent,
+        "patient_email_sent": False,
+        "verification_notification_status": "queued",
     }
 
 
@@ -279,6 +308,55 @@ def public_confirm_booking(payload: PublicBookingConfirm, request: Request, db: 
     db.refresh(c)
     if c.status != ConsultationStatus.PENDING or c.verification_expires_at is None:
         raise HTTPException(status.HTTP_410_GONE, detail="La reserva ha caducado. Pide una nueva cita.")
+    clinic = db.query(Clinic).filter(Clinic.id == c.clinic_id).first()
+    doctor = db.query(User).filter(User.id == c.doctor_id).first()
+    clinic_name = clinic.name if clinic and clinic.name else "Telemed"
+    clinic_timezone = getattr(clinic, "timezone", None) or "Europe/Madrid"
+    request_id = request_id_for(request)
+    confirmed_payload = {
+        "appointment_id": str(c.id),
+        "recipient": {
+            "email": c.patient.email,
+            "display_name": c.patient.full_name,
+        },
+        "clinic_name": clinic_name,
+        "appointment_start_at": event_timestamp(c.scheduled_at),
+        "timezone": clinic_timezone,
+        "locale": "es",
+    }
+    enqueue_event(
+        db,
+        create_event(
+            event_type="AppointmentConfirmed",
+            tenant_id=str(c.clinic_id),
+            request_id=request_id,
+            producer="clinical_management",
+            payload=confirmed_payload,
+        ),
+    )
+    if doctor and doctor.email:
+        enqueue_event(
+            db,
+            create_event(
+                event_type="AppointmentStaffNotificationRequested",
+                tenant_id=str(c.clinic_id),
+                request_id=request_id,
+                producer="clinical_management",
+                payload={
+                    "appointment_id": str(c.id),
+                    "recipient": {
+                        "email": doctor.email,
+                        "display_name": doctor.full_name,
+                    },
+                    "patient_display_name": c.patient.full_name,
+                    "specialty": c.specialty or "Medicina general",
+                    "clinic_name": clinic_name,
+                    "appointment_start_at": event_timestamp(c.scheduled_at),
+                    "timezone": clinic_timezone,
+                    "locale": "es",
+                },
+            ),
+        )
     c.status = ConsultationStatus.CONFIRMED
     c.verification_expires_at = None
     c.updated_at = datetime.utcnow()
@@ -286,19 +364,6 @@ def public_confirm_booking(payload: PublicBookingConfirm, request: Request, db: 
     db.refresh(c)
     if c.clinic_id:
         track_consultation(c.clinic_id, db)
-
-    clinic = db.query(Clinic).filter(Clinic.id == c.clinic_id).first()
-    svc = get_email_service()
-    try:
-        svc.send_consultation_confirmation(c.patient.email, c.patient.full_name, c, clinic_name=clinic.name if clinic else "")
-    except Exception:  # noqa: BLE001
-        _logger.exception("Patient confirmation email failed for consultation %s", c.id)
-    try:
-        doctor = db.query(User).filter(User.id == c.doctor_id).first()
-        if doctor and hasattr(svc, "send_doctor_notification"):
-            svc.send_doctor_notification(doctor.email, doctor.full_name, c)
-    except Exception:  # noqa: BLE001
-        _logger.exception("Doctor booking email failed for consultation %s", c.id)
     return {"status": c.status, "waiting_room_url": None}
 
 

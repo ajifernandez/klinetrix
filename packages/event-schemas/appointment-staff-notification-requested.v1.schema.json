@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://telemed.example/schemas/appointment-staff-notification-requested.v1.schema.json",
+  "title": "AppointmentStaffNotificationRequested v1",
+  "type": "object",
+  "required": ["event_type", "schema_version", "payload"],
+  "properties": {
+    "event_type": {"const": "AppointmentStaffNotificationRequested"},
+    "schema_version": {"const": 1},
+    "payload": {
+      "type": "object",
+      "required": ["appointment_id", "recipient", "patient_display_name", "specialty", "clinic_name", "appointment_start_at", "timezone", "locale"],
+      "properties": {
+        "appointment_id": {"type": "string", "minLength": 1, "maxLength": 36},
+        "patient_display_name": {"type": "string", "minLength": 1, "maxLength": 120},
+        "specialty": {"type": "string", "minLength": 1, "maxLength": 120},
+        "recipient": {
+          "type": "object",
+          "required": ["email"],
+          "properties": {
+            "email": {"type": "string", "format": "email", "maxLength": 254},
+            "display_name": {"type": "string", "maxLength": 120}
+          },
+          "additionalProperties": false
+        },
+        "clinic_name": {"type": "string", "minLength": 1, "maxLength": 160},
+        "appointment_start_at": {"type": "string", "format": "date-time"},
+        "timezone": {"type": "string", "minLength": 1, "maxLength": 64},
+        "locale": {"type": "string", "pattern": "^[a-z]{2}(-[A-Z]{2})?$", "maxLength": 5}
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": true
+}

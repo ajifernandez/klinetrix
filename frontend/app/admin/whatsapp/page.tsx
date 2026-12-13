@@ -80,8 +80,8 @@ export default function WhatsappAddonPage() {
     setMsg('Plantilla guardada.')
   })
   const test = () => act.run(async () => {
-    await api('/addons/whatsapp/test', { method: 'POST', json: { phone } })
-    setMsg('Mensaje de prueba enviado.')
+    const result = await api<{ queued?: boolean }>('/addons/whatsapp/test', { method: 'POST', json: { phone } })
+    setMsg(result.queued ? 'Mensaje de prueba en cola.' : 'Mensaje de prueba enviado.')
   })
   const connect = () => act.run(async () => {
     const resuming = connection?.state === 'sleeping'

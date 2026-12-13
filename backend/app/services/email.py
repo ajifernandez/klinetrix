@@ -284,6 +284,44 @@ class EmailService:
         self._send(to_email, f"Recordatorio: consulta de {specialty}", html)
         return {"success": True}
 
+    def send_notification_update(
+        self,
+        to_email: str,
+        full_name: str,
+        clinic_name: str,
+        subject: str,
+        title: str,
+        summary: str,
+        details: list[tuple[str, str]],
+    ):
+        from app.services import email_templates as et
+
+        html = et.notification_update(clinic_name, full_name, title, summary, details)
+        self._send(to_email, subject, html)
+        return {"success": True}
+
+    def send_doctor_notification(
+        self,
+        to_email: str,
+        doctor_name: str,
+        patient_name: str,
+        consultation,
+        clinic_name: str = "",
+    ):
+        from app.services import email_templates as et
+
+        scheduled_at = getattr(consultation, "scheduled_at", "")
+        specialty = getattr(consultation, "specialty", "consulta")
+        html = et.doctor_notification(
+            clinic_name or self.from_name,
+            doctor_name,
+            patient_name,
+            specialty,
+            str(scheduled_at),
+        )
+        self._send(to_email, "Nueva cita confirmada", html)
+        return {"success": True}
+
     def send_invoice_email(self, to_email: str, full_name: str, invoice_data: dict):
         from app.services import email_templates as et
 
@@ -352,6 +390,34 @@ class DevEmailService:
             print(f"Attachment: PDF ({len(pdf)} bytes)")
         print(html[:200])
         print("--- END DEV EMAIL ---\n")
+
+    @staticmethod
+    def send_notification_update(
+        to_email: str,
+        full_name: str,
+        clinic_name: str,
+        subject: str,
+        title: str,
+        summary: str,
+        details: list[tuple[str, str]],
+    ):
+        DevEmailService._print_dev(to_email, subject, f"{title}: {summary}")
+        return {"success": True}
+
+    @staticmethod
+    def send_doctor_notification(
+        to_email: str,
+        doctor_name: str,
+        patient_name: str,
+        consultation,
+        clinic_name: str = "",
+    ):
+        DevEmailService._print_dev(
+            to_email,
+            "Nueva cita confirmada",
+            f"{clinic_name}: {patient_name} · {consultation.scheduled_at}",
+        )
+        return {"success": True}
 
     @staticmethod
     def send_consultation_confirmation(to_email: str, full_name: str, consultation, clinic_name: str = ""):

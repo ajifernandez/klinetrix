@@ -1,13 +1,10 @@
-"""Background reminder & billing loop (plain asyncio: no APScheduler dependency).
-ponytail: runs in every backend replica; with >1 replica add a DB advisory lock or move to a worker."""
+"""Backoffice trial-reminder and SaaS billing loop."""
 import asyncio
 import logging
 import os
 
 from app.db.session import SessionLocal
-from app.services import reminder
-
-INTERVAL_SECONDS = int(os.getenv("REMINDER_INTERVAL_SECONDS", "600"))
+INTERVAL_SECONDS = int(os.getenv("BACKOFFICE_INTERVAL_SECONDS", "3600"))
 logger = logging.getLogger(__name__)
 
 # Trial reminder days remaining: 4 (day 10), 2 (day 12), 0 (day 14 — last day)
@@ -40,8 +37,7 @@ def _run_billing_auto(db) -> dict:
 def run_once() -> dict:
     db = SessionLocal()
     try:
-        out = {"24h": reminder.send_reminder_24h(db), "1h": reminder.send_reminder_1h(db)}
-        out["trial_reminders"] = send_trial_reminders(db)
+        out = {"trial_reminders": send_trial_reminders(db)}
         if os.getenv("SAAS_BILLING_AUTO", "1") == "1":  # enabled by default
             out["billing"] = _run_billing_auto(db)
         return out
@@ -160,5 +156,13 @@ async def loop() -> None:
         try:
             await asyncio.to_thread(run_once)
         except Exception as exc:  # noqa: BLE001 - keep the loop alive
-            logger.error("Reminder loop error: %s", exc)
+            logger.error("Backoffice scheduler error: %s", exc)
         await asyncio.sleep(INTERVAL_SECONDS)
+
+
+def main() -> None:
+    asyncio.run(loop())
+
+
+if __name__ == "__main__":
+    main()

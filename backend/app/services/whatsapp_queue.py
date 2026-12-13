@@ -4,16 +4,19 @@ import logging
 import os
 import secrets
 from datetime import datetime, timedelta
+from uuid import uuid4
 
 from sqlalchemy import func, or_
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session
 
-from app.core.permissions import clinic_has_addon
 from app.core.security import decrypt_data, encrypt_data
+from app.features.notifications.domain.models import NotificationDelivery
+from app.messaging.events import create_event
+from app.messaging.heartbeat import write_process_heartbeat
+from app.messaging.outbox import enqueue_event
 from app.db.session import SessionLocal
 from app.models.extras import WhatsappBroadcast, WhatsappClinicAccount, WhatsappMessageJob
-from app.models.consultation import Consultation, ConsultationStatus
 from app.services import reminder
 
 logger = logging.getLogger(__name__)
@@ -23,11 +26,6 @@ LEASE_SECONDS = max(120, int(os.getenv("WHATSAPP_QUEUE_LEASE_SECONDS", "180")))
 MAX_ATTEMPTS = 5
 RETRY_DELAYS_SECONDS = (60, 300, 900, 1800)
 _last_worker_heartbeat: datetime | None = None
-REMINDABLE_STATUSES = {
-    ConsultationStatus.CONFIRMED.value,
-    ConsultationStatus.PENDING.value,
-    ConsultationStatus.WAITING.value,
-}
 
 
 def ensure_clinic_account(db: Session, clinic_id: int) -> WhatsappClinicAccount:
@@ -245,33 +243,17 @@ def _process_claimed(db: Session, claim: tuple[int, int, str], send_fn=None) -> 
     try:
         phone = decrypt_data(job.recipient_encrypted)
         message = decrypt_data(job.message_encrypted)
-        message_type = job.message_type
-        consultation_id = job.consultation_id
         broadcast_id = job.broadcast_id
+        notification_id = job.notification_delivery_id or str(uuid4())
+        source_event_id = job.source_event_id or str(uuid4())
         attempts = job.attempts
         max_attempts = job.max_attempts
         db.rollback()
-
-        if consultation_id:
-            consultation = db.query(Consultation).filter_by(id=consultation_id, clinic_id=clinic_id).first()
-            if (
-                not consultation
-                or consultation.consultation_type == "video"
-                or consultation.status not in REMINDABLE_STATUSES
-                or consultation.scheduled_at <= datetime.utcnow()
-            ):
-                result = {"ok": False, "error": "La cita ya no está activa o ya ha pasado.", "status_code": 422}
-            elif not clinic_has_addon(db, clinic_id, reminder.WHATSAPP_ADDON):
-                result = {"ok": False, "error": "El add-on de WhatsApp ya no está activo.", "status_code": 403}
-            else:
-                db.rollback()
-                result = (send_fn or reminder.send_whatsapp_result)(clinic_id, phone, message)
-        else:
-            result = (send_fn or reminder.send_whatsapp_result)(clinic_id, phone, message)
+        result = (send_fn or reminder.send_whatsapp_result)(clinic_id, phone, message)
     except Exception as exc:  # noqa: BLE001 - persist worker failures and keep the queue alive
         logger.exception("Error preparando trabajo WhatsApp %s", job_id)
         result = {"ok": False, "error": "No se pudo preparar el envío.", "status_code": 500}
-        message_type = consultation_id = broadcast_id = None
+        broadcast_id = None
         attempts, max_attempts = 1, MAX_ATTEMPTS
 
     job = db.query(WhatsappMessageJob).filter_by(id=job_id, clinic_id=clinic_id).first()
@@ -285,6 +267,8 @@ def _process_claimed(db: Session, claim: tuple[int, int, str], send_fn=None) -> 
         job.status = "sent"
         job.sent_at = now
         job.last_error = None
+        job.notification_delivery_id = notification_id
+        job.source_event_id = source_event_id
         job.recipient_encrypted = None
         job.message_encrypted = None
         if result.get("sender"):
@@ -292,18 +276,35 @@ def _process_claimed(db: Session, claim: tuple[int, int, str], send_fn=None) -> 
         else:
             account.state = "connected"
             account.last_seen_at = now
+        result_payload = {
+            "notification_id": notification_id,
+            "source_event_id": source_event_id,
+            "source_event_type": "AppointmentReminderDue",
+            "channel": "whatsapp",
+            "provider": "whatsapp_legacy",
+            "metered": job.message_type != "test",
+        }
+        reminder_kind = {
+            "auto_24h": "24h",
+            "auto_1h": "1h",
+        }.get(job.message_type, "manual")
+        result_payload["reminder_kind"] = reminder_kind
         if job.consultation_id:
-            consultation = db.query(Consultation).filter_by(id=job.consultation_id, clinic_id=clinic_id).first()
-            if consultation:
-                if message_type == "auto_24h":
-                    consultation.reminder_24h_sent_at = now
-                elif message_type == "auto_1h":
-                    consultation.reminder_1h_sent_at = now
-                else:
-                    consultation.whatsapp_last_sent_at = now
-        from app.services.billing import record_addon_usage
-
-        record_addon_usage(db, clinic_id, reminder.WHATSAPP_ADDON, commit=False)
+            result_payload["appointment_id"] = str(job.consultation_id)
+        if broadcast_id:
+            broadcast = db.query(WhatsappBroadcast).filter_by(id=broadcast_id).first()
+            if broadcast and broadcast.notification_group_id:
+                result_payload["notification_group_id"] = broadcast.notification_group_id
+        enqueue_event(
+            db,
+            create_event(
+                event_type="NotificationDeliverySucceeded",
+                tenant_id=str(clinic_id),
+                request_id=f"legacy-whatsapp-{job_id}",
+                producer="notifications",
+                payload=result_payload,
+            ),
+        )
     else:
         error = str(result.get("error") or "No se pudo enviar el mensaje.")[:240]
         status_code = int(result.get("status_code") or 502)
@@ -354,19 +355,54 @@ def broadcast_status(db: Session, clinic_id: int, broadcast_id: int) -> dict | N
     broadcast = db.query(WhatsappBroadcast).filter_by(id=broadcast_id, clinic_id=clinic_id).first()
     if not broadcast:
         return None
-    jobs = (
-        db.query(WhatsappMessageJob, Consultation, )
-        .outerjoin(Consultation, Consultation.id == WhatsappMessageJob.consultation_id)
-        .options(joinedload(Consultation.patient))
-        .filter(WhatsappMessageJob.broadcast_id == broadcast_id, WhatsappMessageJob.clinic_id == clinic_id)
-        .order_by(WhatsappMessageJob.id)
-        .all()
-    )
     failed = []
-    for job, consultation in jobs:
-        if job.status == "failed":
-            patient_name = consultation.patient.full_name if consultation and consultation.patient else "Paciente"
-            failed.append({"id": job.consultation_id, "patient": patient_name, "reason": job.last_error or "No se pudo enviar"})
+    if broadcast.notification_group_id:
+        deliveries = (
+            db.query(NotificationDelivery)
+            .filter(
+                NotificationDelivery.tenant_id == str(clinic_id),
+                NotificationDelivery.notification_group_id
+                == broadcast.notification_group_id,
+            )
+            .order_by(NotificationDelivery.created_at, NotificationDelivery.id)
+            .all()
+        )
+        for delivery in deliveries:
+            if delivery.status == "failed":
+                try:
+                    patient_name = (
+                        decrypt_data(delivery.recipient_label_encrypted)
+                        if delivery.recipient_label_encrypted
+                        else "Paciente"
+                    )
+                except Exception:  # noqa: BLE001 - malformed/rotated key must not hide state
+                    patient_name = "Paciente"
+                failed.append(
+                    {
+                        "id": delivery.appointment_id or delivery.id,
+                        "patient": patient_name,
+                        "reason": delivery.last_error or "No se pudo enviar",
+                    }
+                )
+    else:
+        jobs = (
+            db.query(WhatsappMessageJob)
+            .filter(
+                WhatsappMessageJob.broadcast_id == broadcast_id,
+                WhatsappMessageJob.clinic_id == clinic_id,
+            )
+            .order_by(WhatsappMessageJob.id)
+            .all()
+        )
+        failed = [
+            {
+                "id": job.consultation_id or job.id,
+                "patient": "Paciente",
+                "reason": job.last_error or "No se pudo enviar",
+            }
+            for job in jobs
+            if job.status == "failed"
+        ]
     account = db.query(WhatsappClinicAccount).filter_by(clinic_id=clinic_id).first()
     return {
         "id": broadcast.id,
@@ -388,6 +424,9 @@ async def loop() -> None:
     global _last_worker_heartbeat
     while True:
         _last_worker_heartbeat = datetime.utcnow()
+        write_process_heartbeat(
+            "whatsapp-legacy-drainer", redis_url=os.getenv("REDIS_URL") or None
+        )
         try:
             await asyncio.to_thread(process_queue_once)
         except Exception as exc:  # noqa: BLE001 - keep the background worker alive

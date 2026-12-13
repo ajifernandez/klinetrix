@@ -1,6 +1,8 @@
 # FACTURACIÓN Y SISTEMA DE ADD-ONS
 
-**Fecha:** 1 de diciembre de 2026 (catálogo comercial de add-ons revisado)
+**Revisión documental:** 13 de diciembre de 2026
+
+> La disponibilidad comercial de este informe se corrigió contra [`docs/ADDONS_CATALOG.md`](../docs/ADDONS_CATALOG.md), verificado el 12 de diciembre. Los add-ons que siguen en el código no necesariamente están publicados ni se pueden contratar.
 
 ---
 
@@ -47,7 +49,7 @@
 | Professional | 59€ | 3 | 6 | 14€ | 6€ | 2 + owner | 50 GB |
 | Business | 119€ | 6 | 12 | 13€ | 5€ | 2 + owner | 200 GB |
 
-Pacientes y consultas son ilimitados. Los precios son mensuales antes de IVA. Cada profesional usa una cuenta nominativa; el puesto es una cantidad contractual configurada por superadmin, no un dispositivo detectado ni una sesión bloqueada automáticamente. Los administrativos extra cuestan 5€/mes.
+Pacientes y consultas son ilimitados. Los precios son mensuales antes de IVA. Cada profesional usa una cuenta nominativa; el número de puestos se configura por clínica y el backend aplica ese límite a sesiones de navegador mediante leases renovables de cinco minutos. No se cuenta el número de ordenadores físicos. Los administrativos extra cuestan 5€/mes.
 
 Al actualizar el catálogo, las clínicas que ya tenían un plan conservan el precio/límites anteriores mediante condiciones heredadas. Para ellas el precio de puestos queda en 0€ hasta el máximo configurable de 500; no se les añade un cargo inesperado. Cambiar su plan requiere contacto con soporte.
 
@@ -63,7 +65,7 @@ Al actualizar el catálogo, las clínicas que ya tenían un plan conservan el pr
 - Idempotencia en RedisStore (P2-9) — compartido entre réplicas con fallback a memoria.
 - Separación clara con `payments.py` (que maneja pagos paciente→clínica).
 
-**Estado:** ✅ `STRIPE_WEBHOOK_SECRET` configurado en `.env` (P2-17). Pendiente verificar con el test helper de Stripe Dashboard.
+**Estado:** La auditoría anterior anotó `STRIPE_WEBHOOK_SECRET` en `.env`; esta revisión no inspeccionó la configuración efectiva. Confirmar el secreto en cada entorno y probar la firma con Stripe Dashboard antes de producción.
 
 #### ✅ RESUELTO: Scheduler automático — P1-3
 
@@ -135,7 +137,7 @@ La respuesta de suscripción y la UI identifican `trial_included`; la landing co
 | Generación de PDF | ⚠️ | `services/pdfs.py` existe pero verificar contenido |
 | Envío por email | ✓ | `send_patient_invoice()` con PDF adjunto |
 | Webhook Postmark | ✓ | Tracking de delivery/bounce |
-| Pasarela de pago paciente | Condicional | Existe endpoint Stripe Payment Links; los pagos externos están desactivados en la beta pública salvo habilitación explícita |
+| Pasarela de pago paciente | Configurable | Existe Stripe Payment Links; `PAYMENTS_ENABLED` controla el cobro. El código usa `1` por defecto, así que verificar que el entorno beta lo establece a `0` antes de ofrecer pagos externos. |
 | VeriFactu / cadena hash | No acreditado | No usar como claim de conformidad ni certificación |
 
 ### Hallazgos
@@ -151,7 +153,7 @@ La respuesta de suscripción y la UI identifican `trial_included`; la landing co
 - `create_payment_link()` añadido a `StripeGateway` y `FakeGateway`.
 - El webhook existente (`handle_checkout_session_completed`) marca `Payment.COMPLETED` y `Consultation.CONFIRMED` al pagar.
 - En FakeGateway, el link es un URL fake — para demos usar `register-payment` manualmente.
-- Este soporte técnico no significa que los pagos de pacientes estén habilitados para la beta pública; verificar `PAYMENTS_ENABLED` antes de ofrecer cobros online.
+- Este soporte técnico no significa que los pagos de pacientes estén habilitados en producción; `PAYMENTS_ENABLED` debe verificarse en el entorno de despliegue antes de ofrecer cobros online (el valor por defecto del código es `1`).
 
 #### ✅ Resuelto: facturación al paciente como funcionalidad base
 
@@ -161,38 +163,38 @@ La facturación a pacientes permanece en el producto base, pero ya no se registr
 
 ## 3. SISTEMA DE ADD-ONS
 
-### Catálogo comercial actualizado (1 de diciembre de 2026)
+### Catálogo comercial (estado verificado el 12 de diciembre de 2026)
 
-Hay 8 add-ons activos/publicados, 2 elementos no disponibles y 3 códigos retirados. La tarifa mostrada al público procede de `/api/v1/addons/catalog`; las condiciones negociadas por clínica pueden diferir.
+La respuesta vigente de `GET /api/v1/addons/catalog` contiene cuatro productos. Los precios son mensuales antes de IVA y una condición comercial acordada por clínica puede sustituir el precio estándar.
 
 | Código | Nombre comercial | Precio de catálogo | Estado / alcance |
 |--------|------------------|-------------------:|------------------|
-| `whatsapp_reminders` | Recordatorios WhatsApp | 29€/mes + 300 mensajes; 0,06€/extra | Publicado; automatización WhatsApp Web, no API oficial Meta |
-| `online_booking` | Reserva online | 19€/mes | Publicado |
-| `waiting_room` | Sala de espera virtual | 19€/mes | Publicado; la espera estimada es orientativa |
-| `patient_portal` | Portal del paciente | 39€/mes | Publicado |
-| `lab_integration` | Resultados de laboratorio | 49€/mes | Publicado; carga manual/API, sin conectores preconfigurados |
-| `medical_imaging` | Adjuntos de imagen clínica | 59€/mes | Publicado; PNG/JPG/WebP hasta 4 MB, no es PACS/DICOM |
-| `calendar_sync` | Calendario iCal privado | 9€/mes por clínica | Publicado; feed unidireccional |
-| `fhir_export` | Exportación FHIR R4 | 49€/mes | Publicado; exportación unidireccional, receptor no validado |
-| `video_consultation` | Videoconsulta | 35€/mes + bono/exceso | No disponible en venta/trial hasta validar llamadas externas |
-| `e_signature` | Firma electrónica | Sin oferta comercial | En desarrollo; no se promete validez legal |
+| `online_booking` | Reserva online | 19€/mes | Publicado; solicitud de cita pendiente de confirmación por email |
+| `patient_portal` | Portal del paciente | 39€/mes | Publicado; citas, documentos y facturas disponibles mediante enlace |
+| `whatsapp_reminders` | Recordatorios por WhatsApp | 29€/mes; 300 mensajes incluidos, 0,06€/extra | Publicado; automatización WhatsApp Web, no API oficial de Meta |
+| `fhir_export` | Exportación FHIR R4 | 49€/mes | Publicado; Bundle unidireccional `Patient`, `Encounter` y `Consent`; sin prescripciones ni receptor validado |
 
-Retirados y no vendibles: `insurer_gateway` (no se ofrece pasarela directa con aseguradoras), `signature_pad` (no se vende hardware/tabletas) y `patient_invoicing` (la facturación al paciente es funcionalidad base).
+No publicados actualmente: `waiting_room`, `lab_integration`, `medical_imaging` y `calendar_sync`. No ofrecerlos ni activarlos como productos contratables mientras sigan fuera del catálogo público.
 
-### Gating implementado (actualizado post-P1-1)
+No ofrecidos/retirados: `e_signature` (no prometer firma cualificada ni validez legal), `insurer_gateway` (no existe integración directa con aseguradoras), `signature_pad` (no se vende hardware) y `patient_invoicing` (la facturación al paciente es funcionalidad base, no add-on). La videoconsulta tampoco se ofrece como producto comercial; su integración técnica es para uso interno/soporte.
+
+### Gating técnico y disponibilidad comercial
+
+Que un endpoint tenga `require_addon()` no significa que el add-on esté publicado o a la venta. La oferta vigente es la tabla anterior; los productos no publicados se mantienen bloqueados para contratación.
+
+La tabla registra la configuración descrita en la revisión anterior; no se volvió a probar cada router en esta actualización. “Gated” no equivale a una auditoría completa de autorización.
 
 | Add-on | Gating a nivel de router | Gating a nivel de endpoint | Estado |
 |--------|-------------------------|---------------------------|--------|
-| `waiting_room` | ✓ `require_addon()` en include_router | — | ✓ Blindado |
+| `waiting_room` | ✓ `require_addon()` en include_router | — | Gated; no publicado |
 | `video_consultation` | ✓ `require_addon()` en include_router | — | Gated; no publicado ni disponible en trial |
-| `patient_portal` | ✓ `require_addon()` en include_router (P1-1) | ✓ `clinic_has_addon()` en endpoints | ✓ Blindado (defensa en profundidad) |
-| `lab_integration` | ✓ `require_addon()` en include_router (P1-1) | ✓ `require_addon()` en endpoints | ✓ Blindado (defensa en profundidad) |
-| `medical_imaging` | ✓ `require_addon()` en include_router (P1-1) | ✓ `require_addon()` en endpoints | ✓ Blindado (defensa en profundidad) |
-| `whatsapp_reminders` | ✓ `require_addon()` en include_router (P1-1) | ✓ `require_addon()` en endpoints | ✓ Blindado (defensa en profundidad) |
+| `patient_portal` | ✓ `require_addon()` en include_router (P1-1) | ✓ `clinic_has_addon()` en endpoints | Gating documentado; no revalidado |
+| `lab_integration` | ✓ `require_addon()` en include_router (P1-1) | ✓ `require_addon()` en endpoints | Gating documentado; no revalidado |
+| `medical_imaging` | ✓ `require_addon()` en include_router (P1-1) | ✓ `require_addon()` en endpoints | Gating documentado; no revalidado |
+| `whatsapp_reminders` | ✓ `require_addon()` en include_router (P1-1) | ✓ `require_addon()` en endpoints | Gating documentado; no revalidado |
 | `online_booking` | ⚠️ Gating parcial en `consultations.py` | ✓ Dentro de endpoints | Parcial |
-| `calendar_sync` | ✓ `require_addon()` en include_router (P2-10) | ✓ Dentro de endpoints | ✓ Blindado (defensa en profundidad) |
-| `fhir_export` | ✓ `require_addon()` en include_router (P2-10) | ✓ Dentro de endpoints | ✓ Blindado (defensa en profundidad) |
+| `calendar_sync` | ✓ `require_addon()` en include_router (P2-10) | ✓ Dentro de endpoints | Gating documentado; no revalidado |
+| `fhir_export` | ✓ `require_addon()` en include_router (P2-10) | ✓ Dentro de endpoints | Gating documentado; no revalidado |
 
 ### Hallazgos actualizados
 
@@ -284,7 +286,7 @@ El webhook `POST /webhooks/stripe-saas` maneja 5 eventos de facturación SaaS:
 - `payment_intent.succeeded` → marca invoice pagada
 
 Idempotencia en RedisStore (P2-9), verificación de signature con `STRIPE_WEBHOOK_SECRET`.
-✅ `STRIPE_WEBHOOK_SECRET` configurado en `.env` (P2-17). Verificar con el test helper de Stripe Dashboard.
+La documentación anterior indicaba que `STRIPE_WEBHOOK_SECRET` estaba en `.env`; no se verificó aquí el valor efectivo. Confirmar su inyección segura por entorno y validar la firma antes de producción.
 
 #### 🟢 Medio: `idempotency_key` basado en attempt number
 

@@ -12,6 +12,8 @@ from sqlalchemy.orm import Session
 from app.features.identity.dependencies import get_current_user
 from app.core.permissions import clinic_scoped, has_perm
 from app.db.session import get_db
+from app.features.notifications.domain.models import NotificationDelivery
+from app.messaging.heartbeat import read_process_heartbeat
 from app.models.consultation import Consultation, ConsultationStatus
 from app.models.user import User, Patient
 from app.models.clinic import Clinic
@@ -223,15 +225,40 @@ def get_whatsapp_operations_status(
     from app.services.whatsapp_queue import worker_health_status
 
     now = datetime.utcnow()
-    counts = dict(
+    legacy_counts = dict(
         db.query(WhatsappMessageJob.status, func.count(WhatsappMessageJob.id))
         .group_by(WhatsappMessageJob.status)
         .all()
     )
-    last_success_at = db.query(func.max(WhatsappMessageJob.sent_at)).scalar()
-    last_failure_at = (
+    delivery_counts = dict(
+        db.query(
+            NotificationDelivery.status,
+            func.count(NotificationDelivery.id),
+        )
+        .filter(NotificationDelivery.channel == "whatsapp")
+        .group_by(NotificationDelivery.status)
+        .all()
+    )
+    legacy_last_success = db.query(func.max(WhatsappMessageJob.sent_at)).scalar()
+    delivery_last_success = (
+        db.query(func.max(NotificationDelivery.sent_at))
+        .filter(
+            NotificationDelivery.channel == "whatsapp",
+            NotificationDelivery.status == "sent",
+        )
+        .scalar()
+    )
+    legacy_last_failure = (
         db.query(func.max(WhatsappMessageJob.updated_at))
         .filter(WhatsappMessageJob.status == "failed")
+        .scalar()
+    )
+    delivery_last_failure = (
+        db.query(func.max(NotificationDelivery.updated_at))
+        .filter(
+            NotificationDelivery.channel == "whatsapp",
+            NotificationDelivery.status == "failed",
+        )
         .scalar()
     )
     sent_last_24h = (
@@ -239,6 +266,15 @@ def get_whatsapp_operations_status(
         .filter(
             WhatsappMessageJob.status == "sent",
             WhatsappMessageJob.sent_at >= now - timedelta(hours=24),
+        )
+        .scalar()
+    )
+    delivery_sent_last_24h = (
+        db.query(func.count(NotificationDelivery.id))
+        .filter(
+            NotificationDelivery.channel == "whatsapp",
+            NotificationDelivery.status == "sent",
+            NotificationDelivery.sent_at >= now - timedelta(hours=24),
         )
         .scalar()
     )
@@ -250,15 +286,80 @@ def get_whatsapp_operations_status(
         )
         .scalar()
     )
+    delivery_failed_last_24h = (
+        db.query(func.count(NotificationDelivery.id))
+        .filter(
+            NotificationDelivery.channel == "whatsapp",
+            NotificationDelivery.status == "failed",
+            NotificationDelivery.updated_at >= now - timedelta(hours=24),
+        )
+        .scalar()
+    )
+
+    legacy_worker = worker_health_status()
+    redis_url = os.getenv("REDIS_URL") or None
+    heartbeats = {
+        name: read_process_heartbeat(name, redis_url=redis_url)
+        for name in (
+            "notifications-worker",
+            "notification-outcome-consumer",
+            "whatsapp-legacy-drainer",
+        )
+    }
+    heartbeat_times = [
+        heartbeat.get("last_heartbeat_at")
+        for heartbeat in heartbeats.values()
+        if heartbeat and heartbeat.get("last_heartbeat_at")
+    ]
+    active_process = False
+    for heartbeat in heartbeats.values():
+        if not heartbeat or not heartbeat.get("last_heartbeat_at"):
+            continue
+        try:
+            heartbeat_at = datetime.fromisoformat(
+                heartbeat["last_heartbeat_at"].replace("Z", "+00:00")
+            ).replace(tzinfo=None)
+            if now - heartbeat_at <= timedelta(seconds=120):
+                active_process = True
+        except (TypeError, ValueError):
+            continue
+    worker = {
+        **legacy_worker,
+        "active": active_process or bool(legacy_worker.get("active")),
+        "state": "active"
+        if active_process or legacy_worker.get("active")
+        else "stale",
+        "last_heartbeat_at": max(heartbeat_times, default=None)
+        or legacy_worker.get("last_heartbeat_at"),
+        "processes": {
+            name: bool(
+                heartbeat
+                and heartbeat.get("last_heartbeat_at")
+            )
+            for name, heartbeat in heartbeats.items()
+        },
+    }
+    last_success_candidates = [
+        value for value in (legacy_last_success, delivery_last_success) if value
+    ]
+    last_failure_candidates = [
+        value for value in (legacy_last_failure, delivery_last_failure) if value
+    ]
+    last_success_at = max(last_success_candidates) if last_success_candidates else None
+    last_failure_at = max(last_failure_candidates) if last_failure_candidates else None
 
     return {
         "service": _check_whatsapp_service(),
-        "worker": worker_health_status(),
+        "worker": worker,
         "queue": {
-            "queued": counts.get("queued", 0),
-            "processing": counts.get("processing", 0),
-            "failed_last_24h": failed_last_24h or 0,
-            "sent_last_24h": sent_last_24h or 0,
+            "queued": legacy_counts.get("queued", 0)
+            + delivery_counts.get("queued", 0),
+            "processing": legacy_counts.get("processing", 0)
+            + delivery_counts.get("processing", 0),
+            "failed_last_24h": (failed_last_24h or 0)
+            + (delivery_failed_last_24h or 0),
+            "sent_last_24h": (sent_last_24h or 0)
+            + (delivery_sent_last_24h or 0),
         },
         "last_success_at": last_success_at.isoformat() if last_success_at else None,
         "last_failure_at": last_failure_at.isoformat() if last_failure_at else None,

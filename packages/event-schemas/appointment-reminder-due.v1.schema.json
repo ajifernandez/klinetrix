@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://telemed.example/schemas/appointment-reminder-due.v1.schema.json",
+  "title": "AppointmentReminderDue v1",
+  "type": "object",
+  "required": ["event_type", "schema_version", "payload"],
+  "properties": {
+    "event_type": {"const": "AppointmentReminderDue"},
+    "schema_version": {"const": 1},
+    "payload": {
+      "type": "object",
+      "required": ["appointment_id", "reminder_kind", "channel", "recipient", "template_key", "clinic_name", "appointment_start_at", "timezone", "locale"],
+      "properties": {
+        "appointment_id": {"type": "string", "minLength": 1, "maxLength": 36},
+        "reminder_kind": {"enum": ["24h", "1h", "manual"]},
+        "channel": {"enum": ["email", "whatsapp"]},
+        "recipient": {
+          "type": "object",
+          "properties": {
+            "email": {"type": "string", "format": "email", "maxLength": 254},
+            "phone": {"type": "string", "pattern": "^\\+[1-9][0-9]{7,14}$"},
+            "display_name": {"type": "string", "maxLength": 120}
+          },
+          "additionalProperties": false,
+          "anyOf": [{"required": ["email"]}, {"required": ["phone"]}]
+        },
+        "template_key": {"const": "appointment_reminder"},
+        "notification_group_id": {"type": "string", "format": "uuid"},
+        "message": {"type": "string", "minLength": 1, "maxLength": 4000},
+        "clinic_name": {"type": "string", "minLength": 1, "maxLength": 160},
+        "appointment_start_at": {"type": "string", "format": "date-time"},
+        "timezone": {"type": "string", "minLength": 1, "maxLength": 64},
+        "locale": {"type": "string", "pattern": "^[a-z]{2}(-[A-Z]{2})?$", "maxLength": 5}
+      },
+      "allOf": [
+        {
+          "if": {"properties": {"channel": {"const": "email"}}, "required": ["channel"]},
+          "then": {"properties": {"recipient": {"required": ["email"]}}}
+        },
+        {
+          "if": {"properties": {"channel": {"const": "whatsapp"}}, "required": ["channel"]},
+          "then": {
+            "required": ["message"],
+            "properties": {"recipient": {"required": ["phone"]}}
+          }
+        }
+      ],
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": true
+}

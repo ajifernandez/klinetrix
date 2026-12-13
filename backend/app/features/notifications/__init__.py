@@ -1,0 +1,1 @@
+"""Notification delivery ownership within the modular backend."""

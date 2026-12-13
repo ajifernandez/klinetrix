@@ -1,7 +1,7 @@
 /// <reference types="cypress" />
 
 describe('17 · Recorridos de add-ons en navegador', () => {
-  it('reserva una cita y muestra confirmación solo cuando el correo salió', () => {
+  it('reserva una cita y muestra el estado pendiente cuando el correo queda en cola', () => {
     const day = new Date().toISOString().slice(0, 10)
     cy.intercept('GET', '**/consultations/public/clinic?clinic=clinic-a', {
       body: { id: 7, name: 'Clínica E2E', slug: 'clinic-a', portal: false },
@@ -19,7 +19,8 @@ describe('17 · Recorridos de add-ons en navegador', () => {
         consultation: { id: 91, status: 'pending', consultation_type: 'in_person' },
         waiting_room_url: null,
         verification_required: true,
-        patient_email_sent: true,
+        patient_email_sent: false,
+        verification_notification_status: 'queued',
       } })
     }).as('createBooking')
 
@@ -38,7 +39,7 @@ describe('17 · Recorridos de add-ons en navegador', () => {
     cy.contains('button', 'Confirmar reserva').click()
     cy.wait('@createBooking')
     cy.contains('Casi listo: confirma tu cita').should('be.visible')
-    cy.contains('Pulsa el botón del mensaje en los próximos 30 minutos').should('be.visible')
+    cy.contains('pulsa el botón del mensaje en los próximos 30 minutos').should('be.visible')
   })
 
   it('confirma una reserva por POST sin ofrecer la sala de espera retirada', () => {
@@ -145,7 +146,7 @@ describe('17 · Recorridos de add-ons en navegador', () => {
     }).as('saveWhatsapp')
     cy.intercept('POST', '**/addons/whatsapp/test', (request) => {
       expect(request.body).to.deep.equal({ phone: '612345678' })
-      request.reply({ body: { sent: true } })
+      request.reply({ body: { sent: false, queued: true } })
     }).as('sendWhatsappTest')
 
     cy.visit('/admin/whatsapp', {
@@ -164,7 +165,7 @@ describe('17 · Recorridos de add-ons en navegador', () => {
     cy.get('input[placeholder="612345678"]').type('612345678')
     cy.contains('button', 'Probar').click()
     cy.wait('@sendWhatsappTest')
-    cy.contains('Mensaje de prueba enviado.').should('be.visible')
+    cy.contains('Mensaje de prueba en cola.').should('be.visible')
   })
 
   it('descarga FHIR desde la ficha administrativa y usa la ruta del addon', () => {
