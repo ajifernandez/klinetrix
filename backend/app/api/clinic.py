@@ -72,6 +72,13 @@ from app.features.clinic_operations.api.insurance import (
     update_insurer,
     update_patient_insurance,
 )
+from app.features.clinic_operations.api.imports import (
+    download_consultation_template,
+    download_patient_template,
+    import_consultations_csv,
+    import_patients_csv,
+    router as clinic_imports_router,
+)
 from app.features.clinic_operations.application.clinics import (
     ClinicNotAssignedError,
     get_clinic,
@@ -2164,71 +2171,10 @@ def cancel_package(package_id: int, user: User = Depends(require_perm("billing.m
     return _pkg_out(pkg)
 
 
-# ─── CSV Import (migrate from other systems) ───────────────────────────────
-
-@router.post("/import/patients")
-async def import_patients_csv(
-    file: UploadFile = File(...),
-    user: User = Depends(require_perm("settings.manage")),
-    db: Session = Depends(get_db),
-):
-    """Import patients from a CSV file.
-
-    Expected columns: nombre, email, telefono, dni, direccion
-    """
-    from app.services.import_csv import import_patients as do_import
-
-    if not file.filename.endswith(".csv"):
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Solo se aceptan archivos CSV")
-    content = await file.read()
-    if len(content) > 5_000_000:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="El archivo no puede superar 5 MB")
-    clinic = _my_clinic(db, user)
-    return do_import(db, clinic, content)
-
-
-@router.post("/import/consultations")
-async def import_consultations_csv(
-    file: UploadFile = File(...),
-    user: User = Depends(require_perm("settings.manage")),
-    db: Session = Depends(get_db),
-):
-    """Import consultations from a CSV file.
-
-    Expected columns: email_paciente, doctor, fecha, tipo, motivo, observaciones
-    """
-    from app.services.import_csv import import_consultations as do_import
-
-    if not file.filename.endswith(".csv"):
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Solo se aceptan archivos CSV")
-    content = await file.read()
-    if len(content) > 5_000_000:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="El archivo no puede superar 5 MB")
-    clinic = _my_clinic(db, user)
-    return do_import(db, clinic, content)
-
-
-@router.get("/import/template/patients")
-def download_patient_template(user: User = Depends(require_perm("settings.manage"))):
-    """Download a CSV template for patient import."""
-    from app.services.import_csv import get_patient_csv_template
-
-    return Response(content=get_patient_csv_template(), media_type="text/csv",
-                    headers={"Content-Disposition": "attachment; filename=plantilla_pacientes.csv"})
-
-
-@router.get("/import/template/consultations")
-def download_consultation_template(user: User = Depends(require_perm("settings.manage"))):
-    """Download a CSV template for consultation import."""
-    from app.services.import_csv import get_consultation_csv_template
-
-    return Response(content=get_consultation_csv_template(), media_type="text/csv",
-                    headers={"Content-Disposition": "attachment; filename=plantilla_consultas.csv"})
-
-
 legacy_router = router
 router = APIRouter()
 router.include_router(clinic_settings_router)
 router.include_router(clinic_tariffs_router)
 router.include_router(clinic_insurance_router)
 router.include_router(legacy_router)
+router.include_router(clinic_imports_router)
