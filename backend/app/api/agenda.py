@@ -3,9 +3,10 @@ from datetime import date, datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field
-from sqlalchemy.orm import Session, joinedload
 
+from app.core.config import get_settings
 from app.core.permissions import can_access_internal_video, clinic_has_addon, clinic_scoped, ensure_same_clinic, has_perm, require_perm
+from app.core.clinic_config import clinic_has_module
 from app.db.session import get_db
 from app.messaging.context import request_id_for
 from app.messaging.events import create_event, event_timestamp
@@ -99,6 +100,7 @@ def _item(c: Consultation, invoiced: set[int], invoice_summaries: dict[int, dict
         "start": _utc_iso(c.scheduled_at), "end": _utc_iso(_end(c)), "duration": c.duration_minutes or 30,
         "status": c.status, "type": c.consultation_type, "specialty": c.specialty, "reason": c.reason_for_visit,
         "price": float(c.price) if c.price is not None else None, "service_id": c.service_id,
+        "chair_id": c.chair_id, "location_id": c.location_id,
         "payment_method": p.method if p else None,
         "payment_reference": p.payment_reference if p else None,
         "payment_status": p.status if p else None,
@@ -116,6 +118,8 @@ def week(
     start: date = Query(..., alias="from"),
     end: date = Query(..., alias="to"),
     doctor_id: int | None = None,
+    chair_id: int | None = None,
+    location_id: int | None = None,
     specialty: str | None = None,
     own: bool = Query(False, description="If true, show only current user's appointments even if they have manage permission"),
     user: User = Depends(_agenda),
@@ -140,6 +144,10 @@ def week(
     if specialty and not own_only:
         spec_ids = [u.id for u in clinic_scoped(db.query(User), User, user).filter(User.specialty == specialty).all()]
         q = q.filter(Consultation.doctor_id.in_(spec_ids or [0]))
+    if chair_id:
+        q = q.filter(Consultation.chair_id == chair_id)
+    if location_id:
+        q = q.filter(Consultation.location_id == location_id)
     rows = q.order_by(Consultation.scheduled_at).all()
     invoice_summaries: dict[int, dict] = {}
     if rows:
@@ -188,12 +196,38 @@ def week(
         from app.core.config import get_settings
 
         addons["video"] = get_settings().VIDEO_PROVIDER != "disabled"
+    clinic = db.query(Clinic).filter(Clinic.id == user.clinic_id).first()
+    dental_resources_enabled = clinic_has_module(clinic, "agenda_by_chair")
+    multi_site_enabled = clinic_has_module(clinic, "multi_site")
+    from app.models.dental import ClinicLocation, DentalChair
+
+    chairs = []
+    locations = []
+    if dental_resources_enabled or multi_site_enabled:
+        locations = [
+            {"id": row.id, "name": row.name}
+            for row in db.query(ClinicLocation).filter(
+                ClinicLocation.clinic_id == user.clinic_id,
+                ClinicLocation.is_active.is_(True),
+            ).order_by(ClinicLocation.name).all()
+        ]
+        if dental_resources_enabled:
+            chairs = [
+                {"id": row.id, "name": row.name, "location_id": row.location_id,
+                 "location_name": row.location.name if row.location else None}
+                for row in db.query(DentalChair).options(joinedload(DentalChair.location)).filter(
+                    DentalChair.clinic_id == user.clinic_id,
+                    DentalChair.is_active.is_(True),
+                ).order_by(DentalChair.name).all()
+            ]
     return {
         "specialties": all_specialties,
         "config": clinic_hours(db, user.clinic_id),
         "addons": addons,
         "doctors": [{"id": d.id, "name": d.full_name, "specialty": d.specialty} for d in docs_q.order_by(User.full_name).all()],
         "items": [_item(r, invoiced, invoice_summaries) for r in rows],
+        "locations": locations,
+        "chairs": chairs,
         "blocks": [
             {"id": b.id, "doctor_id": b.doctor_id, "start": _utc_iso(b.start), "end": _utc_iso(b.end), "reason": b.reason}
             for b in clinic_scoped(db.query(AgendaBlock), AgendaBlock, user)
@@ -257,6 +291,8 @@ class NewAppointment(BaseModel):
     start: datetime
     duration: int | None = Field(None, ge=5, le=480)
     service_id: int | None = None
+    location_id: int | None = None
+    chair_id: int | None = None
     type: str = "in_person"
     reason: str | None = None
     remind_whatsapp: bool = False
@@ -268,6 +304,8 @@ class MoveAppointment(BaseModel):
     doctor_id: int | None = None
     start: datetime | None = None
     duration: int | None = Field(None, ge=5, le=480)
+    location_id: int | None = None
+    chair_id: int | None = None
     status: str | None = None
     reason: str | None = None
     remind_whatsapp: bool | None = None
@@ -278,12 +316,10 @@ def _check_type(db: Session, user: User, t: str) -> None:
     if t not in TYPES:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Invalid type")
     if t == "video":
-        from app.core.config import get_settings
-
         if not can_access_internal_video(user):
             raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not found")
         if get_settings().VIDEO_PROVIDER == "disabled":
-            raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, detail="La videoconsulta no está disponible")
+            raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, detail="Esta modalidad de cita no está habilitada.")
 
 
 def _check_wa(db: Session, user: User, flag: bool) -> None:
@@ -304,6 +340,68 @@ def _clinic_doctors(db: Session, clinic_id: int):
             User.is_active.is_(True),
         )
     )
+
+
+def _validate_dental_resources(
+    db: Session,
+    clinic_id: int,
+    location_id: int | None,
+    chair_id: int | None,
+) -> tuple[int | None, int | None]:
+    if location_id is None and chair_id is None:
+        return None, None
+    clinic = db.query(Clinic).filter(Clinic.id == clinic_id).first()
+    if chair_id is not None and not clinic_has_module(clinic, "agenda_by_chair"):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not found")
+    if location_id is not None and not (
+        clinic_has_module(clinic, "multi_site") or clinic_has_module(clinic, "agenda_by_chair")
+    ):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not found")
+    from app.models.dental import ClinicLocation, DentalChair
+
+    if chair_id is not None:
+        chair = db.query(DentalChair).filter(
+            DentalChair.id == chair_id,
+            DentalChair.clinic_id == clinic_id,
+            DentalChair.is_active.is_(True),
+        ).first()
+        if not chair:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not found")
+        if location_id is not None and location_id != chair.location_id:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, detail="El sillón no pertenece a la sede seleccionada.")
+        location_id = chair.location_id
+    if location_id is not None and not db.query(ClinicLocation).filter(
+        ClinicLocation.id == location_id,
+        ClinicLocation.clinic_id == clinic_id,
+        ClinicLocation.is_active.is_(True),
+    ).first():
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not found")
+    return location_id, chair_id
+
+
+def _assert_chair_free(
+    db: Session,
+    clinic_id: int,
+    chair_id: int | None,
+    start: datetime,
+    minutes: int,
+    ignore_id: int | None = None,
+) -> None:
+    if chair_id is None:
+        return
+    start = _naive_utc(start)
+    end = start + timedelta(minutes=minutes)
+    rows = db.query(Consultation).filter(
+        Consultation.clinic_id == clinic_id,
+        Consultation.chair_id == chair_id,
+        Consultation.status.notin_(INACTIVE),
+        Consultation.consultation_type != "video",
+        Consultation.scheduled_at >= start - timedelta(minutes=480),
+        Consultation.scheduled_at < end,
+    ).all()
+    for row in rows:
+        if row.id != ignore_id and row.scheduled_at < end and _end(row) > start:
+            raise HTTPException(status.HTTP_409_CONFLICT, detail=f"El sillón ya tiene una cita a las {row.scheduled_at:%H:%M}")
 
 
 @router.post("/appointments", status_code=201)
@@ -327,6 +425,11 @@ def create(p: NewAppointment, user: User = Depends(_agenda), db: Session = Depen
         _check_wa(db, user, remind_whatsapp)
 
     svc = clinic_scoped(db.query(ClinicService), ClinicService, user).filter(ClinicService.id == p.service_id).first() if p.service_id else None
+    location_id, chair_id = _validate_dental_resources(
+        db, user.clinic_id, p.location_id, p.chair_id
+    )
+    if is_video and (location_id is not None or chair_id is not None):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Esta cita no admite gabinete asignado.")
 
     patient = None
     if p.patient_id:
@@ -341,12 +444,14 @@ def create(p: NewAppointment, user: User = Depends(_agenda), db: Session = Depen
 
     minutes = p.duration or (svc.duration_minutes if svc else None) or clinic_hours(db, user.clinic_id)["slot_minutes"]
     assert_free(db, doctor.id, p.start, minutes, allow_overlap=p.overlap, clinic_id=user.clinic_id)
+    _assert_chair_free(db, user.clinic_id, chair_id, p.start, minutes)
 
     c = Consultation(
         patient_id=patient.id, doctor_id=doctor.id, clinic_id=user.clinic_id, consultation_type=p.type,
         specialty=doctor.specialty or "Medicina general", reason_for_visit=p.reason, scheduled_at=_naive_utc(p.start),
         duration_minutes=minutes, status=ConsultationStatus.CONFIRMED.value, service_id=svc.id if svc else None,
         price=svc.price if svc and not is_video else None, remind_whatsapp=remind_whatsapp,
+        location_id=location_id, chair_id=chair_id,
     )
     db.add(c)
     db.commit()
@@ -382,6 +487,8 @@ def move(
     if not manage and c.doctor_id != user.id:
         raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Not authorized")
     data = p.model_dump(exclude_unset=True)
+    if not manage and ("chair_id" in data or "location_id" in data):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Not authorized")
     if data.get("start") is not None:
         data["start"] = _naive_utc(data["start"])
     if "status" in data and data["status"] not in {s.value for s in ConsultationStatus}:
@@ -400,10 +507,31 @@ def move(
     new_doc = data.get("doctor_id") or c.doctor_id
     new_start = data.get("start") or c.scheduled_at
     new_len = data.get("duration") or c.duration_minutes or 30
+    new_chair_id = data.get("chair_id", c.chair_id)
+    new_location_id = data.get("location_id", c.location_id)
+    if "chair_id" in data or "location_id" in data:
+        if (
+            "location_id" in data
+            and "chair_id" not in data
+            and new_location_id != c.location_id
+        ):
+            new_chair_id = None
+        if "chair_id" in data and data["chair_id"] is None and "location_id" not in data:
+            new_location_id = None
+        new_location_id, new_chair_id = _validate_dental_resources(
+            db, user.clinic_id, new_location_id, new_chair_id
+        )
+    if c.consultation_type == "video" and (new_location_id is not None or new_chair_id is not None):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Esta cita no admite gabinete asignado.")
     final_status = data.get("status", c.status)
     if final_status not in INACTIVE and (new_doc, new_start, new_len) != (c.doctor_id, c.scheduled_at, c.duration_minutes or 30):
         assert_free(db, new_doc, new_start, new_len, ignore_id=c.id, allow_overlap=p.overlap, clinic_id=user.clinic_id)
+    if final_status not in INACTIVE and (
+        (new_start, new_len, new_chair_id) != (c.scheduled_at, c.duration_minutes or 30, c.chair_id)
+    ):
+        _assert_chair_free(db, user.clinic_id, new_chair_id, new_start, new_len, ignore_id=c.id)
     c.doctor_id, c.scheduled_at, c.duration_minutes = new_doc, new_start, new_len
+    c.location_id, c.chair_id = new_location_id, new_chair_id
     if "status" in data:
         c.status = data["status"]
         if data["status"] == ConsultationStatus.IN_PROGRESS.value and not c.started_at:
@@ -449,7 +577,7 @@ def move(
         if c.remind_whatsapp:
             c.reminder_24h_sent_at = c.reminder_1h_sent_at = None
     clinic = c.clinic
-    clinic_name = getattr(clinic, "name", None) or "Telemed"
+    clinic_name = getattr(clinic, "name", None) or get_settings().APP_BRAND_NAME
     clinic_timezone = getattr(clinic, "timezone", None) or "Europe/Madrid"
     recipient = (
         {"email": c.patient.email, "display_name": c.patient.full_name}

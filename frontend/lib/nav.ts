@@ -5,6 +5,7 @@ import {
   IconTrendingUp, IconUsers,
 } from '@/components/ui/icons'
 import { can, type Session } from './session'
+import { isModuleEnabled } from './clinic-config'
 
 type Icon = ComponentType<{ className?: string }>
 
@@ -14,6 +15,7 @@ export type NavDef = {
   icon: Icon
   perm?: string | string[]
   addon?: string
+  module?: string | string[]
   /** also highlights/guards these extra path prefixes */
   also?: string[]
 }
@@ -26,28 +28,28 @@ const CLINIC: NavSection[] = [
   {
     title: 'Atención',
     items: [
-      { label: 'Mi agenda', href: '/doctor/agenda', icon: IconCalendar, perm: 'consultations.own', also: ['/doctor/new-consultation', '/waiting-room'] },
+      { label: 'Mi agenda', href: '/doctor/agenda', icon: IconCalendar, perm: 'consultations.own', module: ['agenda_by_practitioner', 'agenda_by_chair'], also: ['/doctor/new-consultation', '/waiting-room'] },
       { label: 'Pacientes', href: '/doctor/patients', icon: IconStethoscope, perm: 'clinical.read' },
-      { label: 'Plantillas clínicas', href: '/doctor/templates', icon: IconClipboard, perm: 'templates.manage' },
+      { label: 'Plantillas clínicas', href: '/doctor/templates', icon: IconClipboard, perm: 'templates.manage', module: 'clinical_notes' },
     ],
   },
   {
     title: 'Recepción',
     items: [
-      { label: 'Agenda de la clínica', href: '/admin/agenda', icon: IconCalendar, perm: 'consultations.manage', also: ['/admin/consultations'] },
+      { label: 'Agenda de la clínica', href: '/admin/agenda', icon: IconCalendar, perm: 'consultations.manage', module: ['agenda_by_practitioner', 'agenda_by_chair'], also: ['/admin/consultations'] },
       { label: 'Pacientes', href: '/admin/patients', icon: IconUsers, perm: 'consultations.manage' },
     ],
   },
   {
     title: 'Facturación',
     items: [
-      { label: 'Cobros', href: '/admin/payments', icon: IconDollarSign, perm: 'billing.view' },
-      { label: 'Caja diaria', href: '/admin/cash-register', icon: IconDollarSign, perm: 'billing.view' },
-      { label: 'Aseguradoras', href: '/admin/insurers', icon: IconShield, perm: ['insurance.manage', 'billing.view'] },
-      { label: 'Facturas aseguradoras', href: '/admin/invoices', icon: IconFileText, perm: 'billing.view' },
-      { label: 'Tarifas y servicios', href: '/admin/services', icon: IconClipboard, perm: 'services.manage' },
-      { label: 'Cobros de aseguradoras', href: '/admin/insurance-collections', icon: IconShield, perm: 'settlements.view' },
-      { label: 'Liquidaciones', href: '/admin/settlements', icon: IconBarChart, perm: 'settlements.view' },
+      { label: 'Cobros', href: '/admin/payments', icon: IconDollarSign, perm: 'billing.view', module: ['standard_billing', 'installment_billing'] },
+      { label: 'Caja diaria', href: '/admin/cash-register', icon: IconDollarSign, perm: 'billing.view', module: ['standard_billing', 'installment_billing'] },
+      { label: 'Aseguradoras', href: '/admin/insurers', icon: IconShield, perm: ['insurance.manage', 'billing.view'], module: 'standard_billing' },
+      { label: 'Facturas aseguradoras', href: '/admin/invoices', icon: IconFileText, perm: 'billing.view', module: ['standard_billing', 'installment_billing'] },
+      { label: 'Tarifas y servicios', href: '/admin/services', icon: IconClipboard, perm: 'services.manage', module: ['standard_billing', 'installment_billing'] },
+      { label: 'Cobros de aseguradoras', href: '/admin/insurance-collections', icon: IconShield, perm: 'settlements.view', module: 'standard_billing' },
+      { label: 'Liquidaciones', href: '/admin/settlements', icon: IconBarChart, perm: 'settlements.view', module: 'standard_billing' },
       { label: 'Autofacturas', href: '/admin/self-invoices', icon: IconFileText, perm: ['settlements.view', 'earnings.own'] },
     ],
   },
@@ -66,7 +68,7 @@ const CLINIC: NavSection[] = [
       { label: 'Importar datos (CSV)', href: '/admin/import', icon: IconSettings, perm: 'settings.manage' },
       { label: 'Guía de onboarding', href: '/docs/ONBOARDING.md', icon: IconClipboard, perm: 'subscription.view' },
       { label: 'Emails pendientes (demo)', href: '/admin/pending-emails', icon: IconMail, perm: 'subscription.view' },
-      { label: 'Recordatorios WhatsApp', href: '/admin/whatsapp', icon: IconMail, perm: ['settings.manage', 'consultations.manage'], addon: 'whatsapp_reminders' },
+      { label: 'Recordatorios WhatsApp', href: '/admin/whatsapp', icon: IconMail, perm: ['settings.manage', 'consultations.manage'], addon: 'whatsapp_reminders', module: 'whatsapp_reminders' },
       { label: 'Perfiles por especialidad', href: '/admin/specialty-profiles', icon: IconStethoscope, perm: 'settings.manage' },
     ],
   },
@@ -105,20 +107,24 @@ export function buildNav(s: Session | null): NavSection[] {
   const home: NavDef = { label: 'Inicio', href: s.home, icon: IconHome }
   const clinic = CLINIC.map((sec) => ({
     ...sec,
-    items: sec.items.filter((i) => can(s, i.perm) && (!i.addon || s.addons.includes(i.addon))),
+    items: sec.items.filter((i) =>
+      can(s, i.perm)
+      && (!i.addon || s.addons.includes(i.addon))
+      && (!i.module || isModuleEnabled(s.clinic?.enabled_modules, s.clinic?.clinic_type, i.module)),
+    ),
   })).filter((sec) => sec.items.length)
   return [{ title: '', items: [home] }, ...clinic]
 }
 
 /** Required permission for a path (undefined = open to any logged-in user). */
-export function guardFor(pathname: string): { perm?: string | string[]; addon?: string } | undefined {
+export function guardFor(pathname: string): { perm?: string | string[]; addon?: string; module?: string | string[] } | undefined {
   if (pathname.startsWith('/superadmin')) return undefined // enforced by the API (superuser only)
   const all = CLINIC.flatMap((s) => s.items)
   const hit = all
     .flatMap((i) => [i.href, ...(i.also || [])].map((p) => ({ p, i })))
     .filter(({ p }) => pathname === p || pathname.startsWith(p + '/'))
     .sort((a, b) => b.p.length - a.p.length)[0]
-  if (hit) return { perm: hit.i.perm, addon: hit.i.addon }
+  if (hit) return { perm: hit.i.perm, addon: hit.i.addon, module: hit.i.module }
   if (pathname.startsWith('/doctor') && pathname !== '/doctor') return { perm: 'clinical.read' }
   return undefined
 }

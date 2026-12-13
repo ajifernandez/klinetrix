@@ -12,10 +12,12 @@ from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
+from app.core.clinic_config import ClinicType, default_modules_for
 from app.core.security import create_access_token, create_refresh_token, get_password_hash
 from app.db.session import get_db
 from app.models.clinic import Clinic
 from app.models.clinic_ops import ClinicService
+from app.models.dental import ClinicLocation, DentalChair, DentalTreatmentCatalog
 from app.models.consultation import Consultation, ConsultationStatus
 from app.models.plan import Plan
 from app.models.membership import ClinicMembership
@@ -36,6 +38,7 @@ class SignupIn(BaseModel):
     owner_name: str = Field(min_length=2, max_length=120)
     email: EmailStr
     password: str = Field(min_length=8, max_length=128)
+    clinic_type: ClinicType = ClinicType.GENERAL_MEDICINE
     demo_data: bool = True
     website: str | None = None  # honeypot: real users never fill it
     turnstile_token: str | None = None  # Cloudflare Turnstile token (optional)
@@ -90,22 +93,108 @@ def seed_demo(db: Session, clinic: Clinic) -> None:
     """Example data so the prospect can see the agenda, billing and patient screens working."""
     from decimal import Decimal
 
-    for name, price, mins in (("Primera consulta", "60", 45), ("Consulta de revisión", "40", 30)):
+    examples = {
+        "general_medicine": (
+            "Dra. Laura Demo", "Medicina de familia",
+            (("Primera consulta", "60", 45), ("Consulta de revisión", "40", 30)),
+            (("Ana Martín (ejemplo)", "Revisión anual"), ("Luis Gómez (ejemplo)", "Dolor lumbar"),
+             ("Marta Ruiz (ejemplo)", "Control de tensión"), ("Pablo Serra (ejemplo)", "Primera visita")),
+        ),
+        "dental": (
+            "Dr. Alex Demo", "Odontología General",
+            (("Primera visita odontológica", "55", 45), ("Limpieza dental", "70", 45), ("Revisión dental", "35", 30)),
+            (("Ana Martín (ejemplo)", "Revisión bucodental"), ("Luis Gómez (ejemplo)", "Limpieza dental"),
+             ("Marta Ruiz (ejemplo)", "Valoración de caries"), ("Pablo Serra (ejemplo)", "Primera visita odontológica")),
+        ),
+        "physiotherapy": (
+            "Alex Demo", "Fisioterapia",
+            (("Sesión de fisioterapia", "50", 45), ("Valoración funcional", "65", 60)),
+            (("Ana Martín (ejemplo)", "Dolor lumbar"), ("Luis Gómez (ejemplo)", "Rehabilitación de hombro"),
+             ("Marta Ruiz (ejemplo)", "Readaptación funcional"), ("Pablo Serra (ejemplo)", "Valoración inicial")),
+        ),
+        "aesthetic": (
+            "Dra. Alex Demo", "Medicina estética",
+            (("Valoración estética", "50", 30), ("Tratamiento facial", "120", 60)),
+            (("Ana Martín (ejemplo)", "Valoración facial"), ("Luis Gómez (ejemplo)", "Seguimiento de tratamiento"),
+             ("Marta Ruiz (ejemplo)", "Consulta dermatológica"), ("Pablo Serra (ejemplo)", "Primera valoración")),
+        ),
+        "psychology": (
+            "Alex Demo", "Psicología",
+            (("Primera sesión", "65", 60), ("Sesión de seguimiento", "55", 50)),
+            (("Ana Martín (ejemplo)", "Primera sesión"), ("Luis Gómez (ejemplo)", "Seguimiento terapéutico"),
+             ("Marta Ruiz (ejemplo)", "Sesión de psicología"), ("Pablo Serra (ejemplo)", "Valoración inicial")),
+        ),
+        "podiatry": (
+            "Alex Demo", "Podología",
+            (("Quiropodia", "38", 30), ("Estudio biomecánico", "75", 60)),
+            (("Ana Martín (ejemplo)", "Quiropodia"), ("Luis Gómez (ejemplo)", "Estudio biomecánico"),
+             ("Marta Ruiz (ejemplo)", "Valoración de pisada"), ("Pablo Serra (ejemplo)", "Primera visita")),
+        ),
+        "ophthalmology": (
+            "Dra. Alex Demo", "Oftalmología",
+            (("Consulta oftalmológica", "70", 40), ("Revisión visual", "45", 30)),
+            (("Ana Martín (ejemplo)", "Revisión visual"), ("Luis Gómez (ejemplo)", "Valoración oftalmológica"),
+             ("Marta Ruiz (ejemplo)", "Control de visión"), ("Pablo Serra (ejemplo)", "Primera visita")),
+        ),
+        "polyclinic": (
+            "Alex Demo", "Medicina general",
+            (("Primera consulta", "60", 45), ("Consulta de revisión", "40", 30)),
+            (("Ana Martín (ejemplo)", "Consulta de medicina general"), ("Luis Gómez (ejemplo)", "Revisión odontológica"),
+             ("Marta Ruiz (ejemplo)", "Sesión de fisioterapia"), ("Pablo Serra (ejemplo)", "Primera visita")),
+        ),
+    }
+    professional_name, specialty, services, appointments = examples[clinic.clinic_type or "general_medicine"]
+    for name, price, mins in services:
         db.add(ClinicService(clinic_id=clinic.id, name=name, price=Decimal(price), tax_pct=0, duration_minutes=mins))
-    doctor = User(email=f"dra.demo.{clinic.id}@demo.invalid", full_name="Dra. Laura Demo", role="specialist", is_medical_professional=True,
-                  specialty="Medicina de familia", clinic_id=clinic.id, is_active=True, is_first_login=False,
+    location = None
+    chairs = []
+    modules = clinic.enabled_modules or []
+    if "multi_site" in modules or "agenda_by_chair" in modules:
+        location = ClinicLocation(clinic_id=clinic.id, name="Sede de ejemplo", address="Dirección de muestra")
+        db.add(location)
+        db.flush()
+    if "agenda_by_chair" in modules and location:
+        for chair_name in ("Sillón 1", "Sillón 2"):
+            chair = DentalChair(clinic_id=clinic.id, location_id=location.id, name=chair_name)
+            db.add(chair)
+            chairs.append(chair)
+        db.flush()
+    if clinic.clinic_type == "dental":
+        for code, name, price, duration in (
+            ("OD-001", "Primera visita odontológica", "55", 45),
+            ("OD-002", "Limpieza dental", "70", 45),
+            ("OD-003", "Revisión dental", "35", 30),
+            ("OD-004", "Obturación", "95", 45),
+            ("OD-005", "Endodoncia", "260", 90),
+            ("OD-006", "Extracción dental", "120", 60),
+            ("OD-007", "Implante dental", "850", 90),
+            ("OD-008", "Corona dental", "420", 90),
+            ("OD-009", "Puente dental", "900", 120),
+        ):
+            db.add(DentalTreatmentCatalog(
+                clinic_id=clinic.id,
+                code=code,
+                name=name,
+                specialty="Odontología General",
+                price=Decimal(price),
+                tax_pct=0,
+                duration_minutes=duration,
+            ))
+    doctor = User(email=f"profesional.demo.{clinic.id}@demo.invalid", full_name=professional_name, role="specialist", is_medical_professional=True,
+                  specialty=specialty, clinic_id=clinic.id, is_active=True, is_first_login=False,
                   hashed_password=get_password_hash(secrets.token_urlsafe(24)), commission_pct=Decimal("60"))
     db.add(doctor)
     db.flush()
     start = (datetime.utcnow() + timedelta(days=1)).replace(hour=9, minute=0, second=0, microsecond=0)
-    for i, (n, reason) in enumerate((("Ana Martín (ejemplo)", "Revisión anual"), ("Luis Gómez (ejemplo)", "Dolor lumbar"),
-                                      ("Marta Ruiz (ejemplo)", "Control de tensión"), ("Pablo Serra (ejemplo)", "Primera visita"))):
+    for i, (n, reason) in enumerate(appointments):
         p = Patient(full_name=n, email=f"paciente{i}.{clinic.id}@example.com", phone=f"60000000{i}", clinic_id=clinic.id)
         db.add(p)
         db.flush()
         db.add(Consultation(patient_id=p.id, doctor_id=doctor.id, clinic_id=clinic.id, consultation_type="in_person",
                             specialty=doctor.specialty, reason_for_visit=reason, scheduled_at=start + timedelta(hours=i, minutes=30 * (i % 2)),
-                            duration_minutes=30, status=ConsultationStatus.CONFIRMED.value, price=Decimal("40")))
+                            duration_minutes=30, status=ConsultationStatus.CONFIRMED.value, price=Decimal("40"),
+                            location_id=location.id if location else None,
+                            chair_id=chairs[i % len(chairs)].id if chairs else None))
 
 
 @router.post("/signup", status_code=201)
@@ -132,6 +221,8 @@ def signup(body: SignupIn, request: Request, db: Session = Depends(get_db)):
     clinic = Clinic(
         name=body.clinic_name,
         slug=_slug(db, body.clinic_name),
+        clinic_type=body.clinic_type.value,
+        enabled_modules=default_modules_for(body.clinic_type),
         plan_id=professional.id,
         billable_workstations=max(1, professional.included_workstations or 1),
         status="trial",

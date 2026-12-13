@@ -9,6 +9,7 @@ import { IconChevronRight, IconPlus } from '@/components/ui/icons'
 import { api, money } from '@/lib/api'
 import { useAction, useLoad } from '@/lib/hooks'
 import { can, useSession } from '@/lib/session'
+import { useClinicConfig } from '@/lib/useClinicConfig'
 import WeekCalendar, { AgendaItem, iso, startOfWeek } from './WeekCalendar'
 import { confirmDialog } from '@/components/ui/confirm'
 
@@ -32,12 +33,14 @@ const localDateTimeInput = (value: string) => {
 /** Weekly/daily agenda shared by reception (all doctors) and doctors (own column). */
 export default function AgendaView({ title, subtitle, own }: { title: string; subtitle?: string; own?: boolean }) {
   const { session } = useSession()
+  const clinicConfig = useClinicConfig()
   const [view, setView] = useState<'week' | 'day'>('week')
   const [groupBySpecialty, setGroupBySpecialty] = useState(false)
   const [cursor, setCursor] = useState(() => new Date())
   const [doctor, setDoctor] = useState('')
   const [specialty, setSpecialty] = useState('')
   const [pq, setPq] = useState('')
+  const [resourceView, setResourceView] = useState<'professional' | 'chair'>('professional')
   const weekStart = view === 'week' ? startOfWeek(cursor) : new Date(new Date(cursor).setHours(0, 0, 0, 0))
   const days = (view === 'week' ? 7 : 1)
   const to = new Date(weekStart); to.setDate(to.getDate() + days - 1)
@@ -52,6 +55,8 @@ export default function AgendaView({ title, subtitle, own }: { title: string; su
   const cfg = data.data?.config || { start_hour: 8, end_hour: 21, slot_minutes: 30 }
   const doctors: any[] = data.data?.doctors || []
   const specialties: string[] = data.data?.specialties || []
+  const chairs: any[] = data.data?.chairs || []
+  const locations: any[] = data.data?.locations || []
   const doctorIndex = useMemo(() => Object.fromEntries(doctors.map((d, i) => [d.id, i])), [doctors])
   const manage = can(session, 'consultations.manage')
   const internalVideoAccess = !!session?.is_superuser || !!session?.support_access
@@ -112,7 +117,7 @@ export default function AgendaView({ title, subtitle, own }: { title: string; su
           </Link>
         )}
         <Button size="sm" variant="secondary" onClick={() => setBlocking({ date: iso(new Date()), time: '14:00' })}>Bloquear franja</Button>
-        <Button size="sm" onClick={() => setCreate({ date: iso(new Date()), time: '09:00' })}><IconPlus className="w-4 h-4" />Nueva cita</Button>
+        <Button size="sm" onClick={() => setCreate({ date: iso(new Date()), time: '09:00' })}><IconPlus className="w-4 h-4" />Nueva {clinicConfig.terminology.appointment.toLowerCase()}</Button>
       </div>}>
       <div className="flex flex-wrap items-center gap-3 mb-4">
         <div className="flex items-center gap-1">
@@ -122,6 +127,13 @@ export default function AgendaView({ title, subtitle, own }: { title: string; su
         </div>
         <div className="text-base font-semibold text-surface-900 capitalize">{label}</div>
         <div className="ml-auto flex items-center gap-3">
+          {clinicConfig.isEnabled('agenda_by_chair') && (
+            <div className="inline-flex rounded-lg border border-surface-300 overflow-hidden text-sm">
+              {([['professional', 'Por profesional'], ['chair', 'Por gabinete']] as const).map(([value, label]) => (
+                <button key={value} type="button" aria-pressed={resourceView === value} onClick={() => setResourceView(value)} className={`px-3 py-1.5 ${resourceView === value ? 'bg-brand-600 text-white' : 'bg-white text-surface-600 hover:bg-surface-50'}`}>{label}</button>
+              ))}
+            </div>
+          )}
           <div className="inline-flex rounded-lg border border-surface-300 overflow-hidden text-sm">
             {([
               ['week', 'Semana'], ['day', 'Día']
@@ -157,7 +169,7 @@ export default function AgendaView({ title, subtitle, own }: { title: string; su
               onChange={(v) => { setSpecialty(v); setDoctor('') }} placeholder="Todas" />
           </div>
           <div className="w-full sm:w-56">
-            <Combobox label="Médico" options={doctors.map((d) => ({ value: String(d.id), label: d.name, sub: d.specialty || undefined }))} value={doctor} emptyLabel="Todos" onChange={setDoctor} placeholder="Todos" />
+            <Combobox label={clinicConfig.terminology.practitioner} options={doctors.map((d) => ({ value: String(d.id), label: d.name, sub: d.specialty || undefined }))} value={doctor} emptyLabel="Todos" onChange={setDoctor} placeholder="Todos" />
           </div>
           {(doctor || specialty || pq.trim().length >= 2) && <Button size="sm" variant="ghost" onClick={() => { setDoctor(''); setSpecialty(''); setPq('') }}>Quitar filtros</Button>}
         </div>
@@ -170,7 +182,9 @@ export default function AgendaView({ title, subtitle, own }: { title: string; su
         </div>
       )}
 
-      {isSpecialtyView ? (
+      {resourceView === 'chair' ? (
+        <ChairView chairs={chairs} items={filteredItems} onSelect={setSel} />
+      ) : isSpecialtyView ? (
         <SpecialtyView days={dayList} items={filteredItems} doctors={doctors} onSelect={setSel} />
       ) : (
         <>
@@ -202,15 +216,15 @@ export default function AgendaView({ title, subtitle, own }: { title: string; su
           </div>
         )}
       </Modal>
-      {sel && <Details item={sel} doctors={doctors} addons={data.data?.addons || {}} onClose={() => setSel(null)}
+      {sel && <Details item={sel} doctors={doctors} addons={data.data?.addons || {}} locations={locations} chairs={chairs} agendaByChair={clinicConfig.isEnabled('agenda_by_chair')} multiSite={clinicConfig.isEnabled('multi_site')} practitionerLabel={clinicConfig.terminology.practitioner} workspaceLabel={clinicConfig.terminology.workspace} onClose={() => setSel(null)}
         onChanged={() => { setSel(null); data.reload() }} onReload={() => data.reload()} />}
-      {create && <Create init={create} doctors={doctors} addons={data.data?.addons || {}} defaultDoctor={doctor} manage={manage} internalVideoAccess={internalVideoAccess}
+      {create && <Create init={create} doctors={doctors} addons={data.data?.addons || {}} defaultDoctor={doctor} manage={manage} internalVideoAccess={internalVideoAccess} locations={locations} chairs={chairs} agendaByChair={clinicConfig.isEnabled('agenda_by_chair')} multiSite={clinicConfig.isEnabled('multi_site')} practitionerLabel={clinicConfig.terminology.practitioner} workspaceLabel={clinicConfig.terminology.workspace} appointmentLabel={clinicConfig.terminology.appointment}
         onClose={() => setCreate(null)} onDone={() => { setCreate(null); data.reload() }} />}
     </SidebarLayout>
   )
 }
 
-function Details({ item, doctors, addons, onClose, onChanged, onReload }: { item: AgendaItem; doctors: any[]; addons: any; onClose: () => void; onChanged: () => void; onReload: () => void }) {
+function Details({ item, doctors, addons, locations, chairs, agendaByChair, multiSite, practitionerLabel, workspaceLabel, onClose, onChanged, onReload }: { item: AgendaItem; doctors: any[]; addons: any; locations: any[]; chairs: any[]; agendaByChair: boolean; multiSite: boolean; practitionerLabel: string; workspaceLabel: string; onClose: () => void; onChanged: () => void; onReload: () => void }) {
   const { session } = useSession()
   const internalVideoAccess = !!session?.is_superuser || !!session?.support_access
   const act = useAction()
@@ -220,11 +234,13 @@ function Details({ item, doctors, addons, onClose, onChanged, onReload }: { item
   const [doc, setDoc] = useState(String(item.doctor_id))
   const [wa, setWa] = useState(item.remind_whatsapp)
   const [dur, setDur] = useState(String(item.duration))
+  const [locationId, setLocationId] = useState(item.location_id ? String(item.location_id) : '')
+  const [chairId, setChairId] = useState(item.chair_id ? String(item.chair_id) : '')
   const [overlap, setOverlap] = useState(false)
   const manage = can(session, 'consultations.manage')
   const patch = (body: any) => act.run(async () => { await api(`/agenda/appointments/${item.id}`, { method: 'PATCH', json: body }); onChanged() })
 
-  const appointmentChanged = when !== localDateTimeInput(item.start) || doc !== String(item.doctor_id) || dur !== String(item.duration)
+  const appointmentChanged = when !== localDateTimeInput(item.start) || doc !== String(item.doctor_id) || dur !== String(item.duration) || chairId !== (item.chair_id ? String(item.chair_id) : '') || locationId !== (item.location_id ? String(item.location_id) : '')
   const hasChanges = appointmentChanged
 
   const saveChanges = () => act.run(async () => {
@@ -233,7 +249,10 @@ function Details({ item, doctors, addons, onClose, onChanged, onReload }: { item
       const startUtc = new Date(localMs).toISOString().replace('.000Z', '+00:00')
       await api(`/agenda/appointments/${item.id}`, {
         method: 'PATCH',
-        json: { start: startUtc, doctor_id: Number(doc), duration: Number(dur), overlap },
+        json: { start: startUtc, doctor_id: Number(doc), duration: Number(dur), overlap,
+          ...(manage && (chairId !== (item.chair_id ? String(item.chair_id) : '') || locationId !== (item.location_id ? String(item.location_id) : ''))
+            ? { location_id: locationId ? Number(locationId) : null, chair_id: agendaByChair ? (chairId ? Number(chairId) : null) : null }
+            : {}) },
       })
     }
     onChanged()
@@ -253,6 +272,7 @@ function Details({ item, doctors, addons, onClose, onChanged, onReload }: { item
           </div>
           <StatusBadge status={item.status} />
         </div>
+        {(item.chair_id || item.location_id) && <div className="rounded-lg bg-surface-50 p-3 text-xs text-surface-600">{item.location_id ? `Sede ${locations.find((row) => row.id === item.location_id)?.name || item.location_id}` : ''}{item.chair_id ? ` · Sillón ${chairs.find((row) => row.id === item.chair_id)?.name || item.chair_id}` : ''}</div>}
 
         {/* Status flow buttons */}
         <div>
@@ -270,12 +290,16 @@ function Details({ item, doctors, addons, onClose, onChanged, onReload }: { item
           <div className="font-medium text-surface-800 mb-2">Detalles</div>
           <div className="grid grid-cols-2 gap-3 items-end">
             <Input label="Fecha y hora" type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} />
-            {manage ? <Select label="Médico" value={doc} onChange={(e) => setDoc(e.target.value)} options={doctors.map((d) => ({ value: String(d.id), label: d.name }))} /> : <div />}
+            {manage ? <Select label={practitionerLabel} value={doc} onChange={(e) => setDoc(e.target.value)} options={doctors.map((d) => ({ value: String(d.id), label: d.name }))} /> : <div />}
           </div>
           <div className="grid grid-cols-2 gap-3 items-end mt-3">
             <Input label="Duración (min)" type="number" min={5} max={480} step={5} value={dur} onChange={(e) => setDur(e.target.value)} />
             <label className="flex items-center gap-2 text-xs pb-2"><input type="checkbox" checked={overlap} onChange={(e) => setOverlap(e.target.checked)} />Permitir solape</label>
           </div>
+          {manage && (agendaByChair || multiSite) && <div className="grid grid-cols-2 gap-3 items-end mt-3">
+            {(multiSite || agendaByChair) && <Select label="Sede" value={locationId} onChange={(e) => { setLocationId(e.target.value); setChairId('') }} options={[{ value: '', label: 'Sin asignar' }, ...locations.map((row) => ({ value: String(row.id), label: row.name }))]} />}
+            {agendaByChair && <Select label={workspaceLabel} value={chairId} onChange={(e) => setChairId(e.target.value)} options={[{ value: '', label: 'Sin asignar' }, ...chairs.filter((row) => !locationId || String(row.location_id) === locationId).map((row) => ({ value: String(row.id), label: row.name }))]} />}
+          </div>}
         </div>
 
         {/* WhatsApp reminder */}
@@ -349,9 +373,9 @@ function Details({ item, doctors, addons, onClose, onChanged, onReload }: { item
   )
 }
 
-function Create({ init, doctors, addons, defaultDoctor, manage, internalVideoAccess, onClose, onDone }: { init: { date: string; time: string }; doctors: any[]; addons: any; defaultDoctor: string; manage: boolean; internalVideoAccess: boolean; onClose: () => void; onDone: () => void }) {
+function Create({ init, doctors, addons, defaultDoctor, manage, internalVideoAccess, locations, chairs, agendaByChair, multiSite, practitionerLabel, workspaceLabel, appointmentLabel, onClose, onDone }: { init: { date: string; time: string }; doctors: any[]; addons: any; defaultDoctor: string; manage: boolean; internalVideoAccess: boolean; locations: any[]; chairs: any[]; agendaByChair: boolean; multiSite: boolean; practitionerLabel: string; workspaceLabel: string; appointmentLabel: string; onClose: () => void; onDone: () => void }) {
   const patients = useLoad<any[]>('/admin/patients')
-  const [f, setF] = useState({ patient_id: '', name: '', email: '', phone: '', doctor_id: defaultDoctor || String(doctors[0]?.id || ''), date: init.date, time: init.time, duration: '', overlap: false, type: 'in_person', reason: '', wa: !!addons.whatsapp })
+  const [f, setF] = useState({ patient_id: '', name: '', email: '', phone: '', doctor_id: defaultDoctor || String(doctors[0]?.id || ''), date: init.date, time: init.time, duration: '', overlap: false, type: 'in_person', reason: '', wa: !!addons.whatsapp, location_id: '', chair_id: '' })
   const [newPatient, setNewPatient] = useState(false)
   const [spec, setSpec] = useState('')
   const specs = Array.from(new Set(doctors.map((d) => d.specialty).filter(Boolean))) as string[]
@@ -366,12 +390,13 @@ function Create({ init, doctors, addons, defaultDoctor, manage, internalVideoAcc
       doctor_id: manage ? Number(f.doctor_id) : undefined, patient_id: newPatient ? undefined : Number(f.patient_id),
       patient_name: newPatient ? f.name : undefined, patient_email: newPatient ? f.email : undefined, patient_phone: newPatient ? f.phone || undefined : undefined,
       start: startUtc, duration: f.duration ? Number(f.duration) : undefined, overlap: f.overlap, type: f.type, reason: f.reason || undefined, remind_whatsapp: f.type !== 'video' && addons.whatsapp && f.wa,
+      location_id: f.location_id ? Number(f.location_id) : undefined, chair_id: f.chair_id ? Number(f.chair_id) : undefined,
     } })
     onDone()
   })
 
   return (
-    <Modal open onClose={onClose} title="Nueva cita">
+    <Modal open onClose={onClose} title={`Nueva ${appointmentLabel.toLowerCase()}`}>
       <div className="space-y-4">
         {act.error && <Alert variant="error">{act.error}</Alert>}
         <div>
@@ -390,7 +415,7 @@ function Create({ init, doctors, addons, defaultDoctor, manage, internalVideoAcc
         {manage && (
           <div className="grid grid-cols-3 gap-3">
             <Combobox label="Especialidad" options={specs.map((s) => ({ value: s, label: s }))} value={spec} emptyLabel="Todas" onChange={(v) => { setSpec(v); if (v && doctors.find((d) => String(d.id) === f.doctor_id)?.specialty !== v) setF({ ...f, doctor_id: '' }) }} placeholder="Todas" />
-            <div className="col-span-2"><Combobox label="Médico" value={f.doctor_id} onChange={(v) => setF({ ...f, doctor_id: v })} placeholder="Buscar médico"
+            <div className="col-span-2"><Combobox label={practitionerLabel} value={f.doctor_id} onChange={(v) => setF({ ...f, doctor_id: v })} placeholder={`Buscar ${practitionerLabel.toLowerCase()}`}
               options={visibleDoctors.map((d) => ({ value: String(d.id), label: d.name, sub: d.specialty || undefined }))} /></div>
           </div>
         )}
@@ -398,14 +423,18 @@ function Create({ init, doctors, addons, defaultDoctor, manage, internalVideoAcc
           <Input label="Día" type="date" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} />
           <Input label="Hora" type="time" step={300} value={f.time} onChange={(e) => setF({ ...f, time: e.target.value })} />
           <Input label="Duración (min)" type="number" min={5} max={480} step={5} placeholder="30" value={f.duration} onChange={(e) => setF({ ...f, duration: e.target.value })} />
-          <Select label="Tipo" value={f.type} onChange={(e) => setF({ ...f, type: e.target.value, wa: e.target.value === 'video' ? false : f.wa })} options={[{ value: 'in_person', label: 'Presencial' }, { value: 'phone', label: 'Teléfono' }, ...(internalVideoAccess && addons.video ? [{ value: 'video', label: 'Videoconsulta (prueba interna)' }] : [])]} />
+          <Select label="Tipo" value={f.type} onChange={(e) => setF({ ...f, type: e.target.value, wa: e.target.value === 'video' ? false : f.wa })} options={[{ value: 'in_person', label: 'Presencial' }, { value: 'phone', label: 'Teléfono' }, ...(internalVideoAccess && addons.video ? [{ value: 'video', label: 'Cita interna (solo soporte)' }] : [])]} />
         </div>
+        {(agendaByChair || multiSite) && f.type !== 'video' && manage && <div className="grid grid-cols-2 gap-3">
+          {(multiSite || agendaByChair) && <Select label="Sede" value={f.location_id} onChange={(e) => setF({ ...f, location_id: e.target.value, chair_id: '' })} options={[{ value: '', label: 'Sin asignar' }, ...locations.map((row) => ({ value: String(row.id), label: row.name }))]} />}
+          {agendaByChair && <Select label={workspaceLabel} value={f.chair_id} onChange={(e) => setF({ ...f, chair_id: e.target.value })} options={[{ value: '', label: 'Sin asignar' }, ...chairs.filter((row) => !f.location_id || String(row.location_id) === f.location_id).map((row) => ({ value: String(row.id), label: row.name }))]} />}
+        </div>}
         <Input label="Motivo" value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} />
         {f.type !== 'video' && <p className="text-xs text-surface-500">El cobro se registra cuando la cita tenga un importe configurado.</p>}
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.overlap} onChange={(e) => setF({ ...f, overlap: e.target.checked })} />Encajar aunque se solape con otra cita del médico</label>
         {f.type !== 'video' && addons.whatsapp && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.wa} onChange={(e) => setF({ ...f, wa: e.target.checked })} />Recordar por WhatsApp</label>}
         <div className="flex justify-end gap-2"><Button variant="secondary" onClick={onClose}>Cancelar</Button>
-          <Button onClick={submit} disabled={act.busy || (newPatient ? !f.name || !f.email : !f.patient_id) || (manage && !f.doctor_id)}>Crear cita</Button></div>
+          <Button onClick={submit} disabled={act.busy || (newPatient ? !f.name || !f.email : !f.patient_id) || (manage && !f.doctor_id)}>Crear {appointmentLabel.toLowerCase()}</Button></div>
       </div>
     </Modal>
   )
@@ -519,6 +548,46 @@ function SpecialtyView({ days, items, doctors, onSelect }: { days: Date[]; items
           )
         })}
       </div>
+    </div>
+  )
+}
+
+function ChairView({ chairs, items, onSelect }: { chairs: any[]; items: AgendaItem[]; onSelect: (item: AgendaItem) => void }) {
+  const grouped = chairs.map((chair) => ({
+    ...chair,
+    items: items.filter((item) => item.chair_id === chair.id),
+  }))
+  const unassigned = items.filter((item) => !item.chair_id)
+  if (unassigned.length) grouped.push({ id: 0, name: 'Sin gabinete', location_name: '', items: unassigned })
+
+  if (!grouped.length) {
+    return <div className="rounded-xl border border-dashed border-surface-300 bg-white p-8 text-center text-sm text-surface-500">No hay gabinetes activos para esta sede. Un administrador puede añadirlos en Configuración.</div>
+  }
+
+  return (
+    <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3" data-testid="agenda-by-chair">
+      {grouped.map((chair) => (
+        <section key={chair.id} className="min-h-64 rounded-xl border border-surface-200 bg-white p-4">
+          <div className="mb-3 border-b border-surface-100 pb-3">
+            <h3 className="font-semibold text-surface-900">{chair.name}</h3>
+            {chair.location_name && <p className="text-xs text-surface-500">{chair.location_name}</p>}
+          </div>
+          {!chair.items.length ? <p className="text-sm text-surface-400">Sin citas en el periodo.</p> : (
+            <div className="space-y-2">
+              {[...chair.items].sort((a: AgendaItem, b: AgendaItem) => a.start.localeCompare(b.start)).map((item: AgendaItem) => (
+                <button key={item.id} type="button" onClick={() => onSelect(item)} className="w-full rounded-lg border border-surface-200 bg-surface-50 p-3 text-left hover:border-brand-300 hover:bg-brand-50">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-semibold text-surface-900">{new Date(item.start).toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short' })} · {new Date(item.start).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}</span>
+                    <StatusBadge status={item.status} />
+                  </div>
+                  <p className="mt-1 truncate text-sm text-surface-700">{item.patient_name || 'Paciente'} · {item.doctor_name || 'Profesional'}</p>
+                  {item.reason && <p className="truncate text-xs text-surface-500">{item.reason}</p>}
+                </button>
+              ))}
+            </div>
+          )}
+        </section>
+      ))}
     </div>
   )
 }

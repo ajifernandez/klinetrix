@@ -16,6 +16,7 @@ class DemoRequest(Base):
     email = Column(EncryptedString, nullable=False)
     phone = Column(EncryptedString, nullable=True)
     message = Column(EncryptedString, nullable=True)
+    clinic_type = Column(String(32), nullable=False, default="general_medicine", server_default="general_medicine")
     contact_consent = Column(Boolean, default=False, nullable=False)  # agreed to be contacted about the demo
     status = Column(String(20), default="new", nullable=False)  # new | contacted | closed
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)

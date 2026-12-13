@@ -48,6 +48,8 @@ class ClinicBrief(BaseModel):
     plan_name: Optional[str] = None
     access_mode: Optional[str] = None
     read_only_until: Optional[datetime] = None
+    clinic_type: str = "general_medicine"
+    enabled_modules: list[str] = Field(default_factory=list)
 
 
 class UserMe(User):
