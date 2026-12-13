@@ -1,5 +1,6 @@
 import json
 import os
+import time
 
 import pika
 import pytest
@@ -105,9 +106,16 @@ def test_rejected_notification_is_routed_to_dead_letter_queue():
         assert method is not None
         channel.basic_nack(method.delivery_tag, requeue=False)
 
-        dead_method, dead_properties, dead_body = channel.basic_get(
-            queue=NOTIFICATIONS_DEAD_QUEUE, auto_ack=False
-        )
+        deadline = time.monotonic() + 5
+        dead_method = dead_properties = dead_body = None
+        while time.monotonic() < deadline:
+            dead_method, dead_properties, dead_body = channel.basic_get(
+                queue=NOTIFICATIONS_DEAD_QUEUE, auto_ack=False
+            )
+            if dead_method is not None:
+                break
+            time.sleep(0.1)
+
         assert dead_method is not None
         assert dead_method.exchange == DEAD_LETTER_EXCHANGE
         assert dead_properties.message_id == envelope["event_id"]
