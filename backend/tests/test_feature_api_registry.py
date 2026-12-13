@@ -16,6 +16,10 @@ def test_feature_registry_preserves_core_api_paths_and_contexts():
         "/clinic/insurers/{insurer_id}",
         "/clinic/patients/{patient_id}/insurances",
         "/clinic/insurances/{insurance_id}",
+        "/clinic/import/patients",
+        "/clinic/import/consultations",
+        "/clinic/import/template/patients",
+        "/clinic/import/template/consultations",
         "/clinic/memberships",
         "/clinic/memberships/invitations",
         "/clinic/invitations/accept",
@@ -63,6 +67,7 @@ def test_clinic_settings_tariffs_and_insurance_are_feature_owned_and_legacy_rout
         router as tariffs_router,
     )
     from app.features.clinic_operations.api.insurance import router as insurance_router
+    from app.features.clinic_operations.api.imports import router as imports_router
 
     registered_routes = [
         (route.context, route.router)
@@ -79,6 +84,7 @@ def test_clinic_settings_tariffs_and_insurance_are_feature_owned_and_legacy_rout
     feature_app.include_router(tariffs_router, prefix="/clinic")
     feature_app.include_router(insurance_router, prefix="/clinic")
     feature_app.include_router(legacy_router, prefix="/clinic")
+    feature_app.include_router(imports_router, prefix="/clinic")
     feature_paths = set(feature_app.openapi()["paths"])
 
     legacy_app = FastAPI()
@@ -140,6 +146,7 @@ def test_clinic_insurance_api_is_feature_owned_and_legacy_router_is_compatible()
         list_insurers,
         router as insurance_router,
     )
+    from app.features.clinic_operations.api.imports import router as imports_router
     from app.features.clinic_operations.api.settings import router as settings_router
     from app.features.clinic_operations.api.tariffs import router as tariffs_router
 
@@ -158,6 +165,7 @@ def test_clinic_insurance_api_is_feature_owned_and_legacy_router_is_compatible()
     feature_app.include_router(tariffs_router, prefix="/clinic")
     feature_app.include_router(insurance_router, prefix="/clinic")
     feature_app.include_router(legacy_router, prefix="/clinic")
+    feature_app.include_router(imports_router, prefix="/clinic")
     feature_paths = set(feature_app.openapi()["paths"])
 
     legacy_app = FastAPI()
@@ -200,6 +208,59 @@ def test_clinic_insurance_api_is_feature_owned_and_legacy_router_is_compatible()
     assert compatibility_policy is PolicyIn
     assert compatibility_create_insurer is create_insurer
     assert compatibility_list_insurers is list_insurers
+
+
+def test_clinic_import_api_is_feature_owned_and_legacy_router_is_compatible():
+    from fastapi import FastAPI
+
+    from app.api.clinic import (
+        download_consultation_template as compatibility_consultation_template,
+        download_patient_template as compatibility_patient_template,
+        import_consultations_csv as compatibility_import_consultations,
+        import_patients_csv as compatibility_import_patients,
+        legacy_router,
+        router as compatibility_router,
+    )
+    from app.features.api_registry import FEATURE_ROUTES
+    from app.features.clinic_operations.api.imports import (
+        download_consultation_template,
+        download_patient_template,
+        import_consultations_csv,
+        import_patients_csv,
+        router as imports_router,
+    )
+
+    feature_route = next(route for route in FEATURE_ROUTES if route.router is imports_router)
+    compatibility_app = FastAPI()
+    compatibility_app.include_router(compatibility_router, prefix="/clinic")
+    compatibility_openapi = compatibility_app.openapi()
+    compatibility_paths = set(compatibility_openapi["paths"])
+
+    legacy_app = FastAPI()
+    legacy_app.include_router(legacy_router, prefix="/clinic")
+    legacy_paths = set(legacy_app.openapi()["paths"])
+
+    import_paths = {
+        "/clinic/import/patients",
+        "/clinic/import/consultations",
+        "/clinic/import/template/patients",
+        "/clinic/import/template/consultations",
+    }
+    assert feature_route.context == "clinic_operations"
+    assert import_paths.issubset(compatibility_paths)
+    assert import_paths.isdisjoint(legacy_paths)
+    assert {
+        path: set(compatibility_openapi["paths"][path]) for path in import_paths
+    } == {
+        "/clinic/import/patients": {"post"},
+        "/clinic/import/consultations": {"post"},
+        "/clinic/import/template/patients": {"get"},
+        "/clinic/import/template/consultations": {"get"},
+    }
+    assert compatibility_import_patients is import_patients_csv
+    assert compatibility_import_consultations is import_consultations_csv
+    assert compatibility_patient_template is download_patient_template
+    assert compatibility_consultation_template is download_consultation_template
 
 
 def test_identity_dependencies_are_feature_owned_and_compatibly_reexported():
