@@ -23,6 +23,8 @@
           "anyOf": [{"required": ["email"]}, {"required": ["phone"]}]
         },
         "template_key": {"const": "appointment_reminder"},
+        "notification_group_id": {"type": "string", "format": "uuid"},
+        "message": {"type": "string", "minLength": 1, "maxLength": 4000},
         "clinic_name": {"type": "string", "minLength": 1, "maxLength": 160},
         "appointment_start_at": {"type": "string", "format": "date-time"},
         "timezone": {"type": "string", "minLength": 1, "maxLength": 64},
@@ -35,7 +37,10 @@
         },
         {
           "if": {"properties": {"channel": {"const": "whatsapp"}}, "required": ["channel"]},
-          "then": {"properties": {"recipient": {"required": ["phone"]}}}
+          "then": {
+            "required": ["message"],
+            "properties": {"recipient": {"required": ["phone"]}}
+          }
         }
       ],
       "additionalProperties": false

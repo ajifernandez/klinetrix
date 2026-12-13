@@ -96,6 +96,57 @@ services:
       - telemed_net
       - telemed_events_net
 
+  notifications-worker:
+    image: telemed-backend:${APP_VERSION:-latest}
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      args:
+        APP_VERSION: ${APP_VERSION:-}
+        APP_COMMIT: ${APP_COMMIT:-}
+        APP_BUILD_DATE: ${APP_BUILD_DATE:-}
+    container_name: telemed_notifications_worker
+    command: ["python", "-m", "app.features.notifications.workers.consumer"]
+    restart: unless-stopped
+    environment:
+      - DATABASE_URL=postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      - RABBITMQ_URL=amqp://${RABBITMQ_USER:-telemed}:${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD_required}@rabbitmq:5672/%2F
+      - SECRET_KEY=${SECRET_KEY}
+      - ENCRYPTION_KEY=${ENCRYPTION_KEY}
+      - ENV=${ENV:-production}
+      - SELF_SIGNUP=${SELF_SIGNUP:-1}
+      - TURNSTILE_SITE_KEY=${TURNSTILE_SITE_KEY:-}
+      - TURNSTILE_SECRET_KEY=${TURNSTILE_SECRET_KEY:-}
+      - TURNSTILE_REQUIRED=1
+      - PAYMENTS_ENABLED=0
+      - STRIPE_SECRET_KEY=${STRIPE_SECRET_KEY:-}
+      - PUBLIC_APP_URL=${PUBLIC_APP_URL:-https://telemed.familia-jimenez.es}
+      - FRONTEND_BASE_URL=${FRONTEND_BASE_URL:-https://telemed.familia-jimenez.es}
+      - CORS_ORIGINS=${CORS_ORIGINS:-https://telemed.familia-jimenez.es}
+      - EMAIL_PROVIDER=${EMAIL_PROVIDER:-postmark}
+      - POSTMARK_SERVER_TOKEN=${POSTMARK_SERVER_TOKEN:-}
+      - SENDGRID_API_KEY=${SENDGRID_API_KEY:-}
+      - SENDGRID_FROM_EMAIL=${SENDGRID_FROM_EMAIL:-}
+      - SMTP_HOST=${SMTP_HOST:-}
+      - SMTP_PORT=${SMTP_PORT:-587}
+      - SMTP_USER=${SMTP_USER:-}
+      - SMTP_PASSWORD=${SMTP_PASSWORD:-}
+      - PLATFORM_INFO_EMAIL=${PLATFORM_INFO_EMAIL:-info@telemed.familia-jimenez.es}
+      - PLATFORM_BILLING_EMAIL=${PLATFORM_BILLING_EMAIL:-facturacion@telemed.familia-jimenez.es}
+      - FROM_NAME=${FROM_NAME:-Telemed Beta}
+      - WHATSAPP_API_KEY=${WHATSAPP_API_KEY}
+      - WHATSAPP_REMINDER_URL=http://whatsapp-reminder:3000
+      - NOTIFICATIONS_POLL_SECONDS=${NOTIFICATIONS_POLL_SECONDS:-1}
+      - NOTIFICATION_DELIVERY_LEASE_SECONDS=${NOTIFICATION_DELIVERY_LEASE_SECONDS:-180}
+    depends_on:
+      db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - telemed_net
+      - telemed_events_net
+
   rabbitmq:
     image: rabbitmq:4.1-alpine
     container_name: telemed_rabbitmq

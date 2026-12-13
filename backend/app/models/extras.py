@@ -61,6 +61,7 @@ class WhatsappBroadcast(Base):
     __tablename__ = "whatsapp_broadcasts"
 
     id = Column(Integer, primary_key=True)
+    notification_group_id = Column(String(36), nullable=True, index=True)
     clinic_id = Column(Integer, ForeignKey("clinics.id"), nullable=False, index=True)
     user_id = Column(Integer, ForeignKey("users.id"), nullable=True)
     user_name = Column(String, nullable=True)
@@ -83,6 +84,8 @@ class WhatsappClinicAccount(Base):
     __table_args__ = (UniqueConstraint("clinic_id", name="uq_whatsapp_clinic_account"),)
 
     id = Column(Integer, primary_key=True)
+    notification_delivery_id = Column(String(36), nullable=True, index=True)
+    source_event_id = Column(String(36), nullable=True, index=True)
     clinic_id = Column(Integer, ForeignKey("clinics.id", ondelete="CASCADE"), nullable=False, index=True)
     sender_number_encrypted = Column(Text, nullable=True)
     sender_name_encrypted = Column(Text, nullable=True)

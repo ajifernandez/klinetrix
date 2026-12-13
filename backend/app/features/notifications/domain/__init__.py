@@ -1,0 +1,1 @@
+"""Notification delivery domain types and persistence model."""

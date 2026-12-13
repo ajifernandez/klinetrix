@@ -180,6 +180,24 @@ def consultation_confirmation(clinic_name: str, full_name: str, specialty: str, 
     return _wrap(clinic_name, body, clinic_address)
 
 
+def notification_update(
+    clinic_name: str,
+    full_name: str,
+    title: str,
+    summary: str,
+    details: list[tuple[str, str]],
+) -> str:
+    safe_clinic_name = escape(clinic_name or "")
+    safe_name = escape(full_name or "")
+    rows = [(escape(label), escape(value)) for label, value in details]
+    body = f"""<h2 style="font-size:20px;color:{TEXT_COLOR};margin:0 0 12px;font-family:Arial,sans-serif;">{escape(title)}</h2>
+<p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">Hola {safe_name},</p>
+<p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">{escape(summary)}</p>"""
+    if rows:
+        body += _info_table(rows)
+    return _wrap(safe_clinic_name, body)
+
+
 def booking_verification(clinic_name: str, full_name: str, specialty: str, scheduled_at: str, verify_url: str, minutes: int = 30, clinic_address: str = "") -> str:
     """Double opt-in: the online booking only counts once the patient clicks the link."""
     body = f"""<h2 style="font-size:20px;color:{TEXT_COLOR};margin:0 0 12px;font-family:Arial,sans-serif;">Confirma tu cita</h2>
