@@ -139,22 +139,22 @@ def test_beta_compose_wires_explicit_public_signup_and_postmark(compose_name):
             "0" if dockge_pins_defaults else "${PAYMENTS_ENABLED:-0}"
         ),
         "FRONTEND_BASE_URL": (
-            "https://telemed.familia-jimenez.es"
+            "https://klinetrix.es"
             if dockge_pins_defaults
-            else "${FRONTEND_BASE_URL:-https://telemed.familia-jimenez.es}"
+            else "${FRONTEND_BASE_URL:-https://klinetrix.es}"
         ),
         "CORS_ORIGINS": (
-            "https://telemed.familia-jimenez.es"
+            "https://klinetrix.es"
             if dockge_pins_defaults
-            else "${CORS_ORIGINS:-https://telemed.familia-jimenez.es}"
+            else "${CORS_ORIGINS:-https://klinetrix.es}"
         ),
         "JITSI_DOMAIN": "${JITSI_DOMAIN:-meet.familia-jimenez.es}",
-        "PLATFORM_INFO_EMAIL": "${PLATFORM_INFO_EMAIL:-info@telemed.familia-jimenez.es}",
-        "PLATFORM_BILLING_EMAIL": "${PLATFORM_BILLING_EMAIL:-facturacion@telemed.familia-jimenez.es}",
+        "PLATFORM_INFO_EMAIL": "${PLATFORM_INFO_EMAIL:-noreply@klinetrix.es}",
+        "PLATFORM_BILLING_EMAIL": "${PLATFORM_BILLING_EMAIL:-facturacion@klinetrix.es}",
         "PUBLIC_APP_URL": (
-            "https://telemed.familia-jimenez.es"
+            "https://klinetrix.es"
             if dockge_pins_defaults
-            else "${PUBLIC_APP_URL:-https://telemed.familia-jimenez.es}"
+            else "${PUBLIC_APP_URL:-https://klinetrix.es}"
         ),
     }
     for key, value in expected_backend_env.items():

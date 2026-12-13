@@ -186,14 +186,14 @@ def accept_from_waiting_room(
         )
     configured_provider = get_settings().VIDEO_PROVIDER
     if consultation.consultation_type == "video" and configured_provider == "disabled":
-        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, detail="La videoconsulta no está disponible")
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, detail="Esta modalidad de cita no está habilitada.")
     if (
         consultation.consultation_type == "video"
         and configured_provider == "livekit"
         and not can_access_internal_video(current_user)
         and not clinic_has_addon(db, consultation.clinic_id, "video_consultation")
     ):
-        raise HTTPException(status.HTTP_402_PAYMENT_REQUIRED, detail="La videoconsulta no está disponible")
+        raise HTTPException(status.HTTP_402_PAYMENT_REQUIRED, detail="Esta modalidad de cita no está disponible.")
     if consultation.consultation_type == "video" and configured_provider == "livekit":
         try:
             from app.services.livekit_video import create_livekit_room

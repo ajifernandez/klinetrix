@@ -74,7 +74,7 @@ El superadmin gestiona el catálogo desde `/superadmin/addons`. Cada clínica pu
 
 | Complemento | Código | Estado |
 |-------------|--------|--------|
-| Videoconsulta | `video_consultation` | No disponible para contratación/trial hasta validar llamadas externas, audio, vídeo y reconexión |
+| Función interna | `video_consultation` | Retirada del catálogo comercial; no disponible para clínicas |
 | Firma electrónica | `e_signature` | En desarrollo; no se promete validez legal |
 
 No se ofrece una pasarela de integración directa con aseguradoras ni hardware/tabletas de firma.

@@ -14,6 +14,7 @@ from uuid import uuid4
 from sqlalchemy import and_, or_
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.core.permissions import clinic_has_addon
 from app.features.notifications.adapters.whatsapp import (
     WhatsAppServiceError,
@@ -47,14 +48,20 @@ def whatsapp_config(db: Session, clinic_id: int | None) -> dict:
 
 def render_message(template: str, consultation: Consultation, when: str) -> str:
     patient = consultation.patient
-    return template.format_map(_Safe(
+    brand_name = get_settings().APP_BRAND_NAME
+    message = template.format_map(_Safe(
         nombre=(patient.full_name if patient else "") or "",
         especialidad=consultation.specialty or "consulta",
         cuando=when,
         hora=consultation.scheduled_at.strftime("%H:%M") if consultation.scheduled_at else "",
         fecha=consultation.scheduled_at.strftime("%d/%m/%Y") if consultation.scheduled_at else "",
         enlace="",
+        plataforma=brand_name,
     ))
+    signature = f"Gestionado con {brand_name}"
+    if signature.casefold() not in message.casefold():
+        message = f"{message.rstrip()}\n\n{signature}"
+    return message
 
 
 class _Safe(dict):
@@ -102,7 +109,7 @@ def send_reminder_24h(db: Session) -> int:
 
         clinic = c.clinic
         timezone_name = getattr(clinic, "timezone", None) or "Europe/Madrid"
-        clinic_name = getattr(clinic, "name", None) or "Telemed"
+        clinic_name = getattr(clinic, "name", None) or get_settings().APP_BRAND_NAME
         common_payload = {
             "appointment_id": str(c.id),
             "clinic_name": clinic_name,
@@ -221,7 +228,7 @@ def send_reminder_1h(db: Session) -> int:
                     },
                     "template_key": "appointment_reminder",
                     "message": "⚠️ " + render_message(cfg["template"], c, "en 1 hora"),
-                    "clinic_name": getattr(clinic, "name", None) or "Telemed",
+                    "clinic_name": getattr(clinic, "name", None) or get_settings().APP_BRAND_NAME,
                     "appointment_start_at": event_timestamp(c.scheduled_at),
                     "timezone": getattr(clinic, "timezone", None) or "Europe/Madrid",
                     "locale": "es",

@@ -14,11 +14,13 @@ from typing import Optional
 
 import httpx
 
+from app.core.config import DEFAULT_PLATFORM_BILLING_EMAIL, get_settings
+
 logger = logging.getLogger(__name__)
 
 
 # Default from_email used when clinic doesn't have one configured
-DEFAULT_FROM_EMAIL = "facturacion@telemed.familia-jimenez.es"
+DEFAULT_FROM_EMAIL = os.getenv("PLATFORM_BILLING_EMAIL", DEFAULT_PLATFORM_BILLING_EMAIL)
 # Global Postmark server token (configured by superadmin)
 GLOBAL_POSTMARK_TOKEN = os.getenv("POSTMARK_SERVER_TOKEN", "")
 
@@ -28,6 +30,7 @@ def _invoice_html_body(invoice_number: str, patient_name: str, total: str, curre
 
     Neutral subject and body — no medical diagnoses, pathologies, or specialties.
     """
+    brand_name = get_settings().APP_BRAND_NAME
     return f"""<!DOCTYPE html>
 <html>
 <head>
@@ -49,7 +52,7 @@ def _invoice_html_body(invoice_number: str, patient_name: str, total: str, curre
 <body>
 <div class="container">
   <div class="header">
-    <h1>Factura {invoice_number}</h1>
+    <h1>Factura {invoice_number} · {brand_name}</h1>
   </div>
   <div class="body">
     <p>Estimado/a {patient_name},</p>
@@ -65,10 +68,10 @@ def _invoice_html_body(invoice_number: str, patient_name: str, total: str, curre
       </div>
     </div>
     <p>Si tiene alguna consulta sobre esta factura, no dude en contactarnos.</p>
-    <p>Atentamente,<br><em>Equipo de facturación</em></p>
+    <p>Atentamente,<br><em>Equipo de facturación de {brand_name}</em></p>
   </div>
   <div class="footer">
-    <p>Este correo ha sido enviado automáticamente. Por favor, no responda a este mensaje.</p>
+    <p>Este correo ha sido enviado automáticamente por {brand_name}. Por favor, no responda a este mensaje.</p>
   </div>
 </div>
 </body>
@@ -77,6 +80,7 @@ def _invoice_html_body(invoice_number: str, patient_name: str, total: str, curre
 
 def _invoice_text_body(invoice_number: str, patient_name: str, total: str, currency: str) -> str:
     """Plain text version of the invoice email."""
+    brand_name = get_settings().APP_BRAND_NAME
     return (
         f"Estimado/a {patient_name},\n\n"
         f"Adjunto a este correo encontrará la factura {invoice_number} "
@@ -84,8 +88,8 @@ def _invoice_text_body(invoice_number: str, patient_name: str, total: str, curre
         f"Número de factura: {invoice_number}\n"
         f"Importe total: {total} {currency}\n\n"
         f"Si tiene alguna consulta sobre esta factura, no dude en contactarnos.\n\n"
-        f"Atentamente,\nEquipo de facturación\n\n"
-        f"---\nEste correo ha sido enviado automáticamente. Por favor, no responda a este mensaje."
+        f"Atentamente,\nEquipo de facturación de {brand_name}\n\n"
+        f"---\nEste correo ha sido enviado automáticamente por {brand_name}. Por favor, no responda a este mensaje."
     )
 
 

@@ -1,4 +1,4 @@
-# Backend for Telemedicine Platform
+# Klinetrix — Backend para gestión clínica presencial
 
 ## Development Setup
 
@@ -99,7 +99,19 @@ STRIPE_WEBHOOK_SECRET=whsec_...
 
 # SendGrid
 SENDGRID_API_KEY=SG....
-SENDGRID_FROM_EMAIL=noreply@yourdomain.com
+APP_BRAND_NAME=Klinetrix
+APP_PUBLIC_DOMAIN=https://klinetrix.es
+PUBLIC_APP_URL=https://klinetrix.es
+APP_LEGAL_NAME=Agustín Jiménez Fernández
+APP_LEGAL_TAX_ID=74719636L
+APP_LEGAL_ADDRESS=Calle Plasencia 1, 4A
+APP_LEGAL_POSTAL_CODE=18600
+APP_LEGAL_CITY=Motril
+APP_LEGAL_EMAIL=facturacion@klinetrix.es
+PLATFORM_INFO_EMAIL=noreply@klinetrix.es
+PLATFORM_BILLING_EMAIL=facturacion@klinetrix.es
+FROM_NAME=Klinetrix
+SENDGRID_FROM_EMAIL=facturacion@klinetrix.es
 
 # Jitsi provider for internal support testing only; not available to clinics/patients
 JITSI_DOMAIN=meet.yourdomain.com

@@ -4,6 +4,7 @@ import { Suspense, useEffect, useState } from 'react'
 import { Alert, Button, Card, Input, Spinner } from '@/components/ui/components'
 import { IconStethoscope } from '@/components/ui/icons'
 import { getApiBase } from '@/lib/api'
+import { APP_BRAND_NAME } from '@/lib/brand'
 
 function Login() {
   const [email, setEmail] = useState('')
@@ -28,7 +29,7 @@ function Login() {
   return (
     <div className="min-h-screen bg-surface-50 flex items-center justify-center px-4">
       <Card className="w-full max-w-md">
-        <div className="flex items-center gap-3 mb-6"><div className="w-10 h-10 bg-brand-600 rounded-xl flex items-center justify-center"><IconStethoscope className="w-6 h-6 text-white" /></div><h1 className="text-xl font-bold text-surface-900">Portal del paciente</h1></div>
+        <div className="flex items-center gap-3 mb-6"><div className="w-10 h-10 bg-brand-600 rounded-xl flex items-center justify-center"><IconStethoscope className="w-6 h-6 text-white" /></div><div><h1 className="text-xl font-bold text-surface-900">Portal del paciente</h1><p className="text-xs text-surface-500">{APP_BRAND_NAME}</p></div></div>
         {sent ? (
           <Alert variant="success">Si tu email está registrado en alguna clínica con el portal activo, te hemos enviado un enlace de acceso. Caduca en 30 minutos y solo se puede usar una vez.</Alert>
         ) : (

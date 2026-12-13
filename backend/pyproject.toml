@@ -1,7 +1,7 @@
 [project]
 name = "telemedicine-backend"
 version = "0.1.0"
-description = "Backend API for Telemedicine Platform"
+description = "Backend API for Klinetrix, software de gestión integral para clínicas presenciales"
 authors = [
     {name = "Telemedicine Team", email = "dev@yourdomain.com"}
 ]

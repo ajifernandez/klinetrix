@@ -4,6 +4,7 @@ from types import SimpleNamespace
 from urllib.parse import urlparse
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from app.core.config import get_settings
 from app.features.notifications.domain.delivery import DeliveryError, DeliveryReceipt
 from app.services.email import get_email_service
 
@@ -38,7 +39,7 @@ class EmailDeliveryAdapter:
 
         service = get_email_service()
         full_name = escape(recipient.get("display_name") or "")
-        clinic_name = escape(payload.get("clinic_name") or "Telemed")
+        clinic_name = escape(payload.get("clinic_name") or get_settings().APP_BRAND_NAME)
         scheduled_at = (
             payload.get("appointment_start_at")
             or payload.get("new_start_at")
@@ -84,7 +85,7 @@ class EmailDeliveryAdapter:
             service.send_notification_update(
                 email,
                 recipient.get("display_name") or "",
-                payload.get("clinic_name") or "Telemed",
+                payload.get("clinic_name") or get_settings().APP_BRAND_NAME,
                 "Tu cita ha sido cancelada",
                 "Cita cancelada",
                 "La clínica ha cancelado la cita indicada.",
@@ -123,7 +124,7 @@ class EmailDeliveryAdapter:
             service.send_notification_update(
                 email,
                 recipient.get("display_name") or "",
-                payload.get("clinic_name") or "Telemed",
+                payload.get("clinic_name") or get_settings().APP_BRAND_NAME,
                 "Tu cita ha sido reprogramada",
                 "Cambio en tu cita",
                 "La clínica ha actualizado los detalles de tu cita.",

@@ -5,6 +5,7 @@ import { useSession } from '@/lib/session';
 import { api } from '@/lib/api';
 import SidebarLayout from '@/components/ui/layout';
 import { Alert, Card, Button, Badge, Spinner, Textarea } from '@/components/ui/components';
+import { APP_BRAND_NAME } from '@/lib/brand';
 
 type Ticket = {
   id: number;
@@ -109,7 +110,7 @@ function TicketReplyForm({ ticketId, onSent }: { ticketId: number; onSent: (mess
           onChange={(event) => setIsInternal(event.target.checked)}
           data-testid="support-reply-internal"
         />
-        Nota interna (solo visible para Telemed)
+        Nota interna (solo visible para {APP_BRAND_NAME})
       </label>
       {error && <Alert variant="error">{error}</Alert>}
       <Button type="submit" disabled={sending || !body.trim()} data-testid="support-reply-submit">

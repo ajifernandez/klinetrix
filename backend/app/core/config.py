@@ -2,6 +2,17 @@ import os
 from functools import lru_cache
 
 
+DEFAULT_APP_BRAND_NAME = "Klinetrix"
+DEFAULT_APP_PUBLIC_DOMAIN = "https://klinetrix.es"
+DEFAULT_APP_LEGAL_NAME = "Agustín Jiménez Fernández"
+DEFAULT_APP_LEGAL_TAX_ID = "74719636L"
+DEFAULT_APP_LEGAL_ADDRESS = "Calle Plasencia 1, 4A"
+DEFAULT_APP_LEGAL_POSTAL_CODE = "18600"
+DEFAULT_APP_LEGAL_CITY = "Motril"
+DEFAULT_PLATFORM_INFO_EMAIL = "noreply@klinetrix.es"
+DEFAULT_PLATFORM_BILLING_EMAIL = "facturacion@klinetrix.es"
+
+
 class Settings:
     """Centralized settings with validation. Fails fast if required secrets are missing."""
 
@@ -28,9 +39,19 @@ class Settings:
 
     # Demo seed
     SEED_DEMO_DATA: bool = os.getenv("SEED_DEMO_DATA", "0") == "1"
+    APP_BRAND_NAME: str = DEFAULT_APP_BRAND_NAME
+    APP_PUBLIC_DOMAIN: str = DEFAULT_APP_PUBLIC_DOMAIN
+    APP_LEGAL_NAME: str = DEFAULT_APP_LEGAL_NAME
+    APP_LEGAL_TAX_ID: str = DEFAULT_APP_LEGAL_TAX_ID
+    APP_LEGAL_ADDRESS: str = DEFAULT_APP_LEGAL_ADDRESS
+    APP_LEGAL_POSTAL_CODE: str = DEFAULT_APP_LEGAL_POSTAL_CODE
+    APP_LEGAL_CITY: str = DEFAULT_APP_LEGAL_CITY
+    APP_LEGAL_EMAIL: str = DEFAULT_PLATFORM_BILLING_EMAIL
     PUBLIC_APP_URL: str = os.getenv(
-        "PUBLIC_APP_URL", os.getenv("FRONTEND_BASE_URL", "http://localhost:3000")
+        "PUBLIC_APP_URL", os.getenv("FRONTEND_BASE_URL", DEFAULT_APP_PUBLIC_DOMAIN)
     ).rstrip("/")
+    PLATFORM_INFO_EMAIL: str = DEFAULT_PLATFORM_INFO_EMAIL
+    PLATFORM_BILLING_EMAIL: str = DEFAULT_PLATFORM_BILLING_EMAIL
 
     # Redis (optional — for rate limiting, webhook idempotency, RGPD tokens)
     REDIS_URL: str = ""
@@ -57,6 +78,21 @@ class Settings:
         self.SELF_SIGNUP = os.getenv("SELF_SIGNUP", "1") == "1"
         self.SECRET_KEY = os.getenv("SECRET_KEY", "")
         self.ENCRYPTION_KEY = os.getenv("ENCRYPTION_KEY", "")
+        self.APP_BRAND_NAME = os.getenv("APP_BRAND_NAME", DEFAULT_APP_BRAND_NAME).strip() or DEFAULT_APP_BRAND_NAME
+        self.APP_PUBLIC_DOMAIN = os.getenv("APP_PUBLIC_DOMAIN", DEFAULT_APP_PUBLIC_DOMAIN).strip().rstrip("/")
+        self.APP_LEGAL_NAME = os.getenv("APP_LEGAL_NAME", DEFAULT_APP_LEGAL_NAME).strip() or DEFAULT_APP_LEGAL_NAME
+        self.APP_LEGAL_TAX_ID = os.getenv("APP_LEGAL_TAX_ID", DEFAULT_APP_LEGAL_TAX_ID).strip() or DEFAULT_APP_LEGAL_TAX_ID
+        self.APP_LEGAL_ADDRESS = os.getenv("APP_LEGAL_ADDRESS", DEFAULT_APP_LEGAL_ADDRESS).strip() or DEFAULT_APP_LEGAL_ADDRESS
+        self.APP_LEGAL_POSTAL_CODE = os.getenv("APP_LEGAL_POSTAL_CODE", DEFAULT_APP_LEGAL_POSTAL_CODE).strip() or DEFAULT_APP_LEGAL_POSTAL_CODE
+        self.APP_LEGAL_CITY = os.getenv("APP_LEGAL_CITY", DEFAULT_APP_LEGAL_CITY).strip() or DEFAULT_APP_LEGAL_CITY
+        self.PUBLIC_APP_URL = os.getenv(
+            "PUBLIC_APP_URL", os.getenv("FRONTEND_BASE_URL", self.APP_PUBLIC_DOMAIN)
+        ).strip().rstrip("/")
+        self.PLATFORM_INFO_EMAIL = os.getenv("PLATFORM_INFO_EMAIL", DEFAULT_PLATFORM_INFO_EMAIL).strip()
+        self.PLATFORM_BILLING_EMAIL = os.getenv(
+            "PLATFORM_BILLING_EMAIL", DEFAULT_PLATFORM_BILLING_EMAIL
+        ).strip()
+        self.APP_LEGAL_EMAIL = os.getenv("APP_LEGAL_EMAIL", self.PLATFORM_BILLING_EMAIL).strip()
         self.REDIS_URL = os.getenv("REDIS_URL", "")
         video_default = "disabled" if self.ENV == "production" else "jitsi"
         self.VIDEO_PROVIDER = os.getenv("VIDEO_PROVIDER", video_default).strip().lower()
@@ -72,7 +108,7 @@ class Settings:
         cors_raw = os.getenv(
             "CORS_ORIGINS",
             "http://localhost,http://localhost:3000,http://localhost:8080,"
-            "http://192.168.1.136:8080,http://192.168.1.136,https://yourdomain.com"
+            f"http://192.168.1.136:8080,http://192.168.1.136,{DEFAULT_APP_PUBLIC_DOMAIN}"
         )
         self.CORS_ORIGINS = [o.strip() for o in cors_raw.split(",") if o.strip()]
         self._validate_required()

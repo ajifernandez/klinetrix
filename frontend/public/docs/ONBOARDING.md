@@ -1,4 +1,4 @@
-# Guía de onboarding — Telemed
+# Guía de onboarding — Klinetrix
 
 Esta guía resume la puesta en marcha de una clínica desde el trial hasta la primera consulta.
 
@@ -38,7 +38,7 @@ Consulta la [guía de configuración y aceptación de add-ons](./ADDONS_ONBOARDI
 
 ## Soporte
 
-Abre **Clínica → Soporte** para crear un ticket. También puedes contactar con [soporte@telemed.es](mailto:soporte@telemed.es) o [solicitar una demo](/contact). Consulta [el estado del sistema](/status) para ver incidencias publicadas.
+Abre **Clínica → Soporte** para crear un ticket. También puedes contactar con [soporte@klinetrix.es](mailto:soporte@klinetrix.es) o [solicitar una demo](/contact). Consulta [el estado del sistema](/status) para ver incidencias publicadas.
 
 ## Protección de datos
 

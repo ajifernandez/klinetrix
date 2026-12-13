@@ -219,7 +219,7 @@ async def handle_checkout_session_completed(session: dict, db: Session):
         consultation.status = ConsultationStatus.CONFIRMED
         if not already_confirmed:
             clinic = consultation.clinic
-            clinic_name = getattr(clinic, "name", None) or "Telemed"
+            clinic_name = getattr(clinic, "name", None) or get_settings().APP_BRAND_NAME
             clinic_timezone = getattr(clinic, "timezone", None) or "Europe/Madrid"
             request_id = str(session.get("id") or uuid4())[:128]
             if consultation.patient and consultation.patient.email:

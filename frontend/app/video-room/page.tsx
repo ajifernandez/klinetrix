@@ -52,12 +52,12 @@ function VideoRoom() {
             setJitsiRoom(result.room_name)
             setJitsiDomain(result.jitsi_domain || domain)
           } else {
-            throw new Error('El proveedor de vídeo no está disponible.')
+            throw new Error('El servicio interno no está disponible.')
           }
         }
       } catch (error) {
         if (!cancelled) {
-          setErrorMessage(error instanceof Error ? error.message : 'No se pudo autorizar la videoconsulta.')
+          setErrorMessage(error instanceof Error ? error.message : 'No se pudo autorizar el acceso a la sala interna.')
           setState('error')
         }
       }
@@ -168,7 +168,7 @@ function VideoRoom() {
       <div className="flex-1 p-0">
         {errorMessage && state === 'ready' && <p className="bg-danger-50 px-6 py-3 text-sm text-danger-800" role="alert">{errorMessage}</p>}
         {state === 'error' ? <p className="p-8 text-surface-300 text-sm" role="alert">{errorMessage || 'No se pudo cargar la sala. Comprueba tu conexión y recarga la página; si persiste, contacta con soporte.'}</p>
-        : state === 'ended' ? <div className="p-8 text-surface-300 text-sm">Has salido de la videoconsulta. <a href="/" className="underline">Volver al inicio</a></div>
+        : state === 'ended' ? <div className="p-8 text-surface-300 text-sm">Has salido de la sala interna. <a href="/" className="underline">Volver al inicio</a></div>
         : credentials ? (
           <LiveKitRoom
             serverUrl={credentials.url}

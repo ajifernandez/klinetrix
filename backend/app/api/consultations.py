@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 from sqlalchemy.orm import joinedload
 
+from app.core.config import get_settings
 from app.services.video_rooms import new_room_name, set_consultation_video_room
 from app.services.patient_access import booking_verify_url, verify_booking_token
 from app.features.identity.dependencies import get_current_user
@@ -150,7 +151,7 @@ def _expire_unverified(db: Session) -> int:
                 producer="clinical_management",
                 payload={
                     "appointment_id": str(consultation.id),
-                    "clinic_name": getattr(clinic, "name", None) or "Telemed",
+                    "clinic_name": getattr(clinic, "name", None) or get_settings().APP_BRAND_NAME,
                     "appointment_start_at": event_timestamp(consultation.scheduled_at),
                     "timezone": getattr(clinic, "timezone", None) or "Europe/Madrid",
                     "locale": "es",
@@ -261,7 +262,7 @@ def public_book_consultation(payload: PublicBookingCreate, request: Request, db:
                 "email": patient.email,
                 "display_name": patient.full_name,
             },
-            "clinic_name": clinic_name or "Telemed",
+            "clinic_name": clinic_name or get_settings().APP_BRAND_NAME,
             "verification_url": booking_verify_url(
                 consultation.id, membership.clinic.slug if membership.clinic else None
             ),
@@ -310,7 +311,7 @@ def public_confirm_booking(payload: PublicBookingConfirm, request: Request, db: 
         raise HTTPException(status.HTTP_410_GONE, detail="La reserva ha caducado. Pide una nueva cita.")
     clinic = db.query(Clinic).filter(Clinic.id == c.clinic_id).first()
     doctor = db.query(User).filter(User.id == c.doctor_id).first()
-    clinic_name = clinic.name if clinic and clinic.name else "Telemed"
+    clinic_name = clinic.name if clinic and clinic.name else get_settings().APP_BRAND_NAME
     clinic_timezone = getattr(clinic, "timezone", None) or "Europe/Madrid"
     request_id = request_id_for(request)
     confirmed_payload = {
@@ -411,7 +412,7 @@ def create_consultation_staff(
         if not can_access_internal_video(current_user):
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
         if get_settings().VIDEO_PROVIDER == "disabled":
-            raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, detail="La videoconsulta no está disponible")
+            raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, detail="Esta modalidad de cita no está habilitada.")
 
     patient = None
     if payload.patient_id is not None:
