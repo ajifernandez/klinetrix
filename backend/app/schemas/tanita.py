@@ -97,6 +97,7 @@ TANITA_METRIC_CATALOG = {
         "kind": "text",
         "aliases": (
             "physique rating",
+            "clasificacion fisica",
             "classificacion fisica",
             "body type",
             "physique",
