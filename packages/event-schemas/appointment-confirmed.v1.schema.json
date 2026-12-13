@@ -9,8 +9,9 @@
     "schema_version": {"const": 1},
     "payload": {
       "type": "object",
-      "required": ["recipient", "clinic_name", "appointment_start_at", "timezone", "locale"],
+      "required": ["appointment_id", "recipient", "clinic_name", "appointment_start_at", "timezone", "locale"],
       "properties": {
+        "appointment_id": {"type": "string", "minLength": 1, "maxLength": 36},
         "recipient": {
           "type": "object",
           "required": ["email"],

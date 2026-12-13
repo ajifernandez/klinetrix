@@ -25,11 +25,14 @@ def upgrade() -> None:
             sa.Column("request_id", sa.String(length=128), nullable=False),
             sa.Column("source_event_id", sa.String(length=36), nullable=False),
             sa.Column("source_event_type", sa.String(length=100), nullable=False),
+            sa.Column("appointment_id", sa.String(length=36), nullable=True),
+            sa.Column("reminder_kind", sa.String(length=20), nullable=True),
             sa.Column("notification_group_id", sa.String(length=36), nullable=True),
             sa.Column("idempotency_key", sa.String(length=180), nullable=False),
             sa.Column("channel", sa.String(length=20), nullable=False),
             sa.Column("template_key", sa.String(length=64), nullable=False),
             sa.Column("recipient_encrypted", sa.Text(), nullable=True),
+            sa.Column("recipient_label_encrypted", sa.Text(), nullable=True),
             sa.Column("payload_encrypted", sa.Text(), nullable=True),
             sa.Column("status", sa.String(length=20), nullable=False, server_default="queued"),
             sa.Column("attempts", sa.Integer(), nullable=False, server_default="0"),
@@ -59,6 +62,7 @@ def upgrade() -> None:
         ("ix_notification_deliveries_due", ["status", "available_at"]),
         ("ix_notification_deliveries_tenant_created", ["tenant_id", "created_at"]),
         ("ix_notification_deliveries_group_id", ["notification_group_id"]),
+        ("ix_notification_deliveries_appointment_id", ["appointment_id"]),
         ("ix_notification_deliveries_status", ["status"]),
         ("ix_notification_deliveries_available_at", ["available_at"]),
         ("ix_notification_deliveries_created_at", ["created_at"]),
@@ -83,6 +87,7 @@ def downgrade() -> None:
         "ix_notification_deliveries_tenant_created",
         "ix_notification_deliveries_due",
         "ix_notification_deliveries_group_id",
+        "ix_notification_deliveries_appointment_id",
     ):
         if index_name in index_names:
             op.drop_index(index_name, table_name="notification_deliveries")

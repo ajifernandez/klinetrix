@@ -93,6 +93,7 @@ services:
       - SECRET_KEY=${SECRET_KEY}
       - ENCRYPTION_KEY=${ENCRYPTION_KEY}
       - ENV=${ENV:-development}
+      - REDIS_URL=${REDIS_URL:-redis://redis:6379/0}
       - SELF_SIGNUP=${SELF_SIGNUP:-1}
       - TURNSTILE_SITE_KEY=${TURNSTILE_SITE_KEY:-}
       - TURNSTILE_SECRET_KEY=${TURNSTILE_SECRET_KEY:-}
@@ -117,6 +118,7 @@ services:
       - WHATSAPP_REMINDER_URL=${WHATSAPP_REMINDER_URL}
       - NOTIFICATIONS_POLL_SECONDS=${NOTIFICATIONS_POLL_SECONDS:-1}
       - NOTIFICATION_DELIVERY_LEASE_SECONDS=${NOTIFICATION_DELIVERY_LEASE_SECONDS:-180}
+      - NOTIFICATION_DELIVERY_RETENTION_DAYS=${NOTIFICATION_DELIVERY_RETENTION_DAYS:-30}
     depends_on:
       db:
         condition: service_healthy
@@ -125,6 +127,140 @@ services:
     networks:
       - telemed_net
       - telemed_events_net
+      - telemed_redis_net
+
+  notification-outcome-consumer:
+    image: telemed-backend:${APP_VERSION:-latest}
+    build:
+      context: ..
+      dockerfile: backend/Dockerfile
+      args:
+        APP_VERSION: ${APP_VERSION:-}
+        APP_COMMIT: ${APP_COMMIT:-}
+        APP_BUILD_DATE: ${APP_BUILD_DATE:-}
+    container_name: telemed_notification_outcomes
+    command: ["python", "-m", "app.messaging.result_consumer"]
+    restart: unless-stopped
+    environment:
+      - DATABASE_URL=postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      - RABBITMQ_URL=amqp://${RABBITMQ_USER:-telemed}:${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD_required}@rabbitmq:5672/%2F
+      - SECRET_KEY=${SECRET_KEY}
+      - ENCRYPTION_KEY=${ENCRYPTION_KEY}
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+      - REDIS_URL=${REDIS_URL:-redis://redis:6379/0}
+    depends_on:
+      db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - telemed_net
+      - telemed_events_net
+      - telemed_redis_net
+
+  clinical-reminder-scheduler:
+    image: telemed-backend:${APP_VERSION:-latest}
+    build:
+      context: ..
+      dockerfile: backend/Dockerfile
+      args:
+        APP_VERSION: ${APP_VERSION:-}
+        APP_COMMIT: ${APP_COMMIT:-}
+        APP_BUILD_DATE: ${APP_BUILD_DATE:-}
+    container_name: telemed_clinical_reminder_scheduler
+    command: ["python", "-m", "app.services.clinical_reminder_scheduler"]
+    restart: unless-stopped
+    environment:
+      - DATABASE_URL=postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      - SECRET_KEY=${SECRET_KEY}
+      - ENCRYPTION_KEY=${ENCRYPTION_KEY}
+      - ENV=${ENV:-development}
+      - TURNSTILE_REQUIRED=${TURNSTILE_REQUIRED:-1}
+      - TURNSTILE_SITE_KEY=${TURNSTILE_SITE_KEY:-}
+      - TURNSTILE_SECRET_KEY=${TURNSTILE_SECRET_KEY:-}
+      - REMINDER_INTERVAL_SECONDS=${REMINDER_INTERVAL_SECONDS:-600}
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - telemed_net
+
+  backoffice-scheduler:
+    image: telemed-backend:${APP_VERSION:-latest}
+    build:
+      context: ..
+      dockerfile: backend/Dockerfile
+      args:
+        APP_VERSION: ${APP_VERSION:-}
+        APP_COMMIT: ${APP_COMMIT:-}
+        APP_BUILD_DATE: ${APP_BUILD_DATE:-}
+    container_name: telemed_backoffice_scheduler
+    command: ["python", "-m", "app.services.reminder_scheduler"]
+    restart: unless-stopped
+    environment:
+      - DATABASE_URL=postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      - REDIS_URL=${REDIS_URL:-redis://redis:6379/0}
+      - SECRET_KEY=${SECRET_KEY}
+      - ENCRYPTION_KEY=${ENCRYPTION_KEY}
+      - ENV=${ENV:-development}
+      - EMAIL_PROVIDER=${EMAIL_PROVIDER:-dev}
+      - POSTMARK_SERVER_TOKEN=${POSTMARK_SERVER_TOKEN:-}
+      - SENDGRID_API_KEY=${SENDGRID_API_KEY:-}
+      - SENDGRID_FROM_EMAIL=${SENDGRID_FROM_EMAIL:-}
+      - SMTP_HOST=${SMTP_HOST:-}
+      - SMTP_PORT=${SMTP_PORT:-587}
+      - SMTP_USER=${SMTP_USER:-}
+      - SMTP_PASSWORD=${SMTP_PASSWORD:-}
+      - PLATFORM_INFO_EMAIL=${PLATFORM_INFO_EMAIL:-info@telemed.familia-jimenez.es}
+      - PLATFORM_BILLING_EMAIL=${PLATFORM_BILLING_EMAIL:-facturacion@telemed.familia-jimenez.es}
+      - FROM_NAME=${FROM_NAME:-Telemed}
+      - STRIPE_SECRET_KEY=${STRIPE_SECRET_KEY:-}
+      - STRIPE_WEBHOOK_SECRET=${STRIPE_WEBHOOK_SECRET:-}
+      - SAAS_BILLING_AUTO=${SAAS_BILLING_AUTO:-0}
+      - BACKOFFICE_INTERVAL_SECONDS=${BACKOFFICE_INTERVAL_SECONDS:-3600}
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - telemed_net
+      - telemed_redis_net
+
+  whatsapp-legacy-drainer:
+    image: telemed-backend:${APP_VERSION:-latest}
+    build:
+      context: ..
+      dockerfile: backend/Dockerfile
+      args:
+        APP_VERSION: ${APP_VERSION:-}
+        APP_COMMIT: ${APP_COMMIT:-}
+        APP_BUILD_DATE: ${APP_BUILD_DATE:-}
+    container_name: telemed_whatsapp_legacy_drainer
+    command: ["python", "-m", "app.services.whatsapp_legacy_worker"]
+    restart: unless-stopped
+    environment:
+      - DATABASE_URL=postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      - REDIS_URL=${REDIS_URL:-redis://redis:6379/0}
+      - SECRET_KEY=${SECRET_KEY}
+      - ENCRYPTION_KEY=${ENCRYPTION_KEY}
+      - ENV=${ENV:-development}
+      - WHATSAPP_API_KEY=${WHATSAPP_API_KEY}
+      - WHATSAPP_REMINDER_URL=${WHATSAPP_REMINDER_URL}
+      - WHATSAPP_QUEUE_POLL_SECONDS=${WHATSAPP_QUEUE_POLL_SECONDS:-5}
+      - WHATSAPP_QUEUE_BATCH_SIZE=${WHATSAPP_QUEUE_BATCH_SIZE:-5}
+      - WHATSAPP_QUEUE_LEASE_SECONDS=${WHATSAPP_QUEUE_LEASE_SECONDS:-180}
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - telemed_net
+      - telemed_redis_net
 
   rabbitmq:
     image: rabbitmq:4.1-alpine

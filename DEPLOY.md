@@ -12,7 +12,7 @@ Antes de abrir el registro en `https://telemed.familia-jimenez.es`, configura lo
 - `PAYMENTS_ENABLED=0` para simular los cobros sin contactar con Stripe. Si se habilita el gateway durante esta beta, utiliza exclusivamente una clave `sk_test_`; la configuración de producción rechaza claves live.
 - Redis se ejecuta como servicio privado del stack. `REDIS_URL=redis://redis:6379/0` conecta el backend al contenedor interno; no publiques el puerto `6379`. Los datos se conservan en el volumen Docker `redis_data`.
 - RabbitMQ se ejecuta en una red interna separada, sin publicar el puerto `5672`. Configura `RABBITMQ_USER=telemed` y una `RABBITMQ_PASSWORD` generada con `openssl rand -hex 32` en el almacén privado de variables de Dockge o en `.env`; el formato hexadecimal evita problemas de escape en la URL AMQP. No pegues la contraseña en logs, Git ni conversaciones. Los datos se conservan en `rabbitmq_data`.
-- `outbox-relay` y `notifications-worker` comparten la imagen/código del backend modular, pero corren como procesos dedicados. El relay publica a RabbitMQ con confirmación desde el Outbox; el worker ACKea tras persistir el estado de entrega cifrado. Redis permanece para estado auxiliar y el futuro canal de interfaz, no para eventos durables entre dominios.
+- `outbox-relay`, `notifications-worker`, `notification-outcome-consumer`, `clinical-reminder-scheduler`, `backoffice-scheduler` y `whatsapp-legacy-drainer` comparten la imagen/código del backend modular, pero corren como procesos dedicados. El relay publica a RabbitMQ con confirmación desde el Outbox; Notificaciones ACKea tras persistir el estado cifrado y el consumidor de resultados aplica los cambios clínicos/backoffice en sus transacciones. Redis permanece para estado auxiliar y el futuro canal de interfaz, no para eventos durables entre dominios.
 - `FRONTEND_BASE_URL=https://telemed.familia-jimenez.es` y `CORS_ORIGINS=https://telemed.familia-jimenez.es`.
 
 `compose.yaml` y `docker-compose.dockge.yml` declaran valores beta seguros por defecto, pero Dockge puede conservar variables anteriores. Revisa los valores efectivos del servicio antes de recrearlo y no compartas ni imprimas tokens para comprobarlos.
@@ -81,10 +81,10 @@ Usa un nombre nuevo para cada backup; nunca borres el volumen de PostgreSQL ni e
 
 ### 4. Construir y aplicar migraciones
 
-Construye solo los servicios que cambiaron. `backend`, `outbox-relay` y `notifications-worker` usan la misma imagen y deben actualizarse juntos; añade `frontend` al comando si también cambió. El build normal usa caché; añade `--no-cache` únicamente si cambió el manifiesto de dependencias (`backend/requirements.txt` o `frontend/package.json`):
+Construye solo los servicios que cambiaron. Los procesos backend, scheduler y worker usan la misma imagen y deben actualizarse juntos; añade `frontend` al comando si también cambió. El build normal usa caché; añade `--no-cache` únicamente si cambió el manifiesto de dependencias (`backend/requirements.txt` o `frontend/package.json`):
 
 ```bash
-ssh root@192.168.1.136 "cd $DEPLOY_DIR && sh scripts/compose-versioned.sh --env-file $ENV_FILE -p telemed -f compose.yaml build backend outbox-relay notifications-worker"
+ssh root@192.168.1.136 "cd $DEPLOY_DIR && sh scripts/compose-versioned.sh --env-file $ENV_FILE -p telemed -f compose.yaml build backend outbox-relay notifications-worker notification-outcome-consumer clinical-reminder-scheduler backoffice-scheduler whatsapp-legacy-drainer"
 ```
 
 Si la versión incluye una migración, ejecútala **antes de recrear la aplicación**, con una instancia temporal de la imagen nueva. Sustituye el nombre del contenedor de migración por uno único si ya existe:
@@ -100,7 +100,7 @@ Esto usa la base de datos existente sin iniciar dependencias adicionales ni dete
 ### 5. Recrear los servicios y reiniciar Nginx
 
 ```bash
-ssh root@192.168.1.136 "cd $DEPLOY_DIR && sh scripts/compose-versioned.sh --env-file $ENV_FILE -p telemed -f compose.yaml up -d backend frontend outbox-relay notifications-worker rabbitmq && docker restart telemed_nginx"
+ssh root@192.168.1.136 "cd $DEPLOY_DIR && sh scripts/compose-versioned.sh --env-file $ENV_FILE -p telemed -f compose.yaml up -d backend frontend outbox-relay notifications-worker notification-outcome-consumer clinical-reminder-scheduler backoffice-scheduler whatsapp-legacy-drainer rabbitmq && docker restart telemed_nginx"
 ```
 
 Reiniciar Nginx es necesario después de recrear frontend/backend: Docker puede asignarles nuevas IPs internas mientras Nginx conserva las antiguas y devuelve `502`.
@@ -113,7 +113,7 @@ Para un cambio de configuración de Redis, valida Compose, descarga la imagen y 
 ssh root@192.168.1.136 "cd $DEPLOY_DIR && docker compose --env-file $ENV_FILE -p telemed -f compose.yaml pull redis && docker compose --env-file $ENV_FILE -p telemed -f compose.yaml up -d redis backend && docker restart telemed_nginx"
 ```
 
-Para un cambio exclusivo del frontend, construye y recrea solo `frontend`. Si cambia el backend, actualiza conjuntamente `backend`, `outbox-relay` y `notifications-worker`; Compose recreará RabbitMQ solo cuando cambie su configuración/imagen. No reconstruyas DB, Jitsi ni WhatsApp salvo que el cambio los requiera.
+Para un cambio exclusivo del frontend, construye y recrea solo `frontend`. Si cambia el backend, actualiza conjuntamente todos los procesos de aplicación indicados arriba; Compose recreará RabbitMQ solo cuando cambie su configuración/imagen. No reconstruyas DB, Jitsi ni WhatsApp salvo que el cambio los requiera.
 
 Verifica la migración después del despliegue con:
 
@@ -169,7 +169,7 @@ Para desarrollo local con Docker (no aplican al deploy remoto por SSH):
 | Contenedor | Imagen | Reconstruir en cambios de |
 |------------|--------|--------------------------|
 | `telemed_frontend` | `telemed-frontend` | Cualquier archivo de `frontend/` |
-| `telemed_backend`, `telemed_outbox_relay`, `telemed_notifications_worker` | `telemed-backend` | Cualquier archivo de `backend/` o `packages/event-schemas/` |
+| Backend, Outbox, Notifications, result consumer y schedulers | `telemed-backend` | Cualquier archivo de `backend/` o `packages/event-schemas/` |
 | `telemed_db` | `postgres:15` | Solo si cambia la imagen base |
 | `telemed_redis` | `redis:7.4-alpine` | Cambio de configuración/imagen de Redis; estado en `redis_data` |
 | `telemed_rabbitmq` | `rabbitmq:4.1-alpine` | Cambio de configuración/imagen de RabbitMQ; eventos y colas en `rabbitmq_data` |

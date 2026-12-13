@@ -62,8 +62,8 @@ class WhatsappBroadcast(Base):
 
     id = Column(Integer, primary_key=True)
     notification_group_id = Column(String(36), nullable=True, index=True)
-    clinic_id = Column(Integer, ForeignKey("clinics.id"), nullable=False, index=True)
-    user_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    clinic_id = Column(Integer, nullable=False, index=True)
+    user_id = Column(Integer, nullable=True)
     user_name = Column(String, nullable=True)
     day = Column(String(10), nullable=False)          # YYYY-MM-DD of the appointments
     filters = Column(String(300), nullable=True)      # human readable: "Pediatría · tarde"
@@ -84,7 +84,7 @@ class WhatsappClinicAccount(Base):
     __table_args__ = (UniqueConstraint("clinic_id", name="uq_whatsapp_clinic_account"),)
 
     id = Column(Integer, primary_key=True)
-    clinic_id = Column(Integer, ForeignKey("clinics.id", ondelete="CASCADE"), nullable=False, index=True)
+    clinic_id = Column(Integer, nullable=False, index=True)
     sender_number_encrypted = Column(Text, nullable=True)
     sender_name_encrypted = Column(Text, nullable=True)
     state = Column(String(20), nullable=False, default="not_linked")
@@ -107,10 +107,10 @@ class WhatsappMessageJob(Base):
     id = Column(Integer, primary_key=True)
     notification_delivery_id = Column(String(36), nullable=True, index=True)
     source_event_id = Column(String(36), nullable=True, index=True)
-    clinic_id = Column(Integer, ForeignKey("clinics.id", ondelete="CASCADE"), nullable=False, index=True)
-    broadcast_id = Column(Integer, ForeignKey("whatsapp_broadcasts.id", ondelete="SET NULL"), nullable=True, index=True)
-    consultation_id = Column(Integer, ForeignKey("consultations.id", ondelete="SET NULL"), nullable=True, index=True)
-    requested_by_user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    clinic_id = Column(Integer, nullable=False, index=True)
+    broadcast_id = Column(Integer, nullable=True, index=True)
+    consultation_id = Column(Integer, nullable=True, index=True)
+    requested_by_user_id = Column(Integer, nullable=True)
     message_type = Column(String(24), nullable=False)
     dedupe_key = Column(String(160), nullable=True, unique=True)
     recipient_encrypted = Column(Text, nullable=True)

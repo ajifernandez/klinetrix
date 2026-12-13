@@ -198,6 +198,27 @@ def notification_update(
     return _wrap(safe_clinic_name, body)
 
 
+def doctor_notification(
+    clinic_name: str,
+    doctor_name: str,
+    patient_name: str,
+    specialty: str,
+    scheduled_at: str,
+) -> str:
+    details = _info_table(
+        [
+            ("Paciente", escape(patient_name)),
+            ("Especialidad", escape(specialty)),
+            ("Fecha y hora", escape(scheduled_at)),
+        ]
+    )
+    body = f"""<h2 style="font-size:20px;color:{TEXT_COLOR};margin:0 0 12px;font-family:Arial,sans-serif;">Nueva cita confirmada</h2>
+<p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">Hola {escape(doctor_name)},</p>
+<p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">Se ha confirmado una nueva cita en tu agenda.</p>
+{details}"""
+    return _wrap(escape(clinic_name or ""), body)
+
+
 def booking_verification(clinic_name: str, full_name: str, specialty: str, scheduled_at: str, verify_url: str, minutes: int = 30, clinic_address: str = "") -> str:
     """Double opt-in: the online booking only counts once the patient clicks the link."""
     body = f"""<h2 style="font-size:20px;color:{TEXT_COLOR};margin:0 0 12px;font-family:Arial,sans-serif;">Confirma tu cita</h2>

@@ -1,6 +1,7 @@
 import os
 from decimal import Decimal
 from datetime import datetime
+from uuid import uuid4
 from typing import Optional
 from urllib.parse import urlsplit
 
@@ -39,6 +40,8 @@ from app.schemas.consultation import (
 )
 from app.schemas.payment import PaymentWithPatient
 from app.services.email import get_email_service
+from app.messaging.events import create_event, event_timestamp
+from app.messaging.outbox import enqueue_event
 from app.services.gateway import get_gateway
 
 router = APIRouter()
@@ -207,28 +210,63 @@ async def handle_checkout_session_completed(session: dict, db: Session):
         payment.stripe_payment_intent_id = session.get("payment_intent")
         payment.stripe_customer_id = session.get("customer")
         payment.completed_at = datetime.utcnow()
-        db.commit()
 
-    # Update consultation status
     consultation = (
         db.query(Consultation).filter(Consultation.id == consultation_id).first()
     )
     if consultation:
+        already_confirmed = consultation.status == ConsultationStatus.CONFIRMED
         consultation.status = ConsultationStatus.CONFIRMED
-        db.commit()
-
-        # Send confirmation emails
-        email_service = get_email_service()
-        if hasattr(email_service, "send_consultation_confirmation"):
-            # Send to patient
-            clinic_name = getattr(getattr(consultation, "clinic", None), "name", "") or ""
-            email_service.send_consultation_confirmation(
-                consultation.patient.email, consultation.patient.full_name, consultation, clinic_name=clinic_name
-            )
-            # Send to doctor
-            email_service.send_doctor_notification(
-                consultation.doctor.email, consultation.doctor.full_name, consultation
-            )
+        if not already_confirmed:
+            clinic = consultation.clinic
+            clinic_name = getattr(clinic, "name", None) or "Telemed"
+            clinic_timezone = getattr(clinic, "timezone", None) or "Europe/Madrid"
+            request_id = str(session.get("id") or uuid4())[:128]
+            if consultation.patient and consultation.patient.email:
+                enqueue_event(
+                    db,
+                    create_event(
+                        event_type="AppointmentConfirmed",
+                        tenant_id=str(consultation.clinic_id),
+                        request_id=request_id,
+                        producer="clinical_management",
+                        payload={
+                            "appointment_id": str(consultation.id),
+                            "recipient": {
+                                "email": consultation.patient.email,
+                                "display_name": consultation.patient.full_name,
+                            },
+                            "clinic_name": clinic_name,
+                            "appointment_start_at": event_timestamp(consultation.scheduled_at),
+                            "timezone": clinic_timezone,
+                            "locale": "es",
+                        },
+                    ),
+                )
+            if consultation.doctor and consultation.doctor.email and consultation.patient:
+                enqueue_event(
+                    db,
+                    create_event(
+                        event_type="AppointmentStaffNotificationRequested",
+                        tenant_id=str(consultation.clinic_id),
+                        request_id=request_id,
+                        producer="clinical_management",
+                        payload={
+                            "appointment_id": str(consultation.id),
+                            "recipient": {
+                                "email": consultation.doctor.email,
+                                "display_name": consultation.doctor.full_name,
+                            },
+                            "patient_display_name": consultation.patient.full_name,
+                            "specialty": consultation.specialty or "Medicina general",
+                            "clinic_name": clinic_name,
+                            "appointment_start_at": event_timestamp(consultation.scheduled_at),
+                            "timezone": clinic_timezone,
+                            "locale": "es",
+                        },
+                    ),
+                )
+    db.commit()
 
 
 async def handle_payment_intent_succeeded(payment_intent: dict, db: Session):

@@ -9,8 +9,10 @@
     "schema_version": {"const": 1},
     "payload": {
       "type": "object",
-      "required": ["channel", "recipient", "template_key", "clinic_name", "appointment_start_at", "timezone", "locale"],
+      "required": ["appointment_id", "reminder_kind", "channel", "recipient", "template_key", "clinic_name", "appointment_start_at", "timezone", "locale"],
       "properties": {
+        "appointment_id": {"type": "string", "minLength": 1, "maxLength": 36},
+        "reminder_kind": {"enum": ["24h", "1h", "manual"]},
         "channel": {"enum": ["email", "whatsapp"]},
         "recipient": {
           "type": "object",

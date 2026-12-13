@@ -9,12 +9,17 @@
     "schema_version": {"const": 1},
     "payload": {
       "type": "object",
-      "required": ["notification_id", "source_event_id", "channel", "provider"],
+      "required": ["notification_id", "source_event_id", "source_event_type", "channel", "provider", "metered"],
       "properties": {
         "notification_id": {"type": "string", "format": "uuid"},
         "source_event_id": {"type": "string", "format": "uuid"},
+        "source_event_type": {"type": "string", "minLength": 1, "maxLength": 100},
+        "appointment_id": {"type": "string", "minLength": 1, "maxLength": 36},
+        "notification_group_id": {"type": "string", "format": "uuid"},
+        "reminder_kind": {"enum": ["24h", "1h", "manual"]},
         "channel": {"enum": ["email", "whatsapp", "sms"]},
-        "provider": {"type": "string", "minLength": 1, "maxLength": 80}
+        "provider": {"type": "string", "minLength": 1, "maxLength": 80},
+        "metered": {"type": "boolean"}
       },
       "additionalProperties": false
     }

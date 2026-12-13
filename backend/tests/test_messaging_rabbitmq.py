@@ -33,9 +33,11 @@ def test_publisher_confirms_and_routes_a_persistent_event():
         request_id="request-integration-test",
         producer="clinical_management",
         payload={
+            "appointment_id": "14",
             "recipient": {"email": "patient@example.test"},
             "clinic_name": "Integration Test Clinic",
             "verification_url": "https://example.test/verify/token",
+            "expires_at": "2026-12-14T09:00:00Z",
             "appointment_start_at": "2026-12-14T10:00:00Z",
             "timezone": "Europe/Madrid",
             "locale": "es",
@@ -79,9 +81,11 @@ def test_rejected_notification_is_routed_to_dead_letter_queue():
         request_id="request-dead-letter-test",
         producer="clinical_management",
         payload={
+            "appointment_id": "14",
             "recipient": {"email": "patient@example.test"},
             "clinic_name": "Integration Test Clinic",
             "verification_url": "https://example.test/verify/token",
+            "expires_at": "2026-12-14T09:00:00Z",
             "appointment_start_at": "2026-12-14T10:00:00Z",
             "timezone": "Europe/Madrid",
             "locale": "es",

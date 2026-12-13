@@ -23,6 +23,8 @@
         "AppointmentCancelled",
         "AppointmentRescheduled",
         "AppointmentReminderDue",
+        "AppointmentStaffNotificationRequested",
+        "WhatsAppTestMessageRequested",
         "NotificationDeliverySucceeded",
         "NotificationDeliveryFailed"
       ]

@@ -19,6 +19,8 @@ def create_delivery(
     request_id: str,
     source_event_id: str,
     source_event_type: str,
+    appointment_id: str | None,
+    reminder_kind: str | None,
     notification_group_id: str | None,
     channel: str,
     template_key: str,
@@ -40,11 +42,18 @@ def create_delivery(
         request_id=request_id,
         source_event_id=source_event_id,
         source_event_type=source_event_type,
+        appointment_id=appointment_id,
+        reminder_kind=reminder_kind,
         notification_group_id=notification_group_id,
         idempotency_key=idempotency_key,
         channel=channel,
         template_key=template_key,
         recipient_encrypted=encrypt_data(json.dumps(recipient, ensure_ascii=False)),
+        recipient_label_encrypted=(
+            encrypt_data(recipient["display_name"])
+            if recipient.get("display_name")
+            else None
+        ),
         payload_encrypted=encrypt_data(json.dumps(payload, ensure_ascii=False)),
     )
     try:
@@ -68,6 +77,79 @@ def decrypt_delivery(row: NotificationDelivery) -> DeliveryCommand:
         template_key=row.template_key,
         payload=json.loads(decrypt_data(row.payload_encrypted)),
     )
+
+
+def cancel_pending_appointment_deliveries(
+    session: Session,
+    *,
+    tenant_id: str,
+    appointment_id: str,
+    source_event_type: str,
+) -> int:
+    rows = (
+        session.query(NotificationDelivery)
+        .filter(
+            NotificationDelivery.tenant_id == tenant_id,
+            NotificationDelivery.appointment_id == appointment_id,
+            NotificationDelivery.source_event_type == source_event_type,
+            NotificationDelivery.status.in_(("queued", "processing")),
+        )
+        .with_for_update(skip_locked=True)
+        .all()
+    )
+    for row in rows:
+        row.status = "cancelled"
+        row.locked_at = None
+        row.recipient_encrypted = None
+        row.recipient_label_encrypted = None
+        row.payload_encrypted = None
+        update_broadcast_delivery(
+            session,
+            tenant_id=row.tenant_id,
+            group_id=row.notification_group_id,
+            outcome="cancelled",
+        )
+    return len(rows)
+
+
+def update_broadcast_delivery(
+    session: Session,
+    *,
+    tenant_id: str,
+    group_id: str | None,
+    outcome: str,
+) -> None:
+    if not group_id or outcome not in {"sent", "failed", "cancelled"}:
+        return
+    try:
+        clinic_id = int(tenant_id)
+    except (TypeError, ValueError):
+        return
+
+    from app.models.extras import WhatsappBroadcast
+
+    broadcast = (
+        session.query(WhatsappBroadcast)
+        .filter(
+            WhatsappBroadcast.clinic_id == clinic_id,
+            WhatsappBroadcast.notification_group_id == group_id,
+        )
+        .with_for_update()
+        .first()
+    )
+    if broadcast is None:
+        return
+    broadcast.queued = max(0, (broadcast.queued or 0) - 1)
+    if outcome == "sent":
+        broadcast.sent = (broadcast.sent or 0) + 1
+    elif outcome == "failed":
+        broadcast.failed = (broadcast.failed or 0) + 1
+    else:
+        broadcast.skipped = (broadcast.skipped or 0) + 1
+    if broadcast.queued:
+        broadcast.status = "processing"
+    else:
+        broadcast.status = "completed"
 
 
 def claim_next_delivery(

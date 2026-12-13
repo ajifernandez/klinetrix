@@ -9,8 +9,9 @@
     "schema_version": {"const": 1},
     "payload": {
       "type": "object",
-      "required": ["recipient", "clinic_name", "previous_start_at", "new_start_at", "timezone", "locale"],
+      "required": ["appointment_id", "clinic_name", "previous_start_at", "new_start_at", "timezone", "locale"],
       "properties": {
+        "appointment_id": {"type": "string", "minLength": 1, "maxLength": 36},
         "recipient": {
           "type": "object",
           "required": ["email"],
@@ -23,6 +24,8 @@
         "clinic_name": {"type": "string", "minLength": 1, "maxLength": 160},
         "previous_start_at": {"type": "string", "format": "date-time"},
         "new_start_at": {"type": "string", "format": "date-time"},
+        "previous_doctor_name": {"type": "string", "maxLength": 120},
+        "new_doctor_name": {"type": "string", "maxLength": 120},
         "timezone": {"type": "string", "minLength": 1, "maxLength": 64},
         "locale": {"type": "string", "pattern": "^[a-z]{2}(-[A-Z]{2})?$", "maxLength": 5}
       },

@@ -70,6 +70,14 @@ class EmailDeliveryAdapter:
             service.send_consultation_confirmation(
                 email, full_name, consultation, clinic_name
             )
+        elif template_key == "AppointmentStaffNotificationRequested":
+            service.send_doctor_notification(
+                email,
+                full_name,
+                str(payload["patient_display_name"]),
+                consultation,
+                clinic_name,
+            )
         elif template_key == "AppointmentReminderDue":
             service.send_reminder_24h(email, full_name, consultation, clinic_name)
         elif template_key == "AppointmentCancelled":
@@ -91,27 +99,35 @@ class EmailDeliveryAdapter:
                 ],
             )
         elif template_key == "AppointmentRescheduled":
+            details = [
+                (
+                    "Fecha anterior",
+                    _format_appointment_at(
+                        payload["previous_start_at"], payload["timezone"]
+                    ),
+                ),
+                (
+                    "Nueva fecha",
+                    _format_appointment_at(
+                        payload["new_start_at"], payload["timezone"]
+                    ),
+                ),
+            ]
+            if payload.get("previous_doctor_name") and payload.get("new_doctor_name"):
+                details.extend(
+                    [
+                        ("Profesional anterior", payload["previous_doctor_name"]),
+                        ("Nuevo profesional", payload["new_doctor_name"]),
+                    ]
+                )
             service.send_notification_update(
                 email,
                 recipient.get("display_name") or "",
                 payload.get("clinic_name") or "Telemed",
                 "Tu cita ha sido reprogramada",
                 "Cambio en tu cita",
-                "La clínica ha actualizado la fecha y hora de tu cita.",
-                [
-                    (
-                        "Fecha anterior",
-                        _format_appointment_at(
-                            payload["previous_start_at"], payload["timezone"]
-                        ),
-                    ),
-                    (
-                        "Nueva fecha",
-                        _format_appointment_at(
-                            payload["new_start_at"], payload["timezone"]
-                        ),
-                    ),
-                ],
+                "La clínica ha actualizado los detalles de tu cita.",
+                details,
             )
         else:
             raise DeliveryError("template_not_supported", retryable=False)

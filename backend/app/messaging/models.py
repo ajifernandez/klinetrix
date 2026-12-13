@@ -30,3 +30,11 @@ class OutboxEvent(Base):
     created_at = Column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
+
+
+class ProcessedDomainEvent(Base):
+    __tablename__ = "processed_domain_events"
+
+    consumer_name = Column(String(80), primary_key=True)
+    event_id = Column(String(36), primary_key=True)
+    processed_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())

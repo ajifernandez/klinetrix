@@ -10,7 +10,7 @@ help:
 	@echo "  make setup           - Generate .env files and encryption keys"
 	@echo "  make check           - Check system requirements and configuration"
 	@echo "  make deploy          - Start the infrastructure (full rebuild)"
-	@echo "  make deploy-backend  - Rebuild backend, notification workers and RabbitMQ"
+	@echo "  make deploy-backend  - Rebuild backend, event workers and schedulers"
 	@echo "  make deploy-frontend - Rebuild and deploy frontend only"
 	@echo "  make deploy-fast     - Deploy without rebuild (use cached images)"
 	@echo "  make down            - Stop and remove containers"
@@ -69,7 +69,7 @@ deploy:
 
 deploy-backend:
 	@echo "Deploying backend only (rebuild)..."
-	sh ./scripts/compose-versioned.sh -f $(COMPOSE_FILE) --env-file .env up -d --build backend outbox-relay notifications-worker rabbitmq
+	sh ./scripts/compose-versioned.sh -f $(COMPOSE_FILE) --env-file .env up -d --build backend outbox-relay notifications-worker notification-outcome-consumer clinical-reminder-scheduler backoffice-scheduler whatsapp-legacy-drainer rabbitmq
 
 deploy-frontend:
 	@echo "Deploying frontend only (rebuild)..."

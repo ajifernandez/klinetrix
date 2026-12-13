@@ -11,6 +11,7 @@ from app.core.security import create_access_token
 from app.models.addon import Addon, ClinicAddon
 from app.models.clinic import Clinic, ClinicWorkstationSession
 from app.models.consultation import Consultation, Payment
+from app.messaging.models import OutboxEvent
 from app.models.insurance import Insurance
 from app.models.clinic_ops import InsuranceProvider
 from app.models.plan import Plan
@@ -314,17 +315,7 @@ def test_patient_search_works_on_encrypted_fields(client, world):
     assert client.get("/api/v1/admin/patients?q=zzz", headers=H(world["owner_a"])).json() == []
 
 
-def test_public_booking_dedupes_patient_and_sets_clinic(client, world, monkeypatch):
-    class FakeEmailService:
-        @staticmethod
-        def send_consultation_confirmation(*args, **kwargs):
-            return {"success": True}
-
-        @staticmethod
-        def send_doctor_notification(*args, **kwargs):
-            return {"success": True}
-
-    monkeypatch.setattr("app.api.consultations.get_email_service", lambda: FakeEmailService())
+def test_public_booking_dedupes_patient_and_sets_clinic(client, world):
     enable(world["db"], world["a"], "online_booking")
     enable(world["db"], world["b"], "online_booking")
     body = {
@@ -339,6 +330,11 @@ def test_public_booking_dedupes_patient_and_sets_clinic(client, world, monkeypat
     rows = world["db"].query(Patient).filter(Patient.email_hash.isnot(None)).all()
     mine = [p for p in rows if p.email == "nuevo@x.es"]
     assert len(mine) == 1 and mine[0].clinic_id == world["a"].id
+    queued = world["db"].query(OutboxEvent).filter_by(
+        event_type="BookingVerificationRequested"
+    ).all()
+    assert len(queued) == 2
+    assert {event.tenant_id for event in queued} == {str(world["a"].id)}
     docs = client.get("/api/v1/consultations/public/doctors?clinic=b").json()
     assert [d["id"] for d in docs] == [world["doc_b"].id]
 
@@ -355,13 +351,7 @@ def test_public_booking_requires_consent_and_is_rate_limited(client, world, monk
     assert client.post("/api/v1/consultations/public/book", json={**body, "accept_privacy": True}).status_code == 429
 
 
-def test_public_booking_email_failure_is_reported(client, world, monkeypatch):
-    class FlakyEmail:
-        @staticmethod
-        def send_booking_verification(*a, **k):
-            raise RuntimeError("smtp down")
-
-    monkeypatch.setattr("app.api.consultations.get_email_service", lambda: FlakyEmail())
+def test_public_booking_is_accepted_when_verification_is_queued(client, world):
     enable(world["db"], world["a"], "online_booking")
     body = {
         "patient": {"full_name": "Nuevo", "email": "nuevo3@x.es", "phone": "611111111"},
@@ -370,7 +360,11 @@ def test_public_booking_email_failure_is_reported(client, world, monkeypatch):
     }
     r = client.post("/api/v1/consultations/public/book", json=body)
     assert r.status_code == 200
-    assert r.json()["patient_email_sent"] is False and r.json()["verification_required"] is True
+    assert r.json()["patient_email_sent"] is False
+    assert r.json()["verification_required"] is True
+    assert r.json()["verification_notification_status"] == "queued"
+    consultation = world["db"].get(Consultation, r.json()["consultation"]["id"])
+    assert consultation.status == "pending"
 
 
 def test_public_pages_do_not_guess_clinic_when_several_exist(client, world):
@@ -519,11 +513,12 @@ def test_whatsapp_session_management_uses_only_the_authenticated_clinic(client, 
     consultation = make_consultation(world)
     manual = client.post(f"{base}/send/{consultation.id}", headers=H(world["owner_a"]))
     assert manual.status_code == 202 and sent == []
-    from app.services.whatsapp_queue import process_queue_once
-
-    assert process_queue_once(db, send_fn=fake_send) == 1
-    assert sent[0][0] == world["a"].id
-    assert sent[0][1] == world["pat_a"].phone
+    queued_event = db.query(OutboxEvent).filter_by(
+        event_type="AppointmentReminderDue"
+    ).one()
+    assert queued_event.envelope["payload"]["channel"] == "whatsapp"
+    assert queued_event.envelope["payload"]["appointment_id"] == str(consultation.id)
+    assert db.query(WhatsappMessageJob).count() == 0
     assert client.post(f"{base}/send/{consultation.id}", headers=H(world["owner_b"])).status_code == 404
 
 
@@ -897,23 +892,17 @@ def test_whatsapp_reminders_only_for_addon_clinics(world, db_session, monkeypatc
                         scheduled_at=datetime.utcnow() + timedelta(hours=11), status="confirmed",
                         remind_whatsapp=False, created_at=datetime.utcnow() - timedelta(days=3)))
     db.commit()
-    sent = []
-
-    def fake_send(clinic_id, phone, text):
-        sent.append((clinic_id, phone, text))
-        return {"ok": True, "sender": {"phone": "34612345678", "name": "Clínica Demo"}}
-
-    monkeypatch.setattr(reminder, "send_whatsapp_result", fake_send)
-    assert reminder.send_reminder_24h(db) == 3
-    assert sent == []  # scheduler only enqueues; the worker performs network requests
-    from app.models.extras import WhatsappMessageJob
-    assert db.query(WhatsappMessageJob).count() == 1
-    from app.services.whatsapp_queue import process_queue_once
-    assert process_queue_once(db, send_fn=fake_send) == 1
-    assert [s[1] for s in sent] == ["600000001"]            # only clinic A has the add-on
-    assert sent[0][0] == world["a"].id                       # sender session is selected by clinic
-    assert "Ana A" in sent[0][2]
-    assert reminder.send_reminder_24h(db) == 0              # never double-sent
+    assert reminder.send_reminder_24h(db) == 4
+    events = db.query(OutboxEvent).filter_by(
+        event_type="AppointmentReminderDue"
+    ).all()
+    email_events = [event for event in events if event.envelope["payload"]["channel"] == "email"]
+    whatsapp_events = [event for event in events if event.envelope["payload"]["channel"] == "whatsapp"]
+    assert len(email_events) == 3 and len(whatsapp_events) == 1
+    assert whatsapp_events[0].tenant_id == str(world["a"].id)
+    assert whatsapp_events[0].envelope["payload"]["recipient"]["phone"] == "+34600000001"
+    assert "patient_id" not in whatsapp_events[0].envelope["payload"]
+    assert reminder.send_reminder_24h(db) == 0
 
 
 def test_demo_card_setup_uses_tokenized_test_payment_method(client, world, monkeypatch):

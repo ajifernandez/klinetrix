@@ -334,7 +334,7 @@ El resto de variables tienen valores por defecto en `.env.dockge`. Consulta ese 
 
 ### Actualizar a la última versión
 
-Despliega solo cambios integrados en `main`. Sigue [`DEPLOY.md`](DEPLOY.md), que incluye revisión del checkout de Dockge, backup previo a migraciones y actualización de los procesos backend/Outbox y RabbitMQ. No uses `git pull` ni `update-dockge.sh` para el despliegue: el checkout puede contener configuración local y el script puede sobrescribirla.
+Despliega solo cambios integrados en `main`. Sigue [`DEPLOY.md`](DEPLOY.md), que incluye revisión del checkout de Dockge, backup previo a migraciones y actualización del backend, schedulers, workers de eventos/notificaciones y RabbitMQ. No uses `git pull` ni `update-dockge.sh` para el despliegue: el checkout puede contener configuración local y el script puede sobrescribirla.
 
 > **Nota:** Los datos de la base de datos (`postgres_data`), Redis (`redis_data`), RabbitMQ (`rabbitmq_data`) y la configuración de Jitsi (`prosody_config`) se conservan entre actualizaciones.
 >

@@ -5,7 +5,7 @@ import signal
 import threading
 import time
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 import pika
@@ -28,9 +28,11 @@ from app.features.notifications.domain.delivery import (
 from app.features.notifications.domain.models import NotificationDelivery
 from app.features.notifications.repositories.deliveries import (
     claim_next_delivery,
+    update_broadcast_delivery,
 )
 from app.messaging.contracts import InvalidDomainEvent
 from app.messaging.events import create_event
+from app.messaging.heartbeat import write_process_heartbeat
 from app.messaging.outbox import enqueue_event
 from app.messaging.rabbitmq import NOTIFICATIONS_QUEUE, RabbitMQPublisher
 
@@ -39,6 +41,9 @@ logger = logging.getLogger(__name__)
 RETRY_DELAYS_SECONDS = (60, 300, 900, 1800)
 LEASE_SECONDS = max(120, int(os.getenv("NOTIFICATION_DELIVERY_LEASE_SECONDS", "180")))
 POLL_SECONDS = max(0.1, float(os.getenv("NOTIFICATIONS_POLL_SECONDS", "1")))
+DELIVERY_RETENTION_DAYS = max(
+    0, int(os.getenv("NOTIFICATION_DELIVERY_RETENTION_DAYS", "30"))
+)
 
 
 @dataclass(frozen=True)
@@ -48,6 +53,9 @@ class _ClaimedDelivery:
     request_id: str
     source_event_id: str
     channel: str
+    appointment_id: str | None
+    reminder_kind: str | None
+    notification_group_id: str | None
     recipient_encrypted: str | None
     payload_encrypted: str | None
     template_key: str
@@ -129,6 +137,9 @@ class NotificationsWorker:
                 request_id=row.request_id,
                 source_event_id=row.source_event_id,
                 channel=row.channel,
+                appointment_id=row.appointment_id,
+                reminder_kind=row.reminder_kind,
+                notification_group_id=row.notification_group_id,
                 recipient_encrypted=row.recipient_encrypted,
                 payload_encrypted=row.payload_encrypted,
                 template_key=row.template_key,
@@ -153,6 +164,17 @@ class NotificationsWorker:
                 template_key=delivery.template_key,
                 payload=json.loads(decrypt_data(delivery.payload_encrypted)),
             )
+            if command.template_key == "BookingVerificationRequested":
+                expires_at = command.payload.get("expires_at")
+                if expires_at:
+                    expiry = datetime.fromisoformat(expires_at.replace("Z", "+00:00"))
+                    if expiry.tzinfo is None:
+                        expiry = expiry.replace(tzinfo=timezone.utc)
+                    current_time = self.clock()
+                    if current_time.tzinfo is None:
+                        current_time = current_time.replace(tzinfo=timezone.utc)
+                    if expiry <= current_time.astimezone(timezone.utc):
+                        raise DeliveryError("verification_expired", retryable=False)
             provider = self.providers.get(command.channel)
             if provider is None:
                 raise DeliveryError("provider_not_configured", retryable=False)
@@ -198,6 +220,29 @@ class NotificationsWorker:
             row.last_error = None
             row.recipient_encrypted = None
             row.payload_encrypted = None
+            update_broadcast_delivery(
+                session,
+                tenant_id=row.tenant_id,
+                group_id=row.notification_group_id,
+                outcome="sent",
+            )
+            result_payload = {
+                "notification_id": row.id,
+                "source_event_id": row.source_event_id,
+                "source_event_type": row.source_event_type,
+                "channel": row.channel,
+                "provider": row.provider,
+                "metered": (
+                    row.channel == "whatsapp"
+                    and row.source_event_type == "AppointmentReminderDue"
+                ),
+            }
+            if row.appointment_id:
+                result_payload["appointment_id"] = row.appointment_id
+            if row.reminder_kind:
+                result_payload["reminder_kind"] = row.reminder_kind
+            if row.notification_group_id:
+                result_payload["notification_group_id"] = row.notification_group_id
             enqueue_event(
                 session,
                 create_event(
@@ -205,15 +250,34 @@ class NotificationsWorker:
                     tenant_id=row.tenant_id,
                     request_id=row.request_id,
                     producer="notifications",
-                    payload={
-                        "notification_id": row.id,
-                        "source_event_id": row.source_event_id,
-                        "channel": row.channel,
-                        "provider": row.provider,
-                    },
+                    payload=result_payload,
                 ),
             )
             session.commit()
+        except Exception:
+            session.rollback()
+            raise
+        finally:
+            session.close()
+
+    def purge_completed_deliveries(self) -> int:
+        if DELIVERY_RETENTION_DAYS == 0:
+            return 0
+        session = self.session_factory()
+        try:
+            cutoff = self.clock() - timedelta(days=DELIVERY_RETENTION_DAYS)
+            deleted = (
+                session.query(NotificationDelivery)
+                .filter(
+                    NotificationDelivery.status.in_(
+                        ("sent", "failed", "cancelled")
+                    ),
+                    NotificationDelivery.updated_at < cutoff,
+                )
+                .delete(synchronize_session=False)
+            )
+            session.commit()
+            return deleted
         except Exception:
             session.rollback()
             raise
@@ -242,6 +306,27 @@ class NotificationsWorker:
                 row.status = "failed"
                 row.recipient_encrypted = None
                 row.payload_encrypted = None
+                update_broadcast_delivery(
+                    session,
+                    tenant_id=row.tenant_id,
+                    group_id=row.notification_group_id,
+                    outcome="failed",
+                )
+                result_payload = {
+                    "notification_id": row.id,
+                    "source_event_id": row.source_event_id,
+                    "source_event_type": row.source_event_type,
+                    "channel": row.channel,
+                    "provider": "email" if row.channel == "email" else "whatsapp",
+                    "error_code": error.error_code,
+                    "attempts": row.attempts,
+                }
+                if row.appointment_id:
+                    result_payload["appointment_id"] = row.appointment_id
+                if row.reminder_kind:
+                    result_payload["reminder_kind"] = row.reminder_kind
+                if row.notification_group_id:
+                    result_payload["notification_group_id"] = row.notification_group_id
                 enqueue_event(
                     session,
                     create_event(
@@ -249,14 +334,7 @@ class NotificationsWorker:
                         tenant_id=row.tenant_id,
                         request_id=row.request_id,
                         producer="notifications",
-                        payload={
-                            "notification_id": row.id,
-                            "source_event_id": row.source_event_id,
-                            "channel": row.channel,
-                            "provider": "email" if row.channel == "email" else "whatsapp",
-                            "error_code": error.error_code,
-                            "attempts": row.attempts,
-                        },
+                        payload=result_payload,
                     ),
                 )
             session.commit()
@@ -274,7 +352,20 @@ def run_worker(
     *,
     poll_seconds: float = POLL_SECONDS,
 ) -> None:
+    last_purge = 0.0
     while not stop_event.is_set():
+        if time.monotonic() - last_purge >= 86400:
+            try:
+                worker.purge_completed_deliveries()
+                last_purge = time.monotonic()
+            except Exception as error:
+                logger.warning(
+                    "Notification delivery retention cleanup failed (%s).",
+                    type(error).__name__,
+                )
+        write_process_heartbeat(
+            "notifications-worker", redis_url=os.getenv("REDIS_URL") or None
+        )
         consumed = worker.consume_one(channel)
         dispatched = worker.dispatch_one()
         if not consumed and not dispatched:

@@ -55,7 +55,10 @@ function Booking() {
       })
       if (!res.ok) throw new Error((await res.json().catch(() => null))?.detail || 'No se pudo reservar')
       const data = await res.json()
-      setDone({ url: null, emailSent: !!data.patient_email_sent })
+      setDone({
+        url: null,
+        emailSent: data.verification_notification_status === 'queued' || !!data.patient_email_sent,
+      })
     } catch (e: any) {
       setError(e.message)
     } finally {
@@ -82,7 +85,7 @@ function Booking() {
             <div className="w-12 h-12 rounded-full bg-success-100 text-success-600 flex items-center justify-center mx-auto"><IconCheck className="w-6 h-6" /></div>
             <h1 className="mt-4 text-xl font-bold text-surface-900">Casi listo: confirma tu cita</h1>
             <p className="mt-2 text-sm text-surface-600">{doctor?.full_name} · {new Date(when).toLocaleString('es-ES', { dateStyle: 'full', timeStyle: 'short' })}</p>
-            <p className="mt-1 text-sm text-surface-500">{done.emailSent ? `Te hemos enviado un email a ${f.email}. Pulsa el botón del mensaje en los próximos 30 minutos para confirmar la cita; si no, la reserva se libera.` : 'No hemos podido enviarte el email de confirmación, así que la cita aún no está reservada. Inténtalo de nuevo en unos minutos.'}</p>
+            <p className="mt-1 text-sm text-surface-500">{done.emailSent ? `Tu reserva está pendiente. Te enviaremos un email a ${f.email}; pulsa el botón del mensaje en los próximos 30 minutos para confirmar la cita. Si no, la hora se libera.` : 'No hemos podido programar el email de confirmación. Inténtalo de nuevo en unos minutos.'}</p>
           </Card>
         ) : (
           <>

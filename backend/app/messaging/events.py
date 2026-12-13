@@ -48,3 +48,10 @@ def create_event(
     if occurred_at is not None:
         values["occurred_at"] = occurred_at
     return EventEnvelope(**values)
+
+
+def event_timestamp(value: datetime) -> str:
+    """Serialize an application timestamp as an explicit UTC RFC 3339 value."""
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")

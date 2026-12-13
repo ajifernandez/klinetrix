@@ -26,9 +26,11 @@ def _booking_event() -> dict:
         request_id="request-test-1",
         producer="clinical_management",
         payload={
+            "appointment_id": "14",
             "recipient": {"email": "patient@example.test"},
             "clinic_name": "Test Clinic",
             "verification_url": "https://example.test/booking/verify/token",
+            "expires_at": "2026-12-14T09:00:00Z",
             "appointment_start_at": "2026-12-14T10:00:00Z",
             "timezone": "Europe/Madrid",
             "locale": "es",

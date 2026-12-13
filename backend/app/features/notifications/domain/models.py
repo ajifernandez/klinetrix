@@ -25,6 +25,7 @@ class NotificationDelivery(Base):
         Index("ix_notification_deliveries_due", "status", "available_at"),
         Index("ix_notification_deliveries_tenant_created", "tenant_id", "created_at"),
         Index("ix_notification_deliveries_group_id", "notification_group_id"),
+        Index("ix_notification_deliveries_appointment_id", "appointment_id"),
     )
 
     id = Column(String(36), primary_key=True)
@@ -32,11 +33,14 @@ class NotificationDelivery(Base):
     request_id = Column(String(128), nullable=False)
     source_event_id = Column(String(36), nullable=False)
     source_event_type = Column(String(100), nullable=False)
+    appointment_id = Column(String(36), nullable=True)
+    reminder_kind = Column(String(20), nullable=True)
     notification_group_id = Column(String(36), nullable=True)
     idempotency_key = Column(String(180), nullable=False)
     channel = Column(String(20), nullable=False)
     template_key = Column(String(64), nullable=False)
     recipient_encrypted = Column(Text, nullable=True)
+    recipient_label_encrypted = Column(Text, nullable=True)
     payload_encrypted = Column(Text, nullable=True)
     status = Column(String(20), nullable=False, default="queued", index=True)
     attempts = Column(Integer, nullable=False, default=0)

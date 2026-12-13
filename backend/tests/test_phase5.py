@@ -126,10 +126,13 @@ def test_waiting_room_and_online_booking_are_independent_addons(client, world):
 
 
 def test_whatsapp_is_metered_but_internal_video_is_not(client, world, db_session, monkeypatch):
-    from app.models.extras import WhatsappMessageJob
+    from uuid import uuid4
+
+    from app.messaging.events import create_event
+    from app.messaging.models import OutboxEvent
+    from app.messaging.result_consumer import apply_domain_result
     from app.services import reminder
     from app.services.billing import addon_units_used
-    from app.services.whatsapp_queue import process_queue_once
 
     db = db_session
     db.add_all([Addon(code="whatsapp_reminders", name="WA", monthly_price=Decimal("29"), pricing_model="metered", included_units=1, unit_price=Decimal("0.5")),
@@ -139,29 +142,37 @@ def test_whatsapp_is_metered_but_internal_video_is_not(client, world, db_session
                 ClinicAddon(clinic_id=world["a"].id, addon_code="video_consultation", enabled=True)])
     db.commit()
     month = datetime.utcnow().strftime("%Y-%m")
-    sent = []
-
-    def fake_send(clinic_id, phone, message):
-        sent.append((clinic_id, phone, message))
-        return {"ok": True, "sender": {"phone": "34612345678", "name": "Clínica Demo"}}
-
-    class QuietEmailService:
-        @staticmethod
-        def send_reminder_24h(**_kwargs):
-            return None
-
-    monkeypatch.setattr(reminder, "send_whatsapp_result", fake_send)
-    monkeypatch.setattr(reminder, "get_email_service", QuietEmailService)
     c = make_consultation(world)
     c.remind_whatsapp = True
     c.scheduled_at = datetime.utcnow() + timedelta(hours=5)
     c.created_at = datetime.utcnow() - timedelta(days=3)
     db.commit()
-    assert reminder.send_reminder_24h(db) == 1
-    job = db.query(WhatsappMessageJob).filter_by(consultation_id=c.id).one()
-    assert job.status == "queued" and sent == []
-    assert process_queue_once(db, send_fn=fake_send) == 1
-    assert sent and sent[0][0] == world["a"].id
+    assert reminder.send_reminder_24h(db) == 2
+    source = next(
+        event
+        for event in db.query(OutboxEvent).filter_by(
+            event_type="AppointmentReminderDue"
+        )
+        if event.envelope["payload"]["channel"] == "whatsapp"
+    )
+    result = create_event(
+        event_type="NotificationDeliverySucceeded",
+        tenant_id=str(world["a"].id),
+        request_id=source.request_id,
+        producer="notifications",
+        payload={
+            "notification_id": str(uuid4()),
+            "source_event_id": source.event_id,
+            "source_event_type": source.event_type,
+            "appointment_id": str(c.id),
+            "reminder_kind": "24h",
+            "channel": "whatsapp",
+            "provider": "fake-whatsapp",
+            "metered": True,
+        },
+    ).model_dump(mode="json", exclude_none=True)
+    apply_domain_result(db, result)
+    db.commit()
     assert addon_units_used(world["a"].id, "whatsapp_reminders", month, db) == 1
     # Internal video calls do not consume billable minutes.
     v = Consultation(patient_id=world["pat_a"].id, doctor_id=world["doc_a"].id, clinic_id=world["a"].id, specialty="G",

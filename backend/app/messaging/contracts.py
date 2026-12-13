@@ -22,6 +22,8 @@ EVENT_SCHEMA_FILES = {
     "AppointmentCancelled": "appointment-cancelled.v1.schema.json",
     "AppointmentRescheduled": "appointment-rescheduled.v1.schema.json",
     "AppointmentReminderDue": "appointment-reminder-due.v1.schema.json",
+    "AppointmentStaffNotificationRequested": "appointment-staff-notification-requested.v1.schema.json",
+    "WhatsAppTestMessageRequested": "whatsapp-test-message-requested.v1.schema.json",
     "NotificationDeliverySucceeded": "notification-delivery-succeeded.v1.schema.json",
     "NotificationDeliveryFailed": "notification-delivery-failed.v1.schema.json",
 }

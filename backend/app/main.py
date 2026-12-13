@@ -1,5 +1,4 @@
 import os
-import asyncio
 from contextlib import asynccontextmanager
 from datetime import datetime
 
@@ -30,7 +29,7 @@ from app.models.prescription import Prescription, PrescriptionItem  # noqa: F401
 from app.models.impersonation import ImpersonationSession  # noqa: F401
 from app.models.lead import DemoRequest  # noqa: F401
 from app.models.membership import ClinicInvitation, ClinicMembership  # noqa: F401
-from app.messaging.models import OutboxEvent  # noqa: F401
+from app.messaging.models import OutboxEvent, ProcessedDomainEvent  # noqa: F401
 from app.features.notifications.domain.models import NotificationDelivery  # noqa: F401
 from app.models.user import User, Patient
 from app.models.history import ClinicalRecord
@@ -336,24 +335,9 @@ async def lifespan(app: FastAPI):
     _seed_addons()
     _assign_plan_to_clinic()
     _backfill_tenancy()
-    reminder_task = None
-    whatsapp_queue_task = None
-    if os.getenv("REMINDERS_ENABLED", "1") == "1":
-        from app.services.reminder_scheduler import loop as reminder_loop
-
-        reminder_task = asyncio.create_task(reminder_loop())
-    if os.getenv("WHATSAPP_QUEUE_ENABLED", "1") == "1":
-        from app.services.whatsapp_queue import loop as whatsapp_queue_loop
-
-        whatsapp_queue_task = asyncio.create_task(whatsapp_queue_loop())
     print("Telemed backend started successfully")
     yield
     # Shutdown
-    tasks = [task for task in (reminder_task, whatsapp_queue_task) if task]
-    for task in tasks:
-        task.cancel()
-    if tasks:
-        await asyncio.gather(*tasks, return_exceptions=True)
     print("Telemed backend shutting down")
 
 

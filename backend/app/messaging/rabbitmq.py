@@ -20,6 +20,8 @@ NOTIFICATION_EVENT_TYPES = {
     "AppointmentCancelled",
     "AppointmentRescheduled",
     "AppointmentReminderDue",
+    "AppointmentStaffNotificationRequested",
+    "WhatsAppTestMessageRequested",
 }
 DOMAIN_RESULT_EVENT_TYPES = {
     "NotificationDeliverySucceeded",
