@@ -6,6 +6,7 @@ import { getApiBase, getToken, fmtDateTime } from '@/lib/api'
 import SidebarLayout from '@/components/ui/layout'
 import { Card, Badge, Button, Input, Textarea, EmptyState, Modal, StatusBadge, Toggle } from '@/components/ui/components'
 import { ConsentCard } from '@/components/patient/PatientAdmin'
+import TanitaMeasurements from '@/components/patient/TanitaMeasurements'
 import {
   IconMail,
   IconPhone,
@@ -20,6 +21,7 @@ import {
   IconCheck,
   IconAlertTriangle,
   IconSettings,
+  IconBarChart,
 } from '@/components/ui/icons'
 
 type ClinicalRecord = {
@@ -63,12 +65,19 @@ type Patient = {
   created_at: string
 }
 
-type TabKey = 'summary' | 'notes'
+type TabKey = 'summary' | 'notes' | 'tanita'
+type LayoutTabKey = 'summary' | 'notes'
 
 const tabs: { key: TabKey; label: string; icon: any }[] = [
   { key: 'summary', label: 'Resumen', icon: IconActivity },
   { key: 'notes', label: 'Notas clínicas', icon: IconClipboard },
+  { key: 'tanita', label: 'Tanita', icon: IconBarChart },
 ]
+const layoutTabs = tabs.filter((tab) => tab.key !== 'tanita') as {
+  key: LayoutTabKey
+  label: string
+  icon: any
+}[]
 
 // ─── Specialty layout types ──────────────────────────────────────────────────
 
@@ -236,10 +245,12 @@ export default function DoctorPatientDetailPage() {
   const [history, setHistory] = useState<ClinicalRecord[]>([])
   const [q, setQ] = useState('')
   const [activeTab, setActiveTab] = useState<TabKey>('summary')
+  const [canReadClinical, setCanReadClinical] = useState(false)
+  const [canWriteClinical, setCanWriteClinical] = useState(false)
   const [selectedNoteId, setSelectedNoteId] = useState<number | null>(null)
   useEffect(() => {
     const t = new URLSearchParams(window.location.search).get('tab') as TabKey | null
-    if (t && ['summary', 'notes'].includes(t)) setActiveTab(t)
+    if (t && ['summary', 'notes', 'tanita'].includes(t)) setActiveTab(t)
   }, [])
   const [showNewNote, setShowNewNote] = useState(false)
   const [createForm, setCreateForm] = useState({
@@ -268,7 +279,7 @@ export default function DoctorPatientDetailPage() {
   const [layoutConfig, setLayoutConfig] = useState<LayoutConfig>(DEFAULT_LAYOUT)
   const [specialtyLayoutConfig, setSpecialtyLayoutConfig] = useState<LayoutConfig>(DEFAULT_LAYOUT)
   const [layoutEditorOpen, setLayoutEditorOpen] = useState(false)
-  const [layoutEditorTab, setLayoutEditorTab] = useState<TabKey>('summary')
+  const [layoutEditorTab, setLayoutEditorTab] = useState<LayoutTabKey>('summary')
   const [savingLayout, setSavingLayout] = useState(false)
   const [layoutSaveMessage, setLayoutSaveMessage] = useState('')
 
@@ -375,6 +386,8 @@ export default function DoctorPatientDetailPage() {
       fetch(`${apiBase}/auth/me`, { headers: { Authorization: `Bearer ${token}` } })
         .then(r => r.ok ? r.json() : null)
         .then(data => {
+          setCanReadClinical(Boolean(data?.is_superuser || data?.permissions?.includes('clinical.read')))
+          setCanWriteClinical(Boolean(data?.is_superuser || data?.permissions?.includes('clinical.write')))
           if (data?.specialty) {
             setDoctorSpecialty(data.specialty)
             loadLayoutConfig(data.specialty)
@@ -819,7 +832,7 @@ export default function DoctorPatientDetailPage() {
           Las alertas de alergias y los campos obligatorios permanecen visibles.
         </p>
         <div role="tablist" aria-label="Secciones de la ficha" className="mb-4 flex gap-2 border-b border-surface-200 dark:border-surface-700">
-          {tabs.map((tab) => (
+          {layoutTabs.map((tab) => (
             <button
               key={tab.key}
               type="button"
@@ -1057,6 +1070,15 @@ export default function DoctorPatientDetailPage() {
           <RecentVisits patientId={patientId} apiBase={apiBase} />
 
         </div>
+      )}
+
+      {activeTab === 'tanita' && (
+        <TanitaMeasurements
+          key={patientId}
+          patientId={Number(patientId)}
+          canRead={canReadClinical}
+          canWrite={canWriteClinical}
+        />
       )}
 
       {activeTab === 'notes' && (
