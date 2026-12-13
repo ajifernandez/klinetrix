@@ -30,7 +30,7 @@ function ConfirmContent() {
 
   const copy = {
     busy: ['Confirmando tu cita…', ''],
-    ok: ['¡Cita confirmada!', 'Te hemos enviado un email con los detalles.'],
+    ok: ['¡Cita confirmada!', 'Recibirás un email con los detalles en unos minutos.'],
     expired: ['La reserva ha caducado', 'No se confirmó a tiempo y la hora se ha liberado. Puedes pedir una nueva cita.'],
     error: ['Enlace no válido', 'Abre el enlace desde el email que te enviamos.'],
   }[state]

@@ -35,10 +35,70 @@ def test_feature_registry_preserves_core_api_paths_and_contexts():
         "clinic_analytics",
         "identity",
         "integrations",
+        "notifications",
         "operations",
         "patient_engagement",
         "privacy_compliance",
         "saas_platform",
+    }
+
+
+def test_feature_routes_map_to_target_services_without_changing_booking_paths():
+    from fastapi import FastAPI
+
+    from app.features.api_registry import (
+        FEATURE_ROUTES,
+        clinical_consultations_router,
+        public_booking_router,
+    )
+
+    booking_route = next(
+        route for route in FEATURE_ROUTES if route.router is public_booking_router
+    )
+    clinical_route = next(
+        route
+        for route in FEATURE_ROUTES
+        if route.router is clinical_consultations_router
+    )
+    notifications_route = next(
+        route for route in FEATURE_ROUTES if route.context == "notifications"
+    )
+    clinical_integrations = [
+        route
+        for route in FEATURE_ROUTES
+        if route.prefix in {"/calendar-sync", "/fhir-export"}
+    ]
+
+    booking_app = FastAPI()
+    booking_app.include_router(public_booking_router, prefix="/consultations")
+    booking_paths = set(booking_app.openapi()["paths"])
+
+    clinical_app = FastAPI()
+    clinical_app.include_router(clinical_consultations_router, prefix="/consultations")
+    clinical_paths = set(clinical_app.openapi()["paths"])
+
+    assert booking_route.target_service == "patient_engagement"
+    assert clinical_route.target_service == "clinical_management"
+    assert notifications_route.target_service == "notifications"
+    assert len(clinical_integrations) == 2
+    assert all(
+        route.target_service == "clinical_management" for route in clinical_integrations
+    )
+    assert booking_paths == {
+        "/consultations/public/doctors",
+        "/consultations/public/clinic",
+        "/consultations/public/book",
+        "/consultations/public/confirm",
+        "/consultations/public/availability",
+    }
+    assert not any(path.startswith("/consultations/public/") for path in clinical_paths)
+    assert {"/consultations", "/consultations/me"}.issubset(clinical_paths)
+    assert {route.target_service for route in FEATURE_ROUTES} == {
+        "clinical_management",
+        "notifications",
+        "analytics",
+        "patient_engagement",
+        "backoffice_monolith",
     }
 
 

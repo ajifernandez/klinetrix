@@ -1,12 +1,15 @@
 """Weekly agenda: range query for the calendar grid, conflict-free create/move, free slots."""
 from datetime import date, datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session, joinedload
 
 from app.core.permissions import can_access_internal_video, clinic_has_addon, clinic_scoped, ensure_same_clinic, has_perm, require_perm
 from app.db.session import get_db
+from app.messaging.context import request_id_for
+from app.messaging.events import create_event, event_timestamp
+from app.messaging.outbox import enqueue_event
 from app.models.clinic import Clinic
 from app.models.clinic_ops import ClinicService, PatientInvoice
 from app.models.consultation import Consultation, ConsultationStatus
@@ -360,12 +363,21 @@ def create(p: NewAppointment, user: User = Depends(_agenda), db: Session = Depen
 
 
 @router.patch("/appointments/{cid}")
-def move(cid: int, p: MoveAppointment, user: User = Depends(_agenda), db: Session = Depends(get_db)):
+def move(
+    cid: int,
+    p: MoveAppointment,
+    request: Request,
+    user: User = Depends(_agenda),
+    db: Session = Depends(get_db),
+):
     c = ensure_same_clinic(db.query(Consultation).options(joinedload(Consultation.patient), joinedload(Consultation.doctor))
                            .filter(Consultation.id == cid).first(), user)
     if c.consultation_type == "video" and not can_access_internal_video(user):
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not found")
     old_status = c.status
+    old_start = c.scheduled_at
+    old_doctor_id = c.doctor_id
+    old_doctor_name = c.doctor.full_name if c.doctor else ""
     manage = has_perm(user, "consultations.manage")
     if not manage and c.doctor_id != user.id:
         raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Not authorized")
@@ -436,6 +448,95 @@ def move(cid: int, p: MoveAppointment, user: User = Depends(_agenda), db: Sessio
         c.remind_whatsapp = bool(data["remind_whatsapp"])
         if c.remind_whatsapp:
             c.reminder_24h_sent_at = c.reminder_1h_sent_at = None
+    clinic = c.clinic
+    clinic_name = getattr(clinic, "name", None) or "Telemed"
+    clinic_timezone = getattr(clinic, "timezone", None) or "Europe/Madrid"
+    recipient = (
+        {"email": c.patient.email, "display_name": c.patient.full_name}
+        if c.patient and c.patient.email
+        else None
+    )
+    request_id = request_id_for(request)
+    if final_status == ConsultationStatus.CANCELLED.value and old_status != final_status:
+        event_payload = {
+            "appointment_id": str(c.id),
+            "clinic_name": clinic_name,
+            "appointment_start_at": event_timestamp(old_start),
+            "timezone": clinic_timezone,
+            "locale": "es",
+        }
+        if recipient:
+            event_payload["recipient"] = recipient
+        enqueue_event(
+            db,
+            create_event(
+                event_type="AppointmentCancelled",
+                tenant_id=str(c.clinic_id),
+                request_id=request_id,
+                producer="clinical_management",
+                actor_user_id=str(user.id),
+                payload=event_payload,
+            ),
+        )
+    elif (
+        final_status == ConsultationStatus.CONFIRMED.value
+        and old_status == ConsultationStatus.PENDING.value
+        and recipient
+    ):
+        enqueue_event(
+            db,
+            create_event(
+                event_type="AppointmentConfirmed",
+                tenant_id=str(c.clinic_id),
+                request_id=request_id,
+                producer="clinical_management",
+                actor_user_id=str(user.id),
+                payload={
+                    "appointment_id": str(c.id),
+                    "recipient": recipient,
+                    "clinic_name": clinic_name,
+                    "appointment_start_at": event_timestamp(c.scheduled_at),
+                    "timezone": clinic_timezone,
+                    "locale": "es",
+                },
+            ),
+        )
+    elif (new_start != old_start or new_doc != old_doctor_id) and final_status not in INACTIVE:
+        event_payload = {
+            "appointment_id": str(c.id),
+            "clinic_name": clinic_name,
+            "previous_start_at": event_timestamp(old_start),
+            "new_start_at": event_timestamp(new_start),
+            "timezone": clinic_timezone,
+            "locale": "es",
+        }
+        if recipient:
+            event_payload["recipient"] = recipient
+        if new_doc != old_doctor_id:
+            new_doctor = db.query(User).filter(User.id == new_doc).first()
+            event_payload["previous_doctor_name"] = old_doctor_name or "Profesional"
+            event_payload["new_doctor_name"] = (
+                new_doctor.full_name if new_doctor else "Profesional"
+            )
+        enqueue_event(
+            db,
+            create_event(
+                event_type="AppointmentRescheduled",
+                tenant_id=str(c.clinic_id),
+                request_id=request_id,
+                producer="clinical_management",
+                actor_user_id=str(user.id),
+                payload=event_payload,
+            ),
+        )
+        c.email_reminder_24h_sent_at = None
+        c.email_reminder_24h_queued_at = None
+        c.reminder_24h_sent_at = None
+        c.reminder_24h_queued_at = None
+        c.reminder_1h_sent_at = None
+        c.reminder_1h_queued_at = None
+        c.whatsapp_last_sent_at = None
+        c.whatsapp_last_queued_at = None
     db.commit()
     db.refresh(c)
     return _item(c, set())

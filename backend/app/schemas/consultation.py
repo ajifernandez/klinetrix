@@ -307,3 +307,4 @@ class PublicBookingResponse(BaseModel):
     waiting_room_url: Optional[str] = None
     verification_required: bool = False  # public bookings: confirm via the emailed link
     patient_email_sent: bool = False
+    verification_notification_status: Optional[str] = None

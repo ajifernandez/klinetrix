@@ -6,12 +6,15 @@ import secrets
 from datetime import datetime, timedelta
 
 import jwt
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.security import OAuth2PasswordBearer
 from pydantic import BaseModel, EmailStr
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
+from app.messaging.context import request_id_for
+from app.messaging.events import create_event, event_timestamp
+from app.messaging.outbox import enqueue_event
 from app.core.permissions import clinic_has_addon
 from app.core.security import blind_index
 from app.db.session import get_db
@@ -166,7 +169,12 @@ def appointments(patients: list[Patient] = Depends(current_patients), db: Sessio
 
 
 @router.post("/appointments/{cid}/cancel")
-def cancel(cid: int, patients: list[Patient] = Depends(current_patients), db: Session = Depends(get_db)):
+def cancel(
+    cid: int,
+    request: Request,
+    patients: list[Patient] = Depends(current_patients),
+    db: Session = Depends(get_db),
+):
     patient_ids = [patient.id for patient in patients]
     c = db.query(Consultation).join(Patient, Consultation.patient_id == Patient.id).filter(
         Consultation.id == cid,
@@ -178,10 +186,34 @@ def cancel(cid: int, patients: list[Patient] = Depends(current_patients), db: Se
     if c.status not in (ConsultationStatus.CONFIRMED.value, ConsultationStatus.PENDING.value) or c.scheduled_at - datetime.utcnow() <= timedelta(hours=CANCEL_MIN_HOURS):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=f"Solo puedes anular con más de {CANCEL_MIN_HOURS} h de antelación; llama a la clínica")
     c.status = ConsultationStatus.CANCELLED.value
+    c.updated_at = datetime.utcnow()
     c.video_provider = None
     c.video_room_name = None
     c.jitsi_room_name = None
     c.jitsi_room_url = None
+    clinic = db.query(Clinic).filter_by(id=c.clinic_id).first()
+    payload = {
+        "appointment_id": str(c.id),
+        "clinic_name": clinic.name if clinic and clinic.name else "Telemed",
+        "appointment_start_at": event_timestamp(c.scheduled_at),
+        "timezone": getattr(clinic, "timezone", None) or "Europe/Madrid",
+        "locale": "es",
+    }
+    if c.patient and c.patient.email:
+        payload["recipient"] = {
+            "email": c.patient.email,
+            "display_name": c.patient.full_name,
+        }
+    enqueue_event(
+        db,
+        create_event(
+            event_type="AppointmentCancelled",
+            tenant_id=str(c.clinic_id),
+            request_id=request_id_for(request),
+            producer="patient_engagement",
+            payload=payload,
+        ),
+    )
     db.commit()
     return {"status": c.status}
 

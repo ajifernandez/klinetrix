@@ -11,11 +11,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 # Python dependencies — pip with requirements.txt (reliable on constrained servers)
-COPY requirements.txt .
+COPY backend/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 # Application code — changes frequently, goes last for best cache hits
-COPY . .
+COPY backend/ .
+COPY packages/event-schemas/ ./packages/event-schemas/
 
 ARG APP_VERSION=unknown
 ARG APP_COMMIT=unknown

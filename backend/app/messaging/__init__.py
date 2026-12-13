@@ -1,0 +1,1 @@
+"""Versioned domain-event contracts and reliable transport adapters."""

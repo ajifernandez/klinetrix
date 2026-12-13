@@ -47,19 +47,56 @@ from app.features.clinic_operations.api.tariffs import router as clinic_tariffs_
 from app.features.identity.api.memberships import router as memberships_router
 
 
+SERVICE_TARGET_BY_CONTEXT = {
+    "clinical_care": "clinical_management",
+    "clinic_operations": "clinical_management",
+    "clinic_analytics": "analytics",
+    "patient_engagement": "patient_engagement",
+    "notifications": "notifications",
+    "identity": "backoffice_monolith",
+    "saas_platform": "backoffice_monolith",
+    "privacy_compliance": "backoffice_monolith",
+    "integrations": "backoffice_monolith",
+    "operations": "backoffice_monolith",
+}
+
+
 @dataclass(frozen=True)
 class FeatureRoute:
-    """One API router registration and its current logical owner."""
+    """One API router registration, logical owner, and intended service target."""
 
     context: str
     router: APIRouter
     prefix: str = ""
     tags: tuple[str, ...] = ()
     dependencies: tuple[Any, ...] = ()
+    deployment_target: str | None = None
+
+    @property
+    def target_service(self) -> str:
+        return self.deployment_target or SERVICE_TARGET_BY_CONTEXT.get(
+            self.context, "backoffice_monolith"
+        )
+
+
+def _routes_by_path(router: APIRouter, *, public: bool) -> APIRouter:
+    """Select public booking routes without changing the legacy router's API."""
+    selected_router = APIRouter()
+    selected_router.routes.extend(
+        route
+        for route in router.routes
+        if str(getattr(route, "path", "")).startswith("/public/") == public
+    )
+    return selected_router
+
+
+public_booking_router = _routes_by_path(consultations_router, public=True)
+clinical_consultations_router = _routes_by_path(consultations_router, public=False)
 
 
 # Keep the existing registration order: it is part of the current HTTP routing
-# behavior. The context labels establish intended ownership, not code isolation.
+# behavior. Contexts establish domain ownership; target services are future
+# deployment boundaries and do not imply code or data isolation.
 FEATURE_ROUTES = (
     FeatureRoute("operations", version_router, tags=("version",)),
     FeatureRoute("identity", auth_router, prefix="/auth", tags=("authentication",)),
@@ -67,8 +104,14 @@ FEATURE_ROUTES = (
     FeatureRoute("clinic_operations", admin_router, prefix="/admin", tags=("admin",)),
     FeatureRoute("saas_platform", billing_router, prefix="/billing", tags=("billing",)),
     FeatureRoute(
+        "patient_engagement",
+        public_booking_router,
+        prefix="/consultations",
+        tags=("consultations",),
+    ),
+    FeatureRoute(
         "clinical_care",
-        consultations_router,
+        clinical_consultations_router,
         prefix="/consultations",
         tags=("consultations",),
     ),
@@ -179,7 +222,7 @@ FEATURE_ROUTES = (
         "saas_platform", leads_admin_router, prefix="/platform", tags=("platform",)
     ),
     FeatureRoute(
-        "patient_engagement",
+        "notifications",
         whatsapp_bulk_router,
         prefix="/addons",
         tags=("addons",),
@@ -190,6 +233,7 @@ FEATURE_ROUTES = (
         calendar_sync_router,
         prefix="/calendar-sync",
         tags=("calendar-sync",),
+        deployment_target="clinical_management",
     ),
     FeatureRoute(
         "integrations",
@@ -197,6 +241,7 @@ FEATURE_ROUTES = (
         prefix="/fhir-export",
         tags=("fhir-export",),
         dependencies=(Depends(require_addon("fhir_export")),),
+        deployment_target="clinical_management",
     ),
     FeatureRoute("integrations", webhooks_router),
     FeatureRoute("saas_platform", support_router),

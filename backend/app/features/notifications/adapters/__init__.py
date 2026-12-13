@@ -1,0 +1,1 @@
+"""Email and WhatsApp provider adapters owned by Notifications."""

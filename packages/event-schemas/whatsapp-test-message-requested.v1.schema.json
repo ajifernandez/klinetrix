@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://telemed.example/schemas/whatsapp-test-message-requested.v1.schema.json",
+  "title": "WhatsAppTestMessageRequested v1",
+  "type": "object",
+  "required": ["event_type", "schema_version", "payload"],
+  "properties": {
+    "event_type": {"const": "WhatsAppTestMessageRequested"},
+    "schema_version": {"const": 1},
+    "payload": {
+      "type": "object",
+      "required": ["recipient", "message", "clinic_name"],
+      "properties": {
+        "recipient": {
+          "type": "object",
+          "required": ["phone"],
+          "properties": {
+            "phone": {"type": "string", "pattern": "^\\+[1-9][0-9]{7,14}$"}
+          },
+          "additionalProperties": false
+        },
+        "message": {"type": "string", "minLength": 1, "maxLength": 4000},
+        "clinic_name": {"type": "string", "minLength": 1, "maxLength": 160}
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": true
+}

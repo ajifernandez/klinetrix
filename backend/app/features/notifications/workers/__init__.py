@@ -1,0 +1,1 @@
+"""Workers consuming durable notification contracts and dispatching deliveries."""

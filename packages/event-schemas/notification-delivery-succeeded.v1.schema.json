@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://telemed.example/schemas/notification-delivery-succeeded.v1.schema.json",
+  "title": "NotificationDeliverySucceeded v1",
+  "type": "object",
+  "required": ["event_type", "schema_version", "payload"],
+  "properties": {
+    "event_type": {"const": "NotificationDeliverySucceeded"},
+    "schema_version": {"const": 1},
+    "payload": {
+      "type": "object",
+      "required": ["notification_id", "source_event_id", "source_event_type", "channel", "provider", "metered"],
+      "properties": {
+        "notification_id": {"type": "string", "format": "uuid"},
+        "source_event_id": {"type": "string", "format": "uuid"},
+        "source_event_type": {"type": "string", "minLength": 1, "maxLength": 100},
+        "appointment_id": {"type": "string", "minLength": 1, "maxLength": 36},
+        "notification_group_id": {"type": "string", "format": "uuid"},
+        "reminder_kind": {"enum": ["24h", "1h", "manual"]},
+        "channel": {"enum": ["email", "whatsapp", "sms"]},
+        "provider": {"type": "string", "minLength": 1, "maxLength": 80},
+        "metered": {"type": "boolean"}
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": true
+}

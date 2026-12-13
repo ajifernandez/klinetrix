@@ -1,6 +1,8 @@
 # ESTRATEGIA DE PRICING Y VENTAS B2B
 
-**Fecha:** 1 de diciembre de 2026 (oferta de add-ons alineada con catálogo activo)
+**Revisión documental:** 13 de diciembre de 2026
+
+> Los precios y estados de add-ons se contrastaron con [`docs/ADDONS_CATALOG.md`](../docs/ADDONS_CATALOG.md), verificado el 12 de diciembre. Los precios de competidores son referencias antiguas no verificadas en esta revisión; no usarlos como comparativa de ventas sin cotizaciones equivalentes.
 
 ---
 
@@ -34,13 +36,13 @@
 | **Doctoralia Pro** | No publicado | Presupuesto a medida | Clínicas con volumen |
 | **Axon** | No publicado | Presupuesto a medida | Clínicas y hospitales |
 
-**Modelo híbrido de Telemed:** cuota fija por clínica que incluye un número de **puestos simultáneos contratados** y cuentas de **profesionales nominativos**. Se factura un extra mensual por cada puesto o profesional sobre el paquete. No se comparten credenciales: cada persona mantiene su usuario y trazabilidad. Los puestos se configuran contractualmente por superadmin; el producto todavía no limita técnicamente las sesiones concurrentes.
+**Modelo híbrido de Telemed:** cuota fija por clínica que incluye un número de **puestos simultáneos contratados** y cuentas de **profesionales nominativos**. Se factura un extra mensual por cada puesto o profesional sobre el paquete. No se comparten credenciales: cada persona mantiene su usuario y trazabilidad. El límite se configura por clínica y el backend lo aplica a sesiones de navegador mediante leases renovables de cinco minutos; no es una detección de ordenadores físicos.
 
 | Característica | **Telemed** | **Axon** | **Clinic Cloud** | **Nubimed** |
 |---------------|-------------|----------|------------------|-------------|
 | **Precio base** | 29€/mes (Starter, 1 puesto + 2 profesionales) | Cotización; referencia del usuario | 29€/mes (Mini) | 27,40€/mes (Lite) |
 | **Precio para 3 doctores / 2 puestos** | **52€/mes** (Starter + 1 profesional y 1 puesto extra), o 59€ Professional | 102€ según referencia aportada (2 puestos) | 49€/mes (alcance publicado por verificar) | 32,20€/mes estimados (alcance por verificar) |
-| **Videoconsulta** | Add-on disponible (35€/mes; 600 min) | Oferta actual por verificar | Oferta/plan por verificar | Oferta/plan por verificar |
+| **Videoconsulta** | No disponible comercialmente; integración interna/de soporte | Oferta actual por verificar | Oferta/plan por verificar | Oferta/plan por verificar |
 | **Trazabilidad de acciones** | Registro de acciones concretas; cobertura parcial a validar | No verificado | No verificado | No verificado |
 | **Portal del paciente** | Add-on (39€/mes) | No verificado | No verificado | No verificado |
 | **Reserva online** | Add-on (19€/mes) | No verificado | Publicado; alcance por verificar | No verificado |
@@ -60,7 +62,7 @@ La tabla no sustituye una prueba de producto ni una cotización comparable. Las 
 
 1. **Identidad por profesional y trazabilidad** — Telemed registra acciones clínicas concretas asociadas a cuentas individuales. La cobertura no debe describirse como un registro exhaustivo de todo acceso hasta auditar cada endpoint; tampoco se debe afirmar que un producto rival carece de logs sin una prueba directa.
 
-2. **Modelo modular — pagas solo lo que usas** — Reserva online, portal y recordatorios son add-ons opcionales; el pack de autoservicio suma 58€/mes. La videoconsulta no está disponible en venta/trial hasta completar pruebas externas.
+2. **Modelo modular — pagas solo lo que usas** — Reserva online, portal, recordatorios por WhatsApp y exportación FHIR R4 son add-ons publicados; el pack de autoservicio (reserva + portal) suma 58€/mes. La videoconsulta no está disponible comercialmente.
 
 3. **Sin inversión en servidor propio** — Telemed se ofrece como SaaS; comparar el coste total y condiciones de cada oferta, no solo el precio de licencia.
 
@@ -74,20 +76,20 @@ La tabla no sustituye una prueba de producto ni una cotización comparable. Las 
 
 **Ventajas competitivas (vs Axon y el mercado):**
 - ✅ **Identidad y trazabilidad de acciones clínicas** — valor de control operativo; no presentarlo como certificación ni como obligación legal específica.
-- ✅ **Modelo modular** — Reserva, portal y recordatorios son add-ons publicados; videoconsulta queda aplazada hasta validar su operación externa.
+- ✅ **Modelo modular** — Reserva, portal, WhatsApp y exportación FHIR R4 son los add-ons publicados; videoconsulta no se ofrece.
 - ✅ **Precios transparentes** — El catálogo público carga las tarifas desde backend; acuerdos personalizados se confirman antes de contratar.
 - ✅ **Trial de 14 días sin tarjeta** — incluye sin coste solo los add-ons publicados; al final se requiere contratación explícita.
-- ✅ **Transparencia total** — status page pública, soporte integrado, export de datos.
-- Multi-tenant con aislamiento real
+- **Herramientas de visibilidad** — status page, soporte integrado y exportación de datos; revisar estado y alcance antes de hacer promesas comerciales.
+- Acceso por clínica y membresía; la cobertura de aislamiento se debe validar endpoint por endpoint.
 - Cifrado de campos sensibles con Fernet (sin claim AES-256 específico)
 - Facturación de clínica y Stripe; VeriFactu/TicketBAI requiere validación externa antes de prometer cumplimiento
 - Consentimiento RGPD explícito (P2-24)
-- Firma electrónica en desarrollo; no disponible ni comercializada
+- Firma electrónica no publicada ni ofrecida; no prometer validez legal
 
 **Desventajas:**
 - Sin marca reconocida (Axon lleva 30+ años en el mercado)
 - Sin testimonios reales ni casos de éxito (hay placeholders)
-- ⚠️ **Los puestos se facturan pero no se limitan técnicamente** — superadmin configura puestos pactados; falta control de sesiones simultáneas.
+- **Puestos simultáneos:** el backend aplica el límite por sesiones de navegador con leases renovables; no equivale a controlar hardware físico ni identidad del dispositivo.
 - ⚠️ **Precios y alcance de competidores deben confirmarse** antes de usar la comparativa en ventas.
 - ✅ Soporte visible → RESUELTO (P2-14, sección de contacto en landing + P2-22 panel de soporte integrado)
 - ✅ Plan Free → RESUELTO (P1-5, trial de 14 días con Professional)
@@ -99,9 +101,9 @@ La tabla no sustituye una prueba de producto ni una cotización comparable. Las 
 ### Tarifa híbrida v2: puestos simultáneos + cuentas nominativas
 
 **Principios de cobro y operación:**
-- El plan incluye un número contratado de puestos simultáneos y de profesionales clínicos nominativos. Un puesto es una licencia de concurrencia, no necesariamente un ordenador físico.
+- El plan incluye un número contratado de puestos simultáneos y de profesionales clínicos nominativos. Un puesto es un límite de sesión concurrente, no necesariamente un ordenador físico.
 - Cada profesional usa sus propias credenciales; compartir cuentas está prohibido para conservar la trazabilidad.
-- El número de puestos se configura en la ficha de la clínica por superadmin y se factura contractualmente. El producto no mide ni bloquea todavía las sesiones simultáneas; no prometer control técnico de concurrencia.
+- El número de puestos se configura en la ficha de la clínica por superadmin. El backend limita las sesiones de puesto activas mediante una lease de navegador renovable cada cinco minutos; no detecta ni cuenta ordenadores físicos.
 - El propietario y 2 usuarios administrativos están incluidos; cada administrativo adicional cuesta 5€/mes. Pacientes y consultas no tienen límite por plan.
 - Importes mensuales en euros, antes de IVA. No se anuncia descuento anual: no está implementado como modalidad de facturación.
 
@@ -120,20 +122,17 @@ La tarifa mensual se calcula como: `base del plan + profesionales clínicos exce
 
 **Add-ons: precios actuales del catálogo backend** (variables por clínica solo mediante acuerdo superadmin):
 
-| Add-on | Precio configurado | Estado/alcance |
-|--------|-------------------:|----------------|
-| Reserva online | 19€/mes | Publicado |
-| Sala de espera virtual | 19€/mes | Publicado; la estimación de espera es orientativa |
-| Portal del paciente | 39€/mes | Publicado |
+| Add-on | Precio de catálogo | Estado/alcance |
+|--------|------------------:|----------------|
+| Reserva online | 19€/mes | Publicado; la cita queda pendiente de confirmación por email |
+| Portal del paciente | 39€/mes | Publicado; acceso por enlace a citas, documentos y facturas disponibles |
 | Recordatorios WhatsApp | 29€/mes + 300 mensajes; 0,06€/mensaje extra | Publicado; automatización WhatsApp Web, no API oficial de Meta |
-| Resultados de laboratorio | 49€/mes | Carga manual/API; no hay conectores preconfigurados |
-| Adjuntos de imagen clínica | 59€/mes | PNG/JPG/WebP hasta 4 MB; no es PACS/DICOM |
-| Calendario iCal privado | 9€/mes por clínica | Feed unidireccional; tarifa plana, no por usuario |
-| Exportación FHIR R4 | 49€/mes | Exportación unidireccional; receptor no validado |
-| Videoconsulta | Sin oferta activa | No disponible en venta/trial hasta validar audio, vídeo y reconexión desde redes externas |
-| Firma electrónica | Sin oferta activa | En desarrollo; no prometer validez legal |
+| Exportación FHIR R4 | 49€/mes | Publicado; Bundle unidireccional `Patient`, `Encounter` y `Consent`; sin prescripciones |
+| Sala de espera, laboratorio, imágenes e iCal | — | No publicados; no ofertar ni prometer activación comercial |
+| Videoconsulta | — | No publicada ni disponible para contratación; uso interno/soporte |
+| Firma electrónica, aseguradoras y hardware de firma | — | No ofrecidos; no prometer integración directa ni validez legal |
 
-No se ofrece pasarela de conexión directa con aseguradoras ni hardware/tabletas de firma. La facturación al paciente es funcionalidad base, no un add-on. Los precios de catálogo se cargan desde API; pueden variar por acuerdos superadmin y no sustituyen una oferta contractual.
+No se ofrece pasarela de conexión directa con aseguradoras ni hardware/tabletas de firma. La facturación al paciente es funcionalidad base, no un add-on. Los precios públicos se cargan desde API; pueden variar por acuerdos y no sustituyen una oferta contractual. La disponibilidad vigente se detalla en [`docs/ADDONS_CATALOG.md`](../docs/ADDONS_CATALOG.md).
 
 **Paquetes de entrada:** reserva online + portal = **58€/mes** (suma de las dos tarifas, sin descuento); WhatsApp se contrata aparte con 300 mensajes incluidos y exceso transparente. No anunciar un paquete de teleconsulta hasta validar llamadas externas. Durante 14 días, solo los complementos publicados se prueban sin coste; al acabar, se requiere contratación explícita.
 
@@ -155,27 +154,25 @@ La comparación con competidores debe normalizar profesionales nominativos, conc
 
 ### Add-ons recomendados (priorizados por ARPU)
 
-| Add-on | Precio seed actual | Modelo | Estado / coste por validar |
-|--------|--------------------:|--------|---------------------------|
-| WhatsApp reminders | 29€/mes + 0,06€/mensaje extra | Metered | Verificar coste real del proveedor y operación |
-| Videoconsulta | Sin oferta activa | Metered cuando se publique | No contratar/probar hasta completar validación externa |
-| Portal paciente | 39€/mes | Flat | Disponible |
-| Reserva online | 19€/mes | Flat | Disponible |
-| Resultados de laboratorio | 49€/mes | Flat | Carga manual/API, sin conectores; delimitar soporte |
-| Adjuntos de imagen clínica | 59€/mes | Flat | No es PACS ni DICOM; revisar almacenamiento |
-| Calendario iCal privado | 9€/mes por clínica | Flat | Feed unidireccional |
-| Exportación FHIR R4 | 49€/mes | Flat | Export unidireccional; no prometer compatibilidad regional |
-| Firma electrónica | Sin oferta activa | — | En desarrollo y sujeta a revisión jurídica |
+| Add-on | Precio de catálogo | Modelo | Estado / coste por validar |
+|--------|------------------:|--------|---------------------------|
+| Reserva online | 19€/mes | Flat | Publicado; la solicitud queda pendiente de confirmación por email |
+| Portal paciente | 39€/mes | Flat | Publicado |
+| WhatsApp reminders | 29€/mes + 0,06€/mensaje extra | Metered | Publicado; verificar coste real del proveedor y operación |
+| Exportación FHIR R4 | 49€/mes | Flat | Publicado; unidireccional, no prometer compatibilidad con receptores concretos |
+| Sala de espera, laboratorio, imágenes e iCal | — | — | No publicados; no ofertar |
+| Videoconsulta | — | — | No disponible comercialmente; integración interna/de soporte |
+| Firma electrónica, aseguradoras y hardware de firma | — | — | No ofrecidos; facturación a pacientes incluida en el producto base |
 
 ### Estrategia de add-ons
 
 1. **Pack Autoservicio del paciente** — Reserva online + portal, 58€/mes de tarifa de catálogo antes de IVA; no afirmar descuento, pues es la suma de las tarifas individuales.
 2. **WhatsApp como upsell sujeto a coste real** — 29€/mes con 300 mensajes incluidos y 0,06€/extra; explicar el vínculo QR y que usa automatización WhatsApp Web, no API oficial Meta.
-3. **No vender videoconsulta todavía** — el código existe, pero el add-on permanece no publicado hasta probar una llamada externa completa.
+3. **No vender videoconsulta** — no figura en el catálogo comercial; su integración técnica es para uso interno/soporte.
 4. **No usar VeriFactu como claim** hasta validar alcance técnico, legal y certificación aplicable.
 5. **Trial de add-ons** — El superadmin puede conceder 14 días solo a complementos activos/publicados. Durante trial global se incluyen esos mismos productos, sin coste; al final se desactivan salvo contratación.
 6. **No empaquetar conectores inexistentes** — No ofrecer pasarela de aseguradoras, tableta de firma, conectores de laboratorio ni integración bidireccional de calendario como si existieran.
-7. **Pagos de pacientes y bonos** — No venderlos como add-on hasta reactivar y validar el procesamiento de pagos en un entorno autorizado; pagos externos están desactivados en esta beta.
+7. **Pagos de pacientes y bonos** — No venderlos como add-on; antes de ofrecer cobros, verificar `PAYMENTS_ENABLED=0` en beta y probar la configuración en un entorno autorizado (el valor por defecto del código es `1`).
 
 ---
 
@@ -262,7 +259,7 @@ Add-ons (WhatsApp, etc.)
 ### P2 — Escalar ✅ COMPLETADO
 
 9. ✅ **Dashboard de analytics** — P2-7: 5 métricas clave con gráfico de tendencia
-10. ✅ **Pasarela de pago para pacientes** — P2-6: Stripe Payment Links
+10. ✅ **Soporte técnico de Payment Links para pacientes** — P2-6: la integración existe; verificar `PAYMENTS_ENABLED` en el entorno antes de afirmar que los cobros están desactivados o de ofrecerlos.
 11. ✅ **Sincronizar precios DB con landing** — P2-8: Precios coherentes
 12. ✅ **Redis para multi-replica** — P2-9: Rate limiting, tokens, idempotencia compartidos
 13. ✅ **Catálogo de add-ons completo** — P2-10: Routers dedicados para calendar_sync y fhir_export con gating a nivel de router
@@ -300,15 +297,15 @@ Add-ons (WhatsApp, etc.)
 
 ### El pitch en 30 segundos
 
-> "Telemed combina una cuota por clínica con los puestos de acceso simultáneo y las cuentas profesionales que realmente necesita tu equipo. Por ejemplo, tres profesionales y dos puestos cuestan 52€ al mes en Starter, antes de IVA; cada profesional conserva su propio usuario. Video y portal se añaden solo si te aportan valor. Puedes probarlo durante 14 días sin tarjeta."
+> "Telemed combina una cuota por clínica con puestos de acceso simultáneo y cuentas profesionales nominativas. Por ejemplo, tres profesionales y dos puestos cuestan 52€ al mes en Starter, antes de IVA; cada profesional conserva su propio usuario y el backend aplica el límite de sesiones contratadas. Puedes probar el producto durante 14 días sin tarjeta y añadir los módulos publicados que necesite tu clínica."
 
 ### Los 3 pilares del posicionamiento
 
-1. **Precio alineado al uso previsto** — el plan incluye puestos simultáneos y usuarios clínicos nominativos; los extras tienen precio por unidad visible. Puestos se acuerdan contractualmente y todavía no se controlan automáticamente.
+1. **Precio alineado al uso previsto** — el plan incluye puestos simultáneos y usuarios clínicos nominativos; los extras tienen precio por unidad visible. El backend limita las sesiones de puesto mediante leases renovables; no detecta hardware físico.
 
 2. **Identidad profesional y trazabilidad** — cada profesional utiliza su propia cuenta; Telemed registra algunas acciones clínicas. No presentarlo como cobertura completa, certificación RGPD ni ventaja frente a competidores sin pruebas comparativas.
 
-3. **Modularidad sin paquetes forzados** — video, portal y mensajería son opcionales; se presenta su precio real por separado y se valida el coste final con impuestos, consumo y soporte.
+3. **Modularidad sin paquetes forzados** — reserva, portal, WhatsApp y FHIR R4 son los add-ons publicados; videoconsulta no está disponible. Se presenta el precio vigente por separado y se valida el coste final con impuestos, consumo y soporte.
 
 ### Cuándo NO vender Telemed (aún)
 

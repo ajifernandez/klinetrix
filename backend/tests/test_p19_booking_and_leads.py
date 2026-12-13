@@ -5,6 +5,7 @@ from sqlalchemy import text
 
 from app.models.consultation import Consultation
 from app.models.user import Patient
+from app.messaging.models import OutboxEvent
 from app.services.patient_access import booking_token
 from tests.test_clinic_ops import enable, world  # noqa: F401  (fixture)
 
@@ -41,9 +42,7 @@ def _book(client, world, days=2, email="pac@x.es"):
         "duration_minutes": 30})
 
 
-def test_booking_is_pending_until_email_confirmed(client, world, monkeypatch):
-    mail = Mail()
-    monkeypatch.setattr("app.api.consultations.get_email_service", lambda: mail)
+def test_booking_is_pending_until_email_confirmed(client, world):
     _reset_store()
     enable(world["db"], world["a"], "online_booking")
     enable(world["db"], world["a"], "video_consultation")
@@ -55,9 +54,13 @@ def test_booking_is_pending_until_email_confirmed(client, world, monkeypatch):
     assert j["consultation"]["consultation_type"] == "in_person"
     assert j["consultation"]["status"] == "pending" and "jitsi_room_url" not in j["consultation"]
     cid = j["consultation"]["id"]
-    assert len(mail.verify) == 1 and f"id={cid}&t={booking_token(cid)}" in mail.verify[0][1]
-    assert "clinic=a" in mail.verify[0][1]
-    assert mail.doctor == [] and mail.confirm == []  # nothing is confirmed or notified yet
+    assert j["verification_notification_status"] == "queued"
+    verification_event = world["db"].query(OutboxEvent).filter_by(
+        event_type="BookingVerificationRequested"
+    ).one()
+    verify_url = verification_event.envelope["payload"]["verification_url"]
+    assert f"id={cid}&t={booking_token(cid)}" in verify_url
+    assert "clinic=a" in verify_url
 
     patient_count = world["db"].query(Patient).count()
     assert _book(client, world, email="otro@x.es").status_code == 409  # the pending booking holds the slot
@@ -67,41 +70,37 @@ def test_booking_is_pending_until_email_confirmed(client, world, monkeypatch):
     assert client.post("/api/v1/consultations/public/confirm", json={"id": 99999, "t": "bad"}).status_code == 404
     ok = client.post("/api/v1/consultations/public/confirm", json={"id": cid, "t": booking_token(cid)})
     assert ok.status_code == 200 and ok.json() == {"status": "confirmed", "waiting_room_url": None}
-    assert len(mail.confirm) == 1 and mail.confirm[0][1] is None and mail.doctor == [1]
+    assert world["db"].query(OutboxEvent).filter_by(
+        event_type="AppointmentConfirmed"
+    ).count() == 1
+    assert world["db"].query(OutboxEvent).filter_by(
+        event_type="AppointmentStaffNotificationRequested"
+    ).count() == 1
     again = client.post("/api/v1/consultations/public/confirm", json={"id": cid, "t": booking_token(cid)})
-    assert again.status_code == 200 and len(mail.confirm) == 1  # idempotent: no second email
+    assert again.status_code == 200
+    assert world["db"].query(OutboxEvent).filter_by(
+        event_type="AppointmentConfirmed"
+    ).count() == 1
 
 
-@pytest.mark.parametrize("fails_by_exception", [True, False])
-def test_failed_verification_email_does_not_hold_booking_slot(
-    client, world, monkeypatch, fails_by_exception
-):
-    class BrokenMail:
-        def send_booking_verification(self, *args, **kwargs):
-            if fails_by_exception:
-                raise RuntimeError("mail unavailable")
-            return {"success": False}
-
-    monkeypatch.setattr(
-        "app.api.consultations.get_email_service", lambda: BrokenMail()
-    )
+def test_queued_verification_keeps_pending_booking_slot(client, world):
     _reset_store()
     enable(world["db"], world["a"], "online_booking")
 
     first = _book(client, world)
     assert first.status_code == 200
     assert first.json()["patient_email_sent"] is False
+    assert first.json()["verification_notification_status"] == "queued"
 
     consultation_id = first.json()["consultation"]["id"]
     consultation = world["db"].get(Consultation, consultation_id)
-    assert consultation.status == "cancelled"
-    assert consultation.verification_expires_at is None
+    assert consultation.status == "pending"
+    assert consultation.verification_expires_at is not None
     retry = _book(client, world, email="retry@x.es")
-    assert retry.status_code == 200
+    assert retry.status_code == 409
 
 
-def test_unconfirmed_booking_lapses_and_frees_the_slot(client, world, monkeypatch):
-    monkeypatch.setattr("app.api.consultations.get_email_service", lambda: Mail())
+def test_unconfirmed_booking_lapses_and_frees_the_slot(client, world):
     _reset_store()
     enable(world["db"], world["a"], "online_booking")
     cid = _book(client, world, days=3).json()["consultation"]["id"]
