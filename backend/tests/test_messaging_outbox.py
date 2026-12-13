@@ -47,6 +47,22 @@ def _persist_event(session_factory: sessionmaker) -> str:
     return event["event_id"]
 
 
+def _outbox_state(session_factory: sessionmaker, event_id: str) -> dict:
+    session = session_factory()
+    try:
+        row = session.query(OutboxEvent).filter_by(event_id=event_id).one_or_none()
+        if row is None:
+            return {}
+        return {
+            "attempts": row.attempts,
+            "last_error": row.last_error,
+            "next_attempt_at": row.next_attempt_at,
+            "published_at": row.published_at,
+        }
+    finally:
+        session.close()
+
+
 def test_versioned_contract_accepts_payload_and_rejects_invalid_envelope():
     event = _booking_event()
 
@@ -150,11 +166,11 @@ def test_outbox_retries_after_publish_failure_and_purges_expired_success(db_sess
     )
 
     assert relay.publish_batch() == 0
-    row = db_session.query(OutboxEvent).filter_by(event_id=event_id).one()
-    assert row.attempts == 1
-    assert row.published_at is None
-    assert row.last_error == "ConnectionError"
-    retry_at = row.next_attempt_at.replace(tzinfo=timezone.utc)
+    failed_state = _outbox_state(session_factory, event_id)
+    assert failed_state["attempts"] == 1
+    assert failed_state["published_at"] is None
+    assert failed_state["last_error"] == "ConnectionError"
+    retry_at = failed_state["next_attempt_at"].replace(tzinfo=timezone.utc)
     assert retry_at >= now[0] + timedelta(seconds=5)
 
     publisher.fail = False
@@ -163,4 +179,4 @@ def test_outbox_retries_after_publish_failure_and_purges_expired_success(db_sess
 
     now[0] += timedelta(days=31)
     assert relay.purge_published() == 1
-    assert db_session.query(OutboxEvent).filter_by(event_id=event_id).count() == 0
+    assert _outbox_state(session_factory, event_id) == {}
