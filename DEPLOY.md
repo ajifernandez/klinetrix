@@ -87,10 +87,10 @@ Construye solo los servicios que cambiaron. Los procesos backend, scheduler y wo
 ssh root@192.168.1.136 "cd $DEPLOY_DIR && sh scripts/compose-versioned.sh --env-file $ENV_FILE -p telemed -f compose.yaml build backend outbox-relay notifications-worker notification-outcome-consumer clinical-reminder-scheduler backoffice-scheduler whatsapp-legacy-drainer"
 ```
 
-Si la versión incluye una migración, ejecútala **antes de recrear la aplicación**, con una instancia temporal de la imagen nueva. Sustituye el nombre del contenedor de migración por uno único si ya existe:
+Si la versión incluye una migración, ejecútala **antes de recrear la aplicación**, con una instancia temporal de la imagen nueva. Usa `compose-versioned.sh` también para este `run`, de modo que Compose resuelva la misma imagen versionada que se acaba de construir; no ejecutes `docker compose run` directamente, porque podría intentar usar `latest`. Sustituye el nombre del contenedor de migración por uno único si ya existe:
 
 ```bash
-ssh root@192.168.1.136 "cd $DEPLOY_DIR && docker compose --env-file $ENV_FILE -p telemed -f compose.yaml run --rm --no-deps --name telemed_migration backend alembic upgrade head"
+ssh root@192.168.1.136 "cd $DEPLOY_DIR && sh scripts/compose-versioned.sh --env-file $ENV_FILE -p telemed -f compose.yaml run --rm --no-deps --name telemed_migration backend alembic upgrade head"
 ```
 
 Las tablas de `Outbox` y de entregas de Notificaciones son aditivas. No ejecutes `alembic downgrade` como rollback de aplicación: los registros pendientes del Outbox y el estado de entrega deben conservarse al volver temporalmente a una imagen anterior.

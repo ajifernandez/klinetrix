@@ -132,6 +132,8 @@ ENCRYPTED_CLINICAL_COLUMNS = [
     ("prescription_items", "medication_name"), ("prescription_items", "dosage"), ("prescription_items", "frequency"),
     ("prescription_items", "duration"), ("prescription_items", "route"), ("prescription_items", "instructions"),
     ("clinical_documents", "body"), ("clinical_documents", "patient_signature"),
+    ("tanita_measurements", "metrics"), ("tanita_measurements", "segmental_metrics"),
+    ("tanita_measurements", "correction_reason"),
 ]
 
 

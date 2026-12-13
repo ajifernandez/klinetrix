@@ -44,6 +44,7 @@ from app.features.clinic_operations.api.insurance import router as clinic_insura
 from app.features.clinic_operations.api.imports import router as clinic_imports_router
 from app.features.clinic_operations.api.settings import router as clinic_settings_router
 from app.features.clinic_operations.api.tariffs import router as clinic_tariffs_router
+from app.features.clinical_management.api.tanita import router as tanita_router
 from app.features.identity.api.memberships import router as memberships_router
 
 
@@ -116,6 +117,12 @@ FEATURE_ROUTES = (
         tags=("consultations",),
     ),
     FeatureRoute("clinical_care", doctor_router, prefix="/doctor", tags=("doctor",)),
+    FeatureRoute(
+        "clinical_care",
+        tanita_router,
+        prefix="/doctor",
+        tags=("doctor", "tanita"),
+    ),
     FeatureRoute(
         "clinic_operations",
         clinic_financial_router,

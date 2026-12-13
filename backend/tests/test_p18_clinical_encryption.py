@@ -7,6 +7,7 @@ from app.db.migrate import ENCRYPTED_CLINICAL_COLUMNS, encrypt_existing_clinical
 from app.models.consultation import Consultation
 from app.models.history import ClinicalRecord
 from app.models.prescription import Prescription, PrescriptionItem
+from app.models.tanita import TanitaMeasurement  # noqa: F401
 from tests.conftest import TestingSessionLocal, engine
 
 
