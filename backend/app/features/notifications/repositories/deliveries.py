@@ -92,7 +92,7 @@ def cancel_pending_appointment_deliveries(
             NotificationDelivery.tenant_id == tenant_id,
             NotificationDelivery.appointment_id == appointment_id,
             NotificationDelivery.source_event_type == source_event_type,
-            NotificationDelivery.status.in_(("queued", "processing")),
+            NotificationDelivery.status == "queued",
         )
         .with_for_update(skip_locked=True)
         .all()

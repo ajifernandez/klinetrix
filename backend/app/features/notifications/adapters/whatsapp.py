@@ -123,4 +123,4 @@ class WhatsAppDeliveryAdapter:
             status_code = int(result.get("status_code") or 502)
             retryable = status_code in (408, 409, 425, 429) or status_code >= 500
             raise DeliveryError(f"whatsapp_http_{status_code}", retryable=retryable)
-        return DeliveryReceipt(provider="whatsapp")
+        return DeliveryReceipt(provider="whatsapp", sender=result.get("sender"))

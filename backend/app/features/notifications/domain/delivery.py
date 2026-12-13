@@ -17,6 +17,7 @@ class DeliveryCommand:
 class DeliveryReceipt:
     provider: str
     provider_message_id: str | None = None
+    sender: dict[str, Any] | None = None
 
 
 class DeliveryError(RuntimeError):

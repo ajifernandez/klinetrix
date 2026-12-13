@@ -11,6 +11,7 @@ from app.core.security import create_access_token
 from app.models.addon import Addon, ClinicAddon
 from app.models.clinic import Clinic, ClinicWorkstationSession
 from app.models.consultation import Consultation, Payment
+from app.models.extras import WhatsappMessageJob
 from app.messaging.models import OutboxEvent
 from app.models.insurance import Insurance
 from app.models.clinic_ops import InsuranceProvider

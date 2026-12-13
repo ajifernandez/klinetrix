@@ -35,6 +35,7 @@ from app.messaging.events import create_event
 from app.messaging.heartbeat import write_process_heartbeat
 from app.messaging.outbox import enqueue_event
 from app.messaging.rabbitmq import NOTIFICATIONS_QUEUE, RabbitMQPublisher
+from app.services.whatsapp_queue import sync_sender_account
 
 
 logger = logging.getLogger(__name__)
@@ -220,6 +221,15 @@ class NotificationsWorker:
             row.last_error = None
             row.recipient_encrypted = None
             row.payload_encrypted = None
+            if row.channel == "whatsapp" and receipt.sender:
+                try:
+                    clinic_id = int(row.tenant_id)
+                except ValueError:
+                    clinic_id = 0
+                if clinic_id > 0:
+                    sync_sender_account(
+                        session, clinic_id, "connected", receipt.sender
+                    )
             update_broadcast_delivery(
                 session,
                 tenant_id=row.tenant_id,

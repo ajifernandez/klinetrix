@@ -51,7 +51,10 @@ def process_notification_outbox(db_session, *, group_id=None, outcomes=None, sen
             outcome = queued_outcomes.pop(0) if queued_outcomes else None
             if outcome:
                 raise outcome
-            return DeliveryReceipt(provider="fake-whatsapp")
+            return DeliveryReceipt(
+                provider="fake-whatsapp",
+                sender={"phone": "34612345678", "name": "Clínica Demo"},
+            )
 
     provider = FakeWhatsAppProvider()
     worker = NotificationsWorker(
