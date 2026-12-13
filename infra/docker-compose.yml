@@ -3,9 +3,10 @@ version: '3.8'
 services:
   # Backend: FastAPI
   backend:
+    image: telemed-backend:${APP_VERSION:-latest}
     build:
-      context: ../backend
-      dockerfile: Dockerfile
+      context: ..
+      dockerfile: backend/Dockerfile
       args:
         APP_VERSION: ${APP_VERSION:-}
         APP_COMMIT: ${APP_COMMIT:-}
@@ -44,6 +45,54 @@ services:
       - db
     networks:
       - telemed_net
+
+  outbox-relay:
+    image: telemed-backend:${APP_VERSION:-latest}
+    build:
+      context: ..
+      dockerfile: backend/Dockerfile
+      args:
+        APP_VERSION: ${APP_VERSION:-}
+        APP_COMMIT: ${APP_COMMIT:-}
+        APP_BUILD_DATE: ${APP_BUILD_DATE:-}
+    container_name: telemed_outbox_relay
+    command: ["python", "-m", "app.messaging.relay"]
+    restart: unless-stopped
+    environment:
+      - DATABASE_URL=postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      - RABBITMQ_URL=amqp://${RABBITMQ_USER:-telemed}:${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD_required}@rabbitmq:5672/%2F
+      - OUTBOX_POLL_SECONDS=${OUTBOX_POLL_SECONDS:-2}
+      - OUTBOX_BATCH_SIZE=${OUTBOX_BATCH_SIZE:-25}
+      - OUTBOX_RETRY_BASE_SECONDS=${OUTBOX_RETRY_BASE_SECONDS:-5}
+      - OUTBOX_RETRY_MAX_SECONDS=${OUTBOX_RETRY_MAX_SECONDS:-900}
+      - OUTBOX_PUBLISHED_RETENTION_DAYS=${OUTBOX_PUBLISHED_RETENTION_DAYS:-30}
+    depends_on:
+      db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - telemed_net
+      - telemed_events_net
+
+  rabbitmq:
+    image: rabbitmq:4.1-alpine
+    container_name: telemed_rabbitmq
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-telemed}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD_required}
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+      - ./rabbitmq/rabbitmq.conf:/etc/rabbitmq/rabbitmq.conf:ro
+    networks:
+      - telemed_events_net
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
 
   # Frontend: Next.js
   frontend:
@@ -244,6 +293,7 @@ services:
 
 volumes:
   postgres_data:
+  rabbitmq_data:
   prosody_config:
   prosody_plugins:
   whatsapp_data:
@@ -252,3 +302,6 @@ volumes:
 networks:
   telemed_net:
     driver: bridge
+  telemed_events_net:
+    driver: bridge
+    internal: true

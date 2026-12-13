@@ -28,6 +28,7 @@ from app.models.documents import SelfInvoice  # noqa: F401
 from app.models.impersonation import ImpersonationSession  # noqa: F401
 from app.models.membership import ClinicInvitation, ClinicMembership  # noqa: F401
 from app.models.extras import WhatsappBroadcast, WhatsappClinicAccount, WhatsappMessageJob  # noqa: F401
+from app.messaging.models import OutboxEvent  # noqa: F401
 
 # Alembic Config object
 config = context.config

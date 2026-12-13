@@ -30,6 +30,7 @@ from app.models.prescription import Prescription, PrescriptionItem  # noqa: F401
 from app.models.impersonation import ImpersonationSession  # noqa: F401
 from app.models.lead import DemoRequest  # noqa: F401
 from app.models.membership import ClinicInvitation, ClinicMembership  # noqa: F401
+from app.messaging.models import OutboxEvent  # noqa: F401
 from app.models.user import User, Patient
 from app.models.history import ClinicalRecord
 from app.models.template import ClinicalTemplate

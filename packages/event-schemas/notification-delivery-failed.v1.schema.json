@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://telemed.example/schemas/notification-delivery-failed.v1.schema.json",
+  "title": "NotificationDeliveryFailed v1",
+  "type": "object",
+  "required": ["event_type", "schema_version", "payload"],
+  "properties": {
+    "event_type": {"const": "NotificationDeliveryFailed"},
+    "schema_version": {"const": 1},
+    "payload": {
+      "type": "object",
+      "required": ["notification_id", "source_event_id", "channel", "provider", "error_code", "attempts"],
+      "properties": {
+        "notification_id": {"type": "string", "format": "uuid"},
+        "source_event_id": {"type": "string", "format": "uuid"},
+        "channel": {"enum": ["email", "whatsapp", "sms"]},
+        "provider": {"type": "string", "minLength": 1, "maxLength": 80},
+        "error_code": {"type": "string", "minLength": 1, "maxLength": 64},
+        "attempts": {"type": "integer", "minimum": 1}
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": true
+}

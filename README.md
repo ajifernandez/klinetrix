@@ -334,30 +334,9 @@ El resto de variables tienen valores por defecto en `.env.dockge`. Consulta ese 
 
 ### Actualizar a la última versión
 
-Cuando haya nuevas versiones en GitHub, actualiza en 2 pasos:
+Despliega solo cambios integrados en `main`. Sigue [`DEPLOY.md`](DEPLOY.md), que incluye revisión del checkout de Dockge, backup previo a migraciones y actualización de los procesos backend/Outbox y RabbitMQ. No uses `git pull` ni `update-dockge.sh` para el despliegue: el checkout puede contener configuración local y el script puede sobrescribirla.
 
-```bash
-# SSH a tu servidor
-ssh root@tu-servidor
-
-# Actualiza el código y reconstruye
-cd /mnt/pool/stacks/telemed
-git pull origin main
-sudo docker compose up -d --build
-```
-
-O usa el script automático:
-
-```bash
-# Edita el token en el script la primera vez
-nano /mnt/pool/stacks/telemed/update-dockge.sh
-# Reemplaza <GH_TOKEN> con tu token
-
-# Ejecuta la actualización
-bash /mnt/pool/stacks/telemed/update-dockge.sh
-```
-
-> **Nota:** Los datos de la base de datos (`postgres_data` volume) y la configuración de Jitsi (`prosody_config`) se conservan entre actualizaciones. Solo se actualiza el código.
+> **Nota:** Los datos de la base de datos (`postgres_data`), Redis (`redis_data`), RabbitMQ (`rabbitmq_data`) y la configuración de Jitsi (`prosody_config`) se conservan entre actualizaciones.
 >
 > **Importante:** Después de actualizar, haz un **hard refresh** en el navegador (Ctrl+Shift+R o Ctrl+F5) para limpiar la caché del frontend antiguo. Si ves errores CORS después de actualizar, reconstruye el frontend sin caché:
 >

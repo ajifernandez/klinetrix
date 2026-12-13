@@ -39,6 +39,8 @@ jobs:
       JVB_AUTH_PASSWORD: ci-only-password
       JIBRI_RECORDER_PASSWORD: ci-only-password
       JIBRI_XMPP_PASSWORD: ci-only-password
+      RABBITMQ_USER: telemed-ci
+      RABBITMQ_PASSWORD: ci-only-rabbitmq-password
 
     steps:
       - name: Checkout

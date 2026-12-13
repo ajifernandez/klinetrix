@@ -10,7 +10,7 @@ help:
 	@echo "  make setup           - Generate .env files and encryption keys"
 	@echo "  make check           - Check system requirements and configuration"
 	@echo "  make deploy          - Start the infrastructure (full rebuild)"
-	@echo "  make deploy-backend  - Rebuild and deploy backend only"
+	@echo "  make deploy-backend  - Rebuild backend, outbox relay and RabbitMQ"
 	@echo "  make deploy-frontend - Rebuild and deploy frontend only"
 	@echo "  make deploy-fast     - Deploy without rebuild (use cached images)"
 	@echo "  make down            - Stop and remove containers"
@@ -48,6 +48,8 @@ setup:
 		echo "ENCRYPTION_KEY=$$(python3 -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())' 2>/dev/null || echo 'CHANGE_ME_INSTALL_CRYPTOGRAPHY')" >> .env; \
 		echo "STRIPE_SECRET_KEY=sk_test_..." >> .env; \
 		echo "SENDGRID_API_KEY=SG...." >> .env; \
+		echo "RABBITMQ_USER=telemed" >> .env; \
+		echo "RABBITMQ_PASSWORD=$$(openssl rand -hex 32)" >> .env; \
 		echo "" >> .env; \
 		echo "# Jitsi Meet Configuration (Local Development)" >> .env; \
 		echo "JITSI_DOMAIN=localhost:8888" >> .env; \
@@ -67,7 +69,7 @@ deploy:
 
 deploy-backend:
 	@echo "Deploying backend only (rebuild)..."
-	sh ./scripts/compose-versioned.sh -f $(COMPOSE_FILE) --env-file .env up -d --build backend
+	sh ./scripts/compose-versioned.sh -f $(COMPOSE_FILE) --env-file .env up -d --build backend outbox-relay rabbitmq
 
 deploy-frontend:
 	@echo "Deploying frontend only (rebuild)..."
@@ -124,7 +126,7 @@ check:
 	fi
 	@echo "Checking required environment variables..."
 	@missing_vars=""; \
-	for var in POSTGRES_USER POSTGRES_PASSWORD POSTGRES_DB SECRET_KEY ENCRYPTION_KEY; do \
+	for var in POSTGRES_USER POSTGRES_PASSWORD POSTGRES_DB SECRET_KEY ENCRYPTION_KEY RABBITMQ_PASSWORD; do \
 		if grep -q "^$${var}=" .env && ! grep -q "^$${var}=CHANGE_ME\|^$${var}=$$" .env; then \
 			echo "✅ $${var} is set"; \
 		else \

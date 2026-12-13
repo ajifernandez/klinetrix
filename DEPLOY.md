@@ -11,6 +11,8 @@ Antes de abrir el registro en `https://telemed.familia-jimenez.es`, configura lo
 - `TURNSTILE_REQUIRED=1`, `TURNSTILE_SITE_KEY` y `TURNSTILE_SECRET_KEY` de la misma integración. La site key se inyecta en el build del frontend; la secret key solo llega al backend. Con alta pública habilitada, la aplicación no arranca si falta cualquiera de las dos.
 - `PAYMENTS_ENABLED=0` para simular los cobros sin contactar con Stripe. Si se habilita el gateway durante esta beta, utiliza exclusivamente una clave `sk_test_`; la configuración de producción rechaza claves live.
 - Redis se ejecuta como servicio privado del stack. `REDIS_URL=redis://redis:6379/0` conecta el backend al contenedor interno; no publiques el puerto `6379`. Los datos se conservan en el volumen Docker `redis_data`.
+- RabbitMQ se ejecuta en una red interna separada, sin publicar el puerto `5672`. Configura `RABBITMQ_USER=telemed` y una `RABBITMQ_PASSWORD` generada con `openssl rand -hex 32` en el almacén privado de variables de Dockge o en `.env`; el formato hexadecimal evita problemas de escape en la URL AMQP. No pegues la contraseña en logs, Git ni conversaciones. Los datos se conservan en `rabbitmq_data`.
+- `outbox-relay` comparte la imagen/código del backend modular, pero corre como proceso dedicado: PostgreSQL sigue siendo la fuente recuperable y el relay publica a RabbitMQ con confirmación. Redis permanece para estado auxiliar y el futuro canal de interfaz, no para eventos durables entre dominios.
 - `FRONTEND_BASE_URL=https://telemed.familia-jimenez.es` y `CORS_ORIGINS=https://telemed.familia-jimenez.es`.
 
 `compose.yaml` y `docker-compose.dockge.yml` declaran valores beta seguros por defecto, pero Dockge puede conservar variables anteriores. Revisa los valores efectivos del servicio antes de recrearlo y no compartas ni imprimas tokens para comprobarlos.
@@ -63,7 +65,7 @@ El `.env` privado permanece en el checkout de Dockge y no se copia al worktree n
 
 ### 3. Validar Compose y guardar un backup
 
-Renderiza Compose sin mostrar valores de secretos:
+Renderiza Compose sin mostrar valores de secretos. Antes de validar por primera vez, añade `RABBITMQ_USER` y `RABBITMQ_PASSWORD` al entorno privado de Dockge; el archivo Compose falla cerrado si falta la contraseña:
 
 ```bash
 ssh root@192.168.1.136 "cd $DEPLOY_DIR && docker compose --env-file $ENV_FILE -p telemed -f compose.yaml config --quiet"
@@ -79,10 +81,10 @@ Usa un nombre nuevo para cada backup; nunca borres el volumen de PostgreSQL ni e
 
 ### 4. Construir y aplicar migraciones
 
-Construye solo los servicios que cambiaron. El build normal usa caché; añade `--no-cache` únicamente si cambiaron `pyproject.toml` o `package.json`:
+Construye solo los servicios que cambiaron. El backend y el relay usan la misma imagen, pero ambos servicios deben construirse/actualizarse juntos; añade `frontend` al comando si también cambió. El build normal usa caché; añade `--no-cache` únicamente si cambió el manifiesto de dependencias (`backend/requirements.txt` o `frontend/package.json`):
 
 ```bash
-ssh root@192.168.1.136 "cd $DEPLOY_DIR && sh scripts/compose-versioned.sh --env-file $ENV_FILE -p telemed -f compose.yaml build backend frontend"
+ssh root@192.168.1.136 "cd $DEPLOY_DIR && sh scripts/compose-versioned.sh --env-file $ENV_FILE -p telemed -f compose.yaml build backend outbox-relay"
 ```
 
 Si la versión incluye una migración, ejecútala **antes de recrear la aplicación**, con una instancia temporal de la imagen nueva. Sustituye el nombre del contenedor de migración por uno único si ya existe:
@@ -96,7 +98,7 @@ Esto usa la base de datos existente sin iniciar dependencias adicionales ni dete
 ### 5. Recrear los servicios y reiniciar Nginx
 
 ```bash
-ssh root@192.168.1.136 "cd $DEPLOY_DIR && sh scripts/compose-versioned.sh --env-file $ENV_FILE -p telemed -f compose.yaml up -d backend frontend && docker restart telemed_nginx"
+ssh root@192.168.1.136 "cd $DEPLOY_DIR && sh scripts/compose-versioned.sh --env-file $ENV_FILE -p telemed -f compose.yaml up -d backend frontend outbox-relay rabbitmq && docker restart telemed_nginx"
 ```
 
 Reiniciar Nginx es necesario después de recrear frontend/backend: Docker puede asignarles nuevas IPs internas mientras Nginx conserva las antiguas y devuelve `502`.
@@ -109,7 +111,7 @@ Para un cambio de configuración de Redis, valida Compose, descarga la imagen y 
 ssh root@192.168.1.136 "cd $DEPLOY_DIR && docker compose --env-file $ENV_FILE -p telemed -f compose.yaml pull redis && docker compose --env-file $ENV_FILE -p telemed -f compose.yaml up -d redis backend && docker restart telemed_nginx"
 ```
 
-Para un cambio de un solo servicio de aplicación, construye y recrea solo `backend` o `frontend` en los comandos anteriores. No reconstruyas DB, Jitsi ni WhatsApp salvo que el cambio los requiera.
+Para un cambio exclusivo del frontend, construye y recrea solo `frontend`. Si cambia el backend, actualiza conjuntamente `backend` y `outbox-relay`; Compose recreará RabbitMQ solo cuando cambie su configuración/imagen. No reconstruyas DB, Jitsi ni WhatsApp salvo que el cambio los requiera.
 
 Verifica la migración después del despliegue con:
 
@@ -132,7 +134,7 @@ La primera petición debe redirigir a HTTPS y las rutas HTTPS deben responder `2
 
 1. **Nunca editar el código directamente en el servidor.** Los cambios se hacen localmente, se commitean y se pushan. El worktree remoto solo es para checkout/build.
 2. **No descartar cambios de Dockge.** Inspecciona el checkout antes de actualizarlo; usa un worktree limpio si está modificado.
-3. **Usar caché por defecto.** Docker reutiliza las capas sin cambios. Solo usar `--no-cache` cuando cambien `pyproject.toml` o `package.json`.
+3. **Usar caché por defecto.** Docker reutiliza las capas sin cambios. Solo usar `--no-cache` cuando cambie `backend/requirements.txt` o `frontend/package.json`.
 4. **Backup antes de migrar.** Verifica que el dump exista y no esté vacío; conserva PostgreSQL y sus volúmenes.
 5. **Aplicar migraciones antes de recrear la app.** Construye la imagen nueva, ejecuta `alembic upgrade head` en un contenedor temporal y luego actualiza los servicios.
 6. **Hard refresh del navegador.** El usuario debe hacer `Ctrl+Shift+R` para cargar la nueva versión del frontend.
@@ -142,10 +144,10 @@ La primera petición debe redirigir a HTTPS y las rutas HTTPS deben responder `2
 
 ## Optimizaciones de build
 
-Los archivos `.dockerignore` en `backend/` y `frontend/` excluyen directorios innecesarios (`.venv/`, `node_modules/`, `.next/`, etc.) reduciendo el contexto de build de ~1 GB a ~100 MB.
+El `.dockerignore` de la raíz conserva únicamente `backend/` y `packages/event-schemas/` para el build del backend, excluyendo tests, entornos virtuales y otros artefactos; `frontend/.dockerignore` sigue excluyendo `node_modules/`, `.next/` y similares.
 
 Los Dockerfile usan capas ordenadas para maximizar el cache:
-- **Backend:** `pyproject.toml` → `pip install` → código (cache de deps funciona si no cambian las dependencias).
+- **Backend:** `backend/requirements.txt` → `pip install` → código (cache de deps funciona si no cambian las dependencias).
 - **Frontend:** Multi-stage build con `npm ci` en el stage `builder` y solo el artefacto compilado en el stage `runner`.
 
 ## Targets locales del Makefile
@@ -155,7 +157,7 @@ Para desarrollo local con Docker (no aplican al deploy remoto por SSH):
 | Target | Qué hace | Cuándo usarlo |
 |--------|----------|---------------|
 | `make deploy` | Rebuild completo de todos los servicios | Deploy inicial o cambios en múltiples servicios |
-| `make deploy-backend` | Rebuild y deploy solo backend | Cambios solo en `backend/` |
+| `make deploy-backend` | Rebuild de backend, relay y RabbitMQ | Cambios en `backend/` o el transporte de eventos |
 | `make deploy-frontend` | Rebuild y deploy solo frontend | Cambios solo en `frontend/` |
 | `make deploy-fast` | Deploy sin rebuild (usa imágenes cached) | Probar cambios en config o env vars |
 | `make multidebug` | Dev server con hot reload (sin Docker rebuild) | Desarrollo activo diario |
@@ -165,9 +167,10 @@ Para desarrollo local con Docker (no aplican al deploy remoto por SSH):
 | Contenedor | Imagen | Reconstruir en cambios de |
 |------------|--------|--------------------------|
 | `telemed_frontend` | `telemed-frontend` | Cualquier archivo de `frontend/` |
-| `telemed_backend` | `telemed-backend` | Cualquier archivo de `backend/` |
+| `telemed_backend`, `telemed_outbox_relay` | `telemed-backend` | Cualquier archivo de `backend/` o `packages/event-schemas/` |
 | `telemed_db` | `postgres:15` | Solo si cambia la imagen base |
 | `telemed_redis` | `redis:7.4-alpine` | Cambio de configuración/imagen de Redis; estado en `redis_data` |
+| `telemed_rabbitmq` | `rabbitmq:4.1-alpine` | Cambio de configuración/imagen de RabbitMQ; eventos y colas en `rabbitmq_data` |
 | `telemed_nginx` | `nginx` | Solo si cambia `nginx.conf` |
 | `telemed_jvb` | Jitsi JVB | Solo si cambia la config de Jitsi |
 | `telemed_jicofo` | Jitsi Jicofo | Solo si cambia la config de Jitsi |

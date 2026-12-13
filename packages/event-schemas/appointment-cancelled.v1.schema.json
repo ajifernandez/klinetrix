@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://telemed.example/schemas/appointment-cancelled.v1.schema.json",
+  "title": "AppointmentCancelled v1",
+  "type": "object",
+  "required": ["event_type", "schema_version", "payload"],
+  "properties": {
+    "event_type": {"const": "AppointmentCancelled"},
+    "schema_version": {"const": 1},
+    "payload": {
+      "type": "object",
+      "required": ["recipient", "clinic_name", "appointment_start_at", "timezone", "locale"],
+      "properties": {
+        "recipient": {
+          "type": "object",
+          "required": ["email"],
+          "properties": {
+            "email": {"type": "string", "format": "email", "maxLength": 254},
+            "display_name": {"type": "string", "maxLength": 120}
+          },
+          "additionalProperties": false
+        },
+        "clinic_name": {"type": "string", "minLength": 1, "maxLength": 160},
+        "appointment_start_at": {"type": "string", "format": "date-time"},
+        "timezone": {"type": "string", "minLength": 1, "maxLength": 64},
+        "locale": {"type": "string", "pattern": "^[a-z]{2}(-[A-Z]{2})?$", "maxLength": 5}
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": true
+}
