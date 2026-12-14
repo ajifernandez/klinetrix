@@ -14,8 +14,6 @@ def test_feature_registry_preserves_core_api_paths_and_contexts():
         "/clinic/settings",
         "/clinic/insurers",
         "/clinic/insurers/{insurer_id}",
-        "/clinic/patients/{patient_id}/insurances",
-        "/clinic/insurances/{insurance_id}",
         "/clinic/import/patients",
         "/clinic/import/consultations",
         "/clinic/import/template/patients",
@@ -201,13 +199,12 @@ def test_clinic_settings_tariffs_and_insurance_are_feature_owned_and_legacy_rout
     assert compatibility_update_settings is update_settings
 
 
-def test_clinic_insurance_api_is_feature_owned_and_legacy_router_is_compatible():
+def test_clinic_insurer_directory_api_is_feature_owned_and_legacy_router_is_compatible():
     from fastapi import FastAPI
 
     from app.api.clinic import (
         InsurerIn as compatibility_insurer,
         InsurerUpdate as compatibility_insurer_update,
-        PolicyIn as compatibility_policy,
         create_insurer as compatibility_create_insurer,
         legacy_router,
         list_insurers as compatibility_list_insurers,
@@ -217,7 +214,6 @@ def test_clinic_insurance_api_is_feature_owned_and_legacy_router_is_compatible()
     from app.features.clinic_operations.api.insurance import (
         InsurerIn,
         InsurerUpdate,
-        PolicyIn,
         create_insurer,
         list_insurers,
         router as insurance_router,
@@ -258,30 +254,23 @@ def test_clinic_insurance_api_is_feature_owned_and_legacy_router_is_compatible()
     assert {
         "/clinic/insurers",
         "/clinic/insurers/{insurer_id}",
-        "/clinic/patients/{patient_id}/insurances",
-        "/clinic/insurances/{insurance_id}",
         "/clinic/insurers/{insurer_id}/statement",
     }.issubset(compatibility_paths)
+    assert "/clinic/patients/{patient_id}/insurances" not in compatibility_paths
+    assert "/clinic/insurances/{insurance_id}" not in compatibility_paths
+    assert "/clinic/insurance-collections/batch" not in compatibility_paths
+    assert "/clinic/insurance-collections/{collection_id}" not in compatibility_paths
     assert {"get", "post"}.issubset(
         compatibility_openapi["paths"]["/clinic/insurers"].keys()
     )
     assert "patch" in compatibility_openapi["paths"]["/clinic/insurers/{insurer_id}"]
-    assert {"get", "post"}.issubset(
-        compatibility_openapi["paths"]["/clinic/patients/{patient_id}/insurances"].keys()
-    )
-    assert {"patch", "delete"}.issubset(
-        compatibility_openapi["paths"]["/clinic/insurances/{insurance_id}"].keys()
-    )
     assert "/clinic/insurers/{insurer_id}/statement" in legacy_paths
     assert {
         "/clinic/insurers",
         "/clinic/insurers/{insurer_id}",
-        "/clinic/patients/{patient_id}/insurances",
-        "/clinic/insurances/{insurance_id}",
     }.isdisjoint(legacy_paths)
     assert compatibility_insurer is InsurerIn
     assert compatibility_insurer_update is InsurerUpdate
-    assert compatibility_policy is PolicyIn
     assert compatibility_create_insurer is create_insurer
     assert compatibility_list_insurers is list_insurers
 

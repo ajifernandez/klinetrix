@@ -11,7 +11,6 @@ from app.models.consultation import Consultation
 from app.models.history import ClinicalRecord as ClinicalRecordModel
 from app.services import records as record_svc
 from app.services.audit import log_access
-from app.models.insurance import Insurance
 from app.models.user import Patient, User
 from app.schemas.doctor import DoctorPatient
 from app.schemas.doctor_consultations import ConsultationWithPatient
@@ -109,7 +108,7 @@ def get_patient_summary(
     current_user: User = Depends(_clinical_read),
     db: Session = Depends(get_db),
 ):
-    """One-screen summary: allergies, current medication, recent visits, insurance, consent."""
+    """One-screen summary: allergies, current medication, recent visits, and consent."""
     patient = _patient_or_404(db, patient_id, current_user)
 
     has_clinical_notes = clinic_has_module(current_user.clinic, "clinical_notes")
@@ -132,13 +131,6 @@ def get_patient_summary(
     if not can_access_internal_video(current_user):
         visits_query = visits_query.filter(Consultation.consultation_type != "video")
     visits = visits_query.order_by(Consultation.scheduled_at.desc()).limit(5).all()
-    insurances = []
-    if clinic_has_module(current_user.clinic, "standard_billing"):
-        insurances = (
-            db.query(Insurance)
-            .filter(Insurance.patient_id == patient_id, Insurance.is_active.is_(True))
-            .all()
-        )
     consents = []
     if clinic_has_module(current_user.clinic, "digital_consents"):
         consents = (
@@ -163,11 +155,6 @@ def get_patient_summary(
             {"id": c.id, "scheduled_at": c.scheduled_at.isoformat(), "specialty": c.specialty,
              "status": c.status, "reason": c.reason_for_visit}
             for c in visits
-        ],
-        "insurances": [
-            {"id": i.id, "provider_name": i.provider_name, "policy_number": i.policy_number,
-             "coverage_percentage": float(i.coverage_percentage or 0)}
-            for i in insurances
         ],
         "consents": [c.consent_type for c in consents],
     }
