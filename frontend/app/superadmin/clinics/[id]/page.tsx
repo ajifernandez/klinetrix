@@ -44,6 +44,7 @@ interface ClinicDetail {
     created_at: string | null
     updated_at: string | null
     status: string
+    is_active: boolean
     plan_name: string | null
     plan_id: number | null
     billable_workstations: number
@@ -199,6 +200,43 @@ export default function ClinicDetailPage() {
             setImpersonateError(err instanceof Error ? err.message : 'Error al emular clínica')
         } finally {
             setImpersonating(false)
+        }
+    }
+
+    const manageClinic = async (action: 'suspend' | 'reactivate' | 'archive' | 'restore') => {
+        if (!clinic) return
+        const messages = {
+            suspend: 'Bloquear manualmente esta clínica. Sus datos se conservarán y podrá reactivarse desde el backoffice.',
+            reactivate: 'Reactivar la clínica. Si mantiene facturas pendientes, deberá regularizarlas primero.',
+            archive: 'Dar de baja la clínica. Se conservarán sus historiales y facturas, pero se bloqueará su acceso.',
+            restore: 'Restaurar la clínica. Se conservará su estado de facturación actual.',
+        }
+        let reason: string | null = null
+        if (action === 'suspend') {
+            reason = window.prompt('Motivo del bloqueo manual', 'Bloqueo solicitado desde el backoffice')
+            if (reason === null) return
+            reason = reason.trim()
+        }
+        if (!window.confirm(messages[action])) return
+
+        setSavingConfiguration(true)
+        setConfigurationError('')
+        setConfigurationMessage('')
+        try {
+            const query = reason ? `?reason=${encodeURIComponent(reason)}` : ''
+            await api(`/billing/clinics/${clinic.clinic_id}/${action}${query}`, { method: 'POST' })
+            const successMessages = {
+                suspend: 'Clínica bloqueada manualmente.',
+                reactivate: 'Clínica reactivada.',
+                archive: 'Clínica dada de baja; sus datos se conservaron.',
+                restore: 'Clínica restaurada.',
+            }
+            setConfigurationMessage(successMessages[action])
+            await loadClinic()
+        } catch (error) {
+            setConfigurationError(error instanceof Error ? error.message : 'No se pudo actualizar el estado de la clínica')
+        } finally {
+            setSavingConfiguration(false)
         }
     }
 
@@ -412,7 +450,8 @@ export default function ClinicDetailPage() {
         switch (status) {
             case 'active': return <Badge variant="success">Activa</Badge>
             case 'read_only': return <Badge variant="warning">Solo lectura</Badge>
-            case 'suspended': return <Badge variant="danger">Suspendida</Badge>
+            case 'suspended': return <Badge variant="danger">Bloqueada</Badge>
+            case 'archived': return <Badge variant="neutral">De baja</Badge>
             case 'trial': return <Badge variant="warning">Trial</Badge>
             default: return <Badge variant="neutral">{status}</Badge>
         }
@@ -459,6 +498,10 @@ export default function ClinicDetailPage() {
             onLogout={logout}
             rightActions={
                 <div className="flex flex-wrap items-center justify-end gap-2">
+                    {clinic?.is_active && clinic.status !== 'suspended' && <Button size="sm" variant="secondary" onClick={() => manageClinic('suspend')} disabled={savingConfiguration}>Bloquear clínica</Button>}
+                    {clinic?.is_active && clinic.status === 'suspended' && <Button size="sm" variant="secondary" onClick={() => manageClinic('reactivate')} disabled={savingConfiguration}>Reactivar clínica</Button>}
+                    {clinic?.is_active && <Button size="sm" variant="ghost" onClick={() => manageClinic('archive')} disabled={savingConfiguration}>Dar de baja</Button>}
+                    {clinic && !clinic.is_active && <Button size="sm" variant="secondary" onClick={() => manageClinic('restore')} disabled={savingConfiguration}>Restaurar clínica</Button>}
                     {draftChanges.length > 0 && <>
                         <Button size="sm" variant="secondary" onClick={discardConfigurationChanges}>Descartar cambios</Button>
                         <Button size="sm" onClick={() => { setConfigurationError(''); setReviewOpen(true) }}>
@@ -469,7 +512,7 @@ export default function ClinicDetailPage() {
                         size="sm"
                         variant="primary"
                         onClick={handleImpersonateClinic}
-                        disabled={impersonating || clinic.status === 'suspended'}
+                        disabled={impersonating || !clinic.is_active || clinic.status === 'suspended'}
                     >
                         <IconMask className="w-4 h-4" />
                         {impersonating ? 'Activando acceso...' : 'Entrar como admin (soporte)'}
@@ -490,6 +533,7 @@ export default function ClinicDetailPage() {
                     Solo lectura por impago hasta {clinic.read_only_until ? new Date(`${clinic.read_only_until}Z`).toLocaleString('es-ES') : 'el fin del plazo de gracia'}. Después se suspenderá el acceso si la deuda continúa pendiente.
                 </Alert>
             )}
+            {!clinic.is_active && <Alert variant="warning" className="mb-6">Clínica dada de baja. Se conserva la información, pero su acceso está bloqueado. Puedes restaurarla desde aquí.</Alert>}
 
             <section data-testid="clinic-context-summary" aria-label="Resumen de clínica" className="mb-6">
                 <Card>
@@ -507,7 +551,7 @@ export default function ClinicDetailPage() {
                             </div>
                         </div>
                         <div className="flex flex-wrap items-center gap-2">
-                            {getStatusBadge(clinic.billing_access_mode || clinic.status)}
+                            {getStatusBadge(!clinic.is_active ? 'archived' : clinic.billing_access_mode || clinic.status)}
                             <Badge variant="info">{clinic.plan_name || 'Sin plan'}</Badge>
                         </div>
                     </div>

@@ -7,14 +7,17 @@ import { Alert, Badge, Button, Card, EmptyState, Input, Modal, Select, Spinner, 
 import { IconAlertTriangle, IconBuilding, IconDollarSign, IconPlus, IconSettings, IconUsers } from '@/components/ui/icons'
 import { api, money } from '@/lib/api'
 import { useAction, useLoad } from '@/lib/hooks'
+import { clinicTypeForSelection, toggleClinicProfile, type ClinicType } from '@/lib/clinic-config'
+import { useClinicProfiles } from '@/lib/useClinicProfiles'
 
 export default function SuperadminPage() {
   const ov = useLoad<any>('/platform/overview')
   const plans = useLoad<any[]>('/billing/plans')
   const [creating, setCreating] = useState(false)
   const [created, setCreated] = useState<any>(null)
-  const [f, setF] = useState({ name: '', owner_name: '', owner_email: '', plan_id: '', trial_days: 14 })
+  const [f, setF] = useState({ name: '', owner_name: '', owner_email: '', plan_id: '', trial_days: 14, clinic_specialties: ['general_medicine'] as ClinicType[] })
   const act = useAction()
+  const { profiles, loading: profilesLoading, error: profilesError } = useClinicProfiles()
   const devReset = useLoad<{ enabled: boolean; phrase: string }>('/platform/dev-reset')
   const [resetOpen, setResetOpen] = useState(false)
   const [resetText, setResetText] = useState('')
@@ -22,10 +25,10 @@ export default function SuperadminPage() {
   const leads = useLoad<any[]>('/platform/demo-requests')
 
   const create = () => act.run(async () => {
-    const r = await api<any>('/platform/clinics', { method: 'POST', json: { ...f, plan_id: f.plan_id ? Number(f.plan_id) : null } })
+    const r = await api<any>('/platform/clinics', { method: 'POST', json: { ...f, clinic_type: clinicTypeForSelection(f.clinic_specialties), plan_id: f.plan_id ? Number(f.plan_id) : null } })
     setCreated({ ...r, name: f.name })
     setCreating(false)
-    setF({ name: '', owner_name: '', owner_email: '', plan_id: '', trial_days: 14 })
+    setF({ name: '', owner_name: '', owner_email: '', plan_id: '', trial_days: 14, clinic_specialties: ['general_medicine'] })
     ov.reload()
   })
   const d = ov.data
@@ -60,7 +63,7 @@ export default function SuperadminPage() {
                   <Td right>{r.workstations}{r.excess_workstations > 0 ? <span className="text-xs text-warning-700"> (+{r.excess_workstations})</span> : null}</Td>
                   <Td>
                     <div className="min-w-[280px] space-y-1" data-testid={`invoice-lines-${r.clinic_id}`}>
-                      {!r.billable ? <span className="text-xs text-surface-500">{r.status === 'suspended' ? 'Clínica suspendida: no se factura.' : 'Sin plan asignado: no se genera factura.'}</span> :
+                      {!r.billable ? <span className="text-xs text-surface-500">{!r.is_active ? 'Clínica dada de baja: no se factura.' : r.status === 'suspended' ? 'Clínica bloqueada: no se factura.' : 'Sin plan asignado: no se genera factura.'}</span> :
                         r.invoice_lines?.length ? r.invoice_lines.map((line: any, index: number) => (
                           <div key={`${line.concept}-${index}`} className="flex items-start justify-between gap-4 text-xs">
                             <div className="min-w-0">
@@ -73,7 +76,7 @@ export default function SuperadminPage() {
                     </div>
                   </Td>
                   <Td right className="font-semibold text-surface-900">{money(r.total)}</Td>
-                  <Td center>{r.access_mode === 'read_only' ? <Badge variant="warning">Solo lectura</Badge> : <StatusBadge status={r.access_mode || r.status} />}</Td>
+                  <Td center>{!r.is_active ? <Badge variant="neutral">De baja</Badge> : r.access_mode === 'read_only' ? <Badge variant="warning">Solo lectura</Badge> : <StatusBadge status={r.access_mode || r.status} />}</Td>
                 </Tr>
               ))}
             </Table>
@@ -100,7 +103,21 @@ export default function SuperadminPage() {
             <Select label="Plan" value={f.plan_id} onChange={(e) => setF({ ...f, plan_id: e.target.value })} options={[{ value: '', label: 'Sin plan' }, ...(plans.data || []).map((p) => ({ value: String(p.id), label: `${p.name} — ${money(p.monthly_price)}` }))]} />
             <Input label="Días de prueba" type="number" value={f.trial_days} onChange={(e) => setF({ ...f, trial_days: Number(e.target.value) })} />
           </div>
-          <div className="flex justify-end gap-2"><Button variant="secondary" onClick={() => setCreating(false)}>Cancelar</Button><Button onClick={create} disabled={act.busy || !f.name || !f.owner_email || !f.owner_name}>Crear clínica</Button></div>
+          <fieldset>
+            <legend className="mb-2 text-sm font-medium text-surface-700">Disciplinas de la clínica</legend>
+            {profilesError && <Alert variant="error" className="mb-2">{profilesError}</Alert>}
+            {profilesLoading ? <Spinner /> : <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {profiles.map((profile) => (
+                <label key={profile.code} className={`rounded-lg border p-2 text-sm ${profile.availability !== 'available' ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'} ${f.clinic_specialties.includes(profile.code) ? 'border-brand-500 bg-brand-50' : 'border-surface-200'}`}>
+                  <span className="flex items-start gap-2">
+                    <input type="checkbox" disabled={profile.availability !== 'available'} checked={f.clinic_specialties.includes(profile.code)} onChange={(event) => setF((current) => ({ ...current, clinic_specialties: toggleClinicProfile(current.clinic_specialties, profile.code, event.target.checked) }))} />
+                    <span><strong>{profile.short_label}</strong><span className="mt-1 block text-[10px]">{profile.availability === 'planned' ? 'Planificado' : profile.availability === 'pilot' ? 'En piloto' : 'Disponible'}</span></span>
+                  </span>
+                </label>
+              ))}
+            </div>}
+          </fieldset>
+          <div className="flex justify-end gap-2"><Button variant="secondary" onClick={() => setCreating(false)}>Cancelar</Button><Button onClick={create} disabled={act.busy || !f.name || !f.owner_email || !f.owner_name || !f.clinic_specialties.length || profilesLoading || !!profilesError}>Crear clínica</Button></div>
         </div>
       </Modal>
 
@@ -115,13 +132,14 @@ export default function SuperadminPage() {
       </Modal>
       <Card padding={false} className="mt-6">
         <div className="px-6 py-4 border-b border-surface-200"><h2 className="text-base font-semibold text-surface-900">Solicitudes de demo</h2></div>
-        <Table head={['Fecha', 'Nombre', 'Clínica', 'Contacto', 'Mensaje', 'Estado']}
+        <Table head={['Fecha', 'Nombre', 'Clínica', 'Disciplinas', 'Contacto', 'Mensaje', 'Estado']}
           empty={<EmptyState title="Sin solicitudes" description="Aparecerán aquí cuando alguien pida una demo desde la web." />}>
           {(leads.data || []).map((l) => (
             <Tr key={l.id}>
               <Td>{new Date(l.created_at).toLocaleDateString('es-ES')}</Td>
               <Td className="font-medium text-surface-900">{l.name}</Td>
               <Td>{l.clinic_name || '—'}</Td>
+              <Td>{(l.clinic_specialties?.length ? l.clinic_specialties : [l.clinic_type]).map((code: string) => profiles.find((profile) => profile.code === code)?.short_label || code).join(' · ') || '—'}</Td>
               <Td><a className="text-brand-600 hover:underline" href={`mailto:${l.email}`}>{l.email}</a>{l.phone ? <div className="text-xs text-surface-500">{l.phone}</div> : null}</Td>
               <Td className="max-w-xs truncate">{l.message || '—'}</Td>
               <Td>

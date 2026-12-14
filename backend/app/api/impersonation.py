@@ -200,7 +200,7 @@ def impersonate_clinic(
         raise HTTPException(status_code=404, detail="Clinic not found")
 
     if not clinic.is_active:
-        raise HTTPException(status_code=400, detail="Cannot impersonate a suspended clinic")
+        raise HTTPException(status_code=400, detail="Cannot impersonate an archived clinic")
 
     support_identity = db.query(User).filter(User.id == current_user.id).first()
     support_context = AuthenticatedUser(

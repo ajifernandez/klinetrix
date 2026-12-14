@@ -206,6 +206,7 @@ class BillingClinicSummary(BaseModel):
     clinic_id: int
     name: str
     status: str
+    is_active: bool = True
     plan_name: Optional[str] = None
     consultations_used: int = 0
     consultations_limit: int = 0
@@ -227,6 +228,7 @@ class BillingClinicDetail(BaseModel):
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
     status: str
+    is_active: bool = True
     plan_name: Optional[str] = None
     plan_id: Optional[int] = None
     trial_ends_at: Optional[datetime] = None

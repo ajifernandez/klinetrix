@@ -110,7 +110,7 @@ export function buildNav(s: Session | null): NavSection[] {
     items: sec.items.filter((i) =>
       can(s, i.perm)
       && (!i.addon || s.addons.includes(i.addon))
-      && (!i.module || isModuleEnabled(s.clinic?.enabled_modules, s.clinic?.clinic_type, i.module)),
+      && (!i.module || isModuleEnabled(s.clinic?.enabled_modules, i.module)),
     ),
   })).filter((sec) => sec.items.length)
   return [{ title: '', items: [home] }, ...clinic]

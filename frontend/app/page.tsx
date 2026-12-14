@@ -4,7 +4,8 @@ import Link from 'next/link'
 import { useState, useEffect } from 'react'
 import { getApiBase } from '@/lib/api'
 import { IconArrowRight, IconCalendar, IconCheck, IconChevronRight, IconClock, IconUsers } from '@/components/ui/icons'
-import { CLINIC_TYPE_OPTIONS, type ClinicType } from '@/lib/clinic-config'
+import type { ClinicProfile, ClinicType } from '@/lib/clinic-config'
+import { useClinicProfiles } from '@/lib/useClinicProfiles'
 import { APP_BRAND_NAME, SUPPORT_EMAIL } from '@/lib/brand'
 
 type PublicAddon = {
@@ -43,6 +44,7 @@ export default function Home() {
   const [planCatalog, setPlanCatalog] = useState<PublicPlan[]>([])
   const [plansLoading, setPlansLoading] = useState(true)
   const [selectedClinicType, setSelectedClinicType] = useState<ClinicType>('dental')
+  const { profiles, moduleCatalog, loading: profilesLoading, error: profilesError } = useClinicProfiles()
 
   useEffect(() => {
     let active = true
@@ -171,17 +173,18 @@ export default function Home() {
     'Consultar los ingresos y la actividad de la clínica requiere reunir información de varios sitios',
   ]
 
-  const solutionHighlights: Record<ClinicType, string[]> = {
-    general_medicine: ['Agenda por profesional', 'Historia clínica y prescripciones', 'Facturación clínica y consentimientos'],
-    dental: ['Agenda por gabinete y sillón', 'Odontograma y periodontograma', 'Planes de tratamiento y pagos fraccionados'],
-    physiotherapy: ['Agenda por profesional', 'Bonos de sesiones y mapa corporal', 'Notas de evolución'],
-    aesthetic: ['Agenda por gabinete', 'Paquetes de tratamientos', 'Trazabilidad de lotes y fotos'],
-    psychology: ['Agenda por profesional', 'Notas terapéuticas cifradas', 'Bonos de sesiones'],
-    podiatry: ['Podograma y biomecánica', 'Notas clínicas', 'Agenda por profesional'],
-    ophthalmology: ['Refracción y optometría', 'Notas clínicas', 'Agenda por profesional'],
-    polyclinic: ['Varios profesionales y gabinetes', 'Módulos por especialidad', 'Gestión de varias sedes'],
-  }
-  const selectedSolution = CLINIC_TYPE_OPTIONS.find((option) => option.value === selectedClinicType)!
+  const selectedSolution = profiles.find((profile) => profile.code === selectedClinicType)
+    ?? profiles.find((profile) => profile.availability === 'available')
+  const availabilityLabel = (profile: ClinicProfile) => ({
+    available: 'Disponible',
+    pilot: 'Piloto',
+    planned: 'Planificado',
+  })[profile.availability]
+  const signupHref = selectedSolution && selectedSolution.availability !== 'available'
+    ? `/contact?clinic_specialty=${encodeURIComponent(selectedSolution.code)}`
+    : selectedSolution
+      ? `/signup?clinic_type=${encodeURIComponent(selectedSolution.code)}&clinic_specialties=${encodeURIComponent(selectedSolution.code)}`
+      : '/signup'
 
   const addons = addonCatalog || []
   const addonByCode = new Map(addons.map((addon) => [addon.code, addon]))
@@ -353,25 +356,40 @@ export default function Home() {
             <h2 id="clinic-solutions-title" className="text-3xl font-semibold leading-tight text-surface-900">Soluciones por tipo de clínica</h2>
             <p className="mt-3 text-surface-600">Un producto configurable para distintas disciplinas presenciales, con acceso por roles y módulos adaptados a cada actividad.</p>
           </div>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {CLINIC_TYPE_OPTIONS.map((option) => (
-              <button key={option.value} type="button" aria-pressed={selectedClinicType === option.value} onClick={() => setSelectedClinicType(option.value)} className={`rounded-xl border p-4 text-left transition-colors ${selectedClinicType === option.value ? 'border-brand-500 bg-white shadow-sm' : 'border-surface-200 bg-surface-50 hover:bg-white'}`}>
-                <span className="block font-semibold text-surface-900">{option.shortLabel}</span>
-                <span className="mt-1 block text-xs text-surface-600">{option.label}</span>
-              </button>
-            ))}
-          </div>
-          <div className="mt-5 grid gap-5 rounded-xl border border-surface-200 bg-white p-6 md:grid-cols-[1fr_auto] md:items-center">
-            <div>
-              <h3 className="text-lg font-semibold text-surface-900">{selectedSolution.label}</h3>
-              <p className="mt-1 text-sm text-surface-600">{selectedSolution.description}</p>
-              <ul className="mt-4 grid gap-2 text-sm text-surface-700 sm:grid-cols-3">
-                {solutionHighlights[selectedClinicType].map((highlight) => <li key={highlight} className="flex items-start gap-2"><IconCheck className="mt-0.5 h-4 w-4 shrink-0 text-brand-700" aria-hidden="true" />{highlight}</li>)}
-              </ul>
-            </div>
-            <Link href={`/signup?clinic_type=${selectedClinicType}`} className="inline-flex items-center justify-center gap-2 rounded-lg bg-brand-600 px-5 py-3 text-sm font-medium text-white hover:bg-brand-700">Explorar esta solución <IconArrowRight className="h-4 w-4" aria-hidden="true" /></Link>
-          </div>
-          <p className="mt-4 text-center text-xs text-surface-500">La disponibilidad de módulos depende del plan y del estado de desarrollo de cada vertical. Las funciones no disponibles en la beta requieren implementación antes de su uso clínico.</p>
+          {profilesLoading ? <p role="status" className="text-center text-sm text-surface-500">Cargando catálogo de clínicas…</p> : profilesError ? <p role="alert" className="text-center text-sm text-danger-700">{profilesError}</p> : (
+            <>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                {profiles.map((profile) => (
+                  <button key={profile.code} type="button" aria-pressed={selectedSolution?.code === profile.code} onClick={() => setSelectedClinicType(profile.code)} className={`rounded-xl border p-4 text-left transition-colors ${selectedSolution?.code === profile.code ? 'border-brand-500 bg-white shadow-sm' : 'border-surface-200 bg-surface-50 hover:bg-white'}`}>
+                    <span className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-surface-900">{profile.short_label}</span>
+                      <span className={`rounded-full px-2 py-0.5 text-[10px] ${profile.availability === 'available' ? 'bg-success-50 text-success-700' : profile.availability === 'pilot' ? 'bg-warning-50 text-warning-700' : 'bg-surface-100 text-surface-600'}`}>{availabilityLabel(profile)}</span>
+                    </span>
+                    <span className="mt-1 block text-xs text-surface-600">{profile.label}</span>
+                  </button>
+                ))}
+              </div>
+              {selectedSolution && (
+                <div className="mt-5 grid gap-5 rounded-xl border border-surface-200 bg-white p-6 md:grid-cols-[1fr_auto] md:items-center">
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="text-lg font-semibold text-surface-900">{selectedSolution.label}</h3>
+                      <span className="rounded-full bg-surface-100 px-2 py-0.5 text-xs text-surface-600">{availabilityLabel(selectedSolution)}</span>
+                    </div>
+                    <p className="mt-1 text-sm text-surface-600">{selectedSolution.description}</p>
+                    <p className="mt-3 text-xs text-surface-500">Especialidades: {selectedSolution.specialties.join(' · ')}</p>
+                    {selectedSolution.availability === 'available' && (
+                      <ul className="mt-4 grid gap-2 text-sm text-surface-700 sm:grid-cols-3">
+                        {selectedSolution.default_modules.slice(0, 3).map((module) => <li key={module} className="flex items-start gap-2"><IconCheck className="mt-0.5 h-4 w-4 shrink-0 text-brand-700" aria-hidden="true" />{moduleCatalog[module]?.label || module}</li>)}
+                      </ul>
+                    )}
+                  </div>
+                  <Link href={signupHref} className="inline-flex items-center justify-center gap-2 rounded-lg bg-brand-600 px-5 py-3 text-sm font-medium text-white hover:bg-brand-700">{selectedSolution.availability === 'available' ? 'Explorar esta solución' : 'Consultar disponibilidad'} <IconArrowRight className="h-4 w-4" aria-hidden="true" /></Link>
+                </div>
+              )}
+            </>
+          )}
+          <p className="mt-4 text-center text-xs text-surface-500">Los perfiles planificados se muestran como referencia y no habilitan ni prometen flujos clínicos todavía no disponibles.</p>
         </div>
       </section>
 

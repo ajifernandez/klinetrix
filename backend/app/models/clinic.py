@@ -19,8 +19,27 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import relationship
 
-from app.core.clinic_config import default_modules_for
+from app.core.clinic_config import default_modules_for, resolve_modules
 from app.db.session import Base
+
+
+def _default_clinic_specialties(context) -> list[str]:
+    clinic_type = context.get_current_parameters().get("clinic_type") or "general_medicine"
+    clinic_type = getattr(clinic_type, "value", clinic_type)
+    return [] if clinic_type == "polyclinic" else [clinic_type]
+
+
+def _default_enabled_modules(context) -> list[str]:
+    params = context.get_current_parameters()
+    clinic_type = params.get("clinic_type") or "general_medicine"
+    specialties = params.get("clinic_specialties")
+    if specialties:
+        return resolve_modules(
+            specialties,
+            params.get("module_overrides"),
+            clinic_type,
+        )
+    return default_modules_for(clinic_type)
 
 
 class Clinic(Base):
@@ -78,10 +97,20 @@ class Clinic(Base):
     enabled_modules = Column(
         JSON().with_variant(JSONB(), "postgresql"),
         nullable=False,
-        default=lambda context: default_modules_for(
-            context.get_current_parameters().get("clinic_type")
-        ),
+        default=_default_enabled_modules,
         server_default="[]",
+    )
+    clinic_specialties = Column(
+        JSON().with_variant(JSONB(), "postgresql"),
+        nullable=False,
+        default=_default_clinic_specialties,
+        server_default="[]",
+    )
+    module_overrides = Column(
+        JSON().with_variant(JSONB(), "postgresql"),
+        nullable=False,
+        default=lambda: {"enabled": [], "disabled": []},
+        server_default="{}",
     )
 
     # Relationships

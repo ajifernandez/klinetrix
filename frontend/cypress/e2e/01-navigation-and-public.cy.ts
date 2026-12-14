@@ -48,6 +48,16 @@ describe('01 · Navegación y páginas públicas', () => {
     cy.get('@browserErrors').should((errors) => expect(errors).to.have.length(0))
   })
 
+  it('presenta los perfiles disponibles desde el catálogo y preselecciona la solución elegida', () => {
+    cy.intercept('GET', '**/public/clinic-profiles').as('clinicProfiles')
+    cy.visit('/')
+    cy.wait('@clinicProfiles').its('response.statusCode').should('eq', 200)
+    cy.contains('button', 'Diagnóstico').click()
+    cy.contains('Disponible').should('be.visible')
+    cy.contains('a', 'Explorar esta solución')
+      .should('have.attr', 'href', '/signup?clinic_type=ambulatory_diagnostics&clinic_specialties=ambulatory_diagnostics')
+  })
+
   it('todos los enlaces internos de la landing responden sin 404 ni 5xx', () => {
     cy.visit('/')
     cy.get('a[href]').then(($links) => {

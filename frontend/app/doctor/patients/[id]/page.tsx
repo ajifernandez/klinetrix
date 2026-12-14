@@ -7,6 +7,10 @@ import SidebarLayout from '@/components/ui/layout'
 import { Card, Badge, Button, Input, Textarea, EmptyState, Modal, StatusBadge, Toggle } from '@/components/ui/components'
 import { ConsentCard } from '@/components/patient/PatientAdmin'
 import TanitaMeasurements from '@/components/patient/TanitaMeasurements'
+import NutritionAssessments from '@/components/patient/NutritionAssessments'
+import TherapyEpisodes from '@/components/patient/TherapyEpisodes'
+import AudiologyAssessments from '@/components/patient/AudiologyAssessments'
+import DiagnosticWorkflow from '@/components/patient/DiagnosticWorkflow'
 import DentalPatient from '@/components/patient/DentalPatient'
 import { useClinicConfig } from '@/lib/useClinicConfig'
 import { can, useSession } from '@/lib/session'
@@ -66,18 +70,23 @@ type Patient = {
   email: string
   phone?: string | null
   created_at: string
+  has_data_processing_consent?: boolean
 }
 
-type TabKey = 'summary' | 'notes' | 'tanita' | 'dental'
+type TabKey = 'summary' | 'notes' | 'tanita' | 'nutrition' | 'therapy' | 'audiology' | 'diagnostics' | 'dental'
 type LayoutTabKey = 'summary' | 'notes'
 
 const tabs: { key: TabKey; label: string; icon: any }[] = [
   { key: 'summary', label: 'Resumen', icon: IconActivity },
   { key: 'notes', label: 'Notas clínicas', icon: IconClipboard },
   { key: 'tanita', label: 'Tanita', icon: IconBarChart },
+  { key: 'nutrition', label: 'Nutrición', icon: IconActivity },
+  { key: 'therapy', label: 'Terapias', icon: IconActivity },
+  { key: 'audiology', label: 'Audiología', icon: IconActivity },
+  { key: 'diagnostics', label: 'Diagnóstico', icon: IconActivity },
   { key: 'dental', label: 'Odontología', icon: IconActivity },
 ]
-const layoutTabs = tabs.filter((tab) => tab.key !== 'tanita' && tab.key !== 'dental') as {
+const layoutTabs = tabs.filter((tab) => !['tanita', 'nutrition', 'therapy', 'audiology', 'diagnostics', 'dental'].includes(tab.key)) as {
   key: LayoutTabKey
   label: string
   icon: any
@@ -259,7 +268,14 @@ export default function DoctorPatientDetailPage() {
   const tabQueryApplied = useRef(false)
   const tabIsEnabled = useCallback((key: TabKey) => {
     if (key === 'notes') return hasClinicalNotes
-    if (key === 'tanita') return hasClinicalNotes
+    if (key === 'tanita') return hasClinicalNotes || clinicConfig.isEnabled('tanita_measurements')
+    if (key === 'nutrition') return clinicConfig.isEnabled('nutrition_followup')
+    if (key === 'therapy') return clinicConfig.isEnabled('therapy_management')
+      && clinicConfig.clinicSpecialties.some((specialty) => ['speech_therapy', 'occupational_therapy', 'chiropractic'].includes(specialty))
+    if (key === 'audiology') return clinicConfig.isEnabled('audiology_assessments')
+      && clinicConfig.clinicSpecialties.includes('audiology')
+    if (key === 'diagnostics') return clinicConfig.isEnabled('diagnostic_workflow')
+      && clinicConfig.clinicSpecialties.includes('ambulatory_diagnostics')
     if (key === 'dental') return clinicConfig.isEnabled('odontogram')
     return true
   }, [clinicConfig.isEnabled, hasClinicalNotes])
@@ -267,7 +283,7 @@ export default function DoctorPatientDetailPage() {
     if (clinicConfig.loading || tabQueryApplied.current) return
     tabQueryApplied.current = true
     const t = new URLSearchParams(window.location.search).get('tab') as TabKey | null
-    if (t && ['summary', 'notes', 'tanita', 'dental'].includes(t) && tabIsEnabled(t)) setActiveTab(t)
+    if (t && ['summary', 'notes', 'tanita', 'nutrition', 'therapy', 'audiology', 'diagnostics', 'dental'].includes(t) && tabIsEnabled(t)) setActiveTab(t)
   }, [clinicConfig.loading, tabIsEnabled])
   useEffect(() => {
     if (!clinicConfig.loading && !tabIsEnabled(activeTab)) setActiveTab('summary')
@@ -1102,6 +1118,63 @@ export default function DoctorPatientDetailPage() {
           patientId={Number(patientId)}
           canRead={canReadClinical}
           canWrite={canWriteClinical}
+          hasDataProcessingConsent={patient?.has_data_processing_consent === true}
+          onDataProcessingConsentChange={(consented) => setPatient((current) => current
+            ? { ...current, has_data_processing_consent: consented }
+            : current)}
+        />
+      )}
+
+      {activeTab === 'nutrition' && tabIsEnabled('nutrition') && (
+        <NutritionAssessments
+          key={patientId}
+          patientId={Number(patientId)}
+          canRead={canReadClinical}
+          canWrite={canWriteClinical}
+          hasDataProcessingConsent={patient?.has_data_processing_consent === true}
+          onDataProcessingConsentChange={(consented) => setPatient((current) => current
+            ? { ...current, has_data_processing_consent: consented }
+            : current)}
+        />
+      )}
+
+      {activeTab === 'therapy' && tabIsEnabled('therapy') && (
+        <TherapyEpisodes
+          key={patientId}
+          patientId={Number(patientId)}
+          clinicSpecialties={clinicConfig.clinicSpecialties}
+          canRead={canReadClinical}
+          canWrite={canWriteClinical}
+          hasDataProcessingConsent={patient?.has_data_processing_consent === true}
+          onDataProcessingConsentChange={(consented) => setPatient((current) => current
+            ? { ...current, has_data_processing_consent: consented }
+            : current)}
+        />
+      )}
+
+      {activeTab === 'audiology' && tabIsEnabled('audiology') && (
+        <AudiologyAssessments
+          key={patientId}
+          patientId={Number(patientId)}
+          canRead={canReadClinical}
+          canWrite={canWriteClinical}
+          hasDataProcessingConsent={patient?.has_data_processing_consent === true}
+          onDataProcessingConsentChange={(consented) => setPatient((current) => current
+            ? { ...current, has_data_processing_consent: consented }
+            : current)}
+        />
+      )}
+
+      {activeTab === 'diagnostics' && tabIsEnabled('diagnostics') && (
+        <DiagnosticWorkflow
+          key={patientId}
+          patientId={Number(patientId)}
+          canRead={canReadClinical}
+          canWrite={canWriteClinical}
+          hasDataProcessingConsent={patient?.has_data_processing_consent === true}
+          onDataProcessingConsentChange={(consented) => setPatient((current) => current
+            ? { ...current, has_data_processing_consent: consented }
+            : current)}
         />
       )}
 

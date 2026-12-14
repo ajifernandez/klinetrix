@@ -7,7 +7,7 @@ import { api, fmtDateTime } from '@/lib/api'
 import { useAction, useLoad } from '@/lib/hooks'
 import { useSession } from '@/lib/session'
 import { confirmDialog } from '@/components/ui/confirm'
-import { CLINIC_TYPE_OPTIONS, MODULE_LABELS, type ClinicType } from '@/lib/clinic-config'
+import { clinicTypeForSelection, toggleClinicProfile, type ClinicType } from '@/lib/clinic-config'
 
 const FIELDS: [string, string, string?][] = [
   ['name', 'Nombre comercial'], ['legal_name', 'Razón social'], ['tax_id', 'CIF / NIF'],
@@ -83,6 +83,7 @@ function WorkstationAccess() {
 function ClinicModules() {
   const { data, error, loading, reload } = useLoad<any>('/clinic/config')
   const [clinicType, setClinicType] = useState<ClinicType>('general_medicine')
+  const [specialties, setSpecialties] = useState<ClinicType[]>([])
   const [modules, setModules] = useState<string[]>([])
   const [saved, setSaved] = useState(false)
   const act = useAction()
@@ -90,17 +91,28 @@ function ClinicModules() {
   useEffect(() => {
     if (!data) return
     setClinicType(data.clinic_type)
+    setSpecialties(data.clinic_specialties || [])
     setModules(data.enabled_modules || [])
   }, [data])
 
-  const selectClinicType = (value: ClinicType) => {
-    setClinicType(value)
-    setModules(data?.default_modules?.[value] || [])
+  const resolveConfiguredModules = (selected: ClinicType[]) => {
+    const defaults = selected.flatMap((code) => data?.default_modules?.[code] || [])
+    const unique = [...new Set(defaults)]
+    const enabled = data?.module_overrides?.enabled || []
+    const disabled = new Set(data?.module_overrides?.disabled || [])
+    return [...unique.filter((module) => !disabled.has(module)), ...enabled.filter((module: string) => !unique.includes(module))]
+  }
+
+  const selectSpecialty = (profile: ClinicType, checked: boolean) => {
+    const next = toggleClinicProfile(specialties, profile, checked)
+    setSpecialties(next)
+    setClinicType(next.length ? clinicTypeForSelection(next) : 'general_medicine')
+    setModules(resolveConfiguredModules(next))
     setSaved(false)
   }
 
   const save = () => act.run(async () => {
-    await api('/clinic/config', { method: 'PATCH', json: { clinic_type: clinicType, enabled_modules: modules } })
+    await api('/clinic/config', { method: 'PATCH', json: { clinic_type: clinicType, clinic_specialties: specialties, enabled_modules: modules } })
     sessionStorage.removeItem('session_cache')
     setSaved(true)
     await reload()
@@ -110,18 +122,18 @@ function ClinicModules() {
   return (
     <Card className="mt-6">
       <h2 className="text-base font-semibold text-surface-900 dark:text-surface-100">Tipo de clínica y módulos</h2>
-      <p className="text-xs text-surface-500 dark:text-surface-400 mt-1 mb-4">El vertical aplica una selección inicial. Puedes activar o desactivar módulos sin cambiar los permisos de cada usuario.</p>
+      <p className="text-xs text-surface-500 dark:text-surface-400 mt-1 mb-4">Combina las disciplinas disponibles de tu clínica. Los perfiles piloto o planificados se muestran como referencia y todavía no habilitan módulos.</p>
       {error && <Alert variant="error" className="mb-3">{error}</Alert>}
       {act.error && <Alert variant="error" className="mb-3">{act.error}</Alert>}
       {saved && <Alert variant="success" className="mb-3">Configuración guardada.</Alert>}
       {loading ? <Spinner /> : (
         <>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
-            {CLINIC_TYPE_OPTIONS.map((option) => (
-              <label key={option.value} className={`cursor-pointer rounded-lg border p-3 text-sm ${clinicType === option.value ? 'border-brand-500 bg-brand-50' : 'border-surface-200'}`}>
+            {(data?.clinic_profiles || []).map((profile: any) => (
+              <label key={profile.code} className={`rounded-lg border p-3 text-sm ${profile.availability !== 'available' ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'} ${specialties.includes(profile.code) ? 'border-brand-500 bg-brand-50' : 'border-surface-200'}`}>
                 <span className="flex items-start gap-2">
-                  <input type="radio" name="clinic-type" value={option.value} checked={clinicType === option.value} onChange={() => selectClinicType(option.value)} />
-                  <span><strong className="block text-surface-900">{option.shortLabel}</strong><span className="text-xs text-surface-500">{option.label}</span></span>
+                  <input type="checkbox" name="clinic-specialties" value={profile.code} disabled={profile.availability !== 'available'} checked={specialties.includes(profile.code)} onChange={(event) => selectSpecialty(profile.code, event.target.checked)} />
+                  <span><strong className="block text-surface-900">{profile.short_label}</strong><span className="text-xs text-surface-500">{profile.label}</span><span className="mt-1 block text-[10px]">{profile.availability === 'planned' ? 'Planificado' : profile.availability === 'pilot' ? 'En piloto' : 'Disponible'}</span></span>
                 </span>
               </label>
             ))}
@@ -134,7 +146,7 @@ function ClinicModules() {
                   setSaved(false)
                   setModules((current) => event.target.checked ? [...current, module] : current.filter((value) => value !== module))
                 }} />
-                {MODULE_LABELS[module] || module}
+                {data?.module_catalog?.[module]?.label || module}
               </label>
             ))}
           </div>

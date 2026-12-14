@@ -45,6 +45,10 @@ from app.features.clinic_operations.api.imports import router as clinic_imports_
 from app.features.clinic_operations.api.settings import router as clinic_settings_router
 from app.features.clinic_operations.api.tariffs import router as clinic_tariffs_router
 from app.features.clinical_management.api.tanita import router as tanita_router
+from app.features.clinical_management.api.nutrition import router as nutrition_router
+from app.features.clinical_management.api.therapy import router as therapy_router
+from app.features.clinical_management.api.audiology import router as audiology_router
+from app.features.clinical_management.api.diagnostics import router as diagnostics_router
 from app.features.clinical_management.api.dental import router as dental_router
 from app.features.identity.api.memberships import router as memberships_router
 
@@ -157,7 +161,35 @@ FEATURE_ROUTES = (
         tanita_router,
         prefix="/doctor",
         tags=("doctor", "tanita"),
-        dependencies=(Depends(require_clinic_module("clinical_notes")),),
+        dependencies=(Depends(require_clinic_module("clinical_notes", "tanita_measurements")),),
+    ),
+    FeatureRoute(
+        "clinical_care",
+        nutrition_router,
+        prefix="/doctor",
+        tags=("doctor", "nutrition"),
+        dependencies=(Depends(require_clinic_module("nutrition_followup")),),
+    ),
+    FeatureRoute(
+        "clinical_care",
+        therapy_router,
+        prefix="/doctor",
+        tags=("doctor", "therapy"),
+        dependencies=(Depends(require_clinic_module("therapy_management")),),
+    ),
+    FeatureRoute(
+        "clinical_care",
+        audiology_router,
+        prefix="/doctor",
+        tags=("doctor", "audiology"),
+        dependencies=(Depends(require_clinic_module("audiology_assessments")),),
+    ),
+    FeatureRoute(
+        "clinical_care",
+        diagnostics_router,
+        prefix="/doctor",
+        tags=("doctor", "diagnostics"),
+        dependencies=(Depends(require_clinic_module("diagnostic_workflow")),),
     ),
     FeatureRoute("clinical_care", dental_router, tags=("dental",)),
     FeatureRoute(
