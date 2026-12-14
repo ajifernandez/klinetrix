@@ -14,7 +14,7 @@ from app.models.consultation import Consultation, Payment
 from app.models.extras import WhatsappMessageJob
 from app.messaging.models import OutboxEvent
 from app.models.insurance import Insurance
-from app.models.clinic_ops import InsuranceProvider
+from app.models.clinic_ops import InsuranceProvider, PatientInvoice
 from app.models.plan import Plan
 from app.models.user import Patient, User
 from app.services import reminder
@@ -788,45 +788,18 @@ def test_superadmin_creates_clinic_with_owner(client, world, superadmin_auth_hea
 
 # ─── clinic invoicing, insurers, settlements ────────────────────────────────
 
-def test_insurer_and_patient_insurance_endpoints_are_tenant_scoped(client, world):
+def test_patient_insurance_policy_endpoints_are_retired(client, world):
     headers_a = H(world["owner_a"])
-    headers_b = H(world["owner_b"])
-    provider_response = client.post(
-        "/api/v1/clinic/insurers",
+    patient_insurances = f"/api/v1/clinic/patients/{world['pat_a'].id}/insurances"
+    assert client.get(patient_insurances, headers=headers_a).status_code == 404
+    assert client.post(
+        patient_insurances,
         headers=headers_a,
-        json={"name": "Aseguradora A", "default_coverage_pct": 80},
-    )
-    assert provider_response.status_code == 201
-    provider = provider_response.json()
-
-    assert client.get("/api/v1/clinic/insurers", headers=headers_b).json() == []
-    assert client.patch(
-        f"/api/v1/clinic/insurers/{provider['id']}",
-        headers=headers_b,
-        json={"name": "No autorizado"},
-    ).status_code == 404
-
-    policy_response = client.post(
-        f"/api/v1/clinic/patients/{world['pat_a'].id}/insurances",
-        headers=headers_a,
-        json={"provider_id": provider["id"], "policy_number": "POL-123", "coverage_percentage": 80},
-    )
-    assert policy_response.status_code == 201
-    policy = policy_response.json()
-    assert policy["provider_name"] == "Aseguradora A"
-    assert policy["policy_number"] == "POL-123"
-    assert client.get(
-        f"/api/v1/clinic/patients/{world['pat_a'].id}/insurances", headers=headers_a
-    ).json() == [policy]
-    assert client.get(
-        f"/api/v1/clinic/patients/{world['pat_a'].id}/insurances", headers=headers_b
-    ).status_code == 404
-    assert client.delete(
-        f"/api/v1/clinic/insurances/{policy['id']}", headers=headers_b
+        json={"provider_name": "Aseguradora A", "coverage_percentage": 80},
     ).status_code == 404
 
 
-def test_invoice_split_between_insurer_and_patient_and_settlement(client, world, db_session):
+def test_legacy_insurance_does_not_split_new_patient_invoice_or_settlement(client, world, db_session):
     db = db_session
     prov = InsuranceProvider(clinic_id=world["a"].id, name="Adeslas")
     db.add(prov)
@@ -838,30 +811,156 @@ def test_invoice_split_between_insurer_and_patient_and_settlement(client, world,
 
     r = client.post(f"/api/v1/clinic/invoices/from-consultation/{c.id}", headers=H(world["owner_a"]))
     assert r.status_code == 201, r.text
-    invs = {i["payer_type"]: i for i in r.json()}
-    assert invs["insurer"]["total"] == 48.0 and invs["patient"]["total"] == 12.0
-    assert invs["patient"]["number"].startswith("A-") and invs["patient"]["number"].endswith("0002")
+    invoices = r.json()
+    assert len(invoices) == 1
+    invoice = invoices[0]
+    assert invoice["payer_type"] == "patient"
+    assert invoice["insurer_id"] is None
+    assert invoice["total"] == 60.0
+    assert invoice["number"].startswith("A-") and invoice["number"].endswith("0001")
     # cannot double-invoice
     assert client.post(f"/api/v1/clinic/invoices/from-consultation/{c.id}", headers=H(world["owner_a"])).status_code == 409
 
-    # collect the patient's copay in cash -> feeds the doctor's earnings
-    pay = client.post(f"/api/v1/clinic/invoices/{invs['patient']['id']}/pay", json={"method": "cash"},
+    # Collect the full patient invoice; legacy coverage data is not consulted.
+    pay = client.post(f"/api/v1/clinic/invoices/{invoice['id']}/pay", json={"method": "cash"},
                       headers=H(world["owner_a"]))
     assert pay.json()["status"] == "paid"
     p = db.query(Payment).filter(Payment.consultation_id == c.id).first()
-    assert p.status == "completed" and float(p.amount) == 12.0 and p.method == "cash"
+    assert p.status == "completed" and float(p.amount) == 60.0 and p.method == "cash"
 
     month = datetime.utcnow().strftime("%Y-%m")
     st = client.get(f"/api/v1/clinic/settlements?month={month}", headers=H(world["owner_a"])).json()
     row = next(r for r in st["rows"] if r["doctor_id"] == world["doc_a"].id)
-    assert row["collected"] == 12.0 and row["doctor_share"] == 6.0 and row["clinic_share"] == 6.0
+    assert row["collected"] == 60.0 and row["doctor_share"] == 30.0 and row["clinic_share"] == 30.0
 
-    # insurer statement shows what is still pending collection
+    # Historical insurer invoice reporting remains available and untouched.
     s = client.get(f"/api/v1/clinic/insurers/{prov.id}/statement", headers=H(world["owner_a"])).json()
-    assert s["invoiced"] == 48.0 and s["pending"] == 48.0
+    assert s["invoiced"] == 0.0 and s["pending"] == 0.0
 
     summary = client.get("/api/v1/clinic/billing/summary", headers=H(world["owner_a"])).json()
-    assert summary["pending_insurers"] == 48.0 and summary["collected"] == 12.0
+    assert summary["pending_insurers"] == 0.0 and summary["collected"] == 60.0
+
+    direct_consultation = make_consultation(world, "40")
+    direct_invoice = client.post(
+        f"/api/v1/clinic/consultations/{direct_consultation.id}/invoice-and-pay",
+        headers=H(world["owner_a"]),
+        json={"method": "cash"},
+    )
+    assert direct_invoice.status_code == 201, direct_invoice.text
+    assert direct_invoice.json()["payer_type"] == "patient"
+    assert direct_invoice.json()["total"] == 40.0
+    assert direct_invoice.json()["payment"]["amount"] == 40.0
+    historical_policy = db.query(Insurance).filter(Insurance.patient_id == world["pat_a"].id).one()
+    assert historical_policy.provider_name == "Adeslas"
+    assert historical_policy.coverage_percentage == Decimal("80")
+
+
+def test_insurer_income_can_be_recorded_without_invoice_or_policy(client, world):
+    response = client.post(
+        "/api/v1/clinic/insurance-collections",
+        headers=H(world["owner_a"]),
+        json={
+            "insurer_name": "Sanitas",
+            "collection_date": "2026-06-15",
+            "amount": 125.50,
+            "reference": "TRANSFER-123",
+            "notes": "Ingreso recibido",
+        },
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["invoice_id"] is None
+    rows = client.get("/api/v1/clinic/insurance-collections?month=2026-06", headers=H(world["owner_a"])).json()
+    assert len(rows) == 1
+    assert rows[0]["insurer_name"] == "Sanitas"
+    assert rows[0]["consultation_id"] is None
+    assert rows[0]["amount"] == 125.5
+    assert rows[0]["reference"] == "TRANSFER-123"
+    assert client.get("/api/v1/clinic/insurance-collections?month=2026-06", headers=H(world["owner_b"])).json() == []
+    assert client.delete(
+        f"/api/v1/clinic/insurance-collections/{rows[0]['id']}", headers=H(world["owner_a"])
+    ).status_code == 404
+    assert client.post(
+        "/api/v1/clinic/insurance-collections/batch",
+        headers=H(world["owner_a"]),
+        json={},
+    ).status_code == 404
+    summary = client.get("/api/v1/clinic/billing/summary", headers=H(world["owner_a"])).json()
+    assert summary["collected"] == 125.5
+    assert summary["insurer_received"] == 125.5
+
+
+def test_insurer_income_cannot_reference_another_clinics_directory(client, world):
+    db = world["db"]
+    provider = InsuranceProvider(clinic_id=world["a"].id, name="Aseguradora privada")
+    db.add(provider)
+    db.commit()
+
+    response = client.post(
+        "/api/v1/clinic/insurance-collections",
+        headers=H(world["owner_b"]),
+        json={
+            "insurer_id": provider.id,
+            "collection_date": "2026-06-15",
+            "amount": 10,
+        },
+    )
+
+    assert response.status_code == 404
+
+
+def test_manual_income_can_settle_a_legacy_insurer_invoice_in_parts(client, world, db_session):
+    db = db_session
+    provider = InsuranceProvider(clinic_id=world["a"].id, name="Adeslas")
+    db.add(provider)
+    db.flush()
+    consultation = make_consultation(world, "60")
+    invoice = PatientInvoice(
+        clinic_id=world["a"].id,
+        number="A-2026-0099",
+        issue_date=datetime.utcnow().date(),
+        patient_id=world["pat_a"].id,
+        consultation_id=consultation.id,
+        payer_type="insurer",
+        insurer_id=provider.id,
+        subtotal=Decimal("60.00"),
+        tax_total=Decimal("0.00"),
+        total=Decimal("60.00"),
+        status="issued",
+    )
+    db.add(invoice)
+    db.commit()
+    db.refresh(invoice)
+
+    first = client.post(
+        "/api/v1/clinic/insurance-collections",
+        headers=H(world["owner_a"]),
+        json={"invoice_id": invoice.id, "collection_date": "2026-06-15", "amount": 25.50},
+    )
+    assert first.status_code == 200, first.text
+    assert first.json()["invoice_id"] == invoice.id
+
+    second = client.post(
+        "/api/v1/clinic/insurance-collections",
+        headers=H(world["owner_a"]),
+        json={"invoice_id": invoice.id, "collection_date": "2026-06-20", "amount": 34.50},
+    )
+    assert second.status_code == 200, second.text
+    db.refresh(invoice)
+    assert invoice.status == "paid"
+    assert client.get(
+        f"/api/v1/clinic/invoices?payer_type=insurer", headers=H(world["owner_a"])
+    ).json()[0]["balance_due"] == 0
+
+
+def test_new_manual_invoices_cannot_be_issued_to_insurers(client, world):
+    response = client.post("/api/v1/clinic/invoices", headers=H(world["owner_a"]), json={
+        "payer_type": "insurer",
+        "insurer_id": 1,
+        "lines": [{"description": "Consulta", "unit_price": 60}],
+    })
+
+    assert response.status_code == 422
 
 
 def test_invoice_requires_price_and_is_tenant_scoped(client, world):

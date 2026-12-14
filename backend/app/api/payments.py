@@ -532,7 +532,7 @@ def register_payment(
     if payload.method == PaymentMethod.INSURANCE:
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST,
-            detail="La aseguradora no es un pago recibido. Registra el ingreso desde Cobros de aseguradoras.",
+            detail="La aseguradora no es un pago recibido. Registra el ingreso desde Ingresos de aseguradoras.",
         )
 
     patient_invoice = db.query(PatientInvoice).filter(

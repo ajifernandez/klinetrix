@@ -1,4 +1,4 @@
-"""Insurance model for patient insurance coverage and copay calculations."""
+"""Legacy patient insurance records retained for historical exports and audits."""
 from datetime import datetime
 
 from sqlalchemy import Column, DateTime, Date, ForeignKey, Integer, String, Numeric, Boolean
