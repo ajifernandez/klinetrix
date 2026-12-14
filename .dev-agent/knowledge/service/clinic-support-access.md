@@ -12,7 +12,7 @@
 - Start, stop, and successful write requests are recorded in `audit_logs` with the actual Superadmin ID/email and the support session ID. Endpoint-specific audit events continue to include their usual resource/patient information.
 - The audit screen displays the actor, action, resource, session ID, and request path/details. Read access is recorded where an endpoint already emits an access audit event; this feature's automatic middleware entry is for successful writes.
 - Clinic metrics are scoped to the active clinic. Platform-wide billing triggers remain Superadmin-only; support access must not expose or execute platform-wide operations.
-- `impersonation_sessions.mode` and `expires_at`, plus `audit_logs.support_access_session_id`, are added by Alembic revision `add_support_access_audit`. Startup column compatibility is maintained in `app/db/migrate.py`.
+- `impersonation_sessions.mode` and `expires_at`, plus `audit_logs.support_access_session_id`, are included in the fresh-database baseline `schema_v1`. Startup column compatibility is maintained in `app/db/migrate.py`.
 
 ## Regression coverage
 

@@ -170,14 +170,14 @@ def test_tanita_metrics_are_encrypted_in_database(db_session, test_clinic, test_
     assert loaded.segmental_metrics == {"muscle_arm_left": 2.1}
 
 
-def test_tanita_migration_creates_and_drops_table():
+def test_initial_schema_creates_and_drops_tanita_table():
     migration_path = (
         Path(__file__).parents[1]
         / "alembic"
         / "versions"
-        / "add_tanita_measurements.py"
+        / "schema_v1_initial_schema.py"
     )
-    spec = importlib.util.spec_from_file_location("tanita_migration", migration_path)
+    spec = importlib.util.spec_from_file_location("initial_schema", migration_path)
     migration = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(migration)
     engine = create_sqlalchemy_engine("sqlite://")
@@ -185,7 +185,6 @@ def test_tanita_migration_creates_and_drops_table():
     with engine.begin() as connection:
         context = MigrationContext.configure(connection)
         with Operations.context(context):
-            migration.upgrade()
             migration.upgrade()
     assert "tanita_measurements" in inspect(engine).get_table_names()
     assert {
