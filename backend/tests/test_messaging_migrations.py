@@ -3,7 +3,7 @@ from pathlib import Path
 
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
-from sqlalchemy import create_engine, inspect, text
+from sqlalchemy import create_engine, inspect
 
 
 MIGRATION_DIR = Path(__file__).resolve().parents[1] / "alembic" / "versions"

@@ -15,10 +15,26 @@ from app.features.clinical_management.application.tanita_import import preview_t
 from app.features.clinical_management.application import tanita_reports
 from app.models.audit import AuditLog
 from app.models.clinic import Clinic
+from app.models.consent import PatientConsent
 from app.models.documents import ClinicalDocument
 from app.models.tanita import TanitaMeasurement
 from app.models.user import Patient
 from app.schemas.tanita import TanitaMeasurementCreate, TanitaMeasurementUpdate
+
+
+@pytest.fixture()
+def active_data_processing_consent(db_session, test_clinic, test_patient):
+    consent = PatientConsent(
+        patient_id=test_patient.id,
+        clinic_id=test_clinic.id,
+        consent_type="data_processing",
+        version="1.0",
+        is_active=True,
+        consented_at=datetime.utcnow(),
+    )
+    db_session.add(consent)
+    db_session.commit()
+    return consent
 
 
 def test_preview_parses_spanish_csv_decimals_datetime_and_segments():
@@ -210,7 +226,8 @@ def test_initial_schema_creates_and_drops_tanita_table():
 
 
 def test_tanita_api_creates_lists_and_corrects_manual_measurements(
-    client, auth_headers, test_patient, db_session, test_doctor
+    client, auth_headers, test_patient, db_session, test_doctor,
+    active_data_processing_consent,
 ):
     base_url = f"/api/v1/doctor/patients/{test_patient.id}/tanita"
     created = client.post(
@@ -282,7 +299,8 @@ def test_tanita_api_creates_lists_and_corrects_manual_measurements(
 
 
 def test_tanita_preview_does_not_persist_and_import_requires_duplicate_confirmation(
-    client, auth_headers, test_patient, db_session, test_doctor
+    client, auth_headers, test_patient, db_session, test_doctor,
+    active_data_processing_consent,
 ):
     url = f"/api/v1/doctor/patients/{test_patient.id}/tanita"
     csv_file = (
@@ -317,6 +335,26 @@ def test_tanita_preview_does_not_persist_and_import_requires_duplicate_confirmat
     assert {row["created_by_id"] for row in imported.json()["imported"]} == {
         test_doctor.id
     }
+
+
+def test_tanita_writes_require_active_data_processing_consent(
+    client, auth_headers, test_patient, db_session
+):
+    response = client.post(
+        f"/api/v1/doctor/patients/{test_patient.id}/tanita",
+        headers=auth_headers,
+        json={
+            "measured_at": "2025-02-13T08:30:00",
+            "metrics": {"weight": 70.5},
+        },
+    )
+
+    assert response.status_code == 403
+    assert db_session.query(TanitaMeasurement).filter(
+        TanitaMeasurement.patient_id == test_patient.id
+    ).count() == 0
+
+
 
 
 def test_tanita_api_rejects_other_clinic_patients(client, auth_headers, db_session):

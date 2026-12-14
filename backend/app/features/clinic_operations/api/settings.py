@@ -7,10 +7,18 @@ from sqlalchemy.orm import Session
 from app.core.permissions import require_perm
 from app.core.clinic_config import (
     ALL_MODULES,
+    CLINIC_PROFILES,
     CLINIC_TYPES,
     DEFAULT_MODULES_BY_CLINIC_TYPE,
+    MODULE_CATALOG,
     ClinicType,
-    default_modules_for,
+    clinic_profile_options,
+    clinic_type_for_specialties,
+    default_modules_for_specialties,
+    module_overrides_for_modules,
+    normalize_module_overrides,
+    resolve_modules,
+    validate_available_specialties,
 )
 from app.db.session import get_db
 from app.features.clinic_operations.application.clinics import (
@@ -57,6 +65,15 @@ class ClinicSettings(BaseModel):
 class ClinicConfigUpdate(BaseModel):
     clinic_type: ClinicType | None = None
     enabled_modules: list[str] | None = None
+    clinic_specialties: list[str] | None = None
+    module_overrides: dict[str, list[str]] | None = None
+
+    @field_validator("clinic_specialties")
+    @classmethod
+    def validate_specialties(cls, specialties: list[str] | None) -> list[str] | None:
+        if specialties is None:
+            return None
+        return validate_available_specialties(specialties)
 
     @field_validator("enabled_modules")
     @classmethod
@@ -66,6 +83,13 @@ class ClinicConfigUpdate(BaseModel):
         if len(modules) != len(set(modules)) or not set(modules).issubset(ALL_MODULES):
             raise ValueError("La lista contiene módulos duplicados o desconocidos.")
         return modules
+
+    @field_validator("module_overrides")
+    @classmethod
+    def validate_module_overrides(cls, overrides: dict | None) -> dict | None:
+        if overrides is None:
+            return None
+        return normalize_module_overrides(overrides)
 
 
 def _clinic_out(clinic: Clinic) -> dict:
@@ -101,17 +125,30 @@ def _clinic_out(clinic: Clinic) -> dict:
 def _config_out(clinic: Clinic) -> dict:
     clinic_type = clinic.clinic_type or ClinicType.GENERAL_MEDICINE.value
     modules = clinic.enabled_modules
+    specialties = list(clinic.clinic_specialties or [])
+    overrides = normalize_module_overrides(clinic.module_overrides or {})
     return {
         "clinic_type": clinic_type,
+        "clinic_specialties": specialties,
+        "module_overrides": overrides,
         "enabled_modules": list(
-            modules if modules is not None else default_modules_for(clinic_type)
+            modules if modules is not None else resolve_modules(specialties, overrides, clinic_type)
         ),
         "default_modules": {
             key: list(modules)
             for key, modules in DEFAULT_MODULES_BY_CLINIC_TYPE.items()
         },
         "clinic_types": [
-            {"value": key, **details} for key, details in CLINIC_TYPES.items()
+            {"value": key, **details}
+            for key, details in CLINIC_TYPES.items()
+            if CLINIC_PROFILES[key]["availability"] == "available"
+        ],
+        "clinic_profiles": clinic_profile_options(),
+        "module_catalog": MODULE_CATALOG,
+        "available_profiles": [
+            profile["code"]
+            for profile in CLINIC_PROFILES.values()
+            if profile["availability"] == "available"
         ],
         "available_modules": sorted(ALL_MODULES),
     }
@@ -158,25 +195,46 @@ def update_clinic_config(
     if not data:
         return _config_out(clinic)
 
-    new_type = data.get("clinic_type", clinic.clinic_type or ClinicType.GENERAL_MEDICINE.value)
+    old_type = clinic.clinic_type or ClinicType.GENERAL_MEDICINE.value
+    old_specialties = list(clinic.clinic_specialties or [])
+    old_modules = list(clinic.enabled_modules or [])
+    new_type = data.get("clinic_type", old_type)
     if isinstance(new_type, ClinicType):
         new_type = new_type.value
-    if new_type not in CLINIC_TYPES:
+    if new_type not in CLINIC_PROFILES:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Tipo de clínica no válido.")
+
+    if "clinic_specialties" in data:
+        specialties = data["clinic_specialties"]
+    elif "clinic_type" in data and new_type != old_type:
+        specialties = [] if new_type == ClinicType.POLYCLINIC.value else [new_type]
+    else:
+        specialties = old_specialties
+    try:
+        specialties = validate_available_specialties(specialties)
+    except ValueError as exc:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)
+        ) from exc
+    new_type = clinic_type_for_specialties(specialties, new_type)
+    defaults = default_modules_for_specialties(specialties, new_type)
+
+    overrides = normalize_module_overrides(
+        data.get("module_overrides", clinic.module_overrides or {})
+    )
     if "enabled_modules" in data:
         modules = (
             data["enabled_modules"]
             if data["enabled_modules"] is not None
-            else default_modules_for(new_type)
+            else defaults
         )
-    elif "clinic_type" in data and new_type != clinic.clinic_type:
-        modules = default_modules_for(new_type)
+        overrides = module_overrides_for_modules(specialties, modules, new_type)
     else:
-        modules = list(clinic.enabled_modules or default_modules_for(new_type))
+        modules = resolve_modules(specialties, overrides, new_type)
 
-    old_type = clinic.clinic_type
-    old_modules = list(clinic.enabled_modules or [])
     clinic.clinic_type = new_type
+    clinic.clinic_specialties = specialties
+    clinic.module_overrides = overrides
     clinic.enabled_modules = modules
     db.commit()
     from app.services.audit import log_access
@@ -189,7 +247,11 @@ def update_clinic_config(
         user_id=user.id,
         user_email=user.email,
         clinic_id=clinic.id,
-        details=f"clinic_type={old_type}->{new_type}; enabled_modules_changed={old_modules != modules}",
+        details=(
+            f"clinic_type={old_type}->{new_type}; "
+            f"clinic_specialties_changed={old_specialties != specialties}; "
+            f"enabled_modules_changed={old_modules != modules}"
+        ),
     )
     db.refresh(clinic)
     return _config_out(clinic)

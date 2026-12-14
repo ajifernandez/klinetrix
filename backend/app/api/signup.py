@@ -8,11 +8,17 @@ from datetime import datetime, timedelta
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, field_validator
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
-from app.core.clinic_config import ClinicType, default_modules_for
+from app.core.clinic_config import (
+    CLINIC_PROFILES,
+    ClinicType,
+    clinic_type_for_specialties,
+    resolve_modules,
+    validate_available_specialties,
+)
 from app.core.security import create_access_token, create_refresh_token, get_password_hash
 from app.db.session import get_db
 from app.models.clinic import Clinic
@@ -21,7 +27,13 @@ from app.models.dental import ClinicLocation, DentalChair, DentalTreatmentCatalo
 from app.models.consultation import Consultation, ConsultationStatus
 from app.models.plan import Plan
 from app.models.membership import ClinicMembership
+from app.models.consent import PatientConsent
+from app.models.nutrition import NutritionAssessment
+from app.models.tanita import TanitaMeasurement
 from app.features.identity.memberships import clinical_membership_filter
+from app.features.clinical_management.application.therapy_seed import seed_therapy_example
+from app.features.clinical_management.application.audiology_seed import seed_audiology_example
+from app.features.clinical_management.application.diagnostic_seed import seed_diagnostic_example
 from app.models.user import Patient, User
 from app.services.plan_history import log_change
 from app.services.workstation_sessions import reserve_workstation_session
@@ -38,10 +50,25 @@ class SignupIn(BaseModel):
     owner_name: str = Field(min_length=2, max_length=120)
     email: EmailStr
     password: str = Field(min_length=8, max_length=128)
-    clinic_type: ClinicType = ClinicType.GENERAL_MEDICINE
+    clinic_type: ClinicType | None = None
+    clinic_specialties: list[str] | None = Field(default=None, min_length=1)
     demo_data: bool = True
     website: str | None = None  # honeypot: real users never fill it
     turnstile_token: str | None = None  # Cloudflare Turnstile token (optional)
+
+    @field_validator("clinic_specialties")
+    @classmethod
+    def validate_specialties(cls, specialties: list[str] | None) -> list[str] | None:
+        if specialties is None:
+            return None
+        return validate_available_specialties(specialties)
+
+    @field_validator("clinic_type")
+    @classmethod
+    def validate_legacy_type(cls, clinic_type: ClinicType | None) -> ClinicType | None:
+        if clinic_type is not None:
+            validate_available_specialties([clinic_type.value])
+        return clinic_type
 
 
 def _rate_limit(ip: str) -> None:
@@ -136,6 +163,42 @@ def seed_demo(db: Session, clinic: Clinic) -> None:
             (("Ana Martín (ejemplo)", "Revisión visual"), ("Luis Gómez (ejemplo)", "Valoración oftalmológica"),
              ("Marta Ruiz (ejemplo)", "Control de visión"), ("Pablo Serra (ejemplo)", "Primera visita")),
         ),
+        "nutrition": (
+            "Dra. Paula Demo", "Nutrición y dietética",
+            (("Valoración nutricional", "65", 60), ("Seguimiento nutricional", "45", 30)),
+            (("Ana Martín (ejemplo)", "Valoración nutricional inicial"), ("Luis Gómez (ejemplo)", "Seguimiento de hábitos"),
+             ("Marta Ruiz (ejemplo)", "Revisión nutricional"), ("Pablo Serra (ejemplo)", "Seguimiento de objetivos")),
+        ),
+        "speech_therapy": (
+            "Dra. Laura Demo", "Logopedia",
+            (("Valoración logopédica", "60", 45), ("Sesión de logopedia", "45", 45)),
+            (("Ana Martín (ejemplo)", "Valoración de comunicación"), ("Luis Gómez (ejemplo)", "Sesión de seguimiento"),
+             ("Marta Ruiz (ejemplo)", "Revisión de objetivos"), ("Pablo Serra (ejemplo)", "Primera sesión")),
+        ),
+        "occupational_therapy": (
+            "Alex Demo", "Terapia ocupacional",
+            (("Valoración funcional", "65", 60), ("Sesión de terapia ocupacional", "50", 45)),
+            (("Ana Martín (ejemplo)", "Valoración funcional"), ("Luis Gómez (ejemplo)", "Sesión de seguimiento"),
+             ("Marta Ruiz (ejemplo)", "Revisión de objetivos"), ("Pablo Serra (ejemplo)", "Primera sesión")),
+        ),
+        "chiropractic": (
+            "Dr. Alex Demo", "Quiropráctica",
+            (("Valoración quiropráctica", "65", 45), ("Sesión de seguimiento", "50", 30)),
+            (("Ana Martín (ejemplo)", "Valoración inicial"), ("Luis Gómez (ejemplo)", "Seguimiento de sesión"),
+             ("Marta Ruiz (ejemplo)", "Revisión de objetivos"), ("Pablo Serra (ejemplo)", "Primera sesión")),
+        ),
+        "audiology": (
+            "Dra. Ana Demo", "Audiología",
+            (("Valoración auditiva", "65", 45), ("Revisión auditiva", "45", 30)),
+            (("Ana Martín (ejemplo)", "Valoración auditiva"), ("Luis Gómez (ejemplo)", "Revisión de resultados"),
+             ("Marta Ruiz (ejemplo)", "Seguimiento auditivo"), ("Pablo Serra (ejemplo)", "Primera evaluación")),
+        ),
+        "ambulatory_diagnostics": (
+            "Dra. Laura Demo", "Diagnóstico ambulatorio",
+            (("Prueba ambulatoria", "75", 45), ("Revisión de resultados", "40", 30)),
+            (("Ana Martín (ejemplo)", "Prueba ambulatoria"), ("Luis Gómez (ejemplo)", "Revisión de resultados"),
+             ("Marta Ruiz (ejemplo)", "Valoración de prueba"), ("Pablo Serra (ejemplo)", "Primera prueba")),
+        ),
         "polyclinic": (
             "Alex Demo", "Medicina general",
             (("Primera consulta", "60", 45), ("Consulta de revisión", "40", 30)),
@@ -143,12 +206,26 @@ def seed_demo(db: Session, clinic: Clinic) -> None:
              ("Marta Ruiz (ejemplo)", "Sesión de fisioterapia"), ("Pablo Serra (ejemplo)", "Primera visita")),
         ),
     }
-    professional_name, specialty, services, appointments = examples[clinic.clinic_type or "general_medicine"]
-    for name, price, mins in services:
-        db.add(ClinicService(clinic_id=clinic.id, name=name, price=Decimal(price), tax_pct=0, duration_minutes=mins))
+    selected_profiles = list(clinic.clinic_specialties or [])
+    if not selected_profiles:
+        selected_profiles = [clinic.clinic_type or "general_medicine"]
+    profile_examples = [
+        (code, examples[code]) for code in selected_profiles if code in examples
+    ] or [("general_medicine", examples["general_medicine"])]
+    modules = clinic.enabled_modules or resolve_modules(
+        clinic.clinic_specialties, clinic.module_overrides, clinic.clinic_type
+    )
+    services_by_name = {}
+    for _, (_, _, services, _) in profile_examples:
+        for name, price, mins in services:
+            services_by_name.setdefault(name, (price, mins))
+    for name, (price, mins) in services_by_name.items():
+        db.add(ClinicService(
+            clinic_id=clinic.id, name=name, price=Decimal(price), tax_pct=0,
+            duration_minutes=mins,
+        ))
     location = None
     chairs = []
-    modules = clinic.enabled_modules or []
     if "multi_site" in modules or "agenda_by_chair" in modules:
         location = ClinicLocation(clinic_id=clinic.id, name="Sede de ejemplo", address="Dirección de muestra")
         db.add(location)
@@ -159,7 +236,7 @@ def seed_demo(db: Session, clinic: Clinic) -> None:
             db.add(chair)
             chairs.append(chair)
         db.flush()
-    if clinic.clinic_type == "dental":
+    if "dental" in selected_profiles:
         for code, name, price, duration in (
             ("OD-001", "Primera visita odontológica", "55", 45),
             ("OD-002", "Limpieza dental", "70", 45),
@@ -180,21 +257,153 @@ def seed_demo(db: Session, clinic: Clinic) -> None:
                 tax_pct=0,
                 duration_minutes=duration,
             ))
-    doctor = User(email=f"profesional.demo.{clinic.id}@demo.invalid", full_name=professional_name, role="specialist", is_medical_professional=True,
-                  specialty=specialty, clinic_id=clinic.id, is_active=True, is_first_login=False,
-                  hashed_password=get_password_hash(secrets.token_urlsafe(24)), commission_pct=Decimal("60"))
-    db.add(doctor)
-    db.flush()
-    start = (datetime.utcnow() + timedelta(days=1)).replace(hour=9, minute=0, second=0, microsecond=0)
-    for i, (n, reason) in enumerate(appointments):
-        p = Patient(full_name=n, email=f"paciente{i}.{clinic.id}@example.com", phone=f"60000000{i}", clinic_id=clinic.id)
-        db.add(p)
+    doctors = {}
+    for code, (professional_name, specialty, _, _) in profile_examples:
+        suffix = f".{code}" if len(profile_examples) > 1 else ""
+        doctor = User(
+            email=f"profesional.demo.{clinic.id}{suffix}@demo.invalid",
+            full_name=professional_name,
+            role="specialist",
+            is_medical_professional=True,
+            specialty=specialty,
+            clinic_id=clinic.id,
+            is_active=True,
+            is_first_login=False,
+            hashed_password=get_password_hash(secrets.token_urlsafe(24)),
+            commission_pct=Decimal("60"),
+        )
+        db.add(doctor)
         db.flush()
-        db.add(Consultation(patient_id=p.id, doctor_id=doctor.id, clinic_id=clinic.id, consultation_type="in_person",
-                            specialty=doctor.specialty, reason_for_visit=reason, scheduled_at=start + timedelta(hours=i, minutes=30 * (i % 2)),
-                            duration_minutes=30, status=ConsultationStatus.CONFIRMED.value, price=Decimal("40"),
-                            location_id=location.id if location else None,
-                            chair_id=chairs[i % len(chairs)].id if chairs else None))
+        doctors[code] = doctor
+    start = (datetime.utcnow() + timedelta(days=1)).replace(hour=9, minute=0, second=0, microsecond=0)
+    appointment_index = 0
+    for code, (_, _, _, appointments) in profile_examples:
+        for index, (name, reason) in enumerate(appointments):
+            suffix = f".{code}" if len(profile_examples) > 1 else ""
+            patient = Patient(
+                full_name=name,
+                email=f"paciente{appointment_index}.{clinic.id}{suffix}@example.com",
+                phone=f"60000000{appointment_index:02d}",
+                clinic_id=clinic.id,
+            )
+            db.add(patient)
+            db.flush()
+            doctor = doctors[code]
+            scheduled_at = start + timedelta(
+                days=appointment_index // 8,
+                hours=appointment_index % 8,
+                minutes=30 * (appointment_index % 2),
+            )
+            profile_modules = set(CLINIC_PROFILES[code]["default_modules"])
+            db.add(Consultation(
+                patient_id=patient.id,
+                doctor_id=doctor.id,
+                clinic_id=clinic.id,
+                consultation_type="in_person",
+                specialty=doctor.specialty,
+                reason_for_visit=reason,
+                scheduled_at=scheduled_at,
+                duration_minutes=30,
+                status=ConsultationStatus.CONFIRMED.value,
+                price=Decimal("40"),
+                location_id=location.id if location else None,
+                chair_id=(
+                    chairs[appointment_index % len(chairs)].id
+                    if chairs and "agenda_by_chair" in profile_modules
+                    else None
+                ),
+            ))
+            if code == "nutrition" and {
+                "nutrition_followup", "tanita_measurements"
+            }.issubset(modules):
+                db.add(PatientConsent(
+                    patient_id=patient.id,
+                    clinic_id=clinic.id,
+                    consent_type="data_processing",
+                    version="1.0",
+                    is_active=True,
+                    consented_at=datetime.utcnow(),
+                    notes="Consentimiento de demostración para paciente ficticio",
+                ))
+                previous_measurement = TanitaMeasurement(
+                    clinic_id=clinic.id,
+                    patient_id=patient.id,
+                    measured_at=scheduled_at - timedelta(days=90),
+                    source="manual",
+                    metrics={
+                        "weight": round(82.0 + index * 1.2, 1),
+                        "body_fat_pct": round(27.5 + index * 0.6, 1),
+                        "muscle_mass": round(31.0 + index * 0.2, 1),
+                        "bmi": round(28.0 + index * 0.4, 1),
+                    },
+                    segmental_metrics={},
+                    created_by_id=doctor.id,
+                )
+                db.add(previous_measurement)
+                db.flush()
+                current_measurement = TanitaMeasurement(
+                    clinic_id=clinic.id,
+                    patient_id=patient.id,
+                    measured_at=scheduled_at - timedelta(days=14),
+                    source="manual",
+                    metrics={
+                        "weight": round(80.5 + index * 1.1, 1),
+                        "body_fat_pct": round(26.4 + index * 0.5, 1),
+                        "muscle_mass": round(31.2 + index * 0.2, 1),
+                        "bmi": round(27.5 + index * 0.4, 1),
+                    },
+                    segmental_metrics={},
+                    created_by_id=doctor.id,
+                )
+                db.add(current_measurement)
+                db.flush()
+                for assessment_type, measurement, days_ago in (
+                    ("initial", previous_measurement, 90),
+                    ("follow_up", current_measurement, 14),
+                ):
+                    db.add(NutritionAssessment(
+                        clinic_id=clinic.id,
+                        patient_id=patient.id,
+                        tanita_measurement_id=measurement.id,
+                        assessment_type=assessment_type,
+                        recorded_at=scheduled_at - timedelta(days=days_ago),
+                        dietary_pattern="Ejemplo ficticio de patrón y horarios de alimentación.",
+                        goals=["Registrar hábitos entre consultas", "Revisar evolución en el seguimiento"],
+                        professional_notes="Dato de demostración; requiere valoración profesional.",
+                        created_by_id=doctor.id,
+                    ))
+            if code in {"speech_therapy", "occupational_therapy", "chiropractic"} and "therapy_management" in modules:
+                seed_therapy_example(
+                    db,
+                    clinic.id,
+                    patient,
+                    doctor,
+                    code,
+                    scheduled_at - timedelta(days=60),
+                    scheduled_at - timedelta(days=14),
+                    reason,
+                )
+            if code == "audiology" and "audiology_assessments" in modules:
+                for days_ago, offset in ((90, 2.0), (14, 0.0)):
+                    seed_audiology_example(
+                        db,
+                        clinic.id,
+                        patient,
+                        doctor,
+                        scheduled_at - timedelta(days=days_ago),
+                        offset_db=offset,
+                    )
+            if code == "ambulatory_diagnostics" and "diagnostic_workflow" in modules:
+                seed_diagnostic_example(
+                    db,
+                    clinic.id,
+                    patient,
+                    doctor,
+                    scheduled_at - timedelta(days=30),
+                    scheduled_at - timedelta(days=14),
+                    index=appointment_index,
+                )
+            appointment_index += 1
 
 
 @router.post("/signup", status_code=201)
@@ -218,11 +427,19 @@ def signup(body: SignupIn, request: Request, db: Session = Depends(get_db)):
     professional = db.query(Plan).filter(Plan.name.ilike("professional"), Plan.is_active.is_(True)).first()
     if not professional:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, detail="Registro no disponible ahora mismo")
+    legacy_type = body.clinic_type or ClinicType.GENERAL_MEDICINE
+    specialties = body.clinic_specialties
+    if specialties is None:
+        specialties = [] if legacy_type == ClinicType.POLYCLINIC else [legacy_type.value]
+    clinic_type = clinic_type_for_specialties(specialties, legacy_type)
+    modules = resolve_modules(specialties, {}, clinic_type)
     clinic = Clinic(
         name=body.clinic_name,
         slug=_slug(db, body.clinic_name),
-        clinic_type=body.clinic_type.value,
-        enabled_modules=default_modules_for(body.clinic_type),
+        clinic_type=clinic_type,
+        clinic_specialties=specialties,
+        module_overrides={"enabled": [], "disabled": []},
+        enabled_modules=modules,
         plan_id=professional.id,
         billable_workstations=max(1, professional.included_workstations or 1),
         status="trial",

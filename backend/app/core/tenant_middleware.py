@@ -116,6 +116,15 @@ class TenantMiddleware(BaseHTTPMiddleware):
                     clinic = db.query(Clinic).filter(Clinic.id == clinic_id_int).first()
 
                     if clinic:
+                        if not clinic.is_active:
+                            return JSONResponse(
+                                status_code=HTTP_403_FORBIDDEN,
+                                content={
+                                    "detail": "El acceso a esta clínica está desactivado. Contacta con soporte.",
+                                    "access_mode": "archived",
+                                },
+                            )
+
                         # The grace deadline is enforced on every request, even if the scheduler is delayed.
                         if (
                             clinic.status != "suspended"
@@ -125,8 +134,8 @@ class TenantMiddleware(BaseHTTPMiddleware):
                             clinic.status = "suspended"
                             clinic.suspended_at = datetime.utcnow()
                             clinic.suspension_reason = (
-                                "El plazo de 48 horas de solo lectura por facturas impagadas ha finalizado. "
-                                "Actualiza el método de pago y salda las facturas pendientes."
+                                "Bloqueo automático por una factura impagada bajo la política de cobros anterior. "
+                                "Regulariza el saldo para solicitar la reactivación."
                             )
                             db.commit()
 

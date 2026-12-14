@@ -8,7 +8,7 @@ import { Button } from './components'
 import { useSession, can, logout, changeActiveClinic } from '@/lib/session'
 import { useTheme } from '@/lib/useTheme'
 import { buildNav, guardFor, isActive } from '@/lib/nav'
-import { CLINIC_TERMINOLOGY, isModuleEnabled, normalizeClinicType } from '@/lib/clinic-config'
+import { useClinicConfigForSession } from '@/lib/useClinicConfig'
 import { alertDialog } from '@/components/ui/confirm'
 import { APP_BRAND_NAME } from '@/lib/brand'
 
@@ -52,6 +52,7 @@ function readImpersonation(): ImpersonationInfo | null {
 export default function SidebarLayout({ children, title, subtitle, rightActions }: SidebarLayoutProps) {
   const pathname = usePathname() || ''
   const { session, loading } = useSession()
+  const clinicConfig = useClinicConfigForSession(session, loading)
   const { theme, toggle: toggleTheme } = useTheme()
   const [open, setOpen] = useState(true)
   const [mobile, setMobile] = useState(false)
@@ -68,10 +69,10 @@ export default function SidebarLayout({ children, title, subtitle, rightActions 
   const allowed = !session || (
     can(session, guard?.perm)
     && (!guard?.addon || session.addons.includes(guard.addon) || session.is_superuser)
-    && (!guard?.module || isModuleEnabled(session.clinic?.enabled_modules, session.clinic?.clinic_type, guard.module))
+    && (!guard?.module || clinicConfig.isEnabled(guard.module))
   )
   const roleLabel = session?.role === 'specialist'
-    ? CLINIC_TERMINOLOGY[normalizeClinicType(session.clinic?.clinic_type)].practitioner
+    ? clinicConfig.terminology.practitioner
     : ROLE_LABEL[session?.role || ''] || session?.role
   const brand = session?.clinic?.name || APP_BRAND_NAME
   const b = session?.billing

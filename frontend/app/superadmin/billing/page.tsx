@@ -66,7 +66,7 @@ export default function PlatformBillingPage() {
           <Button onClick={run} disabled={act.busy}>Facturar y cobrar con tarjeta</Button>
           <Button variant="secondary" onClick={overdue} disabled={act.busy}>Revisar facturas vencidas</Button>
         </div>
-        <p className="text-xs text-surface-500 mt-2">Genera facturas y procesa cobros off-session con Stripe. {APP_BRAND_NAME} reintenta cada día hasta 3 veces; tras el tercer fallo hay 48 horas de solo lectura y después se suspende el acceso si la deuda sigue pendiente.</p>
+        <p className="text-xs text-surface-500 mt-2">Genera facturas y procesa cobros off-session con Stripe. {APP_BRAND_NAME} intenta cobrar una vez al día; el cuarto fallo bloquea la clínica hasta que se regularice la deuda.</p>
       </Card>
 
       <Card padding={false}>

@@ -1,26 +1,39 @@
 'use client'
 
 import { useMemo } from 'react'
-import {
-  CLINIC_TERMINOLOGY,
-  DEFAULT_MODULES_BY_CLINIC_TYPE,
-  isModuleEnabled,
-  normalizeClinicType,
-} from './clinic-config'
+import { isModuleEnabled, normalizeClinicType } from './clinic-config'
+import type { Session } from './session'
 import { useSession } from './session'
+import { useClinicProfiles } from './useClinicProfiles'
 
-export function useClinicConfig() {
-  const { session, loading } = useSession()
+function useClinicConfigValue(session: Session | null, loading: boolean) {
+  const { profiles } = useClinicProfiles()
   return useMemo(() => {
     const clinicType = normalizeClinicType(session?.clinic?.clinic_type)
-    const enabledModules = session?.clinic?.enabled_modules ?? DEFAULT_MODULES_BY_CLINIC_TYPE[clinicType]
+    const enabledModules = session?.clinic?.enabled_modules ?? []
+    const profile = profiles.find((candidate) => candidate.code === clinicType)
     return {
       loading,
       clinicType,
+      clinicSpecialties: session?.clinic?.clinic_specialties ?? [],
       enabledModules,
-      terminology: CLINIC_TERMINOLOGY[clinicType],
+      profile,
+      terminology: profile?.terminology ?? {
+        practitioner: 'Profesional sanitario',
+        appointment: 'Cita',
+        workspace: 'Espacio clínico',
+      },
       isEnabled: (module: string | string[]) =>
-        isModuleEnabled(enabledModules, clinicType, module),
+        isModuleEnabled(enabledModules, module),
     }
-  }, [loading, session?.clinic?.clinic_type, session?.clinic?.enabled_modules])
+  }, [loading, profiles, session?.clinic?.clinic_type, session?.clinic?.clinic_specialties, session?.clinic?.enabled_modules])
+}
+
+export function useClinicConfig() {
+  const { session, loading } = useSession()
+  return useClinicConfigValue(session, loading)
+}
+
+export function useClinicConfigForSession(session: Session | null, loading: boolean) {
+  return useClinicConfigValue(session, loading)
 }

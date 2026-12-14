@@ -15,6 +15,7 @@ class DoctorPatient(BaseModel):
     latest_record: Optional[ClinicalRecord] = None
     records_count: int = 0
     latest_record_date: Optional[datetime] = None
+    has_data_processing_consent: bool = False
 
     class Config:
         from_attributes = True

@@ -12,7 +12,15 @@ from sqlalchemy.orm import Session, joinedload
 
 from app.api.auth import generate_temporary_password
 from app.api.billing import _require_superadmin
-from app.core.clinic_config import ALL_MODULES, ClinicType, default_modules_for
+from app.core.clinic_config import (
+    ALL_MODULES,
+    ClinicType,
+    clinic_type_for_specialties,
+    module_overrides_for_modules,
+    normalize_module_overrides,
+    resolve_modules,
+    validate_available_specialties,
+)
 from app.core.security import get_password_hash
 from app.db.session import get_db
 from app.models.addon import Addon, ClinicAddon, PlanChangeLog, RETIRED_ADDON_CODES
@@ -481,7 +489,22 @@ class ClinicCreate(BaseModel):
     owner_email: EmailStr
     owner_name: str
     clinic_type: ClinicType = ClinicType.GENERAL_MEDICINE
+    clinic_specialties: list[str] | None = Field(default=None, min_length=1)
     enabled_modules: list[str] | None = None
+    module_overrides: dict[str, list[str]] | None = None
+
+    @field_validator("clinic_type")
+    @classmethod
+    def validate_clinic_type(cls, clinic_type: ClinicType) -> ClinicType:
+        validate_available_specialties([clinic_type.value])
+        return clinic_type
+
+    @field_validator("clinic_specialties")
+    @classmethod
+    def validate_specialties(cls, specialties: list[str] | None) -> list[str] | None:
+        if specialties is not None:
+            return validate_available_specialties(specialties)
+        return None
 
     @field_validator("enabled_modules")
     @classmethod
@@ -491,6 +514,11 @@ class ClinicCreate(BaseModel):
         ):
             raise ValueError("La lista contiene módulos duplicados o desconocidos.")
         return modules
+
+    @field_validator("module_overrides")
+    @classmethod
+    def validate_module_overrides(cls, overrides: dict | None) -> dict | None:
+        return normalize_module_overrides(overrides) if overrides is not None else None
 
 
 class ClinicPatch(BaseModel):
@@ -499,7 +527,23 @@ class ClinicPatch(BaseModel):
     plan_id: int | None = None
     billable_workstations: int | None = Field(None, ge=1, le=500)
     clinic_type: ClinicType | None = None
+    clinic_specialties: list[str] | None = None
     enabled_modules: list[str] | None = None
+    module_overrides: dict[str, list[str]] | None = None
+
+    @field_validator("clinic_type")
+    @classmethod
+    def validate_clinic_type(cls, clinic_type: ClinicType | None) -> ClinicType | None:
+        if clinic_type is not None:
+            validate_available_specialties([clinic_type.value])
+        return clinic_type
+
+    @field_validator("clinic_specialties")
+    @classmethod
+    def validate_specialties(cls, specialties: list[str] | None) -> list[str] | None:
+        if specialties is not None:
+            return validate_available_specialties(specialties)
+        return None
 
     @field_validator("enabled_modules")
     @classmethod
@@ -509,6 +553,11 @@ class ClinicPatch(BaseModel):
         ):
             raise ValueError("La lista contiene módulos duplicados o desconocidos.")
         return modules
+
+    @field_validator("module_overrides")
+    @classmethod
+    def validate_module_overrides(cls, overrides: dict | None) -> dict | None:
+        return normalize_module_overrides(overrides) if overrides is not None else None
 
 
 @router.post("/clinics", status_code=201)
@@ -524,14 +573,24 @@ def create_clinic(payload: ClinicCreate, db: Session = Depends(get_db), _: User 
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Plan not found")
     plan = db.query(Plan).filter(Plan.id == payload.plan_id).first() if payload.plan_id else None
 
+    legacy_type = payload.clinic_type
+    specialties = payload.clinic_specialties
+    if specialties is None:
+        specialties = [] if legacy_type == ClinicType.POLYCLINIC else [legacy_type.value]
+    clinic_type = clinic_type_for_specialties(specialties, legacy_type)
+    overrides = normalize_module_overrides(payload.module_overrides or {})
+    modules = payload.enabled_modules
+    if modules is None:
+        modules = resolve_modules(specialties, overrides, clinic_type)
+    else:
+        overrides = module_overrides_for_modules(specialties, modules, clinic_type)
+
     clinic = Clinic(
         name=payload.name, slug=slug, plan_id=payload.plan_id,
-        clinic_type=payload.clinic_type.value,
-        enabled_modules=(
-            payload.enabled_modules
-            if payload.enabled_modules is not None
-            else default_modules_for(payload.clinic_type)
-        ),
+        clinic_type=clinic_type,
+        clinic_specialties=specialties,
+        module_overrides=overrides,
+        enabled_modules=modules,
         billable_workstations=max(1, plan.included_workstations or 1) if plan else 1,
         status="trial" if payload.trial_days else "active",
         trial_ends_at=datetime.utcnow() + timedelta(days=payload.trial_days) if payload.trial_days else None,
@@ -564,26 +623,60 @@ def patch_clinic(clinic_id: int, payload: ClinicPatch, db: Session = Depends(get
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, detail="billable_workstations must be between 1 and 500")
     old_workstations = c.billable_workstations
     old_clinic_type = c.clinic_type
+    old_specialties = list(c.clinic_specialties or [])
     old_modules = list(c.enabled_modules or [])
     if "clinic_type" in data and data["clinic_type"] is None:
         data.pop("clinic_type", None)
-    if data.get("clinic_type") is not None:
-        clinic_type = data["clinic_type"]
-        data["clinic_type"] = clinic_type.value if isinstance(clinic_type, ClinicType) else clinic_type
-        if "enabled_modules" not in data or data["enabled_modules"] is None:
-            data["enabled_modules"] = default_modules_for(data["clinic_type"])
-    elif data.get("enabled_modules") is None:
-        data.pop("enabled_modules", None)
+    if data.get("clinic_specialties") is None:
+        data.pop("clinic_specialties", None)
+    if data.get("module_overrides") is None:
+        data.pop("module_overrides", None)
+    requested_type = data.get("clinic_type", old_clinic_type)
+    if isinstance(requested_type, ClinicType):
+        requested_type = requested_type.value
+    if "clinic_specialties" in data:
+        specialties = data["clinic_specialties"]
+    elif "clinic_type" in data and requested_type != old_clinic_type:
+        specialties = [] if requested_type == ClinicType.POLYCLINIC.value else [requested_type]
+    else:
+        specialties = old_specialties
+    clinic_type = clinic_type_for_specialties(specialties, requested_type)
+    profile_changed = (
+        clinic_type != old_clinic_type or specialties != old_specialties
+    )
+    data.pop("clinic_type", None)
+    if profile_changed or any(
+        key in data for key in ("clinic_specialties", "module_overrides", "enabled_modules")
+    ):
+        overrides = normalize_module_overrides(
+            data.pop("module_overrides", c.module_overrides or {})
+        )
+        modules = data.pop("enabled_modules", None)
+        if modules is None:
+            modules = resolve_modules(specialties, overrides, clinic_type)
+        else:
+            overrides = module_overrides_for_modules(specialties, modules, clinic_type)
+        data.update(
+            clinic_type=clinic_type,
+            clinic_specialties=specialties,
+            module_overrides=overrides,
+            enabled_modules=modules,
+        )
     for k, v in data.items():
         setattr(c, k, v)
     db.commit()
     if "billable_workstations" in data and data["billable_workstations"] != old_workstations:
         log_change(db, clinic_id, _, "workstations_changed",
                    f"Puestos simultáneos contratados: {old_workstations} → {data['billable_workstations']}")
-    if c.clinic_type != old_clinic_type or list(c.enabled_modules or []) != old_modules:
+    if (
+        c.clinic_type != old_clinic_type
+        or list(c.clinic_specialties or []) != old_specialties
+        or list(c.enabled_modules or []) != old_modules
+    ):
         log_change(
             db, clinic_id, _, "clinic_config_changed",
-            f"Tipo: {old_clinic_type} → {c.clinic_type}; módulos actualizados",
+            f"Tipo: {old_clinic_type} → {c.clinic_type}; "
+            f"disciplinas: {old_specialties} → {c.clinic_specialties}; módulos actualizados",
         )
     return {"detail": "updated"}
 
@@ -599,9 +692,10 @@ def overview(db: Session = Depends(get_db), _: User = Depends(_require_superadmi
     rows, addon_rev = [], {}
     for c in db.query(Clinic).order_by(Clinic.name).all():
         bill = calculate_monthly_bill(c.id, month, db)
-        billable = c.status != "suspended" and c.plan is not None
+        billable = c.is_active and c.status != "suspended" and c.plan is not None
         rows.append({
             "clinic_id": c.id, "name": c.name, "status": c.status,
+            "is_active": c.is_active,
             "access_mode": billing_access_mode(c), "read_only_until": c.read_only_until,
             "plan": c.plan.name if c.plan else None, "seats": bill["seats"], "doctors": bill["doctors"], "admins": bill["admins"],
             "workstations": bill["workstations"], "excess_workstations": bill["excess_workstations"],
@@ -636,8 +730,8 @@ def overview(db: Session = Depends(get_db), _: User = Depends(_require_superadmi
         "month": month,
         "mrr": round(sum(r["total"] for r in rows), 2),
         "clinics": len(rows),
-        "active_clinics": sum(1 for r in rows if r["status"] != "suspended"),
-        "seats": sum(r["seats"] for r in rows),
+        "active_clinics": sum(1 for r in rows if r["is_active"] and r["status"] != "suspended"),
+        "seats": sum(r["seats"] for r in rows if r["is_active"]),
         "addons_mrr": round(sum(r["addons"] for r in rows if r["total"]), 2),
         "unpaid": float(unpaid or 0),
         "rows": rows,
@@ -717,7 +811,7 @@ def register_ep(invoice_id: int, db: Session = Depends(get_db), _: User = Depend
 
 @router.post("/invoices/{invoice_id}/charge")
 def charge_ep(invoice_id: int, db: Session = Depends(get_db), _: User = Depends(_require_superadmin)):
-    from app.services.saas_billing import charge_invoice, reactivate_if_clear
+    from app.services.saas_billing import MAX_AUTO_ATTEMPTS, charge_invoice, mark_lost, reactivate_if_clear
 
     inv = _inv(db, invoice_id)
     if inv.status == "paid" or inv.kind == "credit_note":
@@ -725,6 +819,8 @@ def charge_ep(invoice_id: int, db: Session = Depends(get_db), _: User = Depends(
     att = charge_invoice(db, inv, manual=True)
     if att.success:
         reactivate_if_clear(db, inv.clinic_id)
+    elif inv.payment_attempts >= MAX_AUTO_ATTEMPTS:
+        mark_lost(db, inv)
     return {"success": att.success, "message": att.gateway_status, "status": inv.status}
 
 

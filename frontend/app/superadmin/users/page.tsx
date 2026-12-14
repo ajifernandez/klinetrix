@@ -17,7 +17,7 @@ type PlatformUser = {
   last_login: string | null
   memberships: Membership[]
 }
-type ClinicOption = { clinic_id: number; name: string }
+type ClinicOption = { clinic_id: number; name: string; is_active: boolean }
 
 const roleLabels: Record<string, string> = {
   owner: 'Propietario', medical_admin: 'Administrador médico', administration: 'Administración',
@@ -39,7 +39,7 @@ export default function PlatformUsersPage() {
   const pageSize = 50
 
   useEffect(() => {
-    api<ClinicOption[]>('/billing/clinics').then(setClinics).catch(() => setClinics([]))
+    api<ClinicOption[]>('/billing/clinics').then((items) => setClinics(items.filter((clinic) => clinic.is_active))).catch(() => setClinics([]))
   }, [])
 
   useEffect(() => {

@@ -8,6 +8,7 @@ const tanitaPatient = {
   email: 'tanita-patient@example.test',
   phone: '+34000000000',
   created_at: '2026-01-01T10:00:00Z',
+  has_data_processing_consent: true,
 }
 
 const measurements = [
@@ -44,10 +45,12 @@ const measurements = [
 describe('Mediciones Tanita en la ficha clínica', () => {
   let tanitaResponse: any
   let permissions: string[]
+  let nutritionAssessments: any[]
 
   beforeEach(() => {
     tanitaResponse = { body: measurements }
     permissions = ['clinical.read', 'clinical.write']
+    nutritionAssessments = []
 
     cy.intercept('GET', '**/auth/me*', (request) => {
       request.reply({
@@ -59,10 +62,32 @@ describe('Mediciones Tanita en la ficha clínica', () => {
           is_medical_professional: true,
           permissions,
           home: '/doctor',
-          clinic: { id: 3, name: 'Clínica Demo', status: 'active' },
+          clinic: {
+            id: 3,
+            name: 'Clínica Demo',
+            status: 'active',
+            clinic_type: 'nutrition',
+            clinic_specialties: ['nutrition'],
+            enabled_modules: ['clinical_notes', 'nutrition_followup', 'tanita_measurements'],
+          },
         },
       })
     }).as('authMe')
+    cy.intercept('GET', '**/public/clinic-profiles', {
+      body: {
+        profiles: [{
+          code: 'nutrition',
+          label: 'Nutrición y dietética',
+          short_label: 'Nutrición',
+          description: 'Valoración y seguimiento nutricional.',
+          specialties: ['Nutrición clínica'],
+          availability: 'available',
+          default_modules: ['clinical_notes', 'nutrition_followup', 'tanita_measurements'],
+          terminology: { practitioner: 'Nutricionista', appointment: 'Consulta nutricional', workspace: 'Consulta' },
+        }],
+        module_catalog: {},
+      },
+    }).as('clinicProfiles')
     cy.intercept('GET', '**/doctor/patients', { body: [tanitaPatient] }).as('patientList')
     cy.intercept('GET', '**/doctor/patients/14/history*', { body: [] }).as('patientHistory')
     cy.intercept('GET', '**/doctor/patients/14/summary*', { body: { recent_visits: [] } })
@@ -212,6 +237,56 @@ describe('Mediciones Tanita en la ficha clínica', () => {
     cy.get('#tanita-csv-file').should('not.exist')
     cy.contains('button', 'Guardar medición').should('not.exist')
     cy.contains('button', 'Corregir medición').should('not.exist')
+  })
+
+  it('registra valoraciones nutricionales vinculadas a una medición Tanita', () => {
+    const recordedAt = '2026-03-02T10:00:00.000Z'
+    cy.intercept('GET', '**/doctor/patients/14/nutrition/assessments', (request) => {
+      request.reply({ body: nutritionAssessments })
+    }).as('nutritionList')
+    cy.intercept('POST', '**/doctor/patients/14/nutrition/assessments', (request) => {
+      expect(request.body.assessment_type).to.equal('initial')
+      expect(request.body.goals).to.deep.equal(['Registrar hábitos'])
+      expect(request.body.tanita_measurement_id).to.equal(502)
+      const assessment = {
+        id: 901,
+        clinic_id: 3,
+        patient_id: 14,
+        assessment_type: 'initial',
+        recorded_at: request.body.recorded_at || recordedAt,
+        dietary_pattern: 'Patrón de demostración',
+        goals: request.body.goals,
+        professional_notes: null,
+        tanita_measurement_id: 502,
+        created_by_id: 8,
+        created_at: recordedAt,
+      }
+      nutritionAssessments = [assessment]
+      request.reply({
+        statusCode: 201,
+        body: assessment,
+      })
+    }).as('nutritionCreate')
+    cy.visit('/doctor/patients/14?tab=nutrition', {
+      onBeforeLoad(window) {
+        window.localStorage.setItem('access_token', 'tanita-test-token')
+        window.localStorage.setItem('doctor_token', 'tanita-test-token')
+      },
+    })
+    cy.wait('@authMe')
+    cy.wait('@clinicProfiles')
+    cy.wait('@patientList')
+    cy.wait('@patientHistory')
+    cy.wait('@nutritionList')
+    cy.wait('@tanitaMeasurements')
+    cy.contains('h2', 'Valoración nutricional').should('be.visible')
+    cy.contains('label', 'Patrón alimentario / valoración').parent().find('textarea').type('Patrón de demostración')
+    cy.contains('label', 'Objetivos acordados (uno por línea)').parent().find('textarea').type('Registrar hábitos')
+    cy.get('[data-testid="nutrition-assessments"] select').last().select('502')
+    cy.contains('button', 'Guardar valoración').click()
+    cy.wait('@nutritionCreate')
+    cy.wait('@nutritionList')
+    cy.get('[data-testid="nutrition-assessments"]').should('contain', 'Medición Tanita asociada: #502')
   })
 
   it('presenta el error de lectura sin exponer controles de captura', () => {

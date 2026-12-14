@@ -3,11 +3,16 @@ import logging
 import os
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, field_validator
 from sqlalchemy.orm import Session
 
 from app.api.billing import _require_superadmin
-from app.core.clinic_config import ClinicType
+from app.core.clinic_config import (
+    ClinicType,
+    clinic_profile_options,
+    clinic_type_for_specialties,
+    validate_specialty_selection,
+)
 from app.db.session import get_db
 from app.models.lead import DemoRequest
 from app.services.email import get_email_service
@@ -24,11 +29,26 @@ class DemoRequestIn(BaseModel):
     name: str = Field(min_length=2, max_length=120)
     clinic_name: str | None = Field(None, max_length=120)
     email: EmailStr
-    clinic_type: ClinicType = ClinicType.GENERAL_MEDICINE
+    clinic_type: ClinicType | None = None
+    clinic_specialties: list[str] | None = Field(default=None, min_length=1)
     phone: str | None = Field(None, max_length=30)
     message: str | None = Field(None, max_length=1000)
     contact_consent: bool = False
     website: str | None = None  # honeypot: real users never fill it
+
+    @field_validator("clinic_specialties")
+    @classmethod
+    def validate_specialties(cls, specialties: list[str] | None) -> list[str] | None:
+        if specialties is None:
+            return None
+        return validate_specialty_selection(specialties)
+
+
+@public_router.get("/clinic-profiles")
+def list_clinic_profiles():
+    from app.core.clinic_config import MODULE_CATALOG
+
+    return {"profiles": clinic_profile_options(), "module_catalog": MODULE_CATALOG}
 
 
 def _notify(lead_id: int, name: str, clinic: str | None, email: str, phone: str | None, message: str | None) -> None:
@@ -53,8 +73,15 @@ def create_demo_request(body: DemoRequestIn, request: Request, background: Backg
     ip = request.client.host if request.client else "unknown"
     if store.increment_with_expiry(f"demo_request:{ip}", ttl=3600) > DEMO_REQUESTS_PER_HOUR:
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, detail="Demasiadas solicitudes. Inténtalo más tarde.")
+    if body.clinic_specialties is None:
+        legacy_type = body.clinic_type or ClinicType.GENERAL_MEDICINE
+        specialties = [] if legacy_type == ClinicType.POLYCLINIC else [legacy_type.value]
+    else:
+        specialties = body.clinic_specialties
+    clinic_type = clinic_type_for_specialties(specialties, body.clinic_type)
     lead = DemoRequest(name=body.name.strip(), clinic_name=body.clinic_name, email=str(body.email), phone=body.phone,
-                       message=body.message, clinic_type=body.clinic_type.value, contact_consent=True)
+                       message=body.message, clinic_type=clinic_type, clinic_specialties=specialties,
+                       contact_consent=True)
     db.add(lead)
     db.commit()
     db.refresh(lead)
@@ -66,7 +93,8 @@ def create_demo_request(body: DemoRequestIn, request: Request, background: Backg
 def list_demo_requests(db: Session = Depends(get_db), _=Depends(_require_superadmin)):
     rows = db.query(DemoRequest).order_by(DemoRequest.created_at.desc()).limit(200).all()
     return [{"id": r.id, "name": r.name, "clinic_name": r.clinic_name, "email": r.email, "phone": r.phone,
-             "message": r.message, "clinic_type": r.clinic_type, "status": r.status,
+             "message": r.message, "clinic_type": r.clinic_type,
+             "clinic_specialties": r.clinic_specialties or [], "status": r.status,
              "created_at": r.created_at.isoformat()} for r in rows]
 
 

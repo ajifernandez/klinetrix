@@ -58,7 +58,13 @@ export function InsuranceCard({ patientId }: { patientId: number }) {
 const CONSENTS: [string, string][] = [['data_processing', 'Tratamiento de datos (RGPD)'], ['marketing', 'Comunicaciones comerciales']]
 
 /** RGPD consents: record / revoke with timestamp + version. */
-export function ConsentCard({ patientId }: { patientId: number }) {
+export function ConsentCard({
+  patientId,
+  onDataProcessingConsentChange,
+}: {
+  patientId: number
+  onDataProcessingConsentChange?: (consented: boolean) => void
+}) {
   const { session } = useSession()
   const list = useLoad<any[]>(`/rgpd/consent/${patientId}`)
   const act = useAction()
@@ -70,9 +76,14 @@ export function ConsentCard({ patientId }: { patientId: number }) {
     await api(`/rgpd/consent/${patientId}?consent_type=${t}`, { method: 'POST', json: { signature: sig } })
     setSigning(null)
     setSig(null)
+    if (t === 'data_processing') onDataProcessingConsentChange?.(true)
     list.reload()
   })
-  const revoke = (t: string) => act.run(async () => { await api(`/rgpd/consent/${patientId}/revoke?consent_type=${t}`, { method: 'POST' }); list.reload() })
+  const revoke = (t: string) => act.run(async () => {
+    await api(`/rgpd/consent/${patientId}/revoke?consent_type=${t}`, { method: 'POST' })
+    if (t === 'data_processing') onDataProcessingConsentChange?.(false)
+    list.reload()
+  })
 
   return (
     <Card>

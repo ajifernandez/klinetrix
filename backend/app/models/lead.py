@@ -1,6 +1,7 @@
 from datetime import datetime
 
-from sqlalchemy import Boolean, Column, DateTime, Integer, String
+from sqlalchemy import Boolean, Column, DateTime, Integer, JSON, String
+from sqlalchemy.dialects.postgresql import JSONB
 
 from app.core.encrypted_type import EncryptedString
 from app.db.session import Base
@@ -17,6 +18,12 @@ class DemoRequest(Base):
     phone = Column(EncryptedString, nullable=True)
     message = Column(EncryptedString, nullable=True)
     clinic_type = Column(String(32), nullable=False, default="general_medicine", server_default="general_medicine")
+    clinic_specialties = Column(
+        JSON().with_variant(JSONB(), "postgresql"),
+        nullable=False,
+        default=list,
+        server_default="[]",
+    )
     contact_consent = Column(Boolean, default=False, nullable=False)  # agreed to be contacted about the demo
     status = Column(String(20), default="new", nullable=False)  # new | contacted | closed
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)

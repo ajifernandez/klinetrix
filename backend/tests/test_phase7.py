@@ -22,7 +22,7 @@ def fake_gw():
     gateway.set_gateway(None)
 
 
-def test_lost_invoice_starts_read_only_grace_sends_dunning_and_payment_restores_access(world, db_session, fake_gw, monkeypatch):
+def test_lost_invoice_suspends_after_four_failures_and_payment_restores_access(world, db_session, fake_gw, monkeypatch):
     from app.services import saas_billing
 
     db = db_session
@@ -34,12 +34,20 @@ def test_lost_invoice_starts_read_only_grace_sends_dunning_and_payment_restores_
     db.commit()
     run_billing(db, month)                                                       # attempt 1 -> retry notice
     run_billing(db, month, now=datetime.utcnow() + timedelta(days=1, minutes=1))  # attempt 2
-    out = run_billing(db, month, now=datetime.utcnow() + timedelta(days=2, minutes=2))  # attempt 3 -> lost
-    assert out["lost"] == 1 and dunning_stages == ["retry", "retry", "read_only"]
+    out = run_billing(db, month, now=datetime.utcnow() + timedelta(days=2, minutes=2))  # attempt 3 -> retry
+    assert out.get("lost", 0) == 0 and dunning_stages == ["retry", "retry", "retry"]
     inv = db.query(Invoice).filter(Invoice.clinic_id == world["b"].id).first()
-    assert inv.status == "lost"
+    assert inv.status == "sent" and inv.payment_attempts == 3
     db.refresh(world["b"])
-    assert world["b"].status == "active" and world["b"].read_only_until is not None
+    assert world["b"].status == "active" and world["b"].read_only_until is None
+
+    out = run_billing(db, month, now=datetime.utcnow() + timedelta(days=3, minutes=3))  # attempt 4 -> locked
+    assert out["lost"] == 1 and dunning_stages == ["retry", "retry", "retry", "locked"]
+    db.refresh(inv)
+    assert inv.status == "lost"
+    assert inv.payment_attempts == 4
+    db.refresh(world["b"])
+    assert world["b"].status == "suspended" and world["b"].read_only_until is None
     # a lost invoice is not retried forever
     assert run_billing(db, month, now=datetime.utcnow() + timedelta(days=5))["failed"] == 0
     # paying (new card) clears the debt and lifts the lock

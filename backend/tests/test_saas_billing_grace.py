@@ -5,7 +5,7 @@ import pytest
 from fastapi import HTTPException
 
 from app.api.webhooks import _handle_invoice_payment_failed
-from app.api.billing import reactivate_clinic
+from app.api.billing import archive_clinic, reactivate_clinic, restore_clinic, suspend_clinic
 from app.api.platform import overview
 from app.models.clinic import Clinic
 from app.models.plan import Invoice
@@ -25,7 +25,7 @@ class DecliningGateway:
 
 
 @pytest.mark.parametrize("has_card", [True, False])
-def test_three_failed_attempts_grant_two_day_read_only_grace(db_session, monkeypatch, has_card):
+def test_four_failed_attempts_suspend_the_clinic(db_session, monkeypatch, has_card):
     now = datetime.utcnow() + timedelta(minutes=1)
     clinic = Clinic(name="Grace Test", status="active")
     db_session.add(clinic)
@@ -52,19 +52,21 @@ def test_three_failed_attempts_grant_two_day_read_only_grace(db_session, monkeyp
     monkeypatch.setattr(saas_billing, "_dunning", lambda *_args: None)
     daily_results = []
     try:
-        for day in range(3):
+        for day in range(4):
             daily_results.append(saas_billing.run_billing(db_session, invoice.month, now=now + timedelta(days=day)))
     finally:
         set_gateway(None)
 
     db_session.refresh(clinic)
     db_session.refresh(invoice)
-    assert invoice.payment_attempts == 3, daily_results
+    assert invoice.payment_attempts == 4, daily_results
     assert invoice.status == "lost"
-    assert clinic.status == "active"
-    assert clinic.read_only_until == now + timedelta(days=4)
+    assert clinic.status == "suspended"
+    assert clinic.read_only_until is None
+    assert clinic.suspension_reason.startswith("Bloqueo automático tras 4 intentos fallidos")
+    assert clinic.payment_failures == 1
     assert gateway.idempotency_keys == (
-        [f"inv{invoice.id}-att1", f"inv{invoice.id}-att2", f"inv{invoice.id}-att3"]
+        [f"inv{invoice.id}-att1", f"inv{invoice.id}-att2", f"inv{invoice.id}-att3", f"inv{invoice.id}-att4"]
         if has_card else []
     )
 
@@ -172,6 +174,88 @@ def test_read_only_grace_can_be_cleared_after_all_invoices_are_paid(db_session):
     db_session.refresh(clinic)
     assert clinic.status == "active"
     assert clinic.read_only_until is None
+
+
+def test_auto_suspension_clears_after_all_unpaid_invoices_are_paid(db_session):
+    clinic = Clinic(
+        name="Auto-suspended Clinic",
+        status="suspended",
+        suspension_reason="Bloqueo automático tras 4 intentos fallidos",
+    )
+    db_session.add(clinic)
+    db_session.flush()
+    invoice = Invoice(
+        clinic_id=clinic.id,
+        month="2026-11",
+        plan_base_price=Decimal("29.00"),
+        total_amount=Decimal("29.00"),
+        status="lost",
+        due_date=datetime.utcnow(),
+    )
+    db_session.add(invoice)
+    db_session.commit()
+
+    assert saas_billing.reactivate_if_clear(db_session, clinic.id) is False
+    invoice.status = "paid"
+    db_session.commit()
+    assert saas_billing.reactivate_if_clear(db_session, clinic.id) is True
+    db_session.refresh(clinic)
+    assert clinic.status == "active"
+    assert clinic.suspension_reason is None
+
+
+def test_manual_block_is_not_cleared_by_payment_automation(db_session):
+    clinic = Clinic(name="Manual Block Clinic", status="active")
+    db_session.add(clinic)
+    db_session.commit()
+
+    suspend_clinic(clinic.id, "Revisión administrativa", db_session, None)
+
+    db_session.refresh(clinic)
+    assert clinic.status == "suspended"
+    assert clinic.suspension_reason.startswith(saas_billing.MANUAL_SUSPENSION_PREFIX)
+    assert saas_billing.reactivate_if_clear(db_session, clinic.id) is False
+
+    reactivate_clinic(clinic.id, db_session, None)
+    db_session.refresh(clinic)
+    assert clinic.status == "active"
+    assert clinic.suspension_reason is None
+
+
+def test_archive_is_reversible_and_blocks_tenant_requests(client, db_session):
+    clinic = Clinic(name="Archived Clinic", status="active")
+    db_session.add(clinic)
+    db_session.flush()
+    invoice = Invoice(
+        clinic_id=clinic.id,
+        month=datetime.utcnow().strftime("%Y-%m"),
+        plan_base_price=Decimal("29.00"),
+        total_amount=Decimal("29.00"),
+        status="sent",
+        due_date=datetime.utcnow() + timedelta(days=10),
+    )
+    db_session.add(invoice)
+    db_session.commit()
+
+    archived = archive_clinic(clinic.id, "Baja solicitada", db_session, None)
+    assert archived["is_active"] is False
+    db_session.refresh(clinic)
+    assert clinic.is_active is False
+    assert saas_billing.billing_access_mode(clinic) == "archived"
+    result = saas_billing.run_billing(db_session, invoice.month)
+    db_session.refresh(invoice)
+    assert invoice.payment_attempts == 0
+    assert result["failed"] == 0
+
+    blocked = client.get("/api/v1/not-a-real-read", headers={"X-Clinic-Id": str(clinic.id)})
+    assert blocked.status_code == 403
+    assert blocked.json()["access_mode"] == "archived"
+
+    restored = restore_clinic(clinic.id, db_session, None)
+    assert restored["is_active"] is True
+    db_session.refresh(clinic)
+    assert clinic.is_active is True
+    assert clinic.status == "active"
 
 
 def test_superadmin_cannot_manually_reactivate_with_unpaid_invoices(db_session):
