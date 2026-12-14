@@ -951,6 +951,11 @@ def test_manual_income_can_settle_a_legacy_insurer_invoice_in_parts(client, worl
     assert client.get(
         f"/api/v1/clinic/invoices?payer_type=insurer", headers=H(world["owner_a"])
     ).json()[0]["balance_due"] == 0
+    detail = client.get(f"/api/v1/clinic/invoices/{invoice.id}", headers=H(world["owner_a"])).json()
+    assert [receipt["amount"] for receipt in detail["insurance_collections"]] == [25.5, 34.5]
+    assert client.get(
+        f"/api/v1/clinic/invoices/{invoice.id}", headers=H(world["owner_b"])
+    ).status_code == 404
 
 
 def test_new_manual_invoices_cannot_be_issued_to_insurers(client, world):

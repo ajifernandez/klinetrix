@@ -452,6 +452,22 @@ def verify_chain(user: User = Depends(require_perm("billing.view")), db: Session
 def get_invoice(invoice_id: int, user: User = Depends(require_perm("billing.view", "patients.write")), db: Session = Depends(get_db)):
     inv = ensure_same_clinic(db.query(PatientInvoice).filter(PatientInvoice.id == invoice_id).first(), user)
     out = _invoice_out(inv, detail=True)
+    if inv.payer_type == "insurer":
+        receipts = clinic_scoped(
+            db.query(InsuranceCollection), InsuranceCollection, user
+        ).filter(InsuranceCollection.invoice_id == inv.id).order_by(
+            InsuranceCollection.collection_date, InsuranceCollection.id
+        ).all()
+        out["insurance_collections"] = [
+            {
+                "id": receipt.id,
+                "collection_date": receipt.collection_date.isoformat() if receipt.collection_date else None,
+                "amount": float(receipt.amount),
+                "reference": receipt.reference,
+                "notes": receipt.notes,
+            }
+            for receipt in receipts
+        ]
     out["clinic"] = _clinic_out(db.query(Clinic).filter(Clinic.id == inv.clinic_id).first())
     return out
 

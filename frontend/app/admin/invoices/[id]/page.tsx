@@ -7,6 +7,8 @@ import { Alert, Button, Card, Input, Modal, Spinner, StatusBadge } from '@/compo
 import { api, fmtDate, money, openFile } from '@/lib/api'
 import { useAction, useLoad } from '@/lib/hooks'
 import { useState } from 'react'
+import { can, useSession } from '@/lib/session'
+import { confirmDialog } from '@/components/ui/confirm'
 
 function SendEmailModal({ invoiceId, patientEmail, onClose, onSuccess }: { invoiceId: string; patientEmail?: string; onClose: () => void; onSuccess: (emails: string[]) => void }) {
   const [emails, setEmails] = useState<string[]>(patientEmail ? [patientEmail] : [''])
@@ -70,14 +72,24 @@ function SendEmailModal({ invoiceId, patientEmail, onClose, onSuccess }: { invoi
 
 export default function InvoiceDetailPage() {
   const { id } = useParams() as { id: string }
-  const { data: inv, loading, error } = useLoad<any>(`/clinic/invoices/${id}`)
+  const { data: inv, loading, error, reload } = useLoad<any>(`/clinic/invoices/${id}`)
+  const { session } = useSession()
   const act = useAction()
   const [sent, setSent] = useState('')
   const [showSendModal, setShowSendModal] = useState(false)
+  const canManage = can(session, 'billing.manage')
+
+  const cancelInvoice = async () => {
+    if (!inv || !(await confirmDialog(`¿Anular la factura ${inv.number}?`))) return
+    act.run(async () => {
+      await api(`/clinic/invoices/${id}/cancel`, { method: 'POST' })
+      reload()
+    })
+  }
 
   return (
     <SidebarLayout title={inv ? `Factura ${inv.number}` : 'Factura'}
-      rightActions={<div className="flex gap-2"><Link href="/admin/invoices"><Button size="sm" variant="secondary">Volver</Button></Link>{inv?.payer_type === 'patient' && <Button size="sm" variant="secondary" onClick={() => setShowSendModal(true)}>Enviar por email</Button>}<Button size="sm" variant="secondary" onClick={() => openFile(`/clinic/invoices/${id}/pdf`)}>PDF</Button><Button size="sm" onClick={() => window.print()}>Imprimir</Button></div>}>
+      rightActions={<div className="flex gap-2"><Link href="/admin/invoices"><Button size="sm" variant="secondary">Volver a facturación</Button></Link>{canManage && inv?.status === 'issued' && Number(inv.collected_amount || 0) === 0 && <Button size="sm" variant="ghost" className="text-danger-600" disabled={act.busy} onClick={cancelInvoice}>Anular</Button>}{inv?.payer_type === 'patient' && <Button size="sm" variant="secondary" onClick={() => setShowSendModal(true)}>Enviar por email</Button>}<Button size="sm" variant="secondary" onClick={() => openFile(`/clinic/invoices/${id}/pdf`)}>PDF</Button><Button size="sm" onClick={() => window.print()}>Imprimir</Button></div>}>
       {sent && <Alert variant="success" className="mb-4">{sent}</Alert>}
       {act.error && <Alert variant="error" className="mb-4">{act.error}</Alert>}
       {showSendModal && inv && (
@@ -131,6 +143,20 @@ export default function InvoiceDetailPage() {
             <div className="flex justify-between"><span className="text-surface-500">Cobrado</span><span>{money(inv.collected_amount)}</span></div>
             <div className="flex justify-between font-semibold"><span className="text-surface-500">Pendiente</span><span>{money(inv.balance_due)}</span></div>
           </div>
+          {inv.payer_type === 'insurer' && inv.insurance_collections?.length > 0 && (
+            <section className="mt-6 border-t border-surface-200 pt-4">
+              <h3 className="text-sm font-semibold text-surface-900 mb-2">Ingresos vinculados a esta factura</h3>
+              <div className="space-y-2">
+                {inv.insurance_collections.map((receipt: any) => (
+                  <div key={receipt.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-surface-50 px-3 py-2 text-sm dark:bg-surface-800">
+                    <span>{receipt.collection_date ? fmtDate(receipt.collection_date) : '—'}</span>
+                    <span className="font-medium">{money(receipt.amount)}</span>
+                    <span className="text-surface-500">{receipt.reference || 'Sin referencia'}</span>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
           {inv.notes && <p className="mt-6 text-sm text-surface-600">{inv.notes}</p>}
           {inv.status === 'paid' && <p className="mt-4 text-sm text-success-700">Cobrada el {fmtDate(inv.paid_at)} ({inv.payment_method}){inv.payment_reference ? ` · Ref. ${inv.payment_reference}` : ''}</p>}
           <p className="mt-6 text-xs text-surface-500 dark:text-surface-400">Servicios sanitarios. Operación exenta de IVA según art. 20.Uno.3º LIVA cuando el IVA indicado es 0%.</p>
