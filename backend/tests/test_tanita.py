@@ -190,6 +190,16 @@ def test_initial_schema_creates_and_drops_tanita_table():
     assert {
         column["name"] for column in inspect(engine).get_columns("tanita_measurements")
     } >= {"metrics", "segmental_metrics", "correction_reason", "source_row_number"}
+    assert {
+        index["name"]
+        for index in inspect(engine).get_indexes("patient_invoices")
+        if index["unique"]
+    } >= {"uq_patient_invoices_clinic_number"}
+    assert {
+        index["name"]
+        for index in inspect(engine).get_indexes("payments")
+        if index["unique"]
+    } >= {"uq_payments_consultation"}
 
     with engine.begin() as connection:
         context = MigrationContext.configure(connection)

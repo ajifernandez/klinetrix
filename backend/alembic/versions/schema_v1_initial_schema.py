@@ -1221,6 +1221,7 @@ def upgrade() -> None:
     op.create_index(op.f('ix_patient_invoices_number'), 'patient_invoices', ['number'], unique=False)
     op.create_index(op.f('ix_patient_invoices_patient_id'), 'patient_invoices', ['patient_id'], unique=False)
     op.create_index(op.f('ix_patient_invoices_postmark_message_id'), 'patient_invoices', ['postmark_message_id'], unique=False)
+    op.create_index('uq_patient_invoices_clinic_number', 'patient_invoices', ['clinic_id', 'number'], unique=True)
     op.create_table('payments',
     sa.Column('id', sa.Integer(), nullable=False),
     sa.Column('consultation_id', sa.Integer(), nullable=False),
@@ -1245,6 +1246,7 @@ def upgrade() -> None:
     sa.UniqueConstraint('stripe_session_id')
     )
     op.create_index(op.f('ix_payments_id'), 'payments', ['id'], unique=False)
+    op.create_index('uq_payments_consultation', 'payments', ['consultation_id'], unique=True)
     op.create_table('prescriptions',
     sa.Column('id', sa.Integer(), nullable=False),
     sa.Column('consultation_id', sa.Integer(), nullable=True),
@@ -1399,6 +1401,7 @@ def downgrade() -> None:
     op.drop_index(op.f('ix_prescriptions_clinic_id'), table_name='prescriptions')
     op.drop_table('prescriptions')
     op.drop_index(op.f('ix_payments_id'), table_name='payments')
+    op.drop_index('uq_payments_consultation', table_name='payments')
     op.drop_table('payments')
     op.drop_index(op.f('ix_patient_invoices_postmark_message_id'), table_name='patient_invoices')
     op.drop_index(op.f('ix_patient_invoices_patient_id'), table_name='patient_invoices')
@@ -1408,6 +1411,7 @@ def downgrade() -> None:
     op.drop_index(op.f('ix_patient_invoices_email_status'), table_name='patient_invoices')
     op.drop_index(op.f('ix_patient_invoices_consultation_id'), table_name='patient_invoices')
     op.drop_index(op.f('ix_patient_invoices_clinic_id'), table_name='patient_invoices')
+    op.drop_index('uq_patient_invoices_clinic_number', table_name='patient_invoices')
     op.drop_table('patient_invoices')
     op.drop_index(op.f('ix_dental_treatment_items_phase_id'), table_name='dental_treatment_items')
     op.drop_index(op.f('ix_dental_treatment_items_clinic_id'), table_name='dental_treatment_items')
