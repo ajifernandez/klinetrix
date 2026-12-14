@@ -84,7 +84,7 @@ export default function Home() {
     },
     {
       title: 'Facturación clínica',
-      desc: 'Gestiona facturas de pacientes y copagos y registra los cobros. No ofrecemos una pasarela ni conexión automática con aseguradoras.',
+      desc: 'Emite facturas a pacientes y registra manualmente los ingresos recibidos de aseguradoras. No ofrecemos una pasarela ni conexión automática con aseguradoras.',
       icon: (
         <><line x1="12" y1="1" x2="12" y2="23" /><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" /></>
       ),

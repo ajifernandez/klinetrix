@@ -27,13 +27,13 @@ export default function InsurersPage() {
   const openStatement = (i: Ins) => act.run(async () => setStatement(await api(`/clinic/insurers/${i.id}/statement`)))
 
   return (
-    <SidebarLayout title="Aseguradoras" subtitle="Convenios, pólizas y liquidación de cobros a mutuas"
+    <SidebarLayout title="Aseguradoras" subtitle="Directorio opcional y consulta de facturas históricas"
       rightActions={manage && <Button size="sm" onClick={() => setEdit({ ...EMPTY })}><IconPlus className="w-4 h-4" />Nueva aseguradora</Button>}>
       {act.error && !edit && <Alert variant="error" className="mb-4">{act.error}</Alert>}
       <Card padding={false}>
         {loading ? <Spinner /> : (
           <Table head={['Aseguradora', 'CIF', 'Contacto', { label: 'Plazo pago', right: true }, { label: 'Estado', center: true }, '']}
-            empty={<EmptyState title="Sin aseguradoras" description="Da de alta Adeslas, Sanitas, DKV… para asociar pólizas a pacientes." />}>
+            empty={<EmptyState title="Sin aseguradoras" description="Añade una entidad si quieres clasificar ingresos recibidos con su nombre." />}>
             {(data || []).map((i) => (
               <Tr key={i.id}>
                 <Td className="font-medium text-surface-900">{i.name}</Td>
@@ -57,12 +57,12 @@ export default function InsurersPage() {
               <Input label="CIF" value={edit.tax_id || ''} onChange={(e) => setEdit({ ...edit, tax_id: e.target.value })} />
               <Input label="Teléfono" value={edit.phone || ''} onChange={(e) => setEdit({ ...edit, phone: e.target.value })} />
             </div>
-            <Input label="Email de facturación" value={edit.email || ''} onChange={(e) => setEdit({ ...edit, email: e.target.value })} />
+            <Input label="Email de contacto" value={edit.email || ''} onChange={(e) => setEdit({ ...edit, email: e.target.value })} />
             <Input label="Dirección" value={edit.address || ''} onChange={(e) => setEdit({ ...edit, address: e.target.value })} />
             <div className="grid grid-cols-2 gap-3">
               <Input label="Plazo de pago (días)" type="number" value={edit.payment_days} onChange={(e) => setEdit({ ...edit, payment_days: Number(e.target.value) })} />
             </div>
-            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={edit.is_active} onChange={(e) => setEdit({ ...edit, is_active: e.target.checked })} />Convenio activo</label>
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={edit.is_active} onChange={(e) => setEdit({ ...edit, is_active: e.target.checked })} />Disponible en el directorio</label>
             <div className="flex justify-end gap-2"><Button variant="secondary" onClick={() => setEdit(null)}>Cancelar</Button><Button onClick={save} disabled={act.busy || !edit.name}>Guardar</Button></div>
           </div>
         )}

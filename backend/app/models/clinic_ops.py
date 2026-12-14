@@ -55,7 +55,7 @@ class PatientPackage(Base):
 
 
 class InsuranceProvider(Base):
-    """Insurer (aseguradora) the clinic has an agreement with."""
+    """Insurer directory retained for historical invoices and income attribution."""
     __tablename__ = "insurance_providers"
 
     id = Column(Integer, primary_key=True, index=True)
@@ -145,19 +145,19 @@ class PatientInvoiceLine(Base):
 
 
 class InsuranceCollection(Base):
-    """Manual record of money received from an insurer for specific consultations.
+    """Manual record of income received from an insurer.
 
-    Insurers pay in batches by day, sometimes weeks or months after the consultation.
-    This model tracks which consultations were actually paid, on what date, and for
-    how much (which may differ from the invoiced amount).
+    New receipts may stand alone; optional invoice and consultation references preserve
+    links from records created by the legacy insurer billing workflow.
     """
     __tablename__ = "insurance_collections"
 
     id = Column(Integer, primary_key=True, index=True)
     clinic_id = Column(Integer, ForeignKey("clinics.id"), nullable=False, index=True)
     insurer_id = Column(Integer, ForeignKey("insurance_providers.id"), nullable=True, index=True)
+    insurer_name = Column(String(200), nullable=True)
     invoice_id = Column(Integer, ForeignKey("patient_invoices.id"), nullable=True, index=True)
-    consultation_id = Column(Integer, ForeignKey("consultations.id"), nullable=False, index=True)
+    consultation_id = Column(Integer, ForeignKey("consultations.id"), nullable=True, index=True)
 
     # The date the insurer actually paid (not the consultation date)
     collection_date = Column(Date, nullable=False)

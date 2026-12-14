@@ -57,8 +57,8 @@ export default function SettlementsPage() {
         )}
       </Card>
       <p className="text-xs text-surface-500 mt-3">
-        Solo cuenta lo efectivamente cobrado: pagos directos (tarjeta/efectivo) y cobros de aseguradoras registrados en{" "}
-        <a href="/admin/insurance-collections" className="text-brand-600 underline">Cobros de aseguradoras</a>.
+        Solo cuenta lo efectivamente cobrado y vinculado a una consulta. Los ingresos generales de aseguradoras se registran en{" "}
+        <a href="/admin/insurance-collections" className="text-brand-600 underline">Ingresos de aseguradoras</a> y no se atribuyen a un profesional.
         El porcentaje de cada profesional se edita en Equipo.
       </p>
     </SidebarLayout>

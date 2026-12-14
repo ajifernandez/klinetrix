@@ -42,7 +42,7 @@ export default function InvoicesPage() {
   const cancel = async (i: Inv) => (await confirmDialog(`¿Anular la factura ${i.number}?`)) && act.run(async () => { await api(`/clinic/invoices/${i.id}/cancel`, { method: 'POST' }); reloadAll() })
 
   return (
-    <SidebarLayout title="Facturas" subtitle="Facturación a aseguradoras por consultas cubiertas"
+    <SidebarLayout title="Facturación" subtitle="Facturas de pacientes y consulta de facturas históricas de aseguradoras"
       rightActions={<div className="flex gap-2"><Button size="sm" variant="secondary" onClick={() => act.run(async () => setChain(await api<any>('/clinic/invoices/verify-chain')))}>Verificar integridad</Button>
         {manage && <Button size="sm" onClick={() => setModal(true)}><IconPlus className="w-4 h-4" />Nueva factura</Button>}</div>}>
       {chain && <Alert variant={chain.valid ? 'success' : 'error'} className="mb-4">{chain.valid ? `Cadena de facturas íntegra: ${chain.checked} registros verificados, ninguno alterado.` : `¡Atención! Registros alterados o eliminados: ${chain.broken.join(', ')}`}</Alert>}
@@ -50,13 +50,13 @@ export default function InvoicesPage() {
         <StatCard label="Facturado" value={money(summary.data?.invoiced)} icon={<IconDollarSign className="w-5 h-5" />} />
         <StatCard label="Cobrado" value={money(summary.data?.collected)} color="success" icon={<IconCheck className="w-5 h-5" />} />
         <StatCard label="Pendiente de cobro" value={money(summary.data?.pending)} color="warning" icon={<IconClock className="w-5 h-5" />}
-          trend={summary.data ? { value: 0, label: `${money(summary.data.pending_insurers)} aseguradoras · ${money(summary.data.pending_patients)} pacientes` } : undefined} />
+          trend={summary.data ? { value: 0, label: `${money(summary.data.pending_insurers)} históricas de aseguradoras · ${money(summary.data.pending_patients)} pacientes` } : undefined} />
       </div>
 
       {act.error && <Alert variant="error" className="mb-4">{act.error}</Alert>}
       <div className="flex flex-wrap gap-3 mb-4">
         <div className="w-48"><Select value={status} onChange={(e) => setStatus(e.target.value)} options={[{ value: '', label: 'Todos los estados' }, { value: 'issued', label: 'Pendientes' }, { value: 'paid', label: 'Cobradas' }, { value: 'cancelled', label: 'Anuladas' }]} /></div>
-        <div className="w-48"><Select value={payer} onChange={(e) => setPayer(e.target.value)} options={[{ value: '', label: 'Pacientes y aseguradoras' }, { value: 'patient', label: 'Pacientes' }, { value: 'insurer', label: 'Aseguradoras' }]} /></div>
+        <div className="w-56"><Select value={payer} onChange={(e) => setPayer(e.target.value)} options={[{ value: '', label: 'Pacientes y facturas históricas' }, { value: 'patient', label: 'Pacientes' }, { value: 'insurer', label: 'Aseguradoras (histórico)' }]} /></div>
       </div>
 
       <Card padding={false}>
@@ -76,7 +76,7 @@ export default function InvoicesPage() {
                   {manage && i.status === 'issued' && (
                     <div className="flex gap-2 justify-end">
                       {i.payer_type === 'insurer'
-                        ? <Link href="/admin/insurance-collections"><Button size="sm" variant="success">Registrar cobro recibido</Button></Link>
+                        ? <Link href={`/admin/insurance-collections?invoice_id=${i.id}`}><Button size="sm" variant="success">Registrar ingreso recibido</Button></Link>
                         : <>
                             <Button size="sm" variant="success" disabled={act.busy} onClick={() => pay(i, 'cash')}>Efectivo</Button>
                             <Button size="sm" variant="secondary" disabled={act.busy} onClick={() => pay(i, 'card')}>Tarjeta</Button>
@@ -99,11 +99,8 @@ export default function InvoicesPage() {
 
 function NewInvoice({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
   const patients = useLoad<any[]>('/admin/patients')
-  const insurers = useLoad<any[]>('/clinic/insurers')
   const services = useLoad<any[]>('/clinic/services')
-  const [payerType, setPayerType] = useState('patient')
   const [patientId, setPatientId] = useState('')
-  const [insurerId, setInsurerId] = useState('')
   const [notes, setNotes] = useState('')
   const [lines, setLines] = useState<Line[]>([{ description: '', quantity: 1, unit_price: 0, tax_pct: 0 }])
   const act = useAction()
@@ -117,8 +114,7 @@ function NewInvoice({ onClose, onDone }: { onClose: () => void; onDone: () => vo
 
   const submit = () => act.run(async () => {
     await api('/clinic/invoices', { method: 'POST', json: {
-      payer_type: payerType, patient_id: patientId ? Number(patientId) : null,
-      insurer_id: payerType === 'insurer' && insurerId ? Number(insurerId) : null, notes: notes || null,
+      payer_type: 'patient', patient_id: Number(patientId), notes: notes || null,
       lines: lines.filter((l) => l.description),
     } })
     onDone()
@@ -128,13 +124,8 @@ function NewInvoice({ onClose, onDone }: { onClose: () => void; onDone: () => vo
     <Modal open onClose={onClose} title="Nueva factura">
       <div className="space-y-4">
         {act.error && <Alert variant="error">{act.error}</Alert>}
-        <Select label="Facturar a" value={payerType} onChange={(e) => setPayerType(e.target.value)} options={[{ value: 'patient', label: 'Paciente' }, { value: 'insurer', label: 'Aseguradora' }]} />
         <Select label="Paciente" value={patientId} onChange={(e) => setPatientId(e.target.value)}
           options={[{ value: '', label: 'Selecciona…' }, ...(patients.data || []).map((p) => ({ value: String(p.id), label: p.full_name || p.email }))]} />
-        {payerType === 'insurer' && (
-          <Select label="Aseguradora" value={insurerId} onChange={(e) => setInsurerId(e.target.value)}
-            options={[{ value: '', label: 'Selecciona…' }, ...(insurers.data || []).map((p) => ({ value: String(p.id), label: p.name }))]} />
-        )}
         <Select label="Añadir servicio de la tarifa" value="" onChange={(e) => addService(e.target.value)}
           options={[{ value: '', label: 'Selecciona…' }, ...(services.data || []).filter((s) => s.is_active).map((s) => ({ value: String(s.id), label: `${s.name} — ${money(s.price)}` }))]} />
         {lines.map((l, i) => (
@@ -151,7 +142,7 @@ function NewInvoice({ onClose, onDone }: { onClose: () => void; onDone: () => vo
           <span className="text-sm text-surface-500">Total: <strong className="text-surface-900 text-base">{money(total)}</strong></span>
           <div className="flex gap-2">
             <Button variant="secondary" onClick={onClose}>Cancelar</Button>
-            <Button onClick={submit} disabled={act.busy || (payerType === 'patient' ? !patientId : !insurerId) || !lines.some((l) => l.description)}>Emitir factura</Button>
+            <Button onClick={submit} disabled={act.busy || !patientId || !lines.some((l) => l.description)}>Emitir factura</Button>
           </div>
         </div>
       </div>
