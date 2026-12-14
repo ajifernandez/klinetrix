@@ -218,20 +218,25 @@ describe('11 · Emulación de clínicas', () => {
     }
     cy.intercept('GET', '**/api/v1/auth/me', { body: supportUser })
     cy.intercept('GET', '**/api/v1/rgpd/audit/logs*', {
-      body: [{
-        id: 17,
-        user_id: superadmin.id,
-        user_email: superadmin.email,
-        action: 'SUPPORT_ACCESS_CHANGE',
-        resource_type: 'Clinic',
-        resource_id: clinic.clinic_id,
-        patient_id: null,
-        clinic_id: clinic.clinic_id,
-        support_access_session_id: 17,
-        ip_address: '192.0.2.1',
-        created_at: '2026-11-30T10:00:00',
-        details: 'PATCH /api/v1/clinic/settings completed successfully',
-      }],
+      body: {
+        items: [{
+          id: 17,
+          user_id: superadmin.id,
+          user_email: superadmin.email,
+          action: 'SUPPORT_ACCESS_CHANGE',
+          resource_type: 'Clinic',
+          resource_id: clinic.clinic_id,
+          patient_id: null,
+          clinic_id: clinic.clinic_id,
+          support_access_session_id: 17,
+          ip_address: '192.0.2.1',
+          created_at: '2026-11-30T10:00:00',
+          details: 'PATCH /api/v1/clinic/settings completed successfully',
+        }],
+        total: 1,
+        limit: 50,
+        offset: 0,
+      },
     })
 
     cy.visit('/admin/audit-logs', {
