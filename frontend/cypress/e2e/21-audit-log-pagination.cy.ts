@@ -98,3 +98,5 @@ describe('21 · Paginación y filtros de auditoría', () => {
     cy.contains('Mostrando 1–6 de 6 registros').should('be.visible')
   })
 })
+
+export {}
