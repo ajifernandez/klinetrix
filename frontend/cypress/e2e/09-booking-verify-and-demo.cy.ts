@@ -29,8 +29,24 @@ describe('09 · Confirmación de la reserva por email', () => {
 
 describe('09 · Formulario de demo', () => {
   beforeEach(() => {
+    cy.intercept('GET', '**/public/clinic-profiles', {
+      body: {
+        profiles: [{
+          code: 'dental',
+          label: 'Odontología',
+          short_label: 'Odontología',
+          description: 'Atención odontológica',
+          specialties: ['Odontología'],
+          availability: 'available',
+          default_modules: [],
+          terminology: { practitioner: 'Dentista', appointment: 'Cita', workspace: 'Clínica' },
+        }],
+        module_catalog: {},
+      },
+    }).as('clinicProfiles')
     cy.visit('/contact', { onBeforeLoad: (w) => w.localStorage.clear() })
     cy.get('[aria-label="Aviso de cookies"]').should('be.visible')
+    cy.wait('@clinicProfiles')
   })
 
   it('exige consentimiento y envía los datos', () => {
