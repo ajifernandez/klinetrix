@@ -2,8 +2,9 @@
 
 INFRA_DIR = infra
 COMPOSE_FILE = $(INFRA_DIR)/docker-compose.yml
+DEV_COMPOSE = docker compose --project-name telemed-dev -f compose.yaml -f $(INFRA_DIR)/docker-compose.dev.yml --env-file .env
 
-.PHONY: setup deploy down undeploy logs backup check help venv requirements requirements-frontend requirements-test lint unit-tests debug debug-frontend debug-db multidebug db-migrate db-migrate-current deploy-backend deploy-frontend deploy-fast
+.PHONY: setup deploy down undeploy logs backup check help venv requirements requirements-frontend requirements-test lint unit-tests integration-tests run pfw debug debug-frontend debug-db multidebug db-migrate db-migrate-current deploy-backend deploy-frontend deploy-fast
 
 help:
 	@echo "Available commands:"
@@ -24,11 +25,14 @@ help:
 	@echo "  make requirements-frontend - Install frontend dependencies"
 	@echo "  make requirements-test - Install test dependencies"
 	@echo "  make lint            - Run code linting"
-	@echo "  make unit-tests      - Run unit tests"
-	@echo "  make debug           - Run backend with debugpy (waits for debugger attach)"
+	@echo "  make unit-tests      - Run unit tests (no external services)"
+	@echo "  make integration-tests - Run integrations with disposable RabbitMQ and Stripe sandbox"
+	@echo "  make pfw             - Start local infrastructure with loopback-only ports"
+	@echo "  make run             - Run backend and frontend with hot reload"
+	@echo "  make debug           - Run backend with loopback-only debugpy (optional wait)"
 	@echo "  make debug-frontend  - Run frontend in dev mode"
-	@echo "  make debug-db        - Start only the database container"
-	@echo "  make multidebug      - Start db + run backend debug + frontend dev"
+	@echo "  make debug-db        - Start local database, Redis, and RabbitMQ"
+	@echo "  make multidebug      - Alias for make run"
 	@echo ""
 	@echo "Jitsi Meet commands:"
 	@echo "  make jitsi-logs      - View Jitsi Meet service logs"
@@ -224,9 +228,30 @@ lint:
 	@echo "✅ Linting passed"
 
 unit-tests:
-	@echo "Running unit tests..."
-	cd backend && uv run pytest tests/ -v --tb=short
+	@echo "Running unit tests (excluding external integrations)..."
+	cd backend && UV_PROJECT_ENVIRONMENT=../.venv uv run pytest tests/ -m "not integration" -v --tb=short
 	@echo "✅ Unit tests passed"
+
+integration-tests:
+	@set -e; \
+	if [ ! -f .env ]; then \
+		echo "❌ .env file not found. Run 'make setup' first."; \
+		exit 1; \
+	fi; \
+	set -a; . ./.env; set +a; \
+	case "$${STRIPE_SECRET_KEY:-}" in \
+		sk_test_...|*placeholder*|*PLACEHOLDER*) \
+			echo "❌ Configure a real Stripe sandbox secret key in .env (sk_test_...)."; exit 1 ;; \
+		sk_test_*) ;; \
+		*) echo "❌ Integration tests require a Stripe sandbox secret key (sk_test_...)."; exit 1 ;; \
+	esac; \
+	trap '$(DEV_COMPOSE) rm -sf rabbitmq-test >/dev/null 2>&1 || true' EXIT; \
+	$(DEV_COMPOSE) up -d --wait --wait-timeout 60 rabbitmq-test; \
+	cd backend && \
+		RABBITMQ_TEST_URL="amqp://$${RABBITMQ_USER:-telemed}:$${RABBITMQ_PASSWORD}@127.0.0.1:$${DEV_TEST_RABBITMQ_PORT:-5673}/%2F" \
+		STRIPE_SECRET_KEY="$${STRIPE_SECRET_KEY}" \
+		ENV=development PAYMENTS_ENABLED=1 PUBLIC_APP_URL=http://localhost:3000 \
+		UV_PROJECT_ENVIRONMENT=../.venv uv run pytest tests/ -m integration -v --tb=short
 
 db-migrate:
 	@echo "Running Alembic migrations..."
@@ -237,23 +262,35 @@ db-migrate-current:
 	@echo "Current migration version:"
 	docker compose exec backend alembic current
 
-debug-db:
-	@echo "Starting database container..."
-	docker compose -f $(COMPOSE_FILE) --env-file .env up -d db
+pfw:
+	@echo "Starting local database, Redis, and RabbitMQ; ports are bound to 127.0.0.1..."
+	$(DEV_COMPOSE) up -d --wait --wait-timeout 60 db redis rabbitmq
+
+debug-db: pfw
+
+run: pfw
+	@$(MAKE) --no-print-directory -j 2 debug debug-frontend
 
 debug:
+	@if [ ! -f .env ]; then echo "❌ .env file not found. Run 'make setup' first."; exit 1; fi
 	@cd backend && UV_PROJECT_ENVIRONMENT=../.venv uv run python -c "import debugpy" >/dev/null 2>&1 || (echo "❌ debugpy is not installed in the backend environment. Run 'make requirements' or install it with uv in backend." && exit 1)
 	@if [ "$$WAIT_FOR_DEBUGGER" = "1" ]; then \
-		echo "Starting backend debugger on 0.0.0.0:5678 (waiting for attach)..."; \
+		echo "Starting backend debugger on 127.0.0.1:5678 (waiting for attach)..."; \
 	else \
-		echo "Starting backend debugger on 0.0.0.0:5678..."; \
+		echo "Starting backend debugger on 127.0.0.1:5678..."; \
 	fi
 	@set -a; [ -f .env ] && . ./.env; set +a; \
-		cd backend && UV_PROJECT_ENVIRONMENT=../.venv uv run python -m debugpy --listen 0.0.0.0:5678 $$( [ "$$WAIT_FOR_DEBUGGER" = "1" ] && echo "--wait-for-client" ) -m uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+	case "$${STRIPE_SECRET_KEY:-}" in sk_live_*) echo "❌ Local debugging refuses live Stripe keys."; exit 1 ;; esac; \
+	cd backend && \
+		DATABASE_URL="$${DEV_DATABASE_URL:-postgresql+psycopg2://$${POSTGRES_USER}:$${POSTGRES_PASSWORD}@127.0.0.1:$${DEV_POSTGRES_PORT:-5432}/$${POSTGRES_DB}}" \
+		RABBITMQ_URL="amqp://$${RABBITMQ_USER:-telemed}:$${RABBITMQ_PASSWORD}@127.0.0.1:$${DEV_RABBITMQ_PORT:-5672}/%2F" \
+		REDIS_URL="redis://127.0.0.1:$${DEV_REDIS_PORT:-6379}/0" \
+		ENV=development EMAIL_PROVIDER=dev PAYMENTS_ENABLED=0 \
+		PUBLIC_APP_URL=http://localhost:3000 FRONTEND_BASE_URL=http://localhost:3000 \
+		UV_PROJECT_ENVIRONMENT=../.venv uv run python -m debugpy --listen 127.0.0.1:5678 $$( [ "$${WAIT_FOR_DEBUGGER:-}" = "1" ] && echo "--wait-for-client" ) -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 
 debug-frontend:
 	@echo "Starting frontend dev server..."
-	cd frontend && npm run dev
+	cd frontend && npm run dev -- --hostname 127.0.0.1
 
-multidebug: debug-db
-	@$(MAKE) -j 2 debug debug-frontend
+multidebug: run
