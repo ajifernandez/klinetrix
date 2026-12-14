@@ -20,7 +20,7 @@ function Booking() {
   const [slot, setSlot] = useState('')
   const [slots, setSlots] = useState<string[] | null>(null)
   const when = day && slot ? `${day}T${slot}` : ''
-  const [f, setF] = useState({ name: '', email: '', phone: '', reason: '' })
+  const [f, setF] = useState({ name: '', email: '', phone: '', phone_secondary: '', reason: '' })
   const [privacy, setPrivacy] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -48,7 +48,7 @@ function Booking() {
       const res = await fetch(`${getApiBase()}/consultations/public/book`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          doctor_id: doctor!.id, clinic_id: clinic?.id, patient: { full_name: f.name, email: f.email, phone: f.phone || null },
+          doctor_id: doctor!.id, clinic_id: clinic?.id, patient: { full_name: f.name, email: f.email, phone: f.phone || null, phone_secondary: f.phone_secondary || null },
           specialty: doctor!.specialty || 'Medicina general', reason_for_visit: f.reason || null,
           scheduled_at: new Date(when).toISOString(), duration_minutes: 30, accept_privacy: privacy,
         }),
@@ -136,12 +136,13 @@ function Booking() {
                   <Input label="Nombre y apellidos" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <Input label="Email" type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
-                    <Input label="Teléfono" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} />
+                    <Input label="Teléfono principal (opcional)" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} />
+                    <Input label="Teléfono secundario (opcional)" value={f.phone_secondary} onChange={(e) => setF({ ...f, phone_secondary: e.target.value })} />
                   </div>
                   <label className="block"><span className="block text-sm font-medium text-surface-700 mb-1.5">Motivo de la consulta (opcional)</span><textarea className={inputCls} rows={3} value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} /></label>
                   <label className="flex items-start gap-2 text-sm text-surface-600"><input type="checkbox" className="mt-1" checked={privacy} onChange={(e) => setPrivacy(e.target.checked)} />Acepto el tratamiento de mis datos de salud para la gestión de mi consulta, conforme al RGPD.</label>
                 </div>
-                <div className="mt-6 flex justify-between"><Button variant="ghost" onClick={() => setStep(2)}>Atrás</Button><Button disabled={busy || !privacy || !f.name || !f.email} onClick={submit}>{busy ? 'Reservando…' : 'Confirmar reserva'}</Button></div>
+                <div className="mt-6 flex justify-between"><Button variant="ghost" onClick={() => setStep(2)}>Atrás</Button><Button disabled={busy || !privacy || !f.name || !f.email || (Boolean(f.phone_secondary.trim()) && !f.phone.trim())} onClick={submit}>{busy ? 'Reservando…' : 'Confirmar reserva'}</Button></div>
               </Card>
             )}
           </>

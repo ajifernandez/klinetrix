@@ -3,7 +3,9 @@ from decimal import Decimal
 from enum import Enum
 from typing import List, Optional
 
-from pydantic import Field, BaseModel, EmailStr
+from pydantic import BaseModel, EmailStr, Field, model_validator
+
+from app.schemas.patient_phone import PhoneNumber, validate_patient_phone_pair
 
 
 class ConsultationStatus(str, Enum):
@@ -31,11 +33,6 @@ class ConsultationType(str, Enum):
 
 
 # Consultation Schemas
-from pydantic import BaseModel
-from datetime import datetime
-from typing import Optional
-from decimal import Decimal
-
 class PaymentMethod(str, Enum):
     CARD = "card"
     CASH = "cash"
@@ -205,7 +202,13 @@ class WebhookEvent(BaseModel):
 class PatientBase(BaseModel):
     full_name: str
     email: EmailStr
-    phone: Optional[str] = None
+    phone: PhoneNumber = None
+    phone_secondary: PhoneNumber = None
+
+    @model_validator(mode="after")
+    def validate_phones(self):
+        validate_patient_phone_pair(self.phone, self.phone_secondary)
+        return self
 
 
 class PatientCreate(PatientBase):

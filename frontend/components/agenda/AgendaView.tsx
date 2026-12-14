@@ -375,7 +375,7 @@ function Details({ item, doctors, addons, locations, chairs, agendaByChair, mult
 
 function Create({ init, doctors, addons, defaultDoctor, manage, internalVideoAccess, locations, chairs, agendaByChair, multiSite, practitionerLabel, workspaceLabel, appointmentLabel, onClose, onDone }: { init: { date: string; time: string }; doctors: any[]; addons: any; defaultDoctor: string; manage: boolean; internalVideoAccess: boolean; locations: any[]; chairs: any[]; agendaByChair: boolean; multiSite: boolean; practitionerLabel: string; workspaceLabel: string; appointmentLabel: string; onClose: () => void; onDone: () => void }) {
   const patients = useLoad<any[]>('/admin/patients')
-  const [f, setF] = useState({ patient_id: '', name: '', email: '', phone: '', doctor_id: defaultDoctor || String(doctors[0]?.id || ''), date: init.date, time: init.time, duration: '', overlap: false, type: 'in_person', reason: '', wa: !!addons.whatsapp, location_id: '', chair_id: '' })
+  const [f, setF] = useState({ patient_id: '', name: '', email: '', phone: '', phone_secondary: '', doctor_id: defaultDoctor || String(doctors[0]?.id || ''), date: init.date, time: init.time, duration: '', overlap: false, type: 'in_person', reason: '', wa: !!addons.whatsapp, location_id: '', chair_id: '' })
   const [newPatient, setNewPatient] = useState(false)
   const [spec, setSpec] = useState('')
   const specs = Array.from(new Set(doctors.map((d) => d.specialty).filter(Boolean))) as string[]
@@ -389,6 +389,7 @@ function Create({ init, doctors, addons, defaultDoctor, manage, internalVideoAcc
     await api('/agenda/appointments', { method: 'POST', json: {
       doctor_id: manage ? Number(f.doctor_id) : undefined, patient_id: newPatient ? undefined : Number(f.patient_id),
       patient_name: newPatient ? f.name : undefined, patient_email: newPatient ? f.email : undefined, patient_phone: newPatient ? f.phone || undefined : undefined,
+      patient_phone_secondary: newPatient ? f.phone_secondary || undefined : undefined,
       start: startUtc, duration: f.duration ? Number(f.duration) : undefined, overlap: f.overlap, type: f.type, reason: f.reason || undefined, remind_whatsapp: f.type !== 'video' && addons.whatsapp && f.wa,
       location_id: f.location_id ? Number(f.location_id) : undefined, chair_id: f.chair_id ? Number(f.chair_id) : undefined,
     } })
@@ -402,12 +403,13 @@ function Create({ init, doctors, addons, defaultDoctor, manage, internalVideoAcc
         <div>
           {!newPatient ? (
             <Combobox label="Paciente (escribe para buscar)" value={f.patient_id} onChange={(v) => setF({ ...f, patient_id: v })} placeholder="Nombre, email o teléfono"
-              options={(patients.data || []).map((p: any) => ({ value: String(p.id), label: p.full_name || p.email, sub: [p.email, p.phone].filter(Boolean).join(' · ') }))} />
+              options={(patients.data || []).map((p: any) => ({ value: String(p.id), label: p.full_name || p.email, sub: [p.email, p.phone, p.phone_secondary && `Secundario: ${p.phone_secondary}`].filter(Boolean).join(' · ') }))} />
           ) : (
             <div className="grid grid-cols-2 gap-3">
               <Input label="Nombre" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
               <Input label="Email" type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
-              <Input label="Teléfono" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} />
+              <Input label="Teléfono principal" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} />
+              <Input label="Teléfono secundario (opcional)" value={f.phone_secondary} onChange={(e) => setF({ ...f, phone_secondary: e.target.value })} />
             </div>
           )}
           <button className="text-xs text-brand-600 mt-1" onClick={() => setNewPatient(!newPatient)}>{newPatient ? 'Elegir paciente existente' : '+ Paciente nuevo'}</button>
@@ -434,7 +436,7 @@ function Create({ init, doctors, addons, defaultDoctor, manage, internalVideoAcc
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.overlap} onChange={(e) => setF({ ...f, overlap: e.target.checked })} />Encajar aunque se solape con otra cita del médico</label>
         {f.type !== 'video' && addons.whatsapp && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.wa} onChange={(e) => setF({ ...f, wa: e.target.checked })} />Recordar por WhatsApp</label>}
         <div className="flex justify-end gap-2"><Button variant="secondary" onClick={onClose}>Cancelar</Button>
-          <Button onClick={submit} disabled={act.busy || (newPatient ? !f.name || !f.email : !f.patient_id) || (manage && !f.doctor_id)}>Crear {appointmentLabel.toLowerCase()}</Button></div>
+          <Button onClick={submit} disabled={act.busy || (newPatient ? !f.name || !f.email || (Boolean(f.phone_secondary.trim()) && !f.phone.trim()) : !f.patient_id) || (manage && !f.doctor_id)}>Crear {appointmentLabel.toLowerCase()}</Button></div>
       </div>
     </Modal>
   )

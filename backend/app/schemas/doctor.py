@@ -11,6 +11,7 @@ class DoctorPatient(BaseModel):
     full_name: Optional[str] = None
     email: Optional[str] = None
     phone: Optional[str] = None
+    phone_secondary: Optional[str] = None
     created_at: datetime
     latest_record: Optional[ClinicalRecord] = None
     records_count: int = 0

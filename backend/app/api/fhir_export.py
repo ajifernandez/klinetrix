@@ -78,7 +78,8 @@ def export_patient_fhir(
                     t
                     for t in (
                         {"system": "email", "value": patient.email},
-                        {"system": "phone", "value": patient.phone},
+                        {"system": "phone", "value": patient.phone, "rank": 1},
+                        {"system": "phone", "value": patient.phone_secondary, "rank": 2},
                     )
                     if t["value"]
                 ],

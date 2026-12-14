@@ -397,6 +397,7 @@ def _generate_patient_history_pdf(
             <div class="info-item"><span class="info-label">Paciente:</span><span class="info-value">{patient.full_name or {_EM_DASH}}</span></div>
             <div class="info-item"><span class="info-label">Email:</span><span class="info-value">{patient.email}</span></div>
             <div class="info-item"><span class="info-label">Teléfono:</span><span class="info-value">{patient.phone or {_EM_DASH}}</span></div>
+            <div class="info-item"><span class="info-label">Teléfono secundario:</span><span class="info-value">{patient.phone_secondary or {_EM_DASH}}</span></div>
             <div class="info-item"><span class="info-label">Registro:</span><span class="info-value">{patient.created_at.strftime("%d/%m/%Y")}</span></div>
 {dob}        </div>
         <div class="section-title" style="color:{color}">Notas Clínicas ({len(records)} notas)</div>
@@ -488,6 +489,7 @@ def _generate_consultation_pdf(
             <div class="info-item"><span class="info-label">Paciente:</span><span class="info-value">{patient.full_name or {_EM_DASH}}</span></div>
             <div class="info-item"><span class="info-label">Email:</span><span class="info-value">{patient.email}</span></div>
             <div class="info-item"><span class="info-label">Teléfono:</span><span class="info-value">{patient.phone or {_EM_DASH}}</span></div>
+            <div class="info-item"><span class="info-label">Teléfono secundario:</span><span class="info-value">{patient.phone_secondary or {_EM_DASH}}</span></div>
             <div class="info-item"><span class="info-label">Nacimiento:</span><span class="info-value">{dob}</span></div>
         </div>
         <style>.section-title::after{{background:{color}}}</style>
