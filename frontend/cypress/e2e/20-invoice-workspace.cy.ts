@@ -108,3 +108,5 @@ describe('20 · Espacio de trabajo de facturación', () => {
     })
   })
 })
+
+export {}
