@@ -138,6 +138,7 @@ function demoSession(path: string) {
 
 function responseFor(path: string, method: string, session: ReturnType<typeof demoSession>) {
   if (path === '/auth/me') return session
+  if (path === '/rgpd/audit/logs') return { items: [], total: 0, limit: 50, offset: 0 }
   if (path === '/public/c/centro-demo') {
     return {
       name: 'Centro de Salud Demo',

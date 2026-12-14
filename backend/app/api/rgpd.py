@@ -3,14 +3,14 @@ import io
 import json
 import secrets
 import zipfile
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from typing import Optional
 
 from pydantic import BaseModel, Field
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import Response
+from sqlalchemy import String, cast, or_
 from sqlalchemy.orm import Session
-from sqlalchemy import or_
 
 from app.core.config import get_settings
 from app.features.identity.dependencies import get_current_user
@@ -43,16 +43,37 @@ class DeleteConfirmBody(BaseModel):
 
 # --- Audit Log Endpoints ---
 
+
+def _parse_audit_date(value: str, *, end: bool = False) -> tuple[datetime, bool]:
+    try:
+        if len(value) == 10:
+            parsed_date = date.fromisoformat(value)
+            if end:
+                parsed_date += timedelta(days=1)
+            return datetime.combine(parsed_date, datetime.min.time()), end
+        parsed_datetime = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        if parsed_datetime.tzinfo is not None:
+            parsed_datetime = parsed_datetime.astimezone(timezone.utc).replace(tzinfo=None)
+        return parsed_datetime, False
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Fechas de auditoría inválidas; usa formato ISO-8601.",
+        ) from exc
+
+
 @router.get("/audit/logs")
 def get_audit_logs(
-    patient_id: Optional[int] = Query(None, description="Filter by patient"),
-    clinic_id: Optional[int] = Query(None, description="Filter by clinic"),
-    action: Optional[str] = Query(None, description="Filter by action"),
-    resource_type: Optional[str] = Query(None, description="Filter by resource type"),
+    patient_id: Optional[int] = Query(None, ge=1, description="Filter by patient"),
+    clinic_id: Optional[int] = Query(None, ge=1, description="Filter by clinic"),
+    action: Optional[str] = Query(None, max_length=50, description="Filter by action"),
+    resource_type: Optional[str] = Query(None, max_length=50, description="Filter by resource type"),
     from_date: Optional[str] = Query(None, description="Filter from date (ISO)"),
-    to_date: Optional[str] = Query(None, description="Filter to date (ISO)"),
+    to_date: Optional[str] = Query(None, description="Filter through date (ISO, inclusive)"),
+    search: Optional[str] = Query(None, alias="q", max_length=200, description="Search audit log content"),
     limit: int = Query(100, ge=1, le=1000),
     offset: int = Query(0, ge=0),
+    include_total: bool = Query(False, description="Return a paginated envelope with total count"),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -61,33 +82,52 @@ def get_audit_logs(
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized")
 
     if not current_user.is_superuser:
+        if current_user.clinic_id is None:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Clinic access required")
         clinic_id = current_user.clinic_id  # tenants can only read their own clinic's logs
-        if patient_id:
+        if patient_id is not None:
             ensure_same_clinic(db.query(Patient).filter(Patient.id == patient_id).first(), current_user)
 
-    q = db.query(AuditLog)
-    if patient_id:
-        q = q.filter(AuditLog.patient_id == patient_id)
-    elif clinic_id:
-        q = q.filter(AuditLog.clinic_id == clinic_id)
-    else:
-        if not current_user.is_superuser:
-            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Must specify patient_id or clinic_id")
+    query = db.query(AuditLog)
+    if clinic_id is not None:
+        query = query.filter(AuditLog.clinic_id == clinic_id)
+    elif not current_user.is_superuser and patient_id is None:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Must specify patient_id or clinic_id")
+    if patient_id is not None:
+        query = query.filter(AuditLog.patient_id == patient_id)
 
     if action:
-        q = q.filter(AuditLog.action == action)
+        query = query.filter(AuditLog.action == action)
     if resource_type:
-        q = q.filter(AuditLog.resource_type == resource_type)
-    if from_date:
-        from datetime import datetime as dt
-        q = q.filter(AuditLog.created_at >= dt.fromisoformat(from_date))
-    if to_date:
-        from datetime import datetime as dt
-        q = q.filter(AuditLog.created_at <= dt.fromisoformat(to_date))
+        query = query.filter(AuditLog.resource_type == resource_type)
+    start = _parse_audit_date(from_date)[0] if from_date else None
+    end, exclusive = _parse_audit_date(to_date, end=True) if to_date else (None, False)
+    if start is not None and end is not None and end < start:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="La fecha final debe ser igual o posterior a la fecha inicial.",
+        )
+    if start is not None:
+        query = query.filter(AuditLog.created_at >= start)
+    if end is not None:
+        query = query.filter(AuditLog.created_at < end if exclusive else AuditLog.created_at <= end)
+    if search and search.strip():
+        search_term = f"%{search.strip()}%"
+        query = query.filter(or_(
+            AuditLog.user_email.ilike(search_term),
+            AuditLog.action.ilike(search_term),
+            AuditLog.resource_type.ilike(search_term),
+            cast(AuditLog.resource_id, String).ilike(search_term),
+            cast(AuditLog.patient_id, String).ilike(search_term),
+            cast(AuditLog.clinic_id, String).ilike(search_term),
+            cast(AuditLog.support_access_session_id, String).ilike(search_term),
+            AuditLog.details.ilike(search_term),
+        ))
 
-    logs = q.order_by(AuditLog.created_at.desc()).limit(limit).offset(offset).all()
+    total = query.count() if include_total else None
+    logs = query.order_by(AuditLog.created_at.desc(), AuditLog.id.desc()).limit(limit).offset(offset).all()
 
-    return [
+    items = [
         {
             "id": log.id,
             "user_id": log.user_id,
@@ -104,6 +144,9 @@ def get_audit_logs(
         }
         for log in logs
     ]
+    if include_total:
+        return {"items": items, "total": total, "limit": limit, "offset": offset}
+    return items
 
 
 @router.get("/audit/patient/{patient_id}")

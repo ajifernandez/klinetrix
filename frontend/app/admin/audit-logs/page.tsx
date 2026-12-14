@@ -1,162 +1,219 @@
-'use client';
+'use client'
 
-import { useState, useEffect } from 'react';
-import { useSession } from '@/lib/session';
-import { api } from '@/lib/api';
-import SidebarLayout from '@/components/ui/layout';
-import { Card, Badge, Input, Spinner } from '@/components/ui/components';
+import { type FormEvent, useEffect, useMemo, useState } from 'react'
+
+import { Alert, Badge, Button, Card, Input, Spinner } from '@/components/ui/components'
+import SidebarLayout from '@/components/ui/layout'
+import { api } from '@/lib/api'
+import { can, useSession } from '@/lib/session'
 
 type AuditLog = {
-  id: number;
-  user_id: number | null;
-  user_email: string;
-  action: string;
-  resource_type: string;
-  resource_id: number | string | null;
-  patient_id: number | null;
-  clinic_id: number | null;
-  ip_address: string | null;
-  created_at: string;
-  details: string | null;
-  support_access_session_id: number | null;
-};
+  id: number
+  user_id: number | null
+  user_email: string
+  action: string
+  resource_type: string
+  resource_id: number | string | null
+  patient_id: number | null
+  clinic_id: number | null
+  ip_address: string | null
+  created_at: string
+  details: string | null
+  support_access_session_id: number | null
+}
+
+type AuditLogPage = { items: AuditLog[]; total: number; limit: number; offset: number }
+type AuditFilters = {
+  q: string
+  action: string
+  resource_type: string
+  patient_id: string
+  clinic_id: string
+  from_date: string
+  to_date: string
+}
+
+const PAGE_SIZE = 50
+const EMPTY_FILTERS: AuditFilters = {
+  q: '', action: '', resource_type: '', patient_id: '', clinic_id: '', from_date: '', to_date: '',
+}
 
 function actionBadge(action: string) {
-  const lower = action.toLowerCase();
-  if (lower.includes('create') || lower.includes('add')) return <Badge variant="success">{action}</Badge>;
-  if (lower.includes('update') || lower.includes('edit')) return <Badge variant="info">{action}</Badge>;
-  if (lower.includes('delete') || lower.includes('cancel')) return <Badge variant="danger">{action}</Badge>;
-  if (lower.includes('impersonat') || lower.includes('support_access')) return <Badge variant="warning">{action}</Badge>;
-  return <Badge variant="neutral">{action}</Badge>;
+  const lower = action.toLowerCase()
+  if (lower.includes('create') || lower.includes('add')) return <Badge variant="success">{action}</Badge>
+  if (lower.includes('update') || lower.includes('edit')) return <Badge variant="info">{action}</Badge>
+  if (lower.includes('delete') || lower.includes('cancel')) return <Badge variant="danger">{action}</Badge>
+  if (lower.includes('impersonat') || lower.includes('support_access')) return <Badge variant="warning">{action}</Badge>
+  return <Badge variant="neutral">{action}</Badge>
 }
 
 export default function AdminAuditLogsPage() {
-  const session = useSession();
-  const [logs, setLogs] = useState<AuditLog[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
-  const [actionFilter, setActionFilter] = useState('');
-  const [resourceFilter, setResourceFilter] = useState('');
+  const { session, loading: sessionLoading } = useSession()
+  const [draft, setDraft] = useState<AuditFilters>(EMPTY_FILTERS)
+  const [filters, setFilters] = useState<AuditFilters>(EMPTY_FILTERS)
+  const [page, setPage] = useState(0)
+  const [logs, setLogs] = useState<AuditLog[]>([])
+  const [total, setTotal] = useState(0)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [filterError, setFilterError] = useState('')
+  const canView = can(session, 'audit.view')
+  const isSuperadmin = Boolean(session?.is_superuser)
 
-  async function load() {
-    setLoading(true);
-    try {
-      const qs = new URLSearchParams();
-      qs.set('limit', '200');
-      if (actionFilter) qs.set('action', actionFilter);
-      if (resourceFilter) qs.set('resource_type', resourceFilter);
-      const path = '/rgpd/audit/logs?' + qs.toString();
-      setLogs(await api<AuditLog[]>(path));
-    } catch (err) { console.error(err); }
-    finally { setLoading(false); }
+  useEffect(() => {
+    if (!session || !canView) return
+    let active = true
+    setLoading(true)
+    setError('')
+    const params = new URLSearchParams({
+      limit: String(PAGE_SIZE),
+      offset: String(page * PAGE_SIZE),
+      include_total: 'true',
+    })
+    Object.entries(filters).forEach(([key, value]) => {
+      if (value.trim() && (key !== 'clinic_id' || isSuperadmin)) params.set(key, value.trim())
+    })
+
+    api<AuditLogPage>(`/rgpd/audit/logs?${params.toString()}`)
+      .then((result) => {
+        if (!active) return
+        setLogs(result.items)
+        setTotal(result.total)
+      })
+      .catch((requestError) => {
+        if (active) setError(requestError instanceof Error ? requestError.message : 'No se pudieron cargar los registros.')
+      })
+      .finally(() => { if (active) setLoading(false) })
+
+    return () => { active = false }
+  }, [canView, filters, isSuperadmin, page, session])
+
+  const pages = Math.ceil(total / PAGE_SIZE)
+  const firstItem = total === 0 ? 0 : page * PAGE_SIZE + 1
+  const lastItem = Math.min((page + 1) * PAGE_SIZE, total)
+  const actions = useMemo(() => new Set(logs.map((log) => log.action)).size, [logs])
+  const resources = useMemo(() => new Set(logs.map((log) => log.resource_type)).size, [logs])
+
+  const applyFilters = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    setFilterError('')
+    if (draft.from_date && draft.to_date && draft.from_date > draft.to_date) {
+      setFilterError('La fecha final debe ser igual o posterior a la fecha inicial.')
+      return
+    }
+    setFilters({ ...draft })
+    setPage(0)
   }
 
-  useEffect(() => { load(); }, [actionFilter, resourceFilter]);
+  const clearFilters = () => {
+    setDraft(EMPTY_FILTERS)
+    setFilters(EMPTY_FILTERS)
+    setFilterError('')
+    setPage(0)
+  }
 
-  const filtered = logs.filter((log) => {
-    if (!search) return true;
-    const s = search.toLowerCase();
+  if (sessionLoading) return <Spinner />
+
+  if (!canView) {
     return (
-      (log.user_email || '').toLowerCase().includes(s) ||
-      log.action.toLowerCase().includes(s) ||
-      (log.resource_type || '').toLowerCase().includes(s) ||
-      (log.details || '').toLowerCase().includes(s) ||
-      String(log.support_access_session_id || '').includes(s)
-    );
-  });
-
-  // Collect unique actions and resource types for filter dropdowns
-  const actions = Array.from(new Set(logs.map((l) => l.action))).sort();
-  const resources = Array.from(new Set(logs.map((l) => l.resource_type).filter(Boolean))).sort();
-
-  if (!session) return <Spinner />;
+      <SidebarLayout title="Auditoría RGPD" subtitle="Registro de accesos a datos clínicos">
+        <Alert variant="error">No tienes permiso para consultar los registros de auditoría.</Alert>
+      </SidebarLayout>
+    )
+  }
 
   return (
-    <SidebarLayout title="Auditoría RGPD" subtitle="Registro de accesos a datos clínicos">
-      <div className="space-y-6">
-        {/* Filters */}
+    <SidebarLayout title="Auditoría RGPD" subtitle="Busca y revisa accesos a datos clínicos con filtros y paginación">
+      <div className="space-y-5">
         <Card>
-          <div className="flex flex-col md:flex-row gap-3">
-            <div className="flex-1">
-              <label className="block text-sm font-medium text-surface-700 mb-1">Buscar</label>
-              <Input placeholder="Usuario, acción, recurso..." value={search} onChange={(e) => setSearch(e.target.value)} />
+          <form onSubmit={applyFilters} className="space-y-4">
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
+              <Input label="Buscar en usuario, acción y detalle" placeholder="Texto libre…" value={draft.q}
+                onChange={(event) => setDraft({ ...draft, q: event.target.value })} />
+              <Input label="Acción exacta" placeholder="VIEW_RECORD" value={draft.action}
+                onChange={(event) => setDraft({ ...draft, action: event.target.value })} />
+              <Input label="Recurso exacto" placeholder="ClinicalRecord" value={draft.resource_type}
+                onChange={(event) => setDraft({ ...draft, resource_type: event.target.value })} />
+              <Input label="ID de paciente" type="number" min="1" value={draft.patient_id}
+                onChange={(event) => setDraft({ ...draft, patient_id: event.target.value })} />
+              {isSuperadmin && <Input label="ID de clínica" type="number" min="1" value={draft.clinic_id}
+                onChange={(event) => setDraft({ ...draft, clinic_id: event.target.value })} />}
+              <Input label="Desde" type="date" value={draft.from_date}
+                onChange={(event) => setDraft({ ...draft, from_date: event.target.value })} />
+              <Input label="Hasta (inclusive)" type="date" value={draft.to_date}
+                onChange={(event) => setDraft({ ...draft, to_date: event.target.value })} />
             </div>
-            <div className="w-full md:w-48">
-              <label className="block text-sm font-medium text-surface-700 mb-1">Acción</label>
-              <select value={actionFilter} onChange={(e) => setActionFilter(e.target.value)} className="w-full px-3 py-2 border border-surface-300 rounded-lg">
-                <option value="">Todas</option>
-                {actions.map((a) => <option key={a} value={a}>{a}</option>)}
-              </select>
+            {filterError && <Alert variant="error">{filterError}</Alert>}
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button type="button" variant="secondary" onClick={clearFilters}>Limpiar filtros</Button>
+              <Button type="submit" disabled={loading}>Aplicar filtros</Button>
             </div>
-            <div className="w-full md:w-48">
-              <label className="block text-sm font-medium text-surface-700 mb-1">Recurso</label>
-              <select value={resourceFilter} onChange={(e) => setResourceFilter(e.target.value)} className="w-full px-3 py-2 border border-surface-300 rounded-lg">
-                <option value="">Todos</option>
-                {resources.map((r) => <option key={r} value={r}>{r}</option>)}
-              </select>
-            </div>
-          </div>
+          </form>
         </Card>
 
-        {/* Stats */}
-        <div className="grid grid-cols-3 gap-4">
-          <Card><p className="text-2xl font-bold">{logs.length}</p><p className="text-sm text-surface-500">Total registros</p></Card>
-          <Card><p className="text-2xl font-bold">{actions.length}</p><p className="text-sm text-surface-500">Tipos de acción</p></Card>
-          <Card><p className="text-2xl font-bold">{resources.length}</p><p className="text-sm text-surface-500">Tipos de recurso</p></Card>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <Card><p className="text-2xl font-bold">{total}</p><p className="text-sm text-surface-500">Resultados filtrados</p></Card>
+          <Card><p className="text-2xl font-bold">{actions}</p><p className="text-sm text-surface-500">Acciones en esta página</p></Card>
+          <Card><p className="text-2xl font-bold">{resources}</p><p className="text-sm text-surface-500">Recursos en esta página</p></Card>
         </div>
 
-        {/* Table */}
-        {loading ? (
-          <Spinner />
-        ) : filtered.length === 0 ? (
-          <Card><p className="text-surface-500 text-center py-8">No hay registros de auditoría</p></Card>
-        ) : (
-          <Card>
+        {error && <Alert variant="error">{error}</Alert>}
+        <Card padding={false}>
+          {loading ? <Spinner /> : logs.length === 0 ? (
+            <p className="py-8 text-center text-surface-500">No hay registros para los filtros seleccionados.</p>
+          ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-surface-200">
-                    <th className="text-left py-3 px-4 font-medium text-surface-500">Fecha/Hora</th>
-                    <th className="text-left py-3 px-4 font-medium text-surface-500">Usuario</th>
-                    <th className="text-left py-3 px-4 font-medium text-surface-500">Acción</th>
-                    <th className="text-left py-3 px-4 font-medium text-surface-500">Recurso</th>
-                    <th className="text-left py-3 px-4 font-medium text-surface-500">Contexto / detalle</th>
-                    <th className="text-left py-3 px-4 font-medium text-surface-500">IP</th>
+                    <th className="px-4 py-3 text-left font-medium text-surface-500">Fecha/Hora</th>
+                    <th className="px-4 py-3 text-left font-medium text-surface-500">Usuario</th>
+                    <th className="px-4 py-3 text-left font-medium text-surface-500">Acción</th>
+                    <th className="px-4 py-3 text-left font-medium text-surface-500">Recurso</th>
+                    <th className="px-4 py-3 text-left font-medium text-surface-500">Contexto / detalle</th>
+                    <th className="px-4 py-3 text-left font-medium text-surface-500">Clínica</th>
+                    <th className="px-4 py-3 text-left font-medium text-surface-500">IP</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {filtered.map((log) => (
+                  {logs.map((log) => (
                     <tr key={log.id} className="border-b border-surface-100 hover:bg-surface-50">
-                      <td className="py-3 px-4 text-surface-600 whitespace-nowrap">
-                        {new Date(log.created_at).toLocaleString('es-ES')}
-                      </td>
-                      <td className="py-3 px-4">
+                      <td className="whitespace-nowrap px-4 py-3 text-surface-600">{new Date(log.created_at).toLocaleString('es-ES')}</td>
+                      <td className="px-4 py-3">
                         <div className="flex items-center gap-2">
-                          <div className="w-7 h-7 rounded-full bg-brand-100 flex items-center justify-center text-brand-700 text-xs font-medium">
+                          <div className="flex h-7 w-7 items-center justify-center rounded-full bg-brand-100 text-xs font-medium text-brand-700">
                             {(log.user_email || '?')[0].toUpperCase()}
                           </div>
                           <span className="text-surface-900">{log.user_email || 'Usuario eliminado'}</span>
                         </div>
                       </td>
-                      <td className="py-3 px-4">{actionBadge(log.action)}</td>
-                      <td className="py-3 px-4 text-surface-600">
+                      <td className="px-4 py-3">{actionBadge(log.action)}</td>
+                      <td className="px-4 py-3 text-surface-600">
                         {log.resource_type && <span>{log.resource_type}{log.resource_id && ` #${log.resource_id}`}</span>}
+                        {log.patient_id && <div className="text-xs text-surface-500">Paciente #{log.patient_id}</div>}
                       </td>
-                      <td className="py-3 px-4 text-surface-600 min-w-64">
-                        {log.support_access_session_id && (
-                          <div className="mb-1"><Badge variant="warning">Acceso de soporte · sesión #{log.support_access_session_id}</Badge></div>
-                        )}
+                      <td className="min-w-64 px-4 py-3 text-surface-600">
+                        {log.support_access_session_id && <div className="mb-1"><Badge variant="warning">Acceso de soporte · sesión #{log.support_access_session_id}</Badge></div>}
                         {log.details || '—'}
                       </td>
-                      <td className="py-3 px-4 text-surface-500 font-mono text-xs">{log.ip_address || '-'}</td>
+                      <td className="px-4 py-3 text-surface-600">{log.clinic_id ?? '—'}</td>
+                      <td className="px-4 py-3 font-mono text-xs text-surface-500">{log.ip_address || '—'}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-          </Card>
-        )}
+          )}
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-surface-200 px-4 py-3 text-sm">
+            <span className="text-surface-500">Mostrando {firstItem}–{lastItem} de {total} registros</span>
+            <div className="flex items-center gap-2">
+              <Button size="sm" variant="secondary" disabled={loading || page === 0} onClick={() => setPage((current) => Math.max(0, current - 1))}>Anterior</Button>
+              <span className="text-surface-500">Página {pages === 0 ? 0 : page + 1} de {pages}</span>
+              <Button size="sm" variant="secondary" disabled={loading || page + 1 >= pages} onClick={() => setPage((current) => current + 1)}>Siguiente</Button>
+            </div>
+          </div>
+        </Card>
       </div>
     </SidebarLayout>
-  );
+  )
 }
