@@ -42,7 +42,7 @@ def test_portal_login_email_link_completes_patient_session(client, world, monkey
 
     mail = Mail()
     monkeypatch.setattr(portal, "get_email_service", lambda: mail)
-    monkeypatch.setenv("FRONTEND_BASE_URL", "https://telemed.example")
+    monkeypatch.setenv("FRONTEND_BASE_URL", "https://klinetrix.example")
     enable(world["db"], world["a"], "patient_portal")
 
     response = client.post("/api/v1/portal/login-link", json={"email": "ana@a.es"})
@@ -50,8 +50,8 @@ def test_portal_login_email_link_completes_patient_session(client, world, monkey
     assert response.status_code == 200
     assert len(mail.links) == 1
     recipient, url, clinic_name = mail.links[0]
-    assert recipient == "ana@a.es" and clinic_name == "Telemed"
-    assert url.startswith("https://telemed.example/portal/verify?token=")
+    assert recipient == "ana@a.es" and clinic_name == "Klinetrix"
+    assert url.startswith("https://klinetrix.example/portal/verify?token=")
     token = parse_qs(urlparse(url).query)["token"][0]
     verified = client.post("/api/v1/portal/verify", json={"token": token})
     assert verified.status_code == 200
@@ -97,13 +97,13 @@ def test_portal_login_combines_matching_email_across_enabled_clinics(client, wor
     mail = Mail()
     from app.api import portal
     monkeypatch.setattr(portal, "get_email_service", lambda: mail)
-    monkeypatch.setenv("FRONTEND_BASE_URL", "https://telemed.example")
+    monkeypatch.setenv("FRONTEND_BASE_URL", "https://klinetrix.example")
 
     response = client.post("/api/v1/portal/login-link", json={"email": "ana@a.es"})
 
     assert response.status_code == 200
     assert len(mail.links) == 1
-    assert mail.links[0][2] == "Telemed"
+    assert mail.links[0][2] == "Klinetrix"
     token = parse_qs(urlparse(mail.links[0][1]).query)["token"][0]
     verified = client.post("/api/v1/portal/verify", json={"token": token})
     assert verified.status_code == 200

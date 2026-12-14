@@ -16,6 +16,7 @@ from decimal import Decimal
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.models.clinic import Clinic
 from app.models.plan import Invoice
 from app.models.saas import ClinicBilling, InvoiceIssuer, InvoicePaymentAttempt
@@ -24,6 +25,7 @@ from app.services.gateway import get_gateway
 
 logger = logging.getLogger(__name__)
 
+LEGACY_DEFAULT_ISSUER_NAME = "Telemed S.L."
 MAX_AUTO_ATTEMPTS = 3  # three daily off-session attempts precede the read-only grace
 RETRY_EVERY = timedelta(days=1)
 READ_ONLY_GRACE = timedelta(days=2)
@@ -33,10 +35,29 @@ CENT = Decimal("0.01")
 
 
 def get_issuer(db: Session) -> InvoiceIssuer:
+    settings = get_settings()
     issuer = db.query(InvoiceIssuer).first()
     if not issuer:
-        issuer = InvoiceIssuer()
+        issuer = InvoiceIssuer(
+            company_name=settings.APP_LEGAL_NAME,
+            vat_name=settings.APP_LEGAL_TAX_ID,
+            address=settings.APP_LEGAL_ADDRESS,
+            city=settings.APP_LEGAL_CITY,
+            zip_code=settings.APP_LEGAL_POSTAL_CODE,
+            country="ES",
+            email=settings.APP_LEGAL_EMAIL,
+        )
         db.add(issuer)
+        db.commit()
+        db.refresh(issuer)
+    elif issuer.company_name == LEGACY_DEFAULT_ISSUER_NAME:
+        issuer.company_name = settings.APP_LEGAL_NAME
+        issuer.vat_name = settings.APP_LEGAL_TAX_ID
+        issuer.address = settings.APP_LEGAL_ADDRESS
+        issuer.city = settings.APP_LEGAL_CITY
+        issuer.zip_code = settings.APP_LEGAL_POSTAL_CODE
+        issuer.country = "ES"
+        issuer.email = settings.APP_LEGAL_EMAIL
         db.commit()
         db.refresh(issuer)
     return issuer
@@ -263,7 +284,7 @@ def charge_invoice(db: Session, inv: Invoice, *, manual: bool = False) -> Invoic
     else:
         res = get_gateway().charge(
             customer_id=billing.stripe_customer_id, payment_method_id=billing.payment_method_id,
-            amount=float(due), currency=inv.currency or "EUR", description=f"Telemed {inv.name}",
+            amount=float(due), currency=inv.currency or "EUR", description=f"{get_settings().APP_BRAND_NAME} {inv.name}",
             idempotency_key=f"inv{inv.id}-att{(inv.payment_attempts or 0) + 1}",
             metadata={"invoice_id": str(inv.id), "clinic_id": str(inv.clinic_id)},
         )

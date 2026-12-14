@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.core.permissions import require_addon, require_perm
 from app.db.session import get_db
 from app.core.security import decrypt_data
@@ -164,7 +165,7 @@ def send_now(
             "recipient": {"phone": phone, "display_name": c.patient.full_name},
             "template_key": "appointment_reminder",
             "message": reminder.render_message(cfg["template"], c, when),
-            "clinic_name": getattr(getattr(c, "clinic", None), "name", None) or "Telemed",
+            "clinic_name": getattr(getattr(c, "clinic", None), "name", None) or get_settings().APP_BRAND_NAME,
             "appointment_start_at": event_timestamp(c.scheduled_at),
             "timezone": getattr(getattr(c, "clinic", None), "timezone", None) or "Europe/Madrid",
             "locale": "es",
@@ -206,8 +207,8 @@ def test_whatsapp(
             actor_user_id=str(user.id),
             payload={
                 "recipient": {"phone": phone},
-                "message": "✅ Mensaje de prueba de Telemed (recordatorios WhatsApp).",
-                "clinic_name": clinic.name if clinic and clinic.name else "Telemed",
+                "message": f"✅ Mensaje de prueba de {get_settings().APP_BRAND_NAME} (recordatorios WhatsApp).",
+                "clinic_name": clinic.name if clinic and clinic.name else get_settings().APP_BRAND_NAME,
             },
         ),
     )

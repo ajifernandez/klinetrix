@@ -1,0 +1,17 @@
+{
+  "name": "Klinetrix — Software de gestión integral para clínicas presenciales",
+  "short_name": "Klinetrix",
+  "description": "Software de gestión integral para clínicas presenciales",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#1e40af",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

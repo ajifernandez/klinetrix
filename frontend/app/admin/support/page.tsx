@@ -5,6 +5,7 @@ import { useSession } from '@/lib/session';
 import { api } from '@/lib/api';
 import SidebarLayout from '@/components/ui/layout';
 import { Card, Button, Badge, Input, Textarea, Spinner } from '@/components/ui/components';
+import { APP_BRAND_NAME } from '@/lib/brand';
 
 type Ticket = {
   id: number;
@@ -184,7 +185,7 @@ export default function SupportPage() {
   if (loading) return <SidebarLayout title="Soporte"><Spinner /></SidebarLayout>;
 
   return (
-    <SidebarLayout title="Soporte" subtitle="Contacta con el equipo de Telemed">
+    <SidebarLayout title="Soporte" subtitle={`Contacta con el equipo de ${APP_BRAND_NAME}`}>
       {selectedTicket ? (
         <TicketDetail ticket={selectedTicket} onBack={() => setSelectedTicket(null)} />
       ) : (

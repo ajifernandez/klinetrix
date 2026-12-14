@@ -1,8 +1,10 @@
 'use client'
 
 import { useState } from 'react'
+import Link from 'next/link'
 import { api } from '@/lib/api'
 import { Alert, Button, Card, Input } from '@/components/ui/components'
+import { APP_BRAND_NAME } from '@/lib/brand'
 
 export default function ChangePasswordPage() {
   const [current, setCurrent] = useState('')
@@ -31,6 +33,7 @@ export default function ChangePasswordPage() {
   return (
     <div className="min-h-screen bg-surface-50 flex items-center justify-center px-4">
       <Card className="w-full max-w-md">
+        <Link href="/" className="mb-6 block text-lg font-semibold tracking-tight text-surface-900">{APP_BRAND_NAME}</Link>
         <h1 className="text-xl font-bold text-surface-900">Crea tu contraseña</h1>
         <p className="text-sm text-surface-500 mt-1 mb-6">
           Es tu primer acceso: sustituye la contraseña temporal por una propia.

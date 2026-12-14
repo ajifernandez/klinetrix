@@ -6,6 +6,7 @@ from fastapi.responses import Response
 from sqlalchemy.orm import Session
 from weasyprint import HTML
 
+from app.core.config import get_settings
 from app.features.identity.dependencies import get_current_user
 from app.core.permissions import clinic_scoped, ensure_same_clinic, has_perm, require_perm
 from app.api.doctor import _require_medical_user
@@ -401,7 +402,7 @@ def _generate_patient_history_pdf(
         <div class="section-title" style="color:{color}">Notas Clínicas ({len(records)} notas)</div>
         <style>.section-title::after{{background:{color}}}.record-header-badge{{background:{color}}}</style>
         {records_html}
-        <div class="footer-note">Documento generado por Telemed {_EM_DASH} {gen}</div>
+        <div class="footer-note">Documento generado por {get_settings().APP_BRAND_NAME} {_EM_DASH} {gen}</div>
     </body></html>"""
     return HTML(string=html).write_pdf()
 
@@ -519,7 +520,7 @@ def _generate_consultation_pdf(
         <div class="field-value" style="white-space:pre-wrap;">{notes}</div>
         {diagnosis_section}
         {followup_section}
-        <div class="footer-note">Documento generado por Telemed {_EM_DASH} {gen}</div>
+        <div class="footer-note">Documento generado por {get_settings().APP_BRAND_NAME} {_EM_DASH} {gen}</div>
     </body></html>"""
     return HTML(string=html).write_pdf()
 

@@ -6,7 +6,7 @@ Esta guía describe cómo activar y comprobar de extremo a extremo los cuatro ad
 
 1. En **Administración → Suscripción**, confirma que el add-on está habilitado para la clínica. Si no aparece activo, solicita su activación a soporte; no se puede activar desde el portal público de contratación.
 2. Completa los datos de la clínica, su slug público, el equipo y los horarios de agenda. Los profesionales que deban aparecer en reserva tienen que estar activos y pertenecer a la clínica.
-3. La reserva online y el portal dependen del correo saliente. El operador de Telemed debe comprobar que el proveedor de email funciona y que `PUBLIC_APP_URL` y `FRONTEND_BASE_URL` apuntan al dominio público HTTPS correcto. No añadas claves de proveedor a documentos, tickets o repositorios.
+3. La reserva online y el portal dependen del correo saliente. El operador de Klinetrix debe comprobar que el proveedor de email funciona y que `PUBLIC_APP_URL` y `FRONTEND_BASE_URL` apuntan al dominio público HTTPS correcto. No añadas claves de proveedor a documentos, tickets o repositorios.
 4. Realiza primero las comprobaciones con una cuenta de prueba y datos ficticios. No uses pacientes reales para validar una compra, una exportación o el primer envío de WhatsApp.
 
 ## Reserva online — `online_booking`
@@ -29,7 +29,7 @@ Esta guía describe cómo activar y comprobar de extremo a extremo los cuatro ad
 1. Dirige al paciente a `/portal` o a **Mi portal** en la página pública de cualquiera de sus clínicas.
 2. El paciente introduce el email asociado a sus fichas. La respuesta es deliberadamente genérica para no revelar si ese email pertenece a un paciente.
 3. El enlace genérico enviado por email caduca a los 30 minutos y solo se puede usar una vez. Al abrirlo, inicia una sesión de portal de 12 horas; no requiere contraseña.
-4. El portal reúne las fichas que usan ese mismo email en clínicas activas con el add-on habilitado y separa citas, documentos y facturas por clínica. Las citas de vídeo no se muestran. La anulación solo está disponible para las citas elegibles con más de dos horas de antelación; en otro caso debe contactar con la clínica.
+4. El portal reúne las fichas que usan ese mismo email en clínicas activas con el add-on habilitado y separa citas, documentos y facturas por clínica. El portal muestra las citas presenciales de las clínicas. La anulación solo está disponible para las citas elegibles con más de dos horas de antelación; en otro caso debe contactar con la clínica.
 
 **Privacidad:** el email es el criterio de agrupación entre clínicas. Si un buzón compartido figura en fichas de personas distintas, esas fichas se mostrarán juntas; usa un email personal y contacta con las clínicas si las fichas no corresponden a la misma persona.
 
@@ -39,7 +39,7 @@ Esta guía describe cómo activar y comprobar de extremo a extremo los cuatro ad
 
 ## Recordatorios por WhatsApp — `whatsapp_reminders`
 
-**Requisitos:** addon activo; usuario propietario o con `settings.manage`; servicio WhatsApp de Telemed disponible; teléfono remitente bajo control de la clínica. El servicio es interno: la clínica no configura IP, URL, API key ni una aplicación en el PC de recepción.
+**Requisitos:** addon activo; usuario propietario o con `settings.manage`; servicio WhatsApp de Klinetrix disponible; teléfono remitente bajo control de la clínica. El servicio es interno: la clínica no configura IP, URL, API key ni una aplicación en el PC de recepción.
 
 1. Abre **Administración → Recordatorios por WhatsApp → Vincular WhatsApp** y escanea el QR desde el teléfono remitente en **WhatsApp → Ajustes → Dispositivos vinculados → Vincular un dispositivo**.
 2. Espera al estado **Conectado**. La sesión se guarda en el servidor; puede aparecer en pausa tras un periodo sin trabajo y reanudarse cuando se envía el siguiente mensaje.

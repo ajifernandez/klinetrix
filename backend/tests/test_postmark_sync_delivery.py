@@ -19,24 +19,24 @@ def test_postmark_email_uses_sync_api_and_includes_attachment(monkeypatch):
         return Response()
 
     monkeypatch.setattr(httpx, "post", fake_post)
-    monkeypatch.setenv("FROM_NAME", "Telemed Beta")
+    monkeypatch.setenv("FROM_NAME", "Klinetrix")
     service = EmailService()
     service.postmark_server_token = "server-token"
 
     message_id = service._send_postmark(
-        "info@telemed.familia-jimenez.es",
+        "noreply@klinetrix.es",
         "Prueba de correo",
         "<p>Mensaje de prueba</p>",
         pdf=b"synthetic-pdf",
-        sender_email="facturacion@telemed.familia-jimenez.es",
+        sender_email="facturacion@klinetrix.es",
     )
 
     assert captured["url"] == "https://api.postmarkapp.com/email"
     assert captured["headers"]["X-Postmark-Server-Token"] == "server-token"
     assert captured["payload"]["From"] == (
-        "Telemed Beta <facturacion@telemed.familia-jimenez.es>"
+        "Klinetrix <facturacion@klinetrix.es>"
     )
-    assert captured["payload"]["To"] == "info@telemed.familia-jimenez.es"
+    assert captured["payload"]["To"] == "noreply@klinetrix.es"
     assert captured["payload"]["HtmlBody"] == "<p>Mensaje de prueba</p>"
     assert captured["payload"]["Attachments"] == [
         {

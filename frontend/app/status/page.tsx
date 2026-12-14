@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import Link from 'next/link'
 import { getApiBase } from '@/lib/api'
+import { APP_BRAND_NAME } from '@/lib/brand'
 
 const API_BASE = getApiBase()
 
@@ -135,7 +136,7 @@ export default function StatusPage() {
                 <path d="M20 18v2a4 4 0 0 1-4 4h-2a4 4 0 0 1-4-4v-1" />
               </svg>
             </div>
-            <span className="text-lg font-semibold text-surface-900 dark:text-white">Telemed</span>
+            <span className="text-lg font-semibold tracking-tight text-surface-900 dark:text-white">{APP_BRAND_NAME}</span>
           </Link>
           <div className="flex items-center gap-4">
             <Link href="/" className="text-sm text-surface-600 dark:text-surface-300 hover:text-surface-900 dark:hover:text-white transition-colors">
@@ -159,7 +160,7 @@ export default function StatusPage() {
             </h1>
           </div>
           <p className="text-surface-600 dark:text-surface-300 max-w-xl">
-            Estado en tiempo real de todos los servicios de Telemed.
+            Estado en tiempo real de todos los servicios de {APP_BRAND_NAME}.
             {status && ` Última actualización: ${timeAgo(status.timestamp)}`}
           </p>
 
@@ -293,7 +294,7 @@ export default function StatusPage() {
       {/* Footer */}
       <footer className="border-t border-surface-200 dark:border-surface-700">
         <div className="max-w-5xl mx-auto px-6 py-8 flex flex-col sm:flex-row items-center justify-between gap-4">
-          <p className="text-sm text-surface-500 dark:text-surface-400">© 2026 Telemed. Todos los derechos reservados.</p>
+          <p className="text-sm text-surface-500 dark:text-surface-400">© 2026 {APP_BRAND_NAME}. Todos los derechos reservados.</p>
           <p className="text-sm text-surface-400 dark:text-surface-500">
             <Link href="/privacidad" className="hover:underline">Privacidad</Link> ·{' '}
             <Link href="/terminos" className="hover:underline">Términos</Link> ·{' '}

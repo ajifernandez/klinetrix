@@ -109,7 +109,7 @@ def login_link(body: LinkRequest, db: Session = Depends(get_db)):
         base = os.getenv("FRONTEND_BASE_URL", "").rstrip("/")
         url = f"{base}/portal/verify?token={_login_link_token(email_hash)}"
         try:
-            get_email_service().send_portal_link(body.email, "", url, "Telemed")
+            get_email_service().send_portal_link(body.email, "", url, settings.APP_BRAND_NAME)
         except Exception as exc:  # noqa: BLE001
             print(f"Portal link email failed: {exc}")
     return {"detail": "Si el email está registrado, recibirás un enlace de acceso."}
@@ -194,7 +194,7 @@ def cancel(
     clinic = db.query(Clinic).filter_by(id=c.clinic_id).first()
     payload = {
         "appointment_id": str(c.id),
-        "clinic_name": clinic.name if clinic and clinic.name else "Telemed",
+        "clinic_name": clinic.name if clinic and clinic.name else settings.APP_BRAND_NAME,
         "appointment_start_at": event_timestamp(c.scheduled_at),
         "timezone": getattr(clinic, "timezone", None) or "Europe/Madrid",
         "locale": "es",
