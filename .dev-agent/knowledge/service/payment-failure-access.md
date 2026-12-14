@@ -32,7 +32,7 @@ Telemed creates and charges its own SaaS invoices. It uses off-session Stripe `P
 
 ## Schema and UI
 
-- `clinics.read_only_until` is nullable and additive. Existing databases receive it through `ensure_columns()`; Alembic revision `add_payment_read_only_grace` is chained after `add_whatsapp_background_jobs`.
+- `clinics.read_only_until` is nullable. Existing databases receive it through `ensure_columns()`; fresh databases receive it from the `schema_v1` baseline.
 - `/auth/me` exposes the effective `clinic.access_mode` and deadline. Clinic sessions refresh this data periodically so a grace transition appears without a logout.
 - Superadmin clinic overview and detail distinguish `read_only` from `active` and show the deadline.
 - The public terms describe three daily Stripe charge attempts, 48 hours of read-only access, then suspension while debt remains.

@@ -11,20 +11,45 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
 from app.db.session import Base, _get_database_url
 
-# Import all models so Alembic can detect them
-from app.models.user import User, Patient  # noqa: F401
+# Import the same model set used by the application startup so a fresh schema is complete.
+from app.models.audit import AuditLog  # noqa: F401
 from app.models.clinic import Clinic, ClinicWorkstationSession  # noqa: F401
+from app.models.consent import PatientConsent  # noqa: F401
 from app.models.plan import Plan, ClinicUsage, ClinicLimitOverride, Invoice  # noqa: F401
-from app.models.consultation import Consultation, Payment  # noqa: F401
+from app.models.addon import Addon, ClinicAddon, AddonUsage, PlanChangeLog  # noqa: F401
+from app.models.clinic_ops import (  # noqa: F401
+    CashRegisterClose,
+    ClinicService,
+    InsuranceCollection,
+    InsuranceProvider,
+    PatientInvoice,
+    PatientInvoiceLine,
+    PatientPackage,
+    PrivateConsultationRate,
+)
+from app.models.extras import (  # noqa: F401
+    AgendaBlock,
+    ImagingStudy,
+    LabResult,
+    WhatsappBroadcast,
+    WhatsappClinicAccount,
+    WhatsappMessageJob,
+)
+from app.models.saas import (  # noqa: F401
+    ClinicBilling,
+    ClinicDiscount,
+    ClinicPlanOverride,
+    InvoiceIssuer,
+    InvoicePaymentAttempt,
+)
+from app.models.documents import ClinicalDocument, DocumentTemplate, SelfInvoice  # noqa: F401
+from app.models.user import User, Patient  # noqa: F401
 from app.models.history import ClinicalRecord  # noqa: F401
 from app.models.template import ClinicalTemplate  # noqa: F401
 from app.models.clinical_layout_preference import ClinicalLayoutPreference  # noqa: F401
-from app.models.audit import AuditLog  # noqa: F401
-from app.models.consent import PatientConsent  # noqa: F401
+from app.models.consultation import Consultation, Payment  # noqa: F401
 from app.models.prescription import Prescription, PrescriptionItem  # noqa: F401
 from app.models.insurance import Insurance  # noqa: F401
-from app.models.clinic_ops import CashRegisterClose, InsuranceCollection, PatientInvoice  # noqa: F401
-from app.models.documents import SelfInvoice  # noqa: F401
 from app.models.lead import DemoRequest  # noqa: F401
 from app.models.dental import (  # noqa: F401
     ClinicLocation,
@@ -39,7 +64,7 @@ from app.models.dental import (  # noqa: F401
 from app.models.tanita import TanitaMeasurement  # noqa: F401
 from app.models.impersonation import ImpersonationSession  # noqa: F401
 from app.models.membership import ClinicInvitation, ClinicMembership  # noqa: F401
-from app.models.extras import WhatsappBroadcast, WhatsappClinicAccount, WhatsappMessageJob  # noqa: F401
+from app.models.support import SupportMessage, SupportTicket  # noqa: F401
 from app.messaging.models import OutboxEvent, ProcessedDomainEvent  # noqa: F401
 from app.features.notifications.domain.models import NotificationDelivery  # noqa: F401
 

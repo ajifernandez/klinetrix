@@ -174,15 +174,17 @@ When running locally:
 
 ## Database Migrations
 
+`alembic/versions/schema_v1_initial_schema.py` is the current full-schema baseline for an empty database. The former migration history has been squashed; do not run it against an existing database whose `alembic_version` points to a removed revision. Existing installations must be reset or explicitly reconciled first. Keep this baseline stable after deployment and add future schema changes as new revisions.
+
 ```bash
 # Create new migration
-alembic revision --autogenerate -m "Add consultation table"
+alembic revision --autogenerate -m "Describe schema change"
 
 # Apply migrations
 alembic upgrade head
 
-# Downgrade migration
-alembic downgrade -1
+# Reset a disposable database only (schema_v1 drops the full application schema)
+alembic downgrade base
 ```
 
 ## Deployment

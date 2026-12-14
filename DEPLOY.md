@@ -81,6 +81,10 @@ ssh root@192.168.1.136 "docker exec telemed_db pg_dump -U telemed_user -Fc telem
 
 Usa un nombre nuevo para cada backup; nunca borres el volumen de PostgreSQL ni ejecutes `docker compose down -v` para desplegar.
 
+### Baseline de esquema
+
+`backend/alembic/versions/schema_v1_initial_schema.py` crea el esquema completo en una base vacía. La cadena histórica anterior ya no está en el repositorio: no ejecutes `alembic upgrade head` sobre una base existente cuyo `alembic_version` apunte a una revisión antigua. Para una instalación privada/desechable que se haya autorizado reiniciar, guarda primero un backup verificado, detén los procesos de la aplicación, recrea únicamente la base de datos (no el volumen) y aplica `alembic upgrade head`; conserva el baseline y crea migraciones incrementales para cambios posteriores. No uses este procedimiento para borrar datos de producción.
+
 ### 4. Construir y aplicar migraciones
 
 Construye solo los servicios que cambiaron. Los procesos backend, scheduler y worker usan la misma imagen y deben actualizarse juntos; añade `frontend` al comando si también cambió. El build normal usa caché; añade `--no-cache` únicamente si cambió el manifiesto de dependencias (`backend/requirements.txt` o `frontend/package.json`):
