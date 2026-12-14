@@ -57,6 +57,7 @@ class Patient(Base):
     full_name = Column(EncryptedString, index=True)
     email = Column(EncryptedString, unique=True, index=True)
     phone = Column(EncryptedString)
+    phone_secondary = Column(EncryptedString, nullable=True)
     tax_id = Column(EncryptedString, nullable=True)
     address = Column(EncryptedString, nullable=True)
     # Blind index: Fernet is non-deterministic, so lookups by email use this HMAC instead.

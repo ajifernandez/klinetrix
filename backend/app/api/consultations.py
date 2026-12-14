@@ -211,6 +211,7 @@ def public_book_consultation(payload: PublicBookingCreate, request: Request, db:
             full_name=payload.patient.full_name,
             email=payload.patient.email,
             phone=payload.patient.phone,
+            phone_secondary=payload.patient.phone_secondary,
             clinic_id=clinic_id,
         )
         db.add(patient)
@@ -425,6 +426,7 @@ def create_consultation_staff(
                 full_name=payload.patient.full_name,
                 email=payload.patient.email,
                 phone=payload.patient.phone,
+                phone_secondary=payload.patient.phone_secondary,
                 clinic_id=current_user.clinic_id,
             )
             db.add(patient)

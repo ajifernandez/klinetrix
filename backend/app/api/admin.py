@@ -1,7 +1,7 @@
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel
+from pydantic import BaseModel, model_validator
 from sqlalchemy.orm import Session
 from sqlalchemy.orm import joinedload
 
@@ -9,6 +9,7 @@ from app.features.identity.dependencies import get_current_user
 from app.core.permissions import can_access_internal_video, clinic_scoped, ensure_same_clinic, has_perm, require_perm
 from app.db.session import get_db
 from app.services import patients as patient_svc
+from app.schemas.patient_phone import PhoneNumber, validate_patient_phone_pair
 from app.models.consultation import Consultation, ConsultationStatus
 from app.models.membership import ClinicMembership
 from app.features.identity.memberships import clinical_membership_filter
@@ -181,6 +182,7 @@ class PatientOut(BaseModel):
     full_name: str | None = None
     email: str
     phone: str | None = None
+    phone_secondary: str | None = None
 
     class Config:
         from_attributes = True
@@ -399,14 +401,21 @@ def update_consultation(
 class PatientCreate(BaseModel):
     full_name: str
     email: str
-    phone: str | None = None
+    phone: PhoneNumber = None
+    phone_secondary: PhoneNumber = None
     tax_id: str | None = None
     address: str | None = None
+
+    @model_validator(mode="after")
+    def validate_phones(self):
+        validate_patient_phone_pair(self.phone, self.phone_secondary)
+        return self
 
 
 class PatientUpdate(BaseModel):
     full_name: str | None = None
-    phone: str | None = None
+    phone: PhoneNumber = None
+    phone_secondary: PhoneNumber = None
     tax_id: str | None = None
     address: str | None = None
 
@@ -448,7 +457,15 @@ def update_patient(
     db: Session = Depends(get_db),
 ):
     p = ensure_same_clinic(db.query(Patient).filter(Patient.id == patient_id).first(), current_user)
-    for k, v in payload.model_dump(exclude_unset=True).items():
+    updates = payload.model_dump(exclude_unset=True)
+    try:
+        validate_patient_phone_pair(
+            updates.get("phone", p.phone),
+            updates.get("phone_secondary", p.phone_secondary),
+        )
+    except ValueError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+    for k, v in updates.items():
         setattr(p, k, v)
     db.commit()
     db.refresh(p)

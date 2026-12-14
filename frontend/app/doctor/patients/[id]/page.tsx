@@ -69,6 +69,7 @@ type Patient = {
   full_name?: string | null
   email: string
   phone?: string | null
+  phone_secondary?: string | null
   created_at: string
   has_data_processing_consent?: boolean
 }
@@ -764,6 +765,11 @@ export default function DoctorPatientDetailPage() {
               {patient.phone && (
                 <span className="flex items-center gap-1.5">
                   <IconPhone className="w-4 h-4" /> {patient.phone}
+                </span>
+              )}
+              {patient.phone_secondary && (
+                <span className="flex items-center gap-1.5">
+                  <IconPhone className="w-4 h-4" /> Secundario: {patient.phone_secondary}
                 </span>
               )}
               <span className="flex items-center gap-1.5">

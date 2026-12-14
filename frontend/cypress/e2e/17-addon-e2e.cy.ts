@@ -14,7 +14,12 @@ describe('17 · Recorridos de add-ons en navegador', () => {
     }).as('availability')
     cy.intercept('POST', '**/consultations/public/book', (request) => {
       expect(request.body).to.include({ doctor_id: 12, clinic_id: 7, duration_minutes: 30, accept_privacy: true })
-      expect(request.body.patient).to.include({ full_name: 'Paciente E2E', email: 'paciente@example.test' })
+      expect(request.body.patient).to.include({
+        full_name: 'Paciente E2E',
+        email: 'paciente@example.test',
+        phone: '612345678',
+        phone_secondary: '+34612345679',
+      })
       request.reply({ body: {
         consultation: { id: 91, status: 'pending', consultation_type: 'in_person' },
         waiting_room_url: null,
@@ -35,6 +40,8 @@ describe('17 · Recorridos de add-ons en navegador', () => {
     cy.contains('button', 'Continuar').click()
     cy.contains('label', 'Nombre y apellidos').parent().find('input').type('Paciente E2E')
     cy.contains('label', 'Email').parent().find('input').type('paciente@example.test')
+    cy.contains('label', 'Teléfono principal').parent().find('input').type('612345678')
+    cy.contains('label', 'Teléfono secundario').parent().find('input').type('+34612345679')
     cy.contains('label', 'Acepto el tratamiento').find('input[type="checkbox"]').check()
     cy.contains('button', 'Confirmar reserva').click()
     cy.wait('@createBooking')

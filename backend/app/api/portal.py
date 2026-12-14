@@ -143,10 +143,12 @@ def me(patients: list[Patient] = Depends(current_patients), db: Session = Depend
     clinics = _clinic_map(db, patients)
     names = {patient.full_name for patient in patients if patient.full_name}
     phones = {patient.phone for patient in patients if patient.phone}
+    secondary_phones = {patient.phone_secondary for patient in patients if patient.phone_secondary}
     return {
         "full_name": next(iter(names)) if len(names) == 1 else "Paciente",
         "email": patients[0].email,
         "phone": next(iter(phones)) if len(phones) == 1 else None,
+        "phone_secondary": next(iter(secondary_phones)) if len(secondary_phones) == 1 else None,
         "clinics": [_clinic_payload(clinic) for clinic in clinics.values()],
     }
 

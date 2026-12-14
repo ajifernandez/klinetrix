@@ -5,6 +5,7 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 
 import pytest
+from sqlalchemy import text
 from sqlalchemy.orm import object_session
 
 from app.core.security import create_access_token
@@ -316,11 +317,65 @@ def test_patient_search_works_on_encrypted_fields(client, world):
     assert client.get("/api/v1/admin/patients?q=zzz", headers=H(world["owner_a"])).json() == []
 
 
+def test_patient_secondary_phone_is_normalized_encrypted_and_validated(client, world, db_session):
+    response = client.post(
+        "/api/v1/admin/patients",
+        headers=H(world["owner_a"]),
+        json={
+            "full_name": "Paciente con dos teléfonos",
+            "email": "dos-telefonos@example.test",
+            "phone": "612345678",
+            "phone_secondary": "612345679",
+        },
+    )
+    assert response.status_code == 201, response.text
+    patient_id = response.json()["id"]
+    assert response.json()["phone"] == "+34612345678"
+    assert response.json()["phone_secondary"] == "+34612345679"
+    stored = db_session.query(Patient).filter(Patient.id == patient_id).one()
+    raw_secondary = db_session.execute(
+        text("SELECT phone_secondary FROM patients WHERE id = :patient_id"),
+        {"patient_id": patient_id},
+    ).scalar_one()
+    assert stored.phone_secondary == "+34612345679"
+    assert raw_secondary != stored.phone_secondary
+
+    duplicate = client.post(
+        "/api/v1/admin/patients",
+        headers=H(world["owner_a"]),
+        json={
+            "full_name": "Teléfono duplicado",
+            "email": "telefono-duplicado@example.test",
+            "phone": "612345678",
+            "phone_secondary": "+34612345678",
+        },
+    )
+    assert duplicate.status_code == 422
+
+    secondary_without_primary = client.post(
+        "/api/v1/admin/patients",
+        headers=H(world["owner_a"]),
+        json={
+            "full_name": "Sin principal",
+            "email": "sin-principal@example.test",
+            "phone_secondary": "612345679",
+        },
+    )
+    assert secondary_without_primary.status_code == 422
+
+    invalid_update = client.patch(
+        f"/api/v1/admin/patients/{patient_id}",
+        headers=H(world["owner_a"]),
+        json={"phone": None},
+    )
+    assert invalid_update.status_code == 422
+
+
 def test_public_booking_dedupes_patient_and_sets_clinic(client, world):
     enable(world["db"], world["a"], "online_booking")
     enable(world["db"], world["b"], "online_booking")
     body = {
-        "patient": {"full_name": "Nuevo", "email": "nuevo@x.es", "phone": "611111111"},
+        "patient": {"full_name": "Nuevo", "email": "nuevo@x.es", "phone": "611111111", "phone_secondary": "612222222"},
         "doctor_id": world["doc_a"].id, "specialty": "General",
         "scheduled_at": (datetime.utcnow() + timedelta(days=2)).isoformat(), "duration_minutes": 30,
         "accept_privacy": True,
@@ -331,6 +386,8 @@ def test_public_booking_dedupes_patient_and_sets_clinic(client, world):
     rows = world["db"].query(Patient).filter(Patient.email_hash.isnot(None)).all()
     mine = [p for p in rows if p.email == "nuevo@x.es"]
     assert len(mine) == 1 and mine[0].clinic_id == world["a"].id
+    assert mine[0].phone == "+34611111111"
+    assert mine[0].phone_secondary == "+34612222222"
     queued = world["db"].query(OutboxEvent).filter_by(
         event_type="BookingVerificationRequested"
     ).all()
