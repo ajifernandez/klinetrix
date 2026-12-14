@@ -60,6 +60,7 @@ describe('09 · Formulario de demo', () => {
     cy.get('form').should(($form) => {
       expect(($form[0] as HTMLFormElement).checkValidity()).to.be.true
     })
+    cy.contains('button', 'Solicitar demo').should('not.be.disabled')
     cy.contains('button', 'Solicitar demo').click()
     cy.get('[role=alert]').should('contain', 'Demasiadas solicitudes')
   })
