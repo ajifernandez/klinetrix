@@ -1,3 +1,12 @@
+# Klinetrix - Clinical management for in-person clinics
+# Deploy from GitHub: https://github.com/ajifernandez/telemed
+# Copy .env.dockge to .env before deploying, or configure env vars in Dockge UI
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   # Backend: FastAPI
   backend:
@@ -10,6 +19,7 @@ services:
         APP_COMMIT: ${APP_COMMIT:-}
         APP_BUILD_DATE: ${APP_BUILD_DATE:-}
     container_name: telemed_backend
+    logging: *default-logging
     restart: unless-stopped
     environment:
       - DATABASE_URL=postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
@@ -33,7 +43,7 @@ services:
       - PLATFORM_INFO_EMAIL=${PLATFORM_INFO_EMAIL:-noreply@klinetrix.es}
       - PLATFORM_BILLING_EMAIL=${PLATFORM_BILLING_EMAIL:-facturacion@klinetrix.es}
       - FROM_NAME=${FROM_NAME:-Klinetrix}
-      - EMAIL_PROVIDER=postmark
+      - EMAIL_PROVIDER=${EMAIL_PROVIDER:-postmark}
       - POSTMARK_SERVER_TOKEN=${POSTMARK_SERVER_TOKEN:-}
       - POSTMARK_WEBHOOK_SECRET=${POSTMARK_WEBHOOK_SECRET:-}
       - SMTP_HOST=${SMTP_HOST:-}
@@ -41,21 +51,28 @@ services:
       - SMTP_USER=${SMTP_USER:-}
       - SMTP_PASSWORD=${SMTP_PASSWORD:-}
       - JITSI_DOMAIN=${JITSI_DOMAIN:-meet.familia-jimenez.es}
+      - JITSI_HEALTH_URL=${JITSI_HEALTH_URL:-http://jitsi-web/}
       - VIDEO_PROVIDER=${VIDEO_PROVIDER:-disabled}
       - LIVEKIT_INTERNAL_URL=${LIVEKIT_INTERNAL_URL:-http://livekit:7880}
       - LIVEKIT_PUBLIC_URL=${LIVEKIT_PUBLIC_URL:-}
       - LIVEKIT_API_KEY=${LIVEKIT_API_KEY:-}
       - LIVEKIT_API_SECRET=${LIVEKIT_API_SECRET:-}
       - LIVEKIT_TOKEN_TTL_MINUTES=${LIVEKIT_TOKEN_TTL_MINUTES:-5}
-      - ENV=production
-      - SELF_SIGNUP=1
+      - ENV=${ENV:-production}
+      - SELF_SIGNUP=${SELF_SIGNUP:-1}
       - TURNSTILE_SITE_KEY=${TURNSTILE_SITE_KEY:-}
       - TURNSTILE_SECRET_KEY=${TURNSTILE_SECRET_KEY:-}
-      - TURNSTILE_REQUIRED=1
-      - PAYMENTS_ENABLED=0
-      - AUTO_CREATE_TABLES=1
+      - TURNSTILE_REQUIRED=${TURNSTILE_REQUIRED:-1}
+      - PAYMENTS_ENABLED=${PAYMENTS_ENABLED:-0}
+      - AUTO_CREATE_TABLES=${AUTO_CREATE_TABLES:-1}
       - FORWARDED_ALLOW_IPS=${FORWARDED_ALLOW_IPS:-*}
-      - SEED_DEMO_DATA=0
+      - SEED_DEMO_DATA=${SEED_DEMO_DATA:-0}
+      - WHATSAPP_API_KEY=${WHATSAPP_API_KEY}
+      - WHATSAPP_REMINDER_URL=http://whatsapp-reminder:3000
+      - WHATSAPP_QUEUE_ENABLED=${WHATSAPP_QUEUE_ENABLED:-1}
+      - WHATSAPP_QUEUE_POLL_SECONDS=${WHATSAPP_QUEUE_POLL_SECONDS:-5}
+      - WHATSAPP_QUEUE_BATCH_SIZE=${WHATSAPP_QUEUE_BATCH_SIZE:-5}
+      - WHATSAPP_QUEUE_LEASE_SECONDS=${WHATSAPP_QUEUE_LEASE_SECONDS:-180}
       - REDIS_URL=${REDIS_URL:-redis://redis:6379/0}
       - FRONTEND_BASE_URL=${FRONTEND_BASE_URL:-https://klinetrix.es}
       - PUBLIC_APP_URL=${PUBLIC_APP_URL:-https://klinetrix.es}
@@ -86,6 +103,7 @@ services:
         APP_BUILD_DATE: ${APP_BUILD_DATE:-}
     container_name: telemed_outbox_relay
     command: ["python", "-m", "app.messaging.relay"]
+    logging: *default-logging
     restart: unless-stopped
     environment:
       - DATABASE_URL=postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
@@ -115,6 +133,7 @@ services:
         APP_BUILD_DATE: ${APP_BUILD_DATE:-}
     container_name: telemed_notifications_worker
     command: ["python", "-m", "app.features.notifications.workers.consumer"]
+    logging: *default-logging
     restart: unless-stopped
     environment:
       - DATABASE_URL=postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
@@ -134,8 +153,8 @@ services:
       - SELF_SIGNUP=${SELF_SIGNUP:-1}
       - TURNSTILE_SITE_KEY=${TURNSTILE_SITE_KEY:-}
       - TURNSTILE_SECRET_KEY=${TURNSTILE_SECRET_KEY:-}
-      - TURNSTILE_REQUIRED=1
-      - PAYMENTS_ENABLED=0
+      - TURNSTILE_REQUIRED=${TURNSTILE_REQUIRED:-1}
+      - PAYMENTS_ENABLED=${PAYMENTS_ENABLED:-0}
       - STRIPE_SECRET_KEY=${STRIPE_SECRET_KEY:-}
       - PUBLIC_APP_URL=${PUBLIC_APP_URL:-https://klinetrix.es}
       - FRONTEND_BASE_URL=${FRONTEND_BASE_URL:-https://klinetrix.es}
@@ -177,6 +196,7 @@ services:
         APP_BUILD_DATE: ${APP_BUILD_DATE:-}
     container_name: telemed_notification_outcomes
     command: ["python", "-m", "app.messaging.result_consumer"]
+    logging: *default-logging
     restart: unless-stopped
     environment:
       - DATABASE_URL=postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
@@ -191,13 +211,13 @@ services:
       - APP_LEGAL_POSTAL_CODE=${APP_LEGAL_POSTAL_CODE:-18600}
       - APP_LEGAL_CITY=${APP_LEGAL_CITY:-Motril}
       - APP_LEGAL_EMAIL=${APP_LEGAL_EMAIL:-facturacion@klinetrix.es}
-      - ENV=production
+      - ENV=${ENV:-production}
       - REDIS_URL=${REDIS_URL:-redis://redis:6379/0}
-      - SELF_SIGNUP=1
-      - TURNSTILE_REQUIRED=1
+      - SELF_SIGNUP=${SELF_SIGNUP:-1}
+      - TURNSTILE_REQUIRED=${TURNSTILE_REQUIRED:-1}
       - TURNSTILE_SITE_KEY=${TURNSTILE_SITE_KEY:-}
       - TURNSTILE_SECRET_KEY=${TURNSTILE_SECRET_KEY:-}
-      - PAYMENTS_ENABLED=0
+      - PAYMENTS_ENABLED=${PAYMENTS_ENABLED:-0}
       - STRIPE_SECRET_KEY=${STRIPE_SECRET_KEY:-}
       - EMAIL_PROVIDER=${EMAIL_PROVIDER:-postmark}
       - POSTMARK_SERVER_TOKEN=${POSTMARK_SERVER_TOKEN:-}
@@ -235,6 +255,7 @@ services:
         APP_BUILD_DATE: ${APP_BUILD_DATE:-}
     container_name: telemed_clinical_reminder_scheduler
     command: ["python", "-m", "app.services.clinical_reminder_scheduler"]
+    logging: *default-logging
     restart: unless-stopped
     environment:
       - DATABASE_URL=postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
@@ -248,9 +269,9 @@ services:
       - APP_LEGAL_POSTAL_CODE=${APP_LEGAL_POSTAL_CODE:-18600}
       - APP_LEGAL_CITY=${APP_LEGAL_CITY:-Motril}
       - APP_LEGAL_EMAIL=${APP_LEGAL_EMAIL:-facturacion@klinetrix.es}
-      - ENV=production
-      - SELF_SIGNUP=1
-      - PAYMENTS_ENABLED=0
+      - ENV=${ENV:-production}
+      - SELF_SIGNUP=${SELF_SIGNUP:-1}
+      - PAYMENTS_ENABLED=${PAYMENTS_ENABLED:-0}
       - STRIPE_SECRET_KEY=${STRIPE_SECRET_KEY:-}
       - TURNSTILE_REQUIRED=${TURNSTILE_REQUIRED:-1}
       - TURNSTILE_SITE_KEY=${TURNSTILE_SITE_KEY:-}
@@ -286,6 +307,7 @@ services:
         APP_BUILD_DATE: ${APP_BUILD_DATE:-}
     container_name: telemed_backoffice_scheduler
     command: ["python", "-m", "app.services.reminder_scheduler"]
+    logging: *default-logging
     restart: unless-stopped
     environment:
       - DATABASE_URL=postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
@@ -300,12 +322,12 @@ services:
       - APP_LEGAL_POSTAL_CODE=${APP_LEGAL_POSTAL_CODE:-18600}
       - APP_LEGAL_CITY=${APP_LEGAL_CITY:-Motril}
       - APP_LEGAL_EMAIL=${APP_LEGAL_EMAIL:-facturacion@klinetrix.es}
-      - ENV=production
-      - SELF_SIGNUP=1
-      - TURNSTILE_REQUIRED=1
+      - ENV=${ENV:-production}
+      - SELF_SIGNUP=${SELF_SIGNUP:-1}
+      - TURNSTILE_REQUIRED=${TURNSTILE_REQUIRED:-1}
       - TURNSTILE_SITE_KEY=${TURNSTILE_SITE_KEY:-}
       - TURNSTILE_SECRET_KEY=${TURNSTILE_SECRET_KEY:-}
-      - PAYMENTS_ENABLED=0
+      - PAYMENTS_ENABLED=${PAYMENTS_ENABLED:-0}
       - EMAIL_PROVIDER=${EMAIL_PROVIDER:-postmark}
       - POSTMARK_SERVER_TOKEN=${POSTMARK_SERVER_TOKEN:-}
       - SENDGRID_API_KEY=${SENDGRID_API_KEY:-}
@@ -345,6 +367,7 @@ services:
         APP_BUILD_DATE: ${APP_BUILD_DATE:-}
     container_name: telemed_whatsapp_legacy_drainer
     command: ["python", "-m", "app.services.whatsapp_legacy_worker"]
+    logging: *default-logging
     restart: unless-stopped
     environment:
       - DATABASE_URL=postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
@@ -359,12 +382,12 @@ services:
       - APP_LEGAL_POSTAL_CODE=${APP_LEGAL_POSTAL_CODE:-18600}
       - APP_LEGAL_CITY=${APP_LEGAL_CITY:-Motril}
       - APP_LEGAL_EMAIL=${APP_LEGAL_EMAIL:-facturacion@klinetrix.es}
-      - ENV=production
-      - SELF_SIGNUP=1
-      - TURNSTILE_REQUIRED=1
+      - ENV=${ENV:-production}
+      - SELF_SIGNUP=${SELF_SIGNUP:-1}
+      - TURNSTILE_REQUIRED=${TURNSTILE_REQUIRED:-1}
       - TURNSTILE_SITE_KEY=${TURNSTILE_SITE_KEY:-}
       - TURNSTILE_SECRET_KEY=${TURNSTILE_SECRET_KEY:-}
-      - PAYMENTS_ENABLED=0
+      - PAYMENTS_ENABLED=${PAYMENTS_ENABLED:-0}
       - STRIPE_SECRET_KEY=${STRIPE_SECRET_KEY:-}
       - EMAIL_PROVIDER=${EMAIL_PROVIDER:-postmark}
       - POSTMARK_SERVER_TOKEN=${POSTMARK_SERVER_TOKEN:-}
@@ -398,6 +421,7 @@ services:
   rabbitmq:
     image: rabbitmq:4.1-alpine
     container_name: telemed_rabbitmq
+    logging: *default-logging
     restart: unless-stopped
     environment:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-telemed}
@@ -421,7 +445,7 @@ services:
       dockerfile: Dockerfile
       args:
         NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:-}
-        NEXT_PUBLIC_TURNSTILE_REQUIRED: "1"
+        NEXT_PUBLIC_TURNSTILE_REQUIRED: ${TURNSTILE_REQUIRED:-1}
         NEXT_PUBLIC_JITSI_DOMAIN: ${JITSI_DOMAIN:-meet.familia-jimenez.es}
         NEXT_PUBLIC_APP_BRAND_NAME: ${APP_BRAND_NAME:-Klinetrix}
         NEXT_PUBLIC_APP_URL: ${APP_PUBLIC_DOMAIN:-https://klinetrix.es}
@@ -434,6 +458,13 @@ services:
         NEXT_PUBLIC_SUPPORT_EMAIL: ${NEXT_PUBLIC_SUPPORT_EMAIL:-soporte@klinetrix.es}
         NEXT_PUBLIC_PRIVACY_EMAIL: ${NEXT_PUBLIC_PRIVACY_EMAIL:-privacidad@klinetrix.es}
     container_name: telemed_frontend
+    logging: *default-logging
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/ >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
     restart: unless-stopped
     environment:
       - NEXT_PUBLIC_APP_BRAND_NAME=${APP_BRAND_NAME:-Klinetrix}
@@ -457,6 +488,7 @@ services:
   db:
     image: postgres:15-alpine
     container_name: telemed_db
+    logging: *default-logging
     restart: unless-stopped
     environment:
       - POSTGRES_USER=${POSTGRES_USER}
@@ -477,6 +509,7 @@ services:
   redis:
     image: redis:7.4-alpine
     container_name: telemed_redis
+    logging: *default-logging
     restart: unless-stopped
     command: ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec", "--save", "60", "1000", "--maxmemory", "256mb", "--maxmemory-policy", "noeviction"]
     volumes:
@@ -494,6 +527,7 @@ services:
   backup:
     image: prodrigestivill/postgres-backup-local:15
     container_name: telemed_backup
+    logging: *default-logging
     restart: unless-stopped
     environment:
       - POSTGRES_HOST=db
@@ -517,6 +551,13 @@ services:
   nginx:
     image: nginx:alpine
     container_name: telemed_nginx
+    logging: *default-logging
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/ >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
     restart: unless-stopped
     ports:
       - "${NGINX_PORT:-8080}:80"
@@ -530,8 +571,15 @@ services:
 
   # Jitsi Meet Services (Video consultations)
   jitsi-web:
-    image: jitsi/web:stable-8960
+    image: jitsi/web:stable-11031
     container_name: telemed_jitsi_web
+    logging: *default-logging
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs -o /dev/null http://127.0.0.1/ || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
     restart: unless-stopped
     ports:
       - "${JITSI_WEB_PORT:-8888}:80"
@@ -561,8 +609,9 @@ services:
       - telemed_net
 
   prosody:
-    image: jitsi/prosody:stable-8960
+    image: jitsi/prosody:stable-11031
     container_name: telemed_prosody
+    logging: *default-logging
     restart: unless-stopped
     environment:
       - ENABLE_AUTH=0
@@ -576,6 +625,10 @@ services:
       - JIBRI_RECORDER_PASSWORD=${JIBRI_RECORDER_PASSWORD}
       - JIBRI_XMPP_USER=jibri
       - JIBRI_XMPP_PASSWORD=${JIBRI_XMPP_PASSWORD}
+      - TURN_HOST=${TURN_PUBLIC_IP}  # not the Cloudflare-proxied domain: it does not forward 3478
+      - TURN_PORT=3478
+      - TURN_TRANSPORT=tcp,udp
+      - TURN_CREDENTIALS=${TURN_SECRET}
       - TZ=Europe/Madrid
     networks:
       telemed_net:
@@ -586,8 +639,9 @@ services:
       - prosody_plugins:/prosody-plugins-custom
 
   jicofo:
-    image: jitsi/jicofo:stable-8960
+    image: jitsi/jicofo:stable-11031
     container_name: telemed_jicofo
+    logging: *default-logging
     restart: unless-stopped
     environment:
       - JICOFO_COMPONENT_SECRET=${JICOFO_COMPONENT_SECRET}
@@ -600,9 +654,48 @@ services:
     networks:
       - telemed_net
 
+  # TURN relay so clients that cannot reach UDP 10000 (mobile data) connect over TCP 3478.
+  # Host network: relay must reach JVB on the LAN IP. Peers to private ranges are denied
+  # except this host, so the relay cannot be used to scan the LAN.
+  coturn:
+    image: coturn/coturn:4.6
+    container_name: telemed_coturn
+    logging: *default-logging
+    restart: unless-stopped
+    network_mode: host
+    command:
+      - -n
+      - --realm=${JITSI_DOMAIN:-meet.familia-jimenez.es}
+      - --use-auth-secret
+      - --static-auth-secret=${TURN_SECRET}
+      - --listening-port=3478
+      - --listening-ip=${TURN_LAN_IP}
+      - --relay-ip=${TURN_LAN_IP}
+      - --external-ip=${TURN_PUBLIC_IP}/${TURN_LAN_IP}
+      - --min-port=49160
+      - --max-port=49200
+      - --no-tls
+      - --no-dtls
+      - --fingerprint
+      - --no-cli
+      - --allowed-peer-ip=${TURN_LAN_IP}
+      - --denied-peer-ip=0.0.0.0-0.255.255.255
+      - --denied-peer-ip=10.0.0.0-10.255.255.255
+      - --denied-peer-ip=127.0.0.0-127.255.255.255
+      - --denied-peer-ip=169.254.0.0-169.254.255.255
+      - --denied-peer-ip=172.16.0.0-172.31.255.255
+      - --denied-peer-ip=192.168.0.0-192.168.255.255
+
   jvb:
-    image: jitsi/jvb:stable-8960
+    image: jitsi/jvb:stable-11031
     container_name: telemed_jvb
+    logging: *default-logging
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs -o /dev/null http://127.0.0.1:8080/about/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
     restart: unless-stopped
     ports:
       - "10000:10000/udp"
@@ -614,7 +707,7 @@ services:
       - JVB_WS_SERVER_ID=jvb
       - JICOFO_AUTH_USER=focus
       - XMPP_SERVER=prosody
-      - JVB_STUN_SERVERS=meet-jit-si-turnrelay.jitsi.net:443
+      - JVB_DISABLE_STUN=1
       - JVB_ADVERTISE_IPS=${JVB_ADVERTISE_IPS:-}
       - JVB_PORT=10000
       - TZ=Europe/Madrid
@@ -628,6 +721,7 @@ services:
     image: livekit/livekit-server:v1.13.7
     container_name: telemed_livekit
     profiles: ["livekit"]
+    logging: *default-logging
     restart: unless-stopped
     environment:
       LIVEKIT_CONFIG: |
@@ -654,12 +748,39 @@ services:
     networks:
       - telemed_net
 
+  # WhatsApp Reminder - servicio multi-sesión interno, una sesión por clínica.
+  # No publicar el puerto: el backend es el único consumidor mediante API key.
+  whatsapp-reminder:
+    build:
+      context: ./infra/whatsapp-reminder
+      dockerfile: Dockerfile
+    container_name: telemed_whatsapp
+    logging: *default-logging
+    restart: unless-stopped
+    environment:
+      - WHATSAPP_API_KEY=${WHATSAPP_API_KEY}
+      - WHATSAPP_TENANT_MODE=1
+      - WHATSAPP_SESSIONS_DIR=/app/data/clinic-sessions
+      - WHATSAPP_MAX_SESSIONS=${WHATSAPP_MAX_SESSIONS:-25}
+      - WHATSAPP_MAX_CONCURRENT_STARTS=${WHATSAPP_MAX_CONCURRENT_STARTS:-2}
+      - WHATSAPP_SESSION_IDLE_MS=${WHATSAPP_SESSION_IDLE_MS:-600000}
+      - LATIDO_URL=
+      - DIAG_URL=
+      - WR_SIN_ACTUALIZAR=1
+    volumes:
+      - whatsapp_data:/app/data
+      - whatsapp_clinic_sessions:/app/data/clinic-sessions
+    networks:
+      - telemed_net
+
 volumes:
   postgres_data:
   redis_data:
-  rabbitmq_data:
   prosody_config:
   prosody_plugins:
+  whatsapp_data:
+  whatsapp_clinic_sessions:
+  rabbitmq_data:
 
 networks:
   telemed_net:
