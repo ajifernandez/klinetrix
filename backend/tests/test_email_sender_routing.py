@@ -79,11 +79,12 @@ def test_welcome_email_uses_klinetrix_brand(monkeypatch):
     monkeypatch.setenv("FROM_NAME", "Klinetrix")
     service = EmailService()
     service.provider = "postmark"
+    service.postmark_server_token = "test-token"
     sent = []
     monkeypatch.setattr(
         service,
         "_send_postmark",
-        lambda to_email, subject, html, **kwargs: sent.append((subject, html)),
+        lambda to_email, subject, html, pdf=None, **kwargs: sent.append((subject, html)),
     )
 
     service.send_welcome_email("owner@example.test", "Owner", "Clínica")
