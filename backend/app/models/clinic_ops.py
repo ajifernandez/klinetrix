@@ -1,7 +1,19 @@
 """Clinic-side operations: service tariffs, insurers, and patient invoicing."""
 from datetime import datetime
 
-from sqlalchemy import Boolean, Column, Date, DateTime, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint
+from sqlalchemy import (
+    Boolean,
+    Column,
+    Date,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    Numeric,
+    String,
+    Text,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import relationship
 
 from app.db.session import Base
@@ -63,6 +75,9 @@ class InsuranceProvider(Base):
 class PatientInvoice(Base):
     """Invoice issued BY the clinic to a patient or to an insurer."""
     __tablename__ = "patient_invoices"
+    __table_args__ = (
+        Index("uq_patient_invoices_clinic_number", "clinic_id", "number", unique=True),
+    )
 
     id = Column(Integer, primary_key=True, index=True)
     clinic_id = Column(Integer, ForeignKey("clinics.id"), nullable=False, index=True)
