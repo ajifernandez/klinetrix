@@ -37,7 +37,7 @@ from app.api.fhir_export import router as fhir_export_router
 from app.api.webhooks import router as webhooks_router
 from app.api.support import router as support_router
 from app.api.version import router as version_router
-from app.core.permissions import require_addon
+from app.core.permissions import require_addon, require_clinic_module
 from app.features.clinic_analytics.api.dashboard import router as clinic_analytics_router
 from app.features.clinic_operations.api.financial import router as clinic_financial_router
 from app.features.clinic_operations.api.insurance import router as clinic_insurance_router
@@ -45,6 +45,7 @@ from app.features.clinic_operations.api.imports import router as clinic_imports_
 from app.features.clinic_operations.api.settings import router as clinic_settings_router
 from app.features.clinic_operations.api.tariffs import router as clinic_tariffs_router
 from app.features.clinical_management.api.tanita import router as tanita_router
+from app.features.clinical_management.api.dental import router as dental_router
 from app.features.identity.api.memberships import router as memberships_router
 
 
@@ -91,8 +92,24 @@ def _routes_by_path(router: APIRouter, *, public: bool) -> APIRouter:
     return selected_router
 
 
+def _routes_matching(router: APIRouter, predicate) -> APIRouter:
+    selected_router = APIRouter()
+    selected_router.routes.extend(
+        route for route in router.routes if predicate(str(getattr(route, "path", "")))
+    )
+    return selected_router
+
+
 public_booking_router = _routes_by_path(consultations_router, public=True)
 clinical_consultations_router = _routes_by_path(consultations_router, public=False)
+doctor_history_router = _routes_matching(
+    doctor_router,
+    lambda path: "/patients/" in path and "/history" in path,
+)
+doctor_general_router = _routes_matching(
+    doctor_router,
+    lambda path: not ("/patients/" in path and "/history" in path),
+)
 
 
 # Keep the existing registration order: it is part of the current HTTP routing
@@ -115,31 +132,54 @@ FEATURE_ROUTES = (
         clinical_consultations_router,
         prefix="/consultations",
         tags=("consultations",),
+        dependencies=(Depends(require_clinic_module("agenda_by_practitioner", "agenda_by_chair")),),
     ),
-    FeatureRoute("clinical_care", doctor_router, prefix="/doctor", tags=("doctor",)),
+    FeatureRoute(
+        "clinical_care",
+        doctor_general_router,
+        prefix="/doctor",
+        tags=("doctor",),
+        dependencies=(Depends(require_clinic_module(
+            "clinical_notes", "odontogram", "periodontogram", "dental_treatment_plans",
+            "evolution_notes", "therapy_notes_encrypted", "body_map", "podogram_biomechanics",
+            "refraction_optometry", "before_after_photos",
+        )),),
+    ),
+    FeatureRoute(
+        "clinical_care",
+        doctor_history_router,
+        prefix="/doctor",
+        tags=("doctor", "clinical-history"),
+        dependencies=(Depends(require_clinic_module("clinical_notes")),),
+    ),
     FeatureRoute(
         "clinical_care",
         tanita_router,
         prefix="/doctor",
         tags=("doctor", "tanita"),
+        dependencies=(Depends(require_clinic_module("clinical_notes")),),
     ),
+    FeatureRoute("clinical_care", dental_router, tags=("dental",)),
     FeatureRoute(
         "clinic_operations",
         clinic_financial_router,
         prefix="/financial",
         tags=("financial",),
+        dependencies=(Depends(require_clinic_module("standard_billing", "installment_billing")),),
     ),
     FeatureRoute(
         "clinic_analytics",
         clinic_analytics_router,
         prefix="/financial",
         tags=("financial",),
+        dependencies=(Depends(require_clinic_module("standard_billing", "installment_billing")),),
     ),
     FeatureRoute(
         "clinic_operations",
         payments_router,
         prefix="/payments",
         tags=("payments",),
+        dependencies=(Depends(require_clinic_module("standard_billing", "installment_billing")),),
     ),
     FeatureRoute(
         "privacy_compliance", rgpd_router, prefix="/rgpd", tags=("rgpd",)
@@ -160,7 +200,11 @@ FEATURE_ROUTES = (
         "clinical_care", video_router, prefix="/video", tags=("video",)
     ),
     FeatureRoute(
-        "clinical_care", templates_router, prefix="/templates", tags=("templates",)
+        "clinical_care",
+        templates_router,
+        prefix="/templates",
+        tags=("templates",),
+        dependencies=(Depends(require_clinic_module("clinical_notes")),),
     ),
     FeatureRoute("clinical_care", pdf_router, prefix="/pdf", tags=("pdf",)),
     FeatureRoute(
@@ -180,12 +224,14 @@ FEATURE_ROUTES = (
         clinic_tariffs_router,
         prefix="/clinic",
         tags=("clinic",),
+        dependencies=(Depends(require_clinic_module("standard_billing", "installment_billing")),),
     ),
     FeatureRoute(
         "clinic_operations",
         clinic_insurance_router,
         prefix="/clinic",
         tags=("clinic",),
+        dependencies=(Depends(require_clinic_module("standard_billing")),),
     ),
     FeatureRoute(
         "clinic_operations", clinic_router, prefix="/clinic", tags=("clinic",)
@@ -200,7 +246,13 @@ FEATURE_ROUTES = (
         "saas_platform", platform_router, prefix="/platform", tags=("platform",)
     ),
     FeatureRoute("saas_platform", addons_router, prefix="/addons", tags=("addons",)),
-    FeatureRoute("clinical_care", agenda_router, prefix="/agenda", tags=("agenda",)),
+    FeatureRoute(
+        "clinical_care",
+        agenda_router,
+        prefix="/agenda",
+        tags=("agenda",),
+        dependencies=(Depends(require_clinic_module("agenda_by_practitioner", "agenda_by_chair")),),
+    ),
     FeatureRoute(
         "clinical_care",
         documents_router,

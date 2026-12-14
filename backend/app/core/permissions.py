@@ -116,6 +116,23 @@ def require_perm(*perms: str):
     return dep
 
 
+def require_clinic_module(*modules: str):
+    """FastAPI dependency requiring at least one enabled module for the active clinic."""
+    from app.features.identity.dependencies import get_current_user
+
+    def dep(user=Depends(get_current_user)):
+        if user.is_superuser:
+            return user
+        clinic = getattr(user, "clinic", None)
+        from app.core.clinic_config import clinic_has_module
+
+        if not any(clinic_has_module(clinic, module) for module in modules):
+            raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not found")
+        return user
+
+    return dep
+
+
 def clinic_scoped(query, model, user):
     """Restrict a query to the user's clinic. Superadmin sees everything."""
     if user.is_superuser:

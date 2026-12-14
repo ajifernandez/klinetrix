@@ -2,11 +2,12 @@
 
 import { useEffect, useState } from 'react'
 import SidebarLayout from '@/components/ui/layout'
-import { Alert, Button, Card, Input, Spinner } from '@/components/ui/components'
+import { Alert, Button, Card, Input, Select, Spinner } from '@/components/ui/components'
 import { api, fmtDateTime } from '@/lib/api'
 import { useAction, useLoad } from '@/lib/hooks'
 import { useSession } from '@/lib/session'
 import { confirmDialog } from '@/components/ui/confirm'
+import { CLINIC_TYPE_OPTIONS, MODULE_LABELS, type ClinicType } from '@/lib/clinic-config'
 
 const FIELDS: [string, string, string?][] = [
   ['name', 'Nombre comercial'], ['legal_name', 'Razón social'], ['tax_id', 'CIF / NIF'],
@@ -79,6 +80,142 @@ function WorkstationAccess() {
   )
 }
 
+function ClinicModules() {
+  const { data, error, loading, reload } = useLoad<any>('/clinic/config')
+  const [clinicType, setClinicType] = useState<ClinicType>('general_medicine')
+  const [modules, setModules] = useState<string[]>([])
+  const [saved, setSaved] = useState(false)
+  const act = useAction()
+
+  useEffect(() => {
+    if (!data) return
+    setClinicType(data.clinic_type)
+    setModules(data.enabled_modules || [])
+  }, [data])
+
+  const selectClinicType = (value: ClinicType) => {
+    setClinicType(value)
+    setModules(data?.default_modules?.[value] || [])
+    setSaved(false)
+  }
+
+  const save = () => act.run(async () => {
+    await api('/clinic/config', { method: 'PATCH', json: { clinic_type: clinicType, enabled_modules: modules } })
+    sessionStorage.removeItem('session_cache')
+    setSaved(true)
+    await reload()
+    window.location.reload()
+  })
+
+  return (
+    <Card className="mt-6">
+      <h2 className="text-base font-semibold text-surface-900 dark:text-surface-100">Tipo de clínica y módulos</h2>
+      <p className="text-xs text-surface-500 dark:text-surface-400 mt-1 mb-4">El vertical aplica una selección inicial. Puedes activar o desactivar módulos sin cambiar los permisos de cada usuario.</p>
+      {error && <Alert variant="error" className="mb-3">{error}</Alert>}
+      {act.error && <Alert variant="error" className="mb-3">{act.error}</Alert>}
+      {saved && <Alert variant="success" className="mb-3">Configuración guardada.</Alert>}
+      {loading ? <Spinner /> : (
+        <>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+            {CLINIC_TYPE_OPTIONS.map((option) => (
+              <label key={option.value} className={`cursor-pointer rounded-lg border p-3 text-sm ${clinicType === option.value ? 'border-brand-500 bg-brand-50' : 'border-surface-200'}`}>
+                <span className="flex items-start gap-2">
+                  <input type="radio" name="clinic-type" value={option.value} checked={clinicType === option.value} onChange={() => selectClinicType(option.value)} />
+                  <span><strong className="block text-surface-900">{option.shortLabel}</strong><span className="text-xs text-surface-500">{option.label}</span></span>
+                </span>
+              </label>
+            ))}
+          </div>
+          <h3 className="mt-6 mb-2 text-sm font-semibold text-surface-800">Módulos disponibles</h3>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {(data?.available_modules || []).map((module: string) => (
+              <label key={module} className="flex items-center gap-2 rounded border border-surface-200 p-2 text-sm text-surface-700">
+                <input type="checkbox" checked={modules.includes(module)} onChange={(event) => {
+                  setSaved(false)
+                  setModules((current) => event.target.checked ? [...current, module] : current.filter((value) => value !== module))
+                }} />
+                {MODULE_LABELS[module] || module}
+              </label>
+            ))}
+          </div>
+          <Button className="mt-5" onClick={save} disabled={act.busy}>Guardar módulos</Button>
+          {(modules.includes('agenda_by_chair') || modules.includes('multi_site')) && (
+            <ChairResources showChairs={modules.includes('agenda_by_chair')} showCatalog={modules.includes('dental_treatment_plans')} />
+          )}
+        </>
+      )}
+    </Card>
+  )
+}
+
+function ChairResources({ showChairs, showCatalog }: { showChairs: boolean; showCatalog: boolean }) {
+  const resources = useLoad<any>('/dental/resources')
+  const catalog = useLoad<any[]>(showCatalog ? '/dental/catalog' : null)
+  const [locationName, setLocationName] = useState('')
+  const [locationAddress, setLocationAddress] = useState('')
+  const [chairName, setChairName] = useState('')
+  const [locationId, setLocationId] = useState('')
+  const [catalogCode, setCatalogCode] = useState('')
+  const [catalogName, setCatalogName] = useState('')
+  const [catalogPrice, setCatalogPrice] = useState('')
+  const act = useAction()
+
+  useEffect(() => {
+    if (!locationId && resources.data?.locations?.length) setLocationId(String(resources.data.locations[0].id))
+  }, [locationId, resources.data?.locations])
+
+  const createLocation = () => act.run(async () => {
+    await api('/dental/locations', { method: 'POST', json: { name: locationName, address: locationAddress || null } })
+    setLocationName('')
+    setLocationAddress('')
+    await resources.reload()
+  })
+  const createChair = () => act.run(async () => {
+    await api('/dental/chairs', { method: 'POST', json: { location_id: Number(locationId), name: chairName } })
+    setChairName('')
+    await resources.reload()
+  })
+  const createCatalogItem = () => act.run(async () => {
+    await api('/dental/catalog', { method: 'POST', json: { code: catalogCode, name: catalogName, price: Number(catalogPrice), tax_pct: 0 } })
+    setCatalogCode('')
+    setCatalogName('')
+    setCatalogPrice('')
+    await catalog.reload()
+  })
+
+  return (
+    <div className="mt-6 border-t border-surface-200 pt-5">
+      <h3 className="font-semibold text-surface-900">Sedes y recursos</h3>
+      {resources.error && <Alert variant="error" className="mt-2">{resources.error}</Alert>}
+      {act.error && <Alert variant="error" className="mt-2">{act.error}</Alert>}
+      {resources.loading ? <Spinner /> : <>
+        <div className={`mt-3 grid gap-3 ${showChairs ? 'lg:grid-cols-2' : ''}`}>
+          <div className="rounded-lg border border-surface-200 p-3">
+            <h4 className="mb-2 text-sm font-medium">Añadir sede</h4>
+            <div className="space-y-2"><Input label="Nombre de la sede" value={locationName} onChange={(event) => setLocationName(event.target.value)} /><Input label="Dirección (opcional)" value={locationAddress} onChange={(event) => setLocationAddress(event.target.value)} /><Button size="sm" disabled={act.busy || locationName.trim().length < 2} onClick={createLocation}>Crear sede</Button></div>
+          </div>
+          {showChairs && <div className="rounded-lg border border-surface-200 p-3">
+            <h4 className="mb-2 text-sm font-medium">Añadir gabinete o sillón</h4>
+            <div className="space-y-2"><Select label="Sede" value={locationId} onChange={(event) => setLocationId(event.target.value)} options={(resources.data?.locations || []).map((row: any) => ({ value: String(row.id), label: row.name }))} /><Input label="Nombre del gabinete" value={chairName} onChange={(event) => setChairName(event.target.value)} /><Button size="sm" disabled={act.busy || !locationId || !chairName.trim()} onClick={createChair}>Crear gabinete</Button></div>
+          </div>}
+        </div>
+        {showChairs && <div className="mt-3 flex flex-wrap gap-2">{(resources.data?.chairs || []).map((chair: any) => <span key={chair.id} className="rounded-full bg-surface-100 px-3 py-1 text-xs text-surface-700">{chair.location_name} · {chair.name}</span>)}</div>}
+      </>}
+      {showCatalog && <div className="mt-5 border-t border-surface-200 pt-4">
+        <h3 className="font-semibold text-surface-900">Catálogo de prestaciones dentales</h3>
+        {catalog.error && <Alert variant="error" className="mt-2">{catalog.error}</Alert>}
+        <div className="mt-3 grid gap-2 sm:grid-cols-4">
+          <Input label="Código" value={catalogCode} onChange={(event) => setCatalogCode(event.target.value)} />
+          <Input label="Prestación" value={catalogName} onChange={(event) => setCatalogName(event.target.value)} />
+          <Input label="Precio (€)" type="number" min="0" step="0.01" value={catalogPrice} onChange={(event) => setCatalogPrice(event.target.value)} />
+          <Button className="self-end" size="sm" disabled={act.busy || !catalogCode || !catalogName || !catalogPrice} onClick={createCatalogItem}>Añadir tarifa</Button>
+        </div>
+        <div className="mt-3 divide-y divide-surface-100">{(catalog.data || []).map((item: any) => <div key={item.id} className="flex justify-between py-2 text-sm"><span>{item.code} · {item.name}</span><span>{Number(item.price).toLocaleString('es-ES', { style: 'currency', currency: 'EUR' })}</span></div>)}</div>
+      </div>}
+    </div>
+  )
+}
+
 export default function ClinicSettingsPage() {
   const { session } = useSession()
   const { data, loading, reload } = useLoad<any>('/clinic/settings')
@@ -138,6 +275,7 @@ export default function ClinicSettingsPage() {
           <div className="mt-6"><Button onClick={save} disabled={act.busy}>Guardar cambios</Button></div>
         </Card>
       )}
+      {session?.clinic && <ClinicModules />}
       {session?.clinic && ['owner', 'medical_admin'].includes(session.role || '') && <WorkstationAccess />}
     </SidebarLayout>
   )

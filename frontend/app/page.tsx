@@ -4,6 +4,8 @@ import Link from 'next/link'
 import { useState, useEffect } from 'react'
 import { getApiBase } from '@/lib/api'
 import { IconArrowRight, IconCalendar, IconCheck, IconChevronRight, IconClock, IconUsers } from '@/components/ui/icons'
+import { CLINIC_TYPE_OPTIONS, type ClinicType } from '@/lib/clinic-config'
+import { APP_BRAND_NAME, SUPPORT_EMAIL } from '@/lib/brand'
 
 type PublicAddon = {
   code: string
@@ -40,6 +42,7 @@ export default function Home() {
   const [catalogLoading, setCatalogLoading] = useState(true)
   const [planCatalog, setPlanCatalog] = useState<PublicPlan[]>([])
   const [plansLoading, setPlansLoading] = useState(true)
+  const [selectedClinicType, setSelectedClinicType] = useState<ClinicType>('dental')
 
   useEffect(() => {
     let active = true
@@ -65,14 +68,14 @@ export default function Home() {
   const features = [
     {
       title: 'Agenda inteligente',
-      desc: 'Gestiona la agenda y añade reserva online o recordatorios por WhatsApp solo si los necesitas.',
+      desc: 'Organiza citas por profesional, gabinete o sillón, con disponibilidad clara y recordatorios automáticos por WhatsApp.',
       icon: (
         <><rect x="3" y="4" width="18" height="18" rx="2" /><line x1="16" y1="2" x2="16" y2="6" /><line x1="8" y1="2" x2="8" y2="6" /><line x1="3" y1="10" x2="21" y2="10" /></>
       ),
     },
     {
       title: 'Historia clínica en segundos',
-      desc: 'Templates reutilizables y notas clínicas para mantener la información organizada.',
+      desc: 'Historias clínicas especializadas, plantillas reutilizables y notas de evolución para cada disciplina.',
       icon: (
         <><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><polyline points="14,2 14,8 20,8" /><line x1="16" y1="13" x2="8" y2="13" /><line x1="16" y1="17" x2="8" y2="17" /></>
       ),
@@ -93,7 +96,7 @@ export default function Home() {
     },
     {
       title: 'Acceso y trazabilidad',
-      desc: 'Controles de acceso por usuario, registro de acciones clínicas y gestión del consentimiento.',
+      desc: 'Gestiona consentimientos con firma digital, permisos por usuario y trazabilidad de acciones clínicas.',
       icon: (
         <><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /></>
       ),
@@ -144,7 +147,7 @@ export default function Home() {
     },
     {
       q: '¿Mis datos están seguros?',
-      a: 'Telemed incluye acceso por roles, aislamiento entre clínicas, consentimientos, exportación y registro de auditoría, y cifra los datos de identificación de los pacientes. Aún no ciframos el resto de la historia clínica a nivel de campo. Estamos en fase inicial: antes de tratar datos reales, pídenos el acuerdo de tratamiento y la ubicación de los servidores y revisa la política de privacidad.',
+      a: `${APP_BRAND_NAME} incluye acceso por roles, aislamiento entre clínicas, consentimientos, exportación y registro de auditoría, y cifra los datos de identificación de los pacientes. Aún no ciframos el resto de la historia clínica a nivel de campo. Estamos en fase inicial: antes de tratar datos reales, pídenos el acuerdo de tratamiento y la ubicación de los servidores y revisa la política de privacidad.`,
     },
     {
       q: '¿Puedo cancelar en cualquier momento?',
@@ -156,7 +159,7 @@ export default function Home() {
     },
     {
       q: '¿Cumple con VeriFactu?',
-      a: 'Telemed permite gestionar facturas clínicas. No contrates basándote en una promesa de conformidad VeriFactu: confirma con nosotros el alcance y estado de certificación aplicable a tu caso.',
+      a: `${APP_BRAND_NAME} permite gestionar facturas clínicas. No contrates basándote en una promesa de conformidad VeriFactu: confirma con nosotros el alcance y estado de certificación aplicable a tu caso.`,
     },
   ]
 
@@ -167,6 +170,18 @@ export default function Home() {
     'Las notas repetidas añaden trabajo en cada historia clínica',
     'Consultar los ingresos y la actividad de la clínica requiere reunir información de varios sitios',
   ]
+
+  const solutionHighlights: Record<ClinicType, string[]> = {
+    general_medicine: ['Agenda por profesional', 'Historia clínica y prescripciones', 'Facturación clínica y consentimientos'],
+    dental: ['Agenda por gabinete y sillón', 'Odontograma y periodontograma', 'Planes de tratamiento y pagos fraccionados'],
+    physiotherapy: ['Agenda por profesional', 'Bonos de sesiones y mapa corporal', 'Notas de evolución'],
+    aesthetic: ['Agenda por gabinete', 'Paquetes de tratamientos', 'Trazabilidad de lotes y fotos'],
+    psychology: ['Agenda por profesional', 'Notas terapéuticas cifradas', 'Bonos de sesiones'],
+    podiatry: ['Podograma y biomecánica', 'Notas clínicas', 'Agenda por profesional'],
+    ophthalmology: ['Refracción y optometría', 'Notas clínicas', 'Agenda por profesional'],
+    polyclinic: ['Varios profesionales y gabinetes', 'Módulos por especialidad', 'Gestión de varias sedes'],
+  }
+  const selectedSolution = CLINIC_TYPE_OPTIONS.find((option) => option.value === selectedClinicType)!
 
   const addons = addonCatalog || []
   const addonByCode = new Map(addons.map((addon) => [addon.code, addon]))
@@ -197,7 +212,7 @@ export default function Home() {
           __html: JSON.stringify({
             "@context": "https://schema.org",
             "@type": "SoftwareApplication",
-            name: "Telemed",
+            name: APP_BRAND_NAME,
             applicationCategory: "HealthApplication",
             operatingSystem: "Web",
             offers: plans.length ? {
@@ -221,7 +236,7 @@ export default function Home() {
                 <path d="M20 18v2a4 4 0 0 1-4 4h-2a4 4 0 0 1-4-4v-1" />
               </svg>
             </div>
-            <span className="text-lg font-semibold text-surface-900">Telemed</span>
+            <span className="text-lg font-semibold tracking-tight text-surface-900">{APP_BRAND_NAME}</span>
           </div>
           <div className="flex items-center gap-2 sm:gap-4">
             <Link href="/portal" className="hidden text-sm text-surface-600 transition-colors hover:text-surface-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2 motion-reduce:transition-none md:inline-flex">
@@ -249,10 +264,10 @@ export default function Home() {
               Prueba de 14 días · Sin tarjeta
             </div>
             <h1 className="text-4xl sm:text-5xl lg:text-6xl font-semibold text-surface-900 leading-tight">
-              Agenda, historia clínica y cobros para clínicas con equipos compartidos.
+              La plataforma integral de gestión para clínicas presenciales.
             </h1>
             <p className="mt-6 text-lg text-surface-600 leading-relaxed max-w-2xl">
-              Cada profesional accede con su propia cuenta. Configura los puestos simultáneos de tu clínica y añade módulos solo cuando los necesites.
+              Gestiona agendas y gabinetes o sillones, historias clínicas especializadas, consentimientos y facturación. Automatiza recordatorios por WhatsApp para ayudar a reducir ausencias, con herramientas de privacidad que apoyan el cumplimiento del RGPD.
             </p>
             <div className="mt-10 flex flex-col sm:flex-row gap-4">
               <Link
@@ -306,14 +321,14 @@ export default function Home() {
                 <div className="grid grid-cols-[3.5rem_1fr] items-start gap-3">
                   <span className="pt-3 text-xs font-medium tabular-nums text-surface-500">09:00</span>
                   <div className="rounded-lg border-l-2 border-brand-600 bg-brand-50 px-3 py-2.5">
-                    <p className="text-sm font-medium text-surface-900">Consulta reservada</p>
+                    <p className="text-sm font-medium text-surface-900">Cita reservada</p>
                     <p className="mt-0.5 text-xs text-surface-600">30 min · Profesional 1</p>
                   </div>
                 </div>
                 <div className="grid grid-cols-[3.5rem_1fr] items-start gap-3">
                   <span className="pt-3 text-xs font-medium tabular-nums text-surface-500">10:00</span>
                   <div className="rounded-lg border-l-2 border-brand-600 bg-brand-50 px-3 py-2.5">
-                    <p className="text-sm font-medium text-surface-900">Consulta reservada</p>
+                    <p className="text-sm font-medium text-surface-900">Cita reservada</p>
                     <p className="mt-0.5 text-xs text-surface-600">45 min · Profesional 2</p>
                   </div>
                 </div>
@@ -329,6 +344,34 @@ export default function Home() {
             </div>
             <div aria-hidden="true" className="pointer-events-none absolute -right-3 -top-3 -z-10 h-24 w-24 rounded-xl border border-brand-100 bg-surface-50 sm:-right-5 sm:-top-5" />
           </div>
+        </div>
+      </section>
+
+      <section className="bg-surface-50 border-y border-surface-200" aria-labelledby="clinic-solutions-title">
+        <div className="mx-auto max-w-7xl px-6 py-16 lg:py-20">
+          <div className="mx-auto mb-10 max-w-3xl text-center">
+            <h2 id="clinic-solutions-title" className="text-3xl font-semibold leading-tight text-surface-900">Soluciones por tipo de clínica</h2>
+            <p className="mt-3 text-surface-600">Un producto configurable para distintas disciplinas presenciales, con acceso por roles y módulos adaptados a cada actividad.</p>
+          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {CLINIC_TYPE_OPTIONS.map((option) => (
+              <button key={option.value} type="button" aria-pressed={selectedClinicType === option.value} onClick={() => setSelectedClinicType(option.value)} className={`rounded-xl border p-4 text-left transition-colors ${selectedClinicType === option.value ? 'border-brand-500 bg-white shadow-sm' : 'border-surface-200 bg-surface-50 hover:bg-white'}`}>
+                <span className="block font-semibold text-surface-900">{option.shortLabel}</span>
+                <span className="mt-1 block text-xs text-surface-600">{option.label}</span>
+              </button>
+            ))}
+          </div>
+          <div className="mt-5 grid gap-5 rounded-xl border border-surface-200 bg-white p-6 md:grid-cols-[1fr_auto] md:items-center">
+            <div>
+              <h3 className="text-lg font-semibold text-surface-900">{selectedSolution.label}</h3>
+              <p className="mt-1 text-sm text-surface-600">{selectedSolution.description}</p>
+              <ul className="mt-4 grid gap-2 text-sm text-surface-700 sm:grid-cols-3">
+                {solutionHighlights[selectedClinicType].map((highlight) => <li key={highlight} className="flex items-start gap-2"><IconCheck className="mt-0.5 h-4 w-4 shrink-0 text-brand-700" aria-hidden="true" />{highlight}</li>)}
+              </ul>
+            </div>
+            <Link href={`/signup?clinic_type=${selectedClinicType}`} className="inline-flex items-center justify-center gap-2 rounded-lg bg-brand-600 px-5 py-3 text-sm font-medium text-white hover:bg-brand-700">Explorar esta solución <IconArrowRight className="h-4 w-4" aria-hidden="true" /></Link>
+          </div>
+          <p className="mt-4 text-center text-xs text-surface-500">La disponibilidad de módulos depende del plan y del estado de desarrollo de cada vertical. Las funciones no disponibles en la beta requieren implementación antes de su uso clínico.</p>
         </div>
       </section>
 
@@ -349,7 +392,7 @@ export default function Home() {
           ))}
         </div>
         <p className="text-center mt-8 text-base sm:text-lg font-medium leading-relaxed text-surface-900">
-          Telemed reúne agenda, historia clínica y cobros; puedes añadir módulos opcionales cuando aporten valor a tu equipo.
+          {APP_BRAND_NAME} reúne agendas, gabinetes, historias clínicas especializadas, consentimientos digitales y facturación para el trabajo diario de tu clínica presencial.
         </p>
       </section>
 
@@ -359,7 +402,7 @@ export default function Home() {
           <div className="text-center mb-12">
             <h2 className="text-3xl font-semibold leading-tight text-surface-900">Herramientas para la gestión clínica diaria</h2>
             <p className="mt-3 text-surface-600 max-w-2xl mx-auto">
-              Agenda, historia clínica, cobros y acceso individual para cada profesional, con módulos opcionales.
+              Agendas, gabinetes, historias clínicas, consentimientos y facturación para equipos clínicos presenciales.
             </p>
           </div>
           <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-4">
@@ -495,9 +538,6 @@ export default function Home() {
           ) : (
             <p role="alert" className="mt-6 text-center text-sm text-surface-600">No se pudo cargar el catálogo. Solicita el precio vigente antes de contratar.</p>
           )}
-          <div className="mt-4 rounded-lg border border-surface-200 bg-surface-50 p-4 text-sm text-surface-700">
-            <strong>Videoconsulta:</strong> temporalmente no disponible en esta beta; se habilitará comercialmente cuando completemos las pruebas desde redes externas.
-          </div>
           <div className="mt-4 rounded-lg border border-surface-200 p-4 text-sm text-surface-700">
             <strong>Puesta en marcha y migración asistida:</strong> podemos revisar un CSV de pacientes y consultas para estimar el trabajo. No es una migración universal de historias clínicas ni de archivos. <Link href="/contact" className="inline-flex items-center gap-1 font-medium text-brand-600 hover:underline">Consultar alcance <IconArrowRight className="h-4 w-4" aria-hidden="true" /></Link>
           </div>
@@ -505,7 +545,7 @@ export default function Home() {
         </div>
 
         <div className="mt-12 text-center">
-          <p className="text-sm text-surface-500 mb-4">¿Gestionas varias consultas o un grupo médico? Consulta las condiciones comerciales.</p>
+          <p className="text-sm text-surface-500 mb-4">¿Gestionas varias consultas o un grupo de clínicas? Consulta las condiciones comerciales.</p>
           <Link href="/contact" className="rounded-sm text-sm font-medium text-brand-600 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600">
             <span className="inline-flex items-center gap-1">Contactar ventas <IconArrowRight className="h-4 w-4" aria-hidden="true" /></span>
           </Link>
@@ -559,12 +599,12 @@ export default function Home() {
             </p>
           </div>
           <div className="grid grid-cols-1 gap-6 max-w-md mx-auto">
-            <a href="mailto:info@telemed.familia-jimenez.es" className="flex flex-col items-center rounded-xl border border-surface-200 bg-white p-6 text-center transition-[border-color,box-shadow] duration-150 hover:border-brand-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2 motion-reduce:transition-none">
+            <a href={`mailto:${SUPPORT_EMAIL}`} className="flex flex-col items-center rounded-xl border border-surface-200 bg-white p-6 text-center transition-[border-color,box-shadow] duration-150 hover:border-brand-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2 motion-reduce:transition-none">
               <div className="w-12 h-12 rounded-full bg-brand-100 flex items-center justify-center mb-4">
                 <svg aria-hidden="true" className="w-6 h-6 text-brand-600" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" /></svg>
               </div>
               <h3 className="font-semibold text-surface-900">Email</h3>
-              <p className="text-sm text-surface-600 mt-1">info@telemed.familia-jimenez.es</p>
+              <p className="text-sm text-surface-600 mt-1">{SUPPORT_EMAIL}</p>
               <p className="text-xs text-surface-500 mt-1">Los tiempos de respuesta pueden variar durante la beta</p>
             </a>
           </div>
@@ -574,7 +614,7 @@ export default function Home() {
       {/* Final CTA */}
       <section className="bg-surface-50 border-y border-surface-200">
         <div className="max-w-3xl mx-auto px-6 py-16 lg:py-20 text-center">
-          <h2 className="text-3xl font-semibold leading-tight text-surface-900">Prueba Telemed con tu equipo</h2>
+          <h2 className="text-3xl font-semibold leading-tight text-surface-900">Prueba {APP_BRAND_NAME} con tu equipo</h2>
           <p className="mt-3 text-surface-600 max-w-xl mx-auto">
             Recorre las funciones y cuéntanos qué mejorarías. Utiliza únicamente datos sintéticos durante esta beta.
           </p>
@@ -601,7 +641,7 @@ export default function Home() {
       {/* Footer */}
       <footer className="border-t border-surface-200">
         <div className="max-w-7xl mx-auto px-6 py-8 flex flex-col sm:flex-row items-center justify-between gap-4">
-          <p className="text-sm text-surface-500">© 2026 Telemed. Todos los derechos reservados.</p>
+          <p className="text-sm text-surface-500">© 2026 {APP_BRAND_NAME}. Todos los derechos reservados.</p>
           <p className="text-sm text-surface-500">
             <a href="/privacidad" className="rounded-sm hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600">Privacidad</a> ·{' '}
             <a href="/terminos" className="rounded-sm hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600">Términos</a> ·{' '}

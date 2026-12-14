@@ -59,6 +59,8 @@ class Consultation(Base):
     # Billing
     service_id = Column(Integer, ForeignKey("clinic_services.id"), nullable=True)
     price = Column(Numeric(10, 2), nullable=True)
+    location_id = Column(Integer, ForeignKey("clinic_locations.id"), nullable=True, index=True)
+    chair_id = Column(Integer, ForeignKey("dental_chairs.id"), nullable=True, index=True)
 
     # Reminder bookkeeping (so the scheduler never double-sends)
     whatsapp_last_sent_at = Column(DateTime, nullable=True)  # last manual/bulk WhatsApp sent for this appointment

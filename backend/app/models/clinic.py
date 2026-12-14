@@ -9,14 +9,17 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    JSON,
     LargeBinary,
     Numeric,
     String,
     Text,
     UniqueConstraint,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import relationship
 
+from app.core.clinic_config import default_modules_for
 from app.db.session import Base
 
 
@@ -47,7 +50,7 @@ class Clinic(Base):
     email_invoices = Column(Boolean, nullable=True, default=False)  # e-mail every issued invoice to the patient
     # Postmark multi-tenant email config (NULL = use global defaults)
     postmark_server_token = Column(String, nullable=True)  # NULL = use POSTMARK_DEFAULT_SERVER_TOKEN
-    from_email = Column(String, nullable=True)  # NULL = use facturacion@telemed.familia-jimenez.es
+    from_email = Column(String, nullable=True)  # NULL = use PLATFORM_BILLING_EMAIL
     from_name = Column(String, nullable=True)  # NULL = use "{clinic_name} - Facturación"
     reply_to_email = Column(String, nullable=True)  # NULL = use clinic.email
     custom_domain_verified = Column(Boolean, default=False)
@@ -69,6 +72,17 @@ class Clinic(Base):
     suspension_reason = Column(Text, nullable=True)
     payment_failures = Column(Integer, default=0)
     read_only_until = Column(DateTime, nullable=True)
+    clinic_type = Column(
+        String(32), nullable=False, default="general_medicine", server_default="general_medicine"
+    )
+    enabled_modules = Column(
+        JSON().with_variant(JSONB(), "postgresql"),
+        nullable=False,
+        default=lambda context: default_modules_for(
+            context.get_current_parameters().get("clinic_type")
+        ),
+        server_default="[]",
+    )
 
     # Relationships
     users = relationship("User", back_populates="clinic")

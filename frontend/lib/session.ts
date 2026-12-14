@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { api, clearSession, getToken } from './api'
+import type { ClinicType } from './clinic-config'
 
 export type Session = {
   id: number
@@ -14,7 +15,7 @@ export type Session = {
   addons: string[]
   home: string
   billing: { has_card: boolean; card_last4: string | null; status: string; trial_ends_at: string | null; access_mode: string; read_only_until: string | null; gateway_live: boolean; is_free: boolean; suspension_reason: string | null } | null
-  clinic: { id: number; name: string; logo_url?: string | null; primary_color?: string | null; status?: string | null; plan_name?: string | null; access_mode?: string | null; read_only_until?: string | null } | null
+  clinic: { id: number; name: string; logo_url?: string | null; primary_color?: string | null; status?: string | null; plan_name?: string | null; access_mode?: string | null; read_only_until?: string | null; clinic_type?: ClinicType; enabled_modules?: string[] } | null
   membership_id: number | null
   memberships: { membership_id: number; clinic_id: number; clinic_name: string; role: string; is_current: boolean }[]
   support_access?: boolean
