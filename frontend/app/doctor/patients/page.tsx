@@ -35,6 +35,7 @@ type Patient = {
   full_name?: string | null
   email: string
   phone?: string | null
+  phone_secondary?: string | null
   created_at: string
   latest_record?: ClinicalRecord | null
   records_count: number
@@ -144,7 +145,9 @@ export default function DoctorPatientsPage() {
         const s = searchQuery.trim().toLowerCase()
         return (
           (p.full_name || '').toLowerCase().includes(s) ||
-          p.email.toLowerCase().includes(s)
+          p.email.toLowerCase().includes(s) ||
+          (p.phone || '').toLowerCase().includes(s) ||
+          (p.phone_secondary || '').toLowerCase().includes(s)
         )
       })
       
@@ -197,7 +200,7 @@ export default function DoctorPatientsPage() {
             <Input
               value={q}
               onChange={(e) => handleSearch(e.target.value)}
-              placeholder="Escribe el nombre o email del paciente..."
+              placeholder="Nombre, email o teléfono del paciente..."
             />
           </div>
           {hasSearched && (
@@ -257,6 +260,7 @@ export default function DoctorPatientsPage() {
                           <IconPhone className="w-3 h-3" />
                           {p.phone || '—'}
                         </div>
+                        {p.phone_secondary && <div className="pl-5 text-xs text-surface-500 dark:text-surface-400">Secundario: {p.phone_secondary}</div>}
                       </div>
                     </td>
                     <td className="px-6 py-4">

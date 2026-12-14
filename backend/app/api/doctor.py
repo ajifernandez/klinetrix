@@ -89,6 +89,7 @@ def list_patients_for_doctor(
             full_name=p.full_name,
             email=p.email,
             phone=p.phone,
+            phone_secondary=p.phone_secondary,
             created_at=p.created_at,
             latest_record=latest.get(p.id),
             records_count=counts.get(p.id, 0),
@@ -145,7 +146,8 @@ def get_patient_summary(
     return {
         "patient": {
             "id": patient.id, "full_name": patient.full_name, "email": patient.email,
-            "phone": patient.phone, "tax_id": patient.tax_id, "address": patient.address,
+            "phone": patient.phone, "phone_secondary": patient.phone_secondary,
+            "tax_id": patient.tax_id, "address": patient.address,
         },
         "allergies": allergies,
         "medications": medications,

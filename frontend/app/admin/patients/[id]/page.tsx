@@ -19,7 +19,7 @@ export default function AdminPatientPage() {
   const [f, setF] = useState<any>({})
   const [ok, setOk] = useState(false)
   const act = useAction()
-  useEffect(() => { if (p) setF({ full_name: p.full_name || '', phone: p.phone || '', tax_id: p.tax_id || '', address: p.address || '' }) }, [p])
+  useEffect(() => { if (p) setF({ full_name: p.full_name || '', phone: p.phone || '', phone_secondary: p.phone_secondary || '', tax_id: p.tax_id || '', address: p.address || '' }) }, [p])
 
   const save = () => act.run(async () => { await api(`/admin/patients/${id}`, { method: 'PATCH', json: f }); setOk(true); reload() })
   const canWrite = can(session, 'patients.write')
@@ -38,7 +38,8 @@ export default function AdminPatientPage() {
             {ok && <Alert variant="success" className="mb-3">Guardado.</Alert>}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <Input label="Nombre" disabled={!canWrite} value={f.full_name || ''} onChange={(e) => { setOk(false); setF({ ...f, full_name: e.target.value }) }} />
-              <Input label="Teléfono" disabled={!canWrite} value={f.phone || ''} onChange={(e) => setF({ ...f, phone: e.target.value })} />
+              <Input label="Teléfono principal" disabled={!canWrite} value={f.phone || ''} onChange={(e) => setF({ ...f, phone: e.target.value })} />
+              <Input label="Teléfono secundario (opcional)" disabled={!canWrite} value={f.phone_secondary || ''} onChange={(e) => setF({ ...f, phone_secondary: e.target.value })} />
               <Input label="NIF" disabled={!canWrite} value={f.tax_id || ''} onChange={(e) => setF({ ...f, tax_id: e.target.value })} />
               <Input label="Dirección" disabled={!canWrite} value={f.address || ''} onChange={(e) => setF({ ...f, address: e.target.value })} />
             </div>

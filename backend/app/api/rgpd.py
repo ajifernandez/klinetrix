@@ -378,6 +378,7 @@ def export_patient_data(
             "full_name": patient.full_name,
             "email": patient.email,
             "phone": patient.phone,
+            "phone_secondary": patient.phone_secondary,
             "created_at": patient.created_at.isoformat() if patient.created_at else None,
         },
         "consultations": [
@@ -443,6 +444,7 @@ def _build_patient_json(patient, consultations, records, consents, prescriptions
             "nombre_completo": patient.full_name,
             "email": patient.email,
             "telefono": patient.phone,
+            "telefono_secundario": patient.phone_secondary,
             "fecha_nacimiento": patient.date_of_birth.isoformat() if hasattr(patient, "date_of_birth") and patient.date_of_birth else None,
             "direccion": patient.address,
             "nif_nie": patient.tax_id,

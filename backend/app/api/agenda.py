@@ -2,7 +2,7 @@
 from datetime import date, datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from sqlalchemy.orm import Session, joinedload
 
 from app.core.config import get_settings
@@ -18,6 +18,7 @@ from app.models.consultation import Consultation, ConsultationStatus
 from app.models.extras import AgendaBlock
 from app.models.user import Patient, User
 from app.features.identity.memberships import clinical_membership_filter
+from app.schemas.patient_phone import PhoneNumber, validate_patient_phone_pair
 from app.services import patients as patient_svc
 from app.services.video_rooms import consultation_video_provider
 
@@ -98,6 +99,7 @@ def _item(c: Consultation, invoiced: set[int], invoice_summaries: dict[int, dict
         "id": c.id, "doctor_id": c.doctor_id, "doctor_name": c.doctor.full_name if c.doctor else None,
         "patient_id": c.patient_id, "patient_name": c.patient.full_name if c.patient else None,
         "patient_phone": c.patient.phone if c.patient else None,
+        "patient_phone_secondary": c.patient.phone_secondary if c.patient else None,
         "start": _utc_iso(c.scheduled_at), "end": _utc_iso(_end(c)), "duration": c.duration_minutes or 30,
         "status": c.status, "type": c.consultation_type, "specialty": c.specialty, "reason": c.reason_for_visit,
         "price": float(c.price) if c.price is not None else None, "service_id": c.service_id,
@@ -272,6 +274,7 @@ def search_appointments(
         if specialty and (c.doctor.specialty if c.doctor else None) != specialty:
             continue
         hay = " ".join(filter(None, [c.patient.full_name if c.patient else "", c.patient.phone if c.patient else "",
+                                     c.patient.phone_secondary if c.patient else "",
                                      c.patient.email if c.patient else "", c.doctor.full_name if c.doctor else "", c.reason_for_visit]))
         if term in hay.lower():
             out.append({"id": c.id, "start": _utc_iso(c.scheduled_at), "patient_id": c.patient_id,
@@ -288,7 +291,8 @@ class NewAppointment(BaseModel):
     patient_id: int | None = None
     patient_name: str | None = None  # quick create when the patient is not registered yet
     patient_email: str | None = None
-    patient_phone: str | None = None
+    patient_phone: PhoneNumber = None
+    patient_phone_secondary: PhoneNumber = None
     start: datetime
     duration: int | None = Field(None, ge=5, le=480)
     service_id: int | None = None
@@ -299,6 +303,11 @@ class NewAppointment(BaseModel):
     remind_whatsapp: bool = False
     overlap: bool = False   # allow stacking on top of another appointment
     payment_method: str | None = None  # deprecated: a payment must be registered against an invoice
+
+    @model_validator(mode="after")
+    def validate_patient_phones(self):
+        validate_patient_phone_pair(self.patient_phone, self.patient_phone_secondary)
+        return self
 
 
 class MoveAppointment(BaseModel):
@@ -437,7 +446,8 @@ def create(p: NewAppointment, user: User = Depends(_agenda), db: Session = Depen
         patient = clinic_scoped(db.query(Patient), Patient, user).filter(Patient.id == p.patient_id).first()
     elif p.patient_name and p.patient_email:
         patient = patient_svc.find_by_email(db, user.clinic_id, p.patient_email) or Patient(
-            full_name=p.patient_name, email=p.patient_email, phone=p.patient_phone, clinic_id=user.clinic_id)
+            full_name=p.patient_name, email=p.patient_email, phone=p.patient_phone,
+            phone_secondary=p.patient_phone_secondary, clinic_id=user.clinic_id)
         db.add(patient)
         db.flush()
     if not patient:
