@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { clearSession, getApiBase, getWorkstationId } from '@/lib/api'
+import { APP_BRAND_NAME } from '@/lib/brand'
 
 export default function UnifiedLoginPage() {
   const router = useRouter()
@@ -70,15 +71,15 @@ export default function UnifiedLoginPage() {
                 <path d="M20 18v2a4 4 0 0 1-4 4h-2a4 4 0 0 1-4-4v-1" />
               </svg>
             </div>
-            <span className="text-xl font-semibold text-white">Telemed</span>
+            <span className="text-xl font-semibold tracking-tight text-white">{APP_BRAND_NAME}</span>
           </div>
           <div>
             <h2 className="text-3xl font-bold text-white leading-tight">
-              Telemedicina profesional
-              <br />segura y eficiente
+              Gestión clínica presencial
+              <br />ágil y especializada
             </h2>
             <p className="mt-4 text-surface-500 dark:text-surface-400 text-lg max-w-md">
-              Plataforma integral para clínicas y profesionales de la salud.
+              Software integral para clínicas de odontología, medicina, fisioterapia y más especialidades.
             </p>
           </div>
           <div className="flex items-center gap-6 text-sm text-surface-500">
@@ -110,7 +111,7 @@ export default function UnifiedLoginPage() {
                 <path d="M20 18v2a4 4 0 0 1-4 4h-2a4 4 0 0 1-4-4v-1" />
               </svg>
             </div>
-            <span className="text-xl font-semibold text-surface-900">Telemed</span>
+            <span className="text-xl font-semibold tracking-tight text-surface-900">{APP_BRAND_NAME}</span>
           </div>
 
           <div className="mb-8">

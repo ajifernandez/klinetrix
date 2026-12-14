@@ -6,6 +6,7 @@ import { IconStethoscope } from '@/components/ui/icons'
 import { fmtDate, fmtDateTime, money } from '@/lib/api'
 import { PORTAL_KEY, portalApi } from '@/lib/portal'
 import { confirmDialog } from '@/components/ui/confirm'
+import { APP_BRAND_NAME } from '@/lib/brand'
 
 type Tab = 'citas' | 'documentos' | 'facturas'
 
@@ -50,7 +51,7 @@ export default function PortalHome() {
         <div className="max-w-3xl mx-auto px-5 h-16 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="w-8 h-8 bg-brand-600 rounded-lg flex items-center justify-center"><IconStethoscope className="w-5 h-5 text-white" /></div>
-            <div><div className="text-sm font-semibold text-surface-900">Portal del paciente</div><div className="text-xs text-surface-500">{me?.email}</div></div>
+            <div><div className="text-sm font-semibold text-surface-900">Portal del paciente</div><div className="text-xs text-surface-500">{me?.email} · {APP_BRAND_NAME}</div></div>
           </div>
           <button className="text-sm text-surface-600 hover:text-surface-900" onClick={() => { localStorage.removeItem(PORTAL_KEY); window.location.href = '/portal' }}>Salir</button>
         </div>

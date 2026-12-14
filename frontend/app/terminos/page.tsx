@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { APP_BRAND_NAME, APP_LEGAL_ADDRESS, APP_LEGAL_CITY, APP_LEGAL_EMAIL, APP_LEGAL_NAME, APP_LEGAL_POSTAL_CODE, APP_LEGAL_TAX_ID, PRIVACY_EMAIL, SUPPORT_EMAIL } from '@/lib/brand'
 
 export default function TermsPage() {
   return (
@@ -14,7 +15,7 @@ export default function TermsPage() {
                 <path d="M20 18v2a4 4 0 0 1-4 4h-2a4 4 0 0 1-4-4v-1" />
               </svg>
             </div>
-            <span className="text-lg font-semibold text-surface-900 dark:text-white">Telemed</span>
+            <span className="text-lg font-semibold tracking-tight text-surface-900 dark:text-white">{APP_BRAND_NAME}</span>
           </Link>
           <Link href="/" className="text-sm text-surface-600 dark:text-surface-300 hover:text-surface-900 dark:hover:text-white transition-colors">
             Volver al inicio
@@ -26,15 +27,15 @@ export default function TermsPage() {
       <main className="max-w-4xl mx-auto px-6 py-16">
         <h1 className="text-3xl font-bold text-surface-900 dark:text-white mb-2">Términos y Condiciones</h1>
         <p className="text-sm text-surface-500 dark:text-surface-400 mb-12">
-          Última actualización: 1 de diciembre de 2026
+          Última actualización: 13 de diciembre de 2026
         </p>
 
         <section className="mb-10">
           <h2 className="text-xl font-semibold text-surface-900 dark:text-white mb-4">1. Partes y objeto</h2>
           <div className="prose prose-sm dark:prose-invert text-surface-700 dark:text-surface-300 space-y-2">
             <p>
-              Estos Términos y Condiciones regulan el uso de la plataforma de telemedicina y gestión clínica 
-              &quot;Telemed&quot; (&quot;la Plataforma&quot;) proporcionada por <strong>Telemed S.L.</strong> (&quot;Telemed&quot; o &quot;el Proveedor&quot;).
+              Estos Términos y Condiciones regulan el uso de la plataforma de gestión clínica presencial
+              &quot;{APP_BRAND_NAME}&quot; (&quot;la Plataforma&quot;), prestada por <strong>{APP_LEGAL_NAME}</strong>, con NIF {APP_LEGAL_TAX_ID} y domicilio en {APP_LEGAL_ADDRESS}, {APP_LEGAL_POSTAL_CODE} {APP_LEGAL_CITY}, que opera bajo la marca comercial {APP_BRAND_NAME}.
             </p>
             <p>
               Al registrarse y utilizar la Plataforma, usted (&quot;el Cliente&quot; o &quot;la Clínica&quot;) acepta 
@@ -46,13 +47,13 @@ export default function TermsPage() {
         <section className="mb-10">
           <h2 className="text-xl font-semibold text-surface-900 dark:text-white mb-4">2. Descripción del servicio</h2>
           <div className="prose prose-sm dark:prose-invert text-surface-700 dark:text-surface-300 space-y-2">
-            <p>Telemed es una plataforma SaaS que proporciona:</p>
+            <p>{APP_BRAND_NAME} es una plataforma SaaS de gestión integral para clínicas presenciales que proporciona:</p>
             <ul className="list-disc pl-6 space-y-1">
               <li>Gestión de pacientes y historia clínica electrónica.</li>
               <li>Agenda de citas y recordatorios automáticos.</li>
               <li>Gestión de facturas y registro de cobros; los pagos online dependen de la configuración y no están habilitados en esta beta.</li>
               <li>Gestión de consentimientos RGPD.</li>
-              <li>Add-ons publicados como reserva online, portal del paciente, recordatorios, resultados, adjuntos de imagen, iCal privado y exportación FHIR R4.</li>
+              <li>Add-ons publicados como reserva online, portal del paciente, recordatorios por WhatsApp y exportación FHIR R4, sujetos a disponibilidad y contratación.</li>
               <li>No se ofrece pasarela directa con aseguradoras ni hardware de firma.</li>
             </ul>
             <p className="mt-2">
@@ -73,7 +74,7 @@ export default function TermsPage() {
               <li>Es responsable de todas las actividades realizadas bajo su cuenta.</li>
             </ul>
             <p className="mt-2">
-              Telemed se reserva el derecho a denegar o suspender el acceso si detecta uso fraudulento, 
+              {APP_BRAND_NAME} se reserva el derecho a denegar o suspender el acceso si detecta uso fraudulento,
               actividades ilegales o incumplimiento de estos términos.
             </p>
           </div>
@@ -106,7 +107,7 @@ export default function TermsPage() {
             <ul className="list-disc pl-6 space-y-1">
               <li>El cobro se realiza de forma automática mediante Stripe.</li>
               <li>Los add-ons se facturan según su modelo de pricing (fijo o por uso).</li>
-              <li>Si falla el cobro, Telemed realizará hasta tres intentos automáticos mediante Stripe, separados por un día.</li>
+              <li>Si falla el cobro, {APP_BRAND_NAME} realizará hasta tres intentos automáticos mediante Stripe, separados por un día.</li>
               <li>Tras el tercer fallo se habilitarán 48 horas de acceso de solo lectura para consultar los datos y regularizar la deuda; después la clínica se suspenderá hasta saldar las facturas pendientes.</li>
               <li>Los cambios de plan se prorratean automáticamente para los días restantes del mes.</li>
               <li>No se realizan reembolsos por los días ya consumidos del período de facturación.</li>
@@ -133,11 +134,11 @@ export default function TermsPage() {
           <h2 className="text-xl font-semibold text-surface-900 dark:text-white mb-4">7. Propiedad intelectual</h2>
           <div className="prose prose-sm dark:prose-invert text-surface-700 dark:text-surface-300 space-y-2">
             <p>
-              La Plataforma, incluyendo su código fuente, diseño, marca y contenido, es propiedad exclusiva de Telemed. 
+              La Plataforma, incluyendo su código fuente, diseño, marca y contenido, es propiedad exclusiva de {APP_BRAND_NAME}.
               El Cliente obtiene una licencia no exclusiva, no transferible y revocable para usar el servicio según estos términos.
             </p>
             <p>
-              Los datos clínicos, pacientes y contenido generado por el Cliente pertenecen al Cliente. Telemed no 
+              Los datos clínicos, pacientes y contenido generado por el Cliente pertenecen al Cliente. {APP_BRAND_NAME} no
               reclama propiedad sobre los datos del Cliente.
             </p>
           </div>
@@ -147,7 +148,7 @@ export default function TermsPage() {
           <h2 className="text-xl font-semibold text-surface-900 dark:text-white mb-4">8. Protección de datos</h2>
           <div className="prose prose-sm dark:prose-invert text-surface-700 dark:text-surface-300 space-y-2">
             <p>
-              Telemed actúa como <strong>responsable del tratamiento</strong> de los datos de los usuarios de la plataforma 
+              {APP_BRAND_NAME} actúa como <strong>responsable del tratamiento</strong> de los datos de los usuarios de la plataforma
               (doctores, administrativos) y como <strong>subresponsable</strong> de los datos de los pacientes gestionados 
               por las clínicas.
             </p>
@@ -166,7 +167,7 @@ export default function TermsPage() {
           <h2 className="text-xl font-semibold text-surface-900 dark:text-white mb-4">9. Disponibilidad</h2>
           <div className="prose prose-sm dark:prose-invert text-surface-700 dark:text-surface-300 space-y-2">
             <p>
-              Telemed se ofrece <strong>sin acuerdo de nivel de servicio (SLA)</strong> por el momento. Hacemos todo lo posible
+              {APP_BRAND_NAME} se ofrece <strong>sin acuerdo de nivel de servicio (SLA)</strong> por el momento. Hacemos todo lo posible
               por mantener el servicio disponible, pero no garantizamos un porcentaje de disponibilidad ni compensaciones por
               interrupciones. Si en el futuro ofrecemos un SLA, se acordará por escrito con cada cliente.
             </p>
@@ -182,7 +183,7 @@ export default function TermsPage() {
           <h2 className="text-xl font-semibold text-surface-900 dark:text-white mb-4">10. Limitación de responsabilidad</h2>
           <div className="prose prose-sm dark:prose-invert text-surface-700 dark:text-surface-300 space-y-2">
             <p>
-              Telemed no será responsable de:
+              {APP_BRAND_NAME} no será responsable de:
             </p>
             <ul className="list-disc pl-6 space-y-1">
               <li>Decisiones médicas tomadas por los profesionales sanitarios usando la Plataforma.</li>
@@ -190,7 +191,7 @@ export default function TermsPage() {
               <li>Interrupciones del servicio causadas por fuerza mayor o fallos de terceros (proveedores de infraestructura, Stripe, etc.).</li>
             </ul>
             <p className="mt-2">
-              La responsabilidad máxima de Telemed se limitará al importe pagado por el Cliente en los últimos 3 meses.
+              La responsabilidad máxima de {APP_BRAND_NAME} se limitará al importe pagado por el Cliente en los últimos 3 meses.
             </p>
           </div>
         </section>
@@ -199,7 +200,7 @@ export default function TermsPage() {
           <h2 className="text-xl font-semibold text-surface-900 dark:text-white mb-4">11. Modificaciones del servicio</h2>
           <div className="prose prose-sm dark:prose-invert text-surface-700 dark:text-surface-300 space-y-2">
             <p>
-              Telemed puede modificar, suspender o descontinuar total o parcialmente el servicio con un aviso previo 
+              {APP_BRAND_NAME} puede modificar, suspender o descontinuar total o parcialmente el servicio con un aviso previo
               de al menos 30 días. Si las modificaciones afectan sustancialmente al servicio, se ofrecerá la opción 
               de cancelar la suscripción sin penalización.
             </p>
@@ -243,8 +244,10 @@ export default function TermsPage() {
           <div className="prose prose-sm dark:prose-invert text-surface-700 dark:text-surface-300 space-y-2">
             <p>Para cualquier consulta sobre estos términos:</p>
             <ul className="list-disc pl-6 space-y-1">
-              <li><strong>Email:</strong> legal@telemed.es</li>
-              <li><strong>Privacidad:</strong> privacidad@telemed.es</li>
+              <li><strong>Titular:</strong> {APP_LEGAL_NAME}, NIF {APP_LEGAL_TAX_ID}, {APP_LEGAL_ADDRESS}, {APP_LEGAL_POSTAL_CODE} {APP_LEGAL_CITY}.</li>
+              <li><strong>Contacto:</strong> <a href={`mailto:${SUPPORT_EMAIL}`} className="text-brand-600 hover:underline">{SUPPORT_EMAIL}</a></li>
+              <li><strong>Facturación:</strong> <a href={`mailto:${APP_LEGAL_EMAIL}`} className="text-brand-600 hover:underline">{APP_LEGAL_EMAIL}</a></li>
+              <li><strong>Privacidad:</strong> <a href={`mailto:${PRIVACY_EMAIL}`} className="text-brand-600 hover:underline">{PRIVACY_EMAIL}</a></li>
             </ul>
           </div>
         </section>
@@ -253,7 +256,7 @@ export default function TermsPage() {
         <footer className="mt-16 pt-8 border-t border-surface-200 dark:border-surface-700">
           <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
             <p className="text-sm text-surface-500 dark:text-surface-400">
-              © 2026 Telemed. Todos los derechos reservados.
+              © 2026 {APP_BRAND_NAME}. Todos los derechos reservados.
             </p>
             <div className="flex gap-4 text-sm text-surface-500 dark:text-surface-400">
               <Link href="/privacidad" className="hover:underline hover:text-surface-900 dark:hover:text-white">

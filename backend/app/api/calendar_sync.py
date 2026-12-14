@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import Response
 from sqlalchemy.orm import Session, joinedload
 
+from app.core.config import get_settings
 from app.features.identity.dependencies import get_current_user
 from app.core.permissions import clinic_has_addon, require_addon, require_perm
 from app.db.session import get_db
@@ -82,9 +83,9 @@ def ical_feed(token: str, db: Session = Depends(get_db)):
     lines = [
         "BEGIN:VCALENDAR",
         "VERSION:2.0",
-        "PRODID:-//Telemed//Agenda//ES",
+        f"PRODID:-//{get_settings().APP_BRAND_NAME}//Agenda//ES",
         "CALSCALE:GREGORIAN",
-        "X-WR-CALNAME:Agenda Telemed",
+        f"X-WR-CALNAME:Agenda {get_settings().APP_BRAND_NAME}",
     ]
     for c in q.order_by(Consultation.scheduled_at).all():
         lines += [

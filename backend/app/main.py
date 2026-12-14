@@ -91,8 +91,8 @@ def _seed_addons():
                 row.is_active = False
                 row.released = False
                 if code == "video_consultation":
-                    row.name = "Videoconsulta interna"
-                    row.description = "Disponible únicamente para pruebas internas desde acceso de soporte. No se ofrece a clínicas ni pacientes."
+                    row.name = "Módulo interno deshabilitado"
+                    row.description = "Funcionalidad retirada del catálogo público."
                     row.monthly_price = Decimal("0")
                     row.pricing_model = "flat"
                     row.included_units = 0
@@ -169,18 +169,42 @@ def _seed_commercial_demo():
 def _seed_clinic_defaults():
     """Demo tariffs, insurers and commissions so the billing screens aren't empty."""
     from decimal import Decimal
+    from app.core.clinic_config import default_modules_for
+    from app.models.dental import ClinicLocation
 
     db = SessionLocal()
     try:
         clinic = db.query(Clinic).order_by(Clinic.id.asc()).first()
         if not clinic or not settings.SEED_DEMO_DATA:
             return
+        modules = clinic.enabled_modules
+        if modules is None:
+            modules = default_modules_for(clinic.clinic_type)
+        if "multi_site" in modules and not db.query(ClinicLocation).filter(
+            ClinicLocation.clinic_id == clinic.id,
+            ClinicLocation.is_active.is_(True),
+        ).count():
+            db.add(ClinicLocation(
+                clinic_id=clinic.id,
+                name="Sede principal demo",
+                address="Dirección de muestra",
+            ))
         # patient_invoicing is a core feature (price 0) — no longer needs explicit seeding
         if not db.query(ClinicService).filter(ClinicService.clinic_id == clinic.id).count():
-            for name, price, mins in (("Primera consulta", "60", 45), ("Consulta de revisión", "40", 30)):
+            service_defaults = {
+                "general_medicine": (("Primera consulta", "60", 45), ("Consulta de revisión", "40", 30)),
+                "dental": (("Primera visita odontológica", "55", 45), ("Limpieza dental", "70", 45)),
+                "physiotherapy": (("Sesión de fisioterapia", "50", 45), ("Valoración funcional", "65", 60)),
+                "aesthetic": (("Valoración estética", "50", 30), ("Tratamiento facial", "120", 60)),
+                "psychology": (("Primera sesión", "65", 60), ("Sesión de seguimiento", "55", 50)),
+                "podiatry": (("Quiropodia", "38", 30), ("Estudio biomecánico", "75", 60)),
+                "ophthalmology": (("Consulta oftalmológica", "70", 40), ("Revisión visual", "45", 30)),
+                "polyclinic": (("Primera consulta", "60", 45), ("Consulta de revisión", "40", 30)),
+            }
+            for name, price, mins in service_defaults.get(clinic.clinic_type, service_defaults["general_medicine"]):
                 db.add(ClinicService(clinic_id=clinic.id, name=name, price=Decimal(price),
                                      tax_pct=0, duration_minutes=mins))
-        if not db.query(InsuranceProvider).filter(InsuranceProvider.clinic_id == clinic.id).count():
+        if "standard_billing" in modules and not db.query(InsuranceProvider).filter(InsuranceProvider.clinic_id == clinic.id).count():
             for name in ("Adeslas", "Sanitas", "DKV"):
                 db.add(InsuranceProvider(clinic_id=clinic.id, name=name, payment_days=30,
                                          default_coverage_pct=Decimal("80")))
@@ -335,10 +359,10 @@ async def lifespan(app: FastAPI):
     _seed_addons()
     _assign_plan_to_clinic()
     _backfill_tenancy()
-    print("Telemed backend started successfully")
+    print(f"{settings.APP_BRAND_NAME} backend started successfully")
     yield
     # Shutdown
-    print("Telemed backend shutting down")
+    print(f"{settings.APP_BRAND_NAME} backend shutting down")
 
 
 # Disable OpenAPI docs in production to prevent API structure exposure
@@ -352,7 +376,7 @@ else:
     _redoc_url = "/api/redoc"
 
 app = FastAPI(
-    title="Telemedicine Platform",
+    title=settings.APP_BRAND_NAME,
     openapi_url=_openapi_url,
     docs_url=_docs_url,
     redoc_url=_redoc_url,

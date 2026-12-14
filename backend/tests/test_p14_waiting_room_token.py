@@ -96,7 +96,9 @@ def test_patient_email_room_link_is_disabled():
     link = _patient_room_link(c)
     assert link == ""
     assert _patient_room_link(SimpleNamespace(id=9, jitsi_room_url=None)) == ""
-    assert "videoconsulta" not in render_message("Cita {enlace}", c, "mañana").lower()
+    message = render_message("Cita {enlace}", c, "mañana")
+    assert "Gestionado con Klinetrix" in message
+    assert "videoconsulta" not in message.lower()
 
     out = PublicConsultation.model_validate(
         dict(id=1, patient_id=1, doctor_id=1, status="confirmed", specialty="x", scheduled_at="2026-01-01T10:00:00",

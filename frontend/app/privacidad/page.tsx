@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { APP_BRAND_NAME, APP_LEGAL_ADDRESS, APP_LEGAL_CITY, APP_LEGAL_EMAIL, APP_LEGAL_NAME, APP_LEGAL_POSTAL_CODE, APP_LEGAL_TAX_ID, PRIVACY_EMAIL } from '@/lib/brand'
 
 export default function PrivacyPage() {
   return (
@@ -14,7 +15,7 @@ export default function PrivacyPage() {
                 <path d="M20 18v2a4 4 0 0 1-4 4h-2a4 4 0 0 1-4-4v-1" />
               </svg>
             </div>
-            <span className="text-lg font-semibold text-surface-900 dark:text-white">Telemed</span>
+            <span className="text-lg font-semibold tracking-tight text-surface-900 dark:text-white">{APP_BRAND_NAME}</span>
           </Link>
           <Link href="/" className="text-sm text-surface-600 dark:text-surface-300 hover:text-surface-900 dark:hover:text-white transition-colors">
             Volver al inicio
@@ -26,19 +27,17 @@ export default function PrivacyPage() {
       <main className="max-w-4xl mx-auto px-6 py-16">
         <h1 className="text-3xl font-bold text-surface-900 dark:text-white mb-2">Política de Privacidad</h1>
         <p className="text-sm text-surface-500 dark:text-surface-400 mb-12">
-          Última actualización: 23 de noviembre de 2026
+          Última actualización: 13 de diciembre de 2026
         </p>
 
         <section className="mb-10">
           <h2 className="text-xl font-semibold text-surface-900 dark:text-white mb-4">1. Responsable del tratamiento</h2>
           <div className="prose prose-sm dark:prose-invert text-surface-700 dark:text-surface-300 space-y-2">
             <p>
-              <strong>Telemed</strong> (en adelante, &quot;Telemed&quot;) actúa como responsable del tratamiento de los datos 
-              personales que nos proporcione a través de nuestra plataforma de telemedicina y gestión clínica. 
-              Para conocer la identificación legal completa del responsable, escríbenos a privacidad@telemed.es.
+              {APP_BRAND_NAME} es la marca comercial de <strong>{APP_LEGAL_NAME}</strong>, responsable del tratamiento, con NIF {APP_LEGAL_TAX_ID} y domicilio en {APP_LEGAL_ADDRESS}, {APP_LEGAL_POSTAL_CODE} {APP_LEGAL_CITY}. Contacto: {APP_LEGAL_EMAIL}.
             </p>
             <p>
-              <strong>Contacto:</strong> privacidad@telemed.es
+              <strong>Contacto:</strong> <a href={`mailto:${PRIVACY_EMAIL}`} className="text-brand-600 hover:underline">{PRIVACY_EMAIL}</a>
             </p>
           </div>
         </section>
@@ -54,7 +53,7 @@ export default function PrivacyPage() {
               </div>
               <div className="p-4 rounded-lg border border-surface-200 dark:border-surface-700 bg-surface-50 dark:bg-surface-800">
                 <h3 className="font-medium text-surface-900 dark:text-white mb-2">Datos de salud (categoría especial — Art. 9 RGPD)</h3>
-                <p className="text-sm">Historia clínica, diagnósticos, medicación anotada, consentimientos y resultados de consultas. Finalidad: prestación de servicios médicos y gestión clínica.</p>
+                <p className="text-sm">Historia clínica, diagnósticos, medicación anotada, consentimientos y resultados de consultas. Finalidad: prestación de servicios clínicos y gestión clínica.</p>
               </div>
               <div className="p-4 rounded-lg border border-surface-200 dark:border-surface-700 bg-surface-50 dark:bg-surface-800">
                 <h3 className="font-medium text-surface-900 dark:text-white mb-2">Datos de facturación y pago</h3>
@@ -73,7 +72,7 @@ export default function PrivacyPage() {
           <div className="prose prose-sm dark:prose-invert text-surface-700 dark:text-surface-300 space-y-2">
             <p>El tratamiento de sus datos se basa en las siguientes bases legales del RGPD:</p>
             <ul className="list-disc pl-6 space-y-1">
-              <li><strong>Ejecución de un contrato</strong> (Art. 6.1.b): prestación del servicio de telemedicina.</li>
+              <li><strong>Ejecución de un contrato</strong> (Art. 6.1.b): prestación del servicio de gestión clínica.</li>
               <li><strong>Consentimiento</strong> (Art. 6.1.a): para datos de salud (Art. 9.2.a) y comunicaciones de marketing.</li>
               <li><strong>Obligación legal</strong> (Art. 6.1.c): conservación de historia clínica según legislación sanitaria.</li>
               <li><strong>Interés legítimo</strong> (Art. 6.1.f): seguridad de la plataforma, prevención de fraude y mejora del servicio.</li>
@@ -110,7 +109,7 @@ export default function PrivacyPage() {
               <li><strong>Registro de auditoría:</strong> se registran acciones implementadas con timestamp, usuario y acción; no se garantiza que todo acceso a datos quede registrado.</li>
               <li><strong>Anonimización:</strong> Los datos se anonimizan al ejercer el derecho al olvido.</li>
             </ul>
-            <p className="mt-2">Telemed está en una fase inicial. Iremos ampliando estas medidas y actualizando esta política conforme lo hagamos.</p>
+            <p className="mt-2">{APP_BRAND_NAME} está en una fase inicial. Iremos ampliando estas medidas y actualizando esta política conforme lo hagamos.</p>
           </div>
         </section>
 
@@ -142,8 +141,7 @@ export default function PrivacyPage() {
               <li><strong>Retirar el consentimiento</strong> (Art. 7): en cualquier momento, sin afectar la licitud del tratamiento previo.</li>
             </ul>
             <p className="mt-3">
-              Para ejercer estos derechos, escríbanos a <strong>privacidad@telemed.es</strong> o use la plataforma 
-              de la plataforma en la sección de configuración de su cuenta.
+              Para ejercer estos derechos, escríbanos a <strong>{PRIVACY_EMAIL}</strong>.
             </p>
             <p>
               También puede presentar una reclamación ante la <strong>Agencia Española de Protección de Datos (AEPD)</strong>{' '}
@@ -155,7 +153,7 @@ export default function PrivacyPage() {
         <section className="mb-10">
           <h2 className="text-xl font-semibold text-surface-900 dark:text-white mb-4">8. Cookies</h2>
           <div className="prose prose-sm dark:prose-invert text-surface-700 dark:text-surface-300 space-y-2">
-            <p>Telemed utiliza únicamente cookies esenciales para el funcionamiento del servicio:</p>
+            <p>{APP_BRAND_NAME} utiliza únicamente cookies esenciales para el funcionamiento del servicio:</p>
             <ul className="list-disc pl-6 space-y-1">
               <li><strong>Cookie de sesión JWT:</strong> necesaria para la autenticación.</li>
               <li><strong>Cookie de preferencia de tema:</strong> guarda la preferencia claro/oscuro.</li>
@@ -180,7 +178,7 @@ export default function PrivacyPage() {
         <footer className="mt-16 pt-8 border-t border-surface-200 dark:border-surface-700">
           <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
             <p className="text-sm text-surface-500 dark:text-surface-400">
-              © 2026 Telemed. Todos los derechos reservados.
+              © 2026 {APP_BRAND_NAME}. Todos los derechos reservados.
             </p>
             <div className="flex gap-4 text-sm text-surface-500 dark:text-surface-400">
               <Link href="/terminos" className="hover:underline hover:text-surface-900 dark:hover:text-white">

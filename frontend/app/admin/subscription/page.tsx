@@ -9,6 +9,7 @@ import { api, fmtDate, money, openFile } from '@/lib/api'
 import { useAction, useLoad } from '@/lib/hooks'
 import { can, useSession } from '@/lib/session'
 import { confirmDialog } from '@/components/ui/confirm'
+import { APP_BRAND_NAME } from '@/lib/brand'
 
 const FIELDS: [string, string, string?][] = [['company_name', 'Razón social'], ['vat_name', 'CIF / NIF'], ['address', 'Dirección'], ['city', 'Ciudad'], ['zip_code', 'Código postal'], ['email', 'Correo corporativo de facturación', 'email']]
 
@@ -67,7 +68,7 @@ export default function SubscriptionPage() {
   const pending = (invoices.data || []).filter((i) => ['sent', 'overdue', 'lost'].includes(i.status) && i.kind !== 'credit_note')
 
   return (
-    <SidebarLayout title="Facturación y tarjeta" subtitle="Tarjeta de la clínica, datos fiscales, plan, add-ons y facturas de Telemed">
+    <SidebarLayout title="Facturación y tarjeta" subtitle={`Tarjeta de la clínica, datos fiscales, plan, add-ons y facturas de ${APP_BRAND_NAME}`}>
       {loading || !s ? <Spinner /> : (
         <div className="space-y-6">
           {act.error && <Alert variant="error">{act.error}</Alert>}
@@ -107,7 +108,7 @@ export default function SubscriptionPage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {FIELDS.map(([k, label, type]) => <Input key={k} label={label} type={type || 'text'} disabled={!owner} value={form[k] ?? ''} onChange={(e) => setForm({ ...form, [k]: e.target.value })} />)}
               </div>
-              <p className="mt-3 text-xs text-surface-500">Las facturas y avisos de cobro de Telemed se envían a este correo corporativo. Si lo dejas vacío, se usa el email del owner de la clínica.</p>
+              <p className="mt-3 text-xs text-surface-500">Las facturas y avisos de cobro de {APP_BRAND_NAME} se envían a este correo corporativo. Si lo dejas vacío, se usa el email del owner de la clínica.</p>
               {info.data?.email_source === 'owner' && <Alert variant="warning" className="mt-3">No hay un correo corporativo configurado. Las notificaciones de facturación se enviarán al owner: <strong>{info.data.effective_email}</strong>.</Alert>}
               {owner && <div className="mt-4"><Button onClick={saveInfo} disabled={act.busy}>Guardar</Button></div>}
             </Card>
@@ -249,7 +250,7 @@ export default function SubscriptionPage() {
           </Card>
 
           <Card padding={false}>
-            <div className="px-6 py-4 border-b border-surface-200"><h2 className="text-base font-semibold text-surface-900">Facturas de Telemed</h2></div>
+            <div className="px-6 py-4 border-b border-surface-200"><h2 className="text-base font-semibold text-surface-900">Facturas de {APP_BRAND_NAME}</h2></div>
             <Table head={['Factura', 'Periodo', 'Vencimiento', { label: 'Total (IVA incl.)', right: true }, { label: 'Estado', center: true }, '']}
               empty={<p className="text-sm text-surface-500 p-6">Aún no hay facturas emitidas.</p>}>
               {(invoices.data || []).map((i) => (

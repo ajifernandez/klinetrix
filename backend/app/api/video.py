@@ -31,7 +31,7 @@ def _require_video_addon(consultation: Consultation, db: Session, current_user: 
     if not can_access_internal_video(current_user) and (
         not consultation.clinic_id or not clinic_has_addon(db, consultation.clinic_id, "video_consultation")
     ):
-        raise HTTPException(status_code=status.HTTP_402_PAYMENT_REQUIRED, detail="La videoconsulta no está disponible")
+        raise HTTPException(status_code=status.HTTP_402_PAYMENT_REQUIRED, detail="Esta modalidad de cita no está disponible.")
 
 
 def _require_video_consultation(consultation: Consultation) -> None:
@@ -71,7 +71,7 @@ def _issue_livekit_credentials(consultation: Consultation, role: str) -> dict:
 
 def _start_livekit_consultation(consultation: Consultation, db: Session) -> None:
     if consultation.consultation_type != "video":
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Esta cita no es una videoconsulta")
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Esta cita no admite esta acción.")
     if consultation.status not in {"confirmed", "waiting", "in_progress"}:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="La consulta no se puede iniciar")
     if not consultation.video_room_name:
@@ -121,7 +121,7 @@ def start_video_consultation(
     provider = get_settings().VIDEO_PROVIDER
     response.headers["Cache-Control"] = "no-store, private"
     if provider == "disabled":
-        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="La videoconsulta está deshabilitada")
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Esta modalidad de cita no está habilitada.")
     if provider == "livekit":
         _start_livekit_consultation(consultation, db)
         return {**_issue_livekit_credentials(consultation, participant), "room_url": consultation_video_url(consultation)}

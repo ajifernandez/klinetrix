@@ -58,7 +58,7 @@ Aislamiento: toda consulta se filtra por `clinic_id` del usuario; acceder por id
 * **Licencia de facultativo** (usuarios con acceso a historia clínica: especialistas, admin médico, cualquier profesional marcado): plan base incluye *N* (`doctors_limit`); cada uno extra se cobra (`excess_doctor_price`).
 * **Usuarios administrativos** (recepción, administración, propietarios adicionales): **el propietario + 2 administrativos son gratis**; el resto, `excess_user_price`/mes.
 * **Add-ons** con modelos de precio por clínica, por usuario/licencia o por consumo. Actualmente iCal tiene una cuota fija por clínica; WhatsApp incluye 300 mensajes y cobra el exceso según catálogo.
-* El consumo facturable se mide y aparece como línea de exceso. La videoconsulta no está disponible para clínicas ni pacientes; solo se puede probar internamente desde el backoffice con acceso de soporte.
+* El consumo facturable se mide y aparece como línea de exceso. Las funciones internas no forman parte de la oferta ni del catálogo de add-ons para clínicas.
 
 ## Agenda
 
@@ -79,7 +79,7 @@ clic en un hueco = nueva cita, arrastrar = mover, avisos de solape (409), línea
 | `online_booking` | Reserva online con huecos libres (`/booking?clinic=slug`) | disponible |
 | `waiting_room` | Sala de espera virtual (cola, posición, tiempo estimado) | disponible |
 | `patient_portal` | Portal del paciente (`/portal`): acceso por enlace de email, sus citas (puede anular con >2 h), documentos en PDF y facturas | disponible |
-| `video_consultation` | Prueba interna desde la agenda del backoffice | Retirado para clínicas, sin venta/beta/trial; acceso de soporte únicamente |
+| `video_consultation` | Función interna de pruebas | Retirada del catálogo comercial; no se ofrece a clínicas ni pacientes |
 | `lab_integration` | Carga manual de resultados y recepción mediante API por clave de clínica; no hay conectores preconfigurados | disponible |
 | `medical_imaging` | Adjuntos y vista básica de imágenes PNG/JPG/WebP de hasta 4 MB; no es PACS/DICOM | disponible |
 | `calendar_sync` | Feed iCal privado, unidireccional y revocable de la agenda profesional | disponible; tarifa plana por clínica |
@@ -94,7 +94,7 @@ Las clínicas en trial acceden sin coste únicamente a los add-ons activos y pub
 
 * **La clínica → aseguradoras/médicos:** existen herramientas de gestión manual de aseguradoras y liquidaciones por profesional. No hay pasarela de conexión directa con sistemas de aseguradoras.
 * **La clínica → médicos (autofacturas):** `/admin/self-invoices`: una por profesional y mes con lo cobrado × su %, IRPF configurable (datos fiscales en Equipo), PDF con logo.
-* **Nosotros → clínica (modelo Plytix, solo tarjeta):** plan base + asientos + extras + add-ons, + IVA. Factura registrada con nº correlativo (`TM-2026-000001`), datos de emisor/cliente congelados, email, cobro off-session con la tarjeta guardada en Stripe (Checkout en modo `setup`), 3 reintentos diarios, vencimiento → morosidad → suspensión, abonos (reembolso + nota de crédito), recibo en PDF. Superadmin: `/superadmin/billing` (ejecutar, cobrar, abonar, intentos) y `/superadmin/issuer` (datos fiscales nuestros). Clínica: `/admin/subscription` (tarjeta, datos fiscales, facturas, pagar ahora). Sin `STRIPE_SECRET_KEY` real usa un gateway simulado. El cron diario se activa con `SAAS_BILLING_AUTO=1`; mientras tanto se lanza a mano.
+* **Klinetrix → clínica (modelo Plytix, solo tarjeta):** plan base + asientos + extras + add-ons, + IVA. Factura registrada con nº correlativo (`TM-2026-000001`), datos de emisor/cliente congelados, email, cobro off-session con la tarjeta guardada en Stripe (Checkout en modo `setup`), 3 reintentos diarios, vencimiento → morosidad → suspensión, abonos (reembolso + nota de crédito), recibo en PDF. Superadmin: `/superadmin/billing` (ejecutar, cobrar, abonar, intentos) y `/superadmin/issuer` (datos fiscales del proveedor). Clínica: `/admin/subscription` (tarjeta, datos fiscales, facturas, pagar ahora). Sin `STRIPE_SECRET_KEY` real usa un gateway simulado. El cron diario se activa con `SAAS_BILLING_AUTO=1`; mientras tanto se lanza a mano.
 
 ## Facturación al paciente *(funcionalidad base)*
 
@@ -139,7 +139,7 @@ El **owner** añade la tarjeta en *Facturación y tarjeta* (`/admin/subscription
 * Facturas de la clínica a pacientes encadenadas con hash SHA-256 (base de VeriFactu): *Facturas → Verificar integridad* detecta cualquier alteración o borrado. **No** envía a la AEAT (requiere certificado y alta como software de facturación).
 * Servicio `backup` en el compose: pg_dump diario (7 diarios, 4 semanales, 6 mensuales) en `./backups`; restauración en `docs/MAINTENANCE.md`.
 * Bloqueos de agenda (comida, guardia, vacaciones) por médico o de toda la clínica; no se pueden reservar ni salen como hueco libre.
-* Telemed no incluye funciones para emitir ni gestionar recetas.
+* Klinetrix no incluye funciones para emitir ni gestionar recetas.
 * Páginas `/privacidad` y `/terminos` y aviso de cookies técnicas.
 
 ## Historial y vista previa (superadmin)

@@ -2,6 +2,7 @@
 import json
 from html import escape
 
+from app.core.config import get_settings
 from app.models.plan import Invoice
 from app.services.pdfs import money, render_pdf
 
@@ -30,5 +31,5 @@ def saas_invoice_pdf(inv: Invoice) -> bytes:
     <tr><td>IVA ({float(inv.vat_rate or 0):g}%)</td><td class="r">{money(inv.vat_total)}</td></tr>
     <tr><td>Total</td><td class="r">{money(inv.total_amount)}</td></tr></table>
     <p class="muted" style="margin-top:20px">{'Pagada el ' + inv.paid_at.strftime('%d/%m/%Y') + ' con tarjeta.' if inv.status == 'paid' and inv.paid_at else 'Pago con tarjeta. Vencimiento: ' + (inv.due_date.strftime('%d/%m/%Y') if inv.due_date else '')}</p>
-    <div class="footer-note">Documento generado por Telemed — {inv.billing_date:%d/%m/%Y}</div>"""
+    <div class="footer-note">Documento generado por {get_settings().APP_BRAND_NAME} — {inv.billing_date:%d/%m/%Y}</div>"""
     return render_pdf(inner)

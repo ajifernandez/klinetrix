@@ -1,6 +1,6 @@
-# Telemed - Plataforma de Telemedicina
+# Klinetrix — Software de gestión integral para clínicas presenciales
 
-Plataforma SaaS de gestión clínica con historia clínica, pagos y soporte multi-clínica. Incluye controles y herramientas de privacidad; no constituye por sí misma una certificación de cumplimiento.
+Plataforma SaaS multi-especialidad para odontología, medicina general, fisioterapia, estética, psicología, podología, oftalmología y policlínicas. Gestiona agendas, historias clínicas, consentimientos y facturación, e incluye herramientas de privacidad que no constituyen por sí mismas una certificación de cumplimiento.
 
 ## Características Principales
 
@@ -253,7 +253,28 @@ STRIPE_PUBLISHABLE_KEY=pk_test_...
 
 # Integración SendGrid
 SENDGRID_API_KEY=SG....
-SENDGRID_FROM_EMAIL=noreply@yourdomain.com
+SENDGRID_FROM_EMAIL=facturacion@klinetrix.es
+
+# Identidad comercial pública
+APP_BRAND_NAME=Klinetrix
+APP_PUBLIC_DOMAIN=https://klinetrix.es
+APP_LEGAL_NAME=Agustín Jiménez Fernández
+APP_LEGAL_TAX_ID=74719636L
+APP_LEGAL_ADDRESS=Calle Plasencia 1, 4A
+APP_LEGAL_POSTAL_CODE=18600
+APP_LEGAL_CITY=Motril
+APP_LEGAL_EMAIL=facturacion@klinetrix.es
+PUBLIC_APP_URL=https://klinetrix.es
+NEXT_PUBLIC_APP_BRAND_NAME=Klinetrix
+NEXT_PUBLIC_APP_URL=https://klinetrix.es
+NEXT_PUBLIC_APP_LEGAL_NAME=Agustín Jiménez Fernández
+NEXT_PUBLIC_APP_LEGAL_TAX_ID=74719636L
+NEXT_PUBLIC_APP_LEGAL_ADDRESS=Calle Plasencia 1, 4A
+NEXT_PUBLIC_APP_LEGAL_POSTAL_CODE=18600
+NEXT_PUBLIC_APP_LEGAL_CITY=Motril
+NEXT_PUBLIC_APP_LEGAL_EMAIL=facturacion@klinetrix.es
+NEXT_PUBLIC_SUPPORT_EMAIL=soporte@klinetrix.es
+NEXT_PUBLIC_PRIVACY_EMAIL=privacidad@klinetrix.es
 
 # Opcional: Jitsi para pruebas internas desde el backoffice con acceso de soporte
 JITSI_DOMAIN=meet.yourdomain.com
@@ -273,7 +294,7 @@ NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=pk_test_...
 
 ## Despliegue con Dockge
 
-Si usas [Dockge](https://github.com/louislam/dockge) en tu servidor (TrueNAS, Ubuntu, etc.), puedes gestionar telemed junto a tus otros servicios. El despliegue se hace directamente desde el repositorio GitHub privado.
+Si usas [Dockge](https://github.com/louislam/dockge) en tu servidor (TrueNAS, Ubuntu, etc.), puedes gestionar Klinetrix junto a tus otros servicios. El despliegue se hace directamente desde el repositorio GitHub privado.
 
 ### Paso 1: Generar un Token de GitHub
 

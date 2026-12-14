@@ -1,12 +1,12 @@
-# Guía de Onboarding — Telemed
+# Guía de Onboarding — Klinetrix
 
-Bienvenido a Telemed. Esta guía te llevará paso a paso desde el registro hasta tener tu clínica funcionando.
+Bienvenido a Klinetrix. Esta guía te llevará paso a paso desde el registro hasta tener tu clínica presencial funcionando.
 
 ---
 
 ## Paso 1: Registro y activación
 
-1. Ve a la página de registro de Telemed y rellena el formulario.
+1. Ve a la página de registro de Klinetrix y rellena el formulario.
 2. Completa la verificación de correo si se solicita.
 3. Inicia sesión con el email y contraseña que configuraste al registrarte.
 
@@ -143,9 +143,9 @@ Las guías de puesta en marcha no sustituyen la revisión de consentimientos, pr
 Si necesitas ayuda en cualquier momento:
 
 - **Tickets integrados:** Ve a **Clínica → Soporte** para crear un ticket directamente desde la app.
-- **Email:** soporte@telemed.es (te respondemos lo antes posible; sin plazo garantizado por ahora)
+- **Email:** soporte@klinetrix.es (te respondemos lo antes posible; sin plazo garantizado por ahora)
 
-Puedes consultar el **estado del sistema** en [telemed.es/status](/status) para ver si hay incidencias activas.
+Puedes consultar el **estado del sistema** en [klinetrix.es/status](https://klinetrix.es/status) para ver si hay incidencias activas.
 
 ---
 
@@ -158,7 +158,7 @@ Sí. Ve a Facturación y elige otro plan. El prorrateo se calcula automáticamen
 Se aplican los precios de exceso del plan vigente. Los puestos se configuran en la ficha comercial de la clínica; cada profesional conserva su cuenta propia. Puedes solicitar el desglose en Facturación.
 
 **¿Mis datos están seguros?**
-Algunos campos de pacientes se cifran con Fernet; Telemed incluye controles de acceso, consentimiento y opciones de exportación. La clínica debe revisar la política de privacidad y el acuerdo de tratamiento; estas funciones no equivalen a una certificación legal.
+Algunos campos de pacientes se cifran con Fernet; Klinetrix incluye controles de acceso, consentimiento y opciones de exportación. La clínica debe revisar la política de privacidad y el acuerdo de tratamiento; estas funciones no equivalen a una certificación legal.
 
 **¿Puedo migrar desde otro sistema?**
 Sí. Usa la función de importación CSV (Paso 4 y 5) para migrar pacientes y consultas.

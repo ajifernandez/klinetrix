@@ -22,6 +22,7 @@ from app.core.permissions import (
     require_perm,
 )
 from app.core.security import get_password_hash
+from app.core.config import get_settings as get_app_settings
 from app.db.session import get_db
 from app.models.addon import Addon, ClinicAddon, RETIRED_ADDON_CODES
 from app.models.clinic import Clinic, ClinicWorkstationSession
@@ -1990,7 +1991,7 @@ def self_invoice_pdf(
     <tr><td>Total a pagar</td><td class="r">{money(s.total)}</td></tr></table>
     {('<p class="muted">Pagada el ' + s.paid_at.strftime('%d/%m/%Y') + ' · ' + escape(s.payment_method or 'Método no especificado') + (' · Ref. ' + escape(s.payment_reference) if s.payment_reference else '') + '</p>') if s.status == 'paid' and s.paid_at else ''}
     {'<p style="color:#dc2626"><b>ANULADA</b></p>' if s.status == 'cancelled' else ''}
-    <div class="footer-note">Documento generado por Telemed — {s.issue_date:%d/%m/%Y}</div>"""
+    <div class="footer-note">Documento generado por {get_app_settings().APP_BRAND_NAME} — {s.issue_date:%d/%m/%Y}</div>"""
     return Response(render_pdf(inner), media_type="application/pdf",
                     headers={"Content-Disposition": f"inline; filename={s.number}.pdf"})
 
@@ -2020,7 +2021,7 @@ def patient_invoice_pdf(db: Session, inv: PatientInvoice) -> bytes:
     {escape(inv.notes or '')}</p>
     {'<p style="color:#dc2626"><b>ANULADA</b></p>' if inv.status == 'cancelled' else ''}
     <p class="muted" style="margin-top:14px">Servicios sanitarios. Operación exenta de IVA según art. 20.Uno.3º LIVA cuando el IVA indicado es 0%. Huella: {(inv.record_hash or '')[:16]}</p>
-    <div class="footer-note">Documento generado por Telemed — {inv.issue_date:%d/%m/%Y}</div>"""
+    <div class="footer-note">Documento generado por {get_app_settings().APP_BRAND_NAME} — {inv.issue_date:%d/%m/%Y}</div>"""
     return render_pdf(inner)
 
 

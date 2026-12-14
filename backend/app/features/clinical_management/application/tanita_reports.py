@@ -6,6 +6,7 @@ from html import escape
 from math import isfinite
 from typing import Iterable
 
+from app.core.config import get_settings
 from app.models.clinic import Clinic
 from app.models.tanita import TanitaMeasurement
 from app.models.user import Patient
@@ -151,7 +152,7 @@ def render_tanita_measurement_pdf(
       {correction_html}
     </section>
     <p class="disclaimer">Informe descriptivo de mediciones; no constituye un diagnóstico ni sustituye la valoración profesional.</p>
-    <div class="tanita-footer">Telemed · Historia clínica</div>
+    <div class="tanita-footer">{_escaped(get_settings().APP_BRAND_NAME)} · Historia clínica</div>
     """
     return render_pdf(html)
 
@@ -301,6 +302,6 @@ def render_tanita_trend_pdf(
       <tbody>{''.join(table_rows)}</tbody>
     </table>
     <p class="disclaimer">Informe descriptivo de mediciones y tendencias; no constituye un diagnóstico ni sustituye la valoración profesional. Las unidades segmentales no indicadas por el archivo de origen se muestran sin unidad.</p>
-    <div class="tanita-footer">Telemed · Historia clínica</div>
+    <div class="tanita-footer">{_escaped(get_settings().APP_BRAND_NAME)} · Historia clínica</div>
     """
     return render_pdf(html)

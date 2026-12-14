@@ -12,6 +12,7 @@ from fastapi.responses import Response
 from sqlalchemy.orm import Session
 from sqlalchemy import or_
 
+from app.core.config import get_settings
 from app.features.identity.dependencies import get_current_user
 from app.core.permissions import clinic_scoped, ensure_same_clinic, has_perm, require_perm
 from app.db.session import get_db
@@ -641,7 +642,7 @@ def export_patient_data_zip(
                 Dr/a. {escape(p.doctor.full_name or '') if p.doctor else ''}<br/>
                 <span class="muted">Nº colegiado: {escape((p.doctor.license_number or '-') if p.doctor else '-')}</span></div>
                 {'<p style="color:#dc2626"><b>RECETA ANULADA</b></p>' if p.status == 'cancelled' else ''}
-                <div class="footer-note">Documento generado por Telemed — {p.prescription_date}</div>
+                <div class="footer-note">Documento generado por {get_settings().APP_BRAND_NAME} — {p.prescription_date}</div>
                 </body></html>"""
                 rx_pdf = HTML(string=html).write_pdf()
                 pdf_files.append((f"pdfs/receta_{p.id}.pdf", rx_pdf))

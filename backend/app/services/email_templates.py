@@ -18,17 +18,17 @@ Brand colors:
 from datetime import datetime
 from html import escape
 
+from app.core.config import get_settings
+
 
 # ---------------------------------------------------------------------------
 # Brand constants — change these to rebrand all emails at once
 # ---------------------------------------------------------------------------
 
-BRAND_NAME = "Telemed"
+BRAND_NAME = get_settings().APP_BRAND_NAME
 BRAND_COLOR = "#2563eb"
 BRAND_COLOR_DARK = "#1d4ed8"
 def _app_url() -> str:
-    from app.core.config import get_settings
-
     return get_settings().PUBLIC_APP_URL
 
 
@@ -343,7 +343,7 @@ def invoice_saaS(
     document_notice = (
         "El PDF de la factura está adjunto a este email."
         if pdf_attached
-        else "Puedes consultar y descargar la factura desde Facturación en tu cuenta de Telemed."
+        else f"Puedes consultar y descargar la factura desde Facturación en tu cuenta de {BRAND_NAME}."
     )
     body = f"""<h2 style="font-size:20px;color:{TEXT_COLOR};margin:0 0 12px;font-family:Arial,sans-serif;">Factura de suscripción</h2>
 <p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">Hola {full_name},</p>

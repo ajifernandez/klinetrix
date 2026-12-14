@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.core.permissions import clinic_scoped, ensure_same_clinic, require_perm
 from app.db.session import get_db
 from app.models.clinic import Clinic
@@ -175,7 +176,7 @@ def render_document_pdf(db: Session, d: ClinicalDocument) -> bytes:
     Dr/a. {escape(doctor.full_name or '')}<br/><span class="muted">Nº colegiado: {escape(doctor.license_number or '-')}</span></div></td>
     <td style="border:0;vertical-align:bottom">{('<img src="' + d.patient_signature + '" style="max-height:70px"/><div style="border-top:1px solid {color};width:220px;padding-top:4px">Firma del paciente</div>') if d.patient_signature else ''}</td></tr></table>
     {'<p style="color:#dc2626"><b>DOCUMENTO ANULADO</b></p>' if d.status == 'cancelled' else ''}
-    <div class="footer-note">Documento generado por Telemed — {d.created_at:%d/%m/%Y}</div>"""
+    <div class="footer-note">Documento generado por {get_settings().APP_BRAND_NAME} — {d.created_at:%d/%m/%Y}</div>"""
     return render_pdf(inner)
 
 
