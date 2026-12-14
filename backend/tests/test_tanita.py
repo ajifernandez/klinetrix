@@ -379,6 +379,7 @@ def test_tanita_api_requires_clinical_permissions(
         is_superuser=False,
         is_medical_professional=False,
         clinic_id=test_clinic.id,
+        clinic=test_clinic,
     )
     previous_override = app.dependency_overrides.get(get_current_user)
     app.dependency_overrides[get_current_user] = lambda: reception_user

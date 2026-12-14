@@ -20,6 +20,7 @@ describe('13 · Catálogo comercial de add-ons', () => {
     cy.contains('Pack Autoservicio del paciente').should('be.visible')
     cy.contains('Reserva online + portal del paciente, en una cuota total de').should('contain', '58,00')
     cy.contains('Los complementos publicados se incluyen durante los 14 días de prueba').should('be.visible')
+    cy.contains('Las funciones no disponibles en la beta requieren implementación antes de su uso clínico.').should('be.visible')
     cy.contains('29,00').should('exist')
     cy.contains('0,06').should('exist')
     cy.contains('19,00').should('exist')

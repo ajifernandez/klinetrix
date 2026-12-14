@@ -3,7 +3,10 @@
 export {}
 
 // Self-contained: the API is stubbed with cy.intercept.
-const visit = (url: string) => cy.visit(url, { onBeforeLoad: (w) => w.localStorage.clear() })
+const visit = (url: string) => {
+  cy.visit(url, { onBeforeLoad: (w) => w.localStorage.clear() })
+  cy.get('[aria-label="Aviso de cookies"]').should('be.visible')
+}
 
 describe('09 · Recuperar contraseña', () => {
   it('el login enlaza a "¿Has olvidado tu contraseña?"', () => {

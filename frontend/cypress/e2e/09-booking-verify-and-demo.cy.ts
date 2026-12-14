@@ -28,7 +28,10 @@ describe('09 · Confirmación de la reserva por email', () => {
 })
 
 describe('09 · Formulario de demo', () => {
-  beforeEach(() => cy.visit('/contact', { onBeforeLoad: (w) => w.localStorage.clear() }))
+  beforeEach(() => {
+    cy.visit('/contact', { onBeforeLoad: (w) => w.localStorage.clear() })
+    cy.get('[aria-label="Aviso de cookies"]').should('be.visible')
+  })
 
   it('exige consentimiento y envía los datos', () => {
     cy.intercept('POST', '**/public/demo-request', { statusCode: 201, body: { ok: true } }).as('lead')
