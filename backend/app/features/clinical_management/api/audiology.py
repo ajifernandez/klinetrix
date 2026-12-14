@@ -1,3 +1,13 @@
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from sqlalchemy.orm import Session
+
+from app.core.permissions import ensure_same_clinic, require_perm
+from app.db.session import get_db
+from app.features.clinical_management.application.consent import (
+    require_active_data_processing_consent,
+)
+from app.models.audiology import AudiologyAssessment
+from app.models.documents import ClinicalDocument
 from app.models.user import Patient, User
 from app.schemas.audiology import AudiologyAssessmentCreate, AudiologyAssessmentRead
 from app.services.audit import log_access
