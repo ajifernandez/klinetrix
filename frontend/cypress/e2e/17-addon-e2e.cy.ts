@@ -189,8 +189,6 @@ describe('17 · Recorridos de add-ons en navegador', () => {
       body: { id: 14, full_name: 'Paciente FHIR E2E', email: 'paciente@example.test', phone: '', tax_id: '', address: '' },
     }).as('patient')
     cy.intercept('GET', '**/api/v1/admin/consultations?patient_id=14', { body: [] })
-    cy.intercept('GET', '**/api/v1/clinic/patients/14/insurances', { body: [] })
-    cy.intercept('GET', '**/api/v1/clinic/insurers', { body: [] })
     cy.intercept('GET', '**/api/v1/rgpd/consent/14', { body: [] })
     cy.intercept('GET', '**/api/v1/fhir-export/export/14/fhir', {
       body: { resourceType: 'Bundle', type: 'collection', entry: [{ resource: { resourceType: 'Patient', id: 'patient-14' } }] },

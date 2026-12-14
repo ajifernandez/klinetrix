@@ -206,8 +206,7 @@ def _seed_clinic_defaults():
                                      tax_pct=0, duration_minutes=mins))
         if "standard_billing" in modules and not db.query(InsuranceProvider).filter(InsuranceProvider.clinic_id == clinic.id).count():
             for name in ("Adeslas", "Sanitas", "DKV"):
-                db.add(InsuranceProvider(clinic_id=clinic.id, name=name, payment_days=30,
-                                         default_coverage_pct=Decimal("80")))
+                db.add(InsuranceProvider(clinic_id=clinic.id, name=name, payment_days=30))
         from app.models.membership import ClinicMembership
 
         for membership in (

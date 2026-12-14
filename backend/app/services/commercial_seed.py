@@ -9,7 +9,7 @@ from decimal import Decimal
 from sqlalchemy.orm import Session
 
 from app.models.clinic import Clinic
-from app.models.clinic_ops import ClinicService, InsuranceProvider, PatientInvoice, PatientInvoiceLine
+from app.models.clinic_ops import ClinicService, PatientInvoice, PatientInvoiceLine
 from app.models.consultation import Consultation, ConsultationStatus, Payment, PaymentStatus
 from app.models.consent import PatientConsent
 from app.models.dental import (
@@ -27,7 +27,6 @@ from app.features.clinical_management.application.therapy_seed import seed_thera
 from app.features.clinical_management.application.audiology_seed import seed_audiology_example
 from app.features.clinical_management.application.diagnostic_seed import seed_diagnostic_example
 from app.models.history import ClinicalRecord
-from app.models.insurance import Insurance
 from app.models.user import Patient, User
 from app.services.records import add_record, record_hash, _last_hash
 
@@ -543,7 +542,7 @@ def seed_commercial_demo(db: Session, clinic: Clinic) -> dict:
       2. Laura Fernández Ruiz — aguda (infección respiratoria), 2 visitas
       3. Antonio López Serrano — post-operatorio (cadera), 3 visitas, evolución
       4. Carmen Martín Vega — primera consulta (ansiedad), 1 visita
-      5. Miguel Sánchez Torres — con aseguradora (Sanitas), copagos y coberturas
+      5. Miguel Sánchez Torres — seguimiento de lumbalgia, dos visitas
 
     Consultations spread across statuses: COMPLETED, CONFIRMED, IN_PROGRESS, CANCELLED, NO_SHOW.
     """
@@ -596,24 +595,6 @@ def seed_commercial_demo(db: Session, clinic: Clinic) -> dict:
             db, clinic, doctor, now, today, selected_specialties
         )
 
-    # ── Insurance providers (reuse or create) ──────────────────────────────
-    sanitas = db.query(InsuranceProvider).filter(
-        InsuranceProvider.clinic_id == clinic.id, InsuranceProvider.name == "Sanitas"
-    ).first()
-    if not sanitas:
-        sanitas = InsuranceProvider(clinic_id=clinic.id, name="Sanitas", payment_days=30,
-                                    default_coverage_pct=Decimal("80"))
-        db.add(sanitas)
-        db.flush()
-
-    adeslas = db.query(InsuranceProvider).filter(
-        InsuranceProvider.clinic_id == clinic.id, InsuranceProvider.name == "Adeslas"
-    ).first()
-    if not adeslas:
-        adeslas = InsuranceProvider(clinic_id=clinic.id, name="Adeslas", payment_days=30,
-                                    default_coverage_pct=Decimal("70"))
-        db.add(adeslas)
-        db.flush()
 
     # ── Helper: create a patient ───────────────────────────────────────────
     def mk_patient(name, email, phone, tax_id, address):
@@ -670,16 +651,6 @@ def seed_commercial_demo(db: Session, clinic: Clinic) -> dict:
         )
         db.add(p)
 
-    # ── Helper: create an insurance policy ─────────────────────────────────
-    def mk_insurance(patient, provider, policy_number, coverage_pct=Decimal("80")):
-        ins = Insurance(
-            patient_id=patient.id, clinic_id=clinic.id,
-            provider_id=provider.id, provider_name=provider.name,
-            policy_number=policy_number, coverage_percentage=coverage_pct,
-            is_active=True,
-        )
-        db.add(ins)
-        return ins
 
     # ── Helper: build an invoice (simplified, no hash chain for seed) ──────
     def mk_invoice(patient, description, amount, status="paid", method="card", when=None):
@@ -898,44 +869,42 @@ def seed_commercial_demo(db: Session, clinic: Clinic) -> dict:
     mk_invoice(carmen, "Primera consulta — ansiedad", Decimal("60"), when=now - timedelta(days=2))
 
     # ═══════════════════════════════════════════════════════════════════════
-    # PATIENT 5: Miguel Sánchez Torres — Con aseguradora (Sanitas)
+    # PATIENT 5: Miguel Sánchez Torres — Seguimiento de lumbalgia
     # ═══════════════════════════════════════════════════════════════════════
     miguel = mk_patient(
         "Miguel Sánchez Torres", "miguel.sanchez.torres@example.test", "612345005",
         "56789012E", "Paseo de la Castellana 55, 6ºA, Madrid"
     )
     mk_consent(miguel, "data_processing", now - timedelta(days=120))
-    mk_insurance(miguel, sanitas, "SAN-2024-789012", Decimal("80"))
 
     # Visit 1: Dolor de espalda (30 días atrás)
     mv1 = mk_consultation(miguel, today - timedelta(days=30), ConsultationStatus.COMPLETED,
-                          "Dolor lumbar agudo — con aseguradora", price=Decimal("50"))
+                          "Dolor lumbar agudo", price=Decimal("50"))
     mk_record(miguel, {
         "chief_complaint": "Dolor lumbar agudo tras levantar peso — 5 días",
-        "background": "Sin antecedentes lumbares. Trabajo de oficina. Sanitas póliza SAN-2024-789012.",
+        "background": "Sin antecedentes lumbares. Trabajo de oficina.",
         "assessment": "Lumbalgia aguda mecánica. Sin signos de alarma neurológicos.",
         "plan": "AINE 7 días. Calor local. Reposo relativo. Fisioterapia si no mejora en 10 días.",
         "allergies": "Sin alergias conocidas",
         "medications": "Naproxeno 500 mg c/12h, Paracetamol 1 g c/8h si precisa",
     }, mv1.ended_at)
-    # Copay only (80% covered by Sanitas)
-    mk_payment(mv1, Decimal("10"), method="card")  # 10€ copay of 50€
+    mk_payment(mv1, Decimal("50"), method="card")
 
     # Visit 2: Control (10 días atrás)
     mv2 = mk_consultation(miguel, today - timedelta(days=10), ConsultationStatus.COMPLETED,
                           "Control lumbalgia — mejora", price=Decimal("40"))
     mk_record(miguel, {
         "chief_complaint": "Control lumbalgia: mejoría significativa",
-        "background": "Dolor residual leve. Movilidad casi completa. Sanitas cubre 80%.",
+        "background": "Dolor residual leve. Movilidad casi completa.",
         "assessment": "Evolución favorable. Lumbalgia en fase de resolución.",
         "plan": "Suspender AINE. Ejercicios de core. Control en 2 semanas si precisa.",
         "allergies": "Sin alergias conocidas",
         "medications": "Ninguna",
     }, mv2.ended_at)
-    mk_payment(mv2, Decimal("8"), method="card")  # 8€ copay of 40€
+    mk_payment(mv2, Decimal("40"), method="card")
 
     # Invoice for Miguel
-    mk_invoice(miguel, "Consulta con aseguradora (copago Sanitas)", Decimal("10"), when=now - timedelta(days=30))
+    mk_invoice(miguel, "Consulta de seguimiento de lumbalgia", Decimal("50"), when=now - timedelta(days=30))
 
     # ═══════════════════════════════════════════════════════════════════════
     # CONSULTATIONS WITH VARIED STATUSES (for demo)
@@ -972,7 +941,7 @@ def seed_commercial_demo(db: Session, clinic: Clinic) -> dict:
     )
     invoices_created = 5
     consents_created = 5
-    insurances_created = 1
+    insurances_created = 0
 
     return {
         "skipped": False,
@@ -986,6 +955,6 @@ def seed_commercial_demo(db: Session, clinic: Clinic) -> dict:
             "Laura Fernández Ruiz (aguda, 2 visitas)",
             "Antonio López Serrano (post-operatorio, 3 visitas)",
             "Carmen Martín Vega (primera consulta, ansiedad)",
-            "Miguel Sánchez Torres (Sanitas, copagos)",
+            "Miguel Sánchez Torres (seguimiento de lumbalgia, 2 visitas)",
         ],
     }

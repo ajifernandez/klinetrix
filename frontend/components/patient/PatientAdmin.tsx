@@ -9,52 +9,6 @@ import { useAction, useLoad } from '@/lib/hooks'
 import { can, useSession } from '@/lib/session'
 import { confirmDialog } from '@/components/ui/confirm'
 
-/** Insurance policies of a patient (reception/administration/doctors). */
-export function InsuranceCard({ patientId }: { patientId: number }) {
-  const { session } = useSession()
-  const pol = useLoad<any[]>(`/clinic/patients/${patientId}/insurances`)
-  const insurers = useLoad<any[]>('/clinic/insurers')
-  const [f, setF] = useState({ provider_id: '', policy_number: '', coverage_percentage: 100, copay_amount: '' })
-  const act = useAction()
-  const write = can(session, ['patients.write', 'insurance.manage'])
-
-  const add = () => act.run(async () => {
-    await api(`/clinic/patients/${patientId}/insurances`, { method: 'POST', json: {
-      provider_id: Number(f.provider_id), policy_number: f.policy_number || null,
-      coverage_percentage: Number(f.coverage_percentage), copay_amount: f.copay_amount === '' ? null : Number(f.copay_amount),
-    } })
-    setF({ provider_id: '', policy_number: '', coverage_percentage: 100, copay_amount: '' })
-    pol.reload()
-  })
-  const del = async (id: number) => (await confirmDialog('¿Quitar esta póliza?')) && act.run(async () => { await api(`/clinic/insurances/${id}`, { method: 'DELETE' }); pol.reload() })
-
-  return (
-    <Card>
-      <h2 className="text-base font-semibold text-surface-900 mb-3">Seguro médico</h2>
-      {act.error && <Alert variant="error" className="mb-3">{act.error}</Alert>}
-      {(pol.data || []).length === 0 && <p className="text-sm text-surface-500 mb-3">Paciente privado (sin póliza activa).</p>}
-      <ul className="space-y-2 mb-4">
-        {(pol.data || []).map((p) => (
-          <li key={p.id} className="flex items-center justify-between border border-surface-200 rounded-lg px-3 py-2 text-sm">
-            <div><span className="font-medium">{p.provider_name}</span> <span className="text-surface-500">· póliza {p.policy_number || '—'}</span>
-              <div className="text-xs text-surface-500">Cobertura {p.coverage_percentage}%{p.copay_amount != null && ` · copago fijo ${money(p.copay_amount)}`}</div></div>
-            <div className="flex items-center gap-2">{p.is_active ? <Badge variant="success">Activa</Badge> : <Badge>Inactiva</Badge>}{write && <Button size="sm" variant="ghost" onClick={() => del(p.id)}>Quitar</Button>}</div>
-          </li>
-        ))}
-      </ul>
-      {write && (
-        <div className="grid grid-cols-2 md:grid-cols-5 gap-2 items-end">
-          <div className="col-span-2"><Select label="Aseguradora" value={f.provider_id} onChange={(e) => setF({ ...f, provider_id: e.target.value })}
-            options={[{ value: '', label: 'Selecciona…' }, ...(insurers.data || []).filter((i) => i.is_active).map((i) => ({ value: String(i.id), label: i.name }))]} /></div>
-          <Input label="Nº póliza" value={f.policy_number} onChange={(e) => setF({ ...f, policy_number: e.target.value })} />
-          <Input label="Cobertura %" type="number" value={f.coverage_percentage} onChange={(e) => setF({ ...f, coverage_percentage: Number(e.target.value) })} />
-          <Button onClick={add} disabled={act.busy || !f.provider_id}>Añadir</Button>
-        </div>
-      )}
-    </Card>
-  )
-}
-
 const CONSENTS: [string, string][] = [['data_processing', 'Tratamiento de datos (RGPD)'], ['marketing', 'Comunicaciones comerciales']]
 
 /** RGPD consents: record / revoke with timestamp + version. */

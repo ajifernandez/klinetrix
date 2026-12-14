@@ -329,22 +329,6 @@ class TestInsurance:
         assert insurance.provider_name == "Adeslas"
         assert float(insurance.coverage_percentage) == 70.0
 
-    def test_calculate_copay(self, db, test_patient):
-        insurance = Insurance(
-            patient_id=test_patient.id,
-            provider_name="Sanitas",
-            coverage_percentage=Decimal("80.00"),
-            is_active=True,
-        )
-        db.add(insurance)
-        db.commit()
-
-        consultation_amount = Decimal("60.00")
-        coverage = consultation_amount * insurance.coverage_percentage / 100
-        copay = consultation_amount - coverage
-
-        assert float(copay) == 12.0  # 20% of 60
-
     def test_inactive_insurance(self, db, test_patient):
         insurance = Insurance(
             patient_id=test_patient.id,
