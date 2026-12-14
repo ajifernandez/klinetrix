@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 
 from app.features.identity.dependencies import get_current_user
 from app.core.permissions import can_access_internal_video, clinic_scoped, ensure_same_clinic, require_perm
+from app.core.clinic_config import clinic_has_module
 from app.db.session import get_db
 from app.models.consent import PatientConsent
 from app.models.consultation import Consultation
@@ -46,15 +47,17 @@ def list_patients_for_doctor(
     )
     ids = [p.id for p in patients]
 
-    # one query per aggregate instead of 3 per patient
-    counts = dict(
-        db.query(ClinicalRecordModel.patient_id, func.count(ClinicalRecordModel.id))
-        .filter(ClinicalRecordModel.patient_id.in_(ids))
-        .group_by(ClinicalRecordModel.patient_id)
-        .all()
-    ) if ids else {}
+    has_clinical_notes = clinic_has_module(current_user.clinic, "clinical_notes")
+    counts = {}
     latest: dict[int, ClinicalRecordModel] = {}
-    if ids:
+    if ids and has_clinical_notes:
+        # one query per aggregate instead of 3 per patient
+        counts = dict(
+            db.query(ClinicalRecordModel.patient_id, func.count(ClinicalRecordModel.id))
+            .filter(ClinicalRecordModel.patient_id.in_(ids))
+            .group_by(ClinicalRecordModel.patient_id)
+            .all()
+        )
         for r in (
             db.query(ClinicalRecordModel)
             .filter(ClinicalRecordModel.patient_id.in_(ids))
@@ -90,12 +93,15 @@ def get_patient_summary(
     """One-screen summary: allergies, current medication, recent visits, insurance, consent."""
     patient = _patient_or_404(db, patient_id, current_user)
 
-    records = (
-        db.query(ClinicalRecordModel)
-        .filter(ClinicalRecordModel.patient_id == patient_id)
-        .order_by(ClinicalRecordModel.created_at.desc())
-        .all()
-    )
+    has_clinical_notes = clinic_has_module(current_user.clinic, "clinical_notes")
+    records = []
+    if has_clinical_notes:
+        records = (
+            db.query(ClinicalRecordModel)
+            .filter(ClinicalRecordModel.patient_id == patient_id)
+            .order_by(ClinicalRecordModel.created_at.desc())
+            .all()
+        )
     allergies = next((r.allergies for r in records if r.allergies and r.allergies.strip()), None)
     medications = next((r.medications for r in records if r.medications and r.medications.strip()), None)
     background = next((r.background for r in records if r.background and r.background.strip()), None)
@@ -107,20 +113,24 @@ def get_patient_summary(
     if not can_access_internal_video(current_user):
         visits_query = visits_query.filter(Consultation.consultation_type != "video")
     visits = visits_query.order_by(Consultation.scheduled_at.desc()).limit(5).all()
-    insurances = (
-        db.query(Insurance)
-        .filter(Insurance.patient_id == patient_id, Insurance.is_active.is_(True))
-        .all()
-    )
-    consents = (
-        db.query(PatientConsent)
-        .filter(
-            PatientConsent.patient_id == patient_id,
-            PatientConsent.is_active.is_(True),
-            PatientConsent.consent_type != "video_consultation",
+    insurances = []
+    if clinic_has_module(current_user.clinic, "standard_billing"):
+        insurances = (
+            db.query(Insurance)
+            .filter(Insurance.patient_id == patient_id, Insurance.is_active.is_(True))
+            .all()
         )
-        .all()
-    )
+    consents = []
+    if clinic_has_module(current_user.clinic, "digital_consents"):
+        consents = (
+            db.query(PatientConsent)
+            .filter(
+                PatientConsent.patient_id == patient_id,
+                PatientConsent.is_active.is_(True),
+                PatientConsent.consent_type != "video_consultation",
+            )
+            .all()
+        )
     return {
         "patient": {
             "id": patient.id, "full_name": patient.full_name, "email": patient.email,

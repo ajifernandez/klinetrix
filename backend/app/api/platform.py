@@ -6,12 +6,13 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response, status
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, field_validator
 from sqlalchemy import case, func, or_
 from sqlalchemy.orm import Session, joinedload
 
 from app.api.auth import generate_temporary_password
 from app.api.billing import _require_superadmin
+from app.core.clinic_config import ALL_MODULES, ClinicType, default_modules_for
 from app.core.security import get_password_hash
 from app.db.session import get_db
 from app.models.addon import Addon, ClinicAddon, PlanChangeLog, RETIRED_ADDON_CODES
@@ -479,6 +480,17 @@ class ClinicCreate(BaseModel):
     trial_days: int = Field(0, ge=0, le=90)
     owner_email: EmailStr
     owner_name: str
+    clinic_type: ClinicType = ClinicType.GENERAL_MEDICINE
+    enabled_modules: list[str] | None = None
+
+    @field_validator("enabled_modules")
+    @classmethod
+    def validate_enabled_modules(cls, modules: list[str] | None) -> list[str] | None:
+        if modules is not None and (
+            len(modules) != len(set(modules)) or not set(modules).issubset(ALL_MODULES)
+        ):
+            raise ValueError("La lista contiene módulos duplicados o desconocidos.")
+        return modules
 
 
 class ClinicPatch(BaseModel):
@@ -486,6 +498,17 @@ class ClinicPatch(BaseModel):
     slug: str | None = Field(None, pattern=r"^[a-z0-9-]{2,40}$")
     plan_id: int | None = None
     billable_workstations: int | None = Field(None, ge=1, le=500)
+    clinic_type: ClinicType | None = None
+    enabled_modules: list[str] | None = None
+
+    @field_validator("enabled_modules")
+    @classmethod
+    def validate_enabled_modules(cls, modules: list[str] | None) -> list[str] | None:
+        if modules is not None and (
+            len(modules) != len(set(modules)) or not set(modules).issubset(ALL_MODULES)
+        ):
+            raise ValueError("La lista contiene módulos duplicados o desconocidos.")
+        return modules
 
 
 @router.post("/clinics", status_code=201)
@@ -503,6 +526,12 @@ def create_clinic(payload: ClinicCreate, db: Session = Depends(get_db), _: User 
 
     clinic = Clinic(
         name=payload.name, slug=slug, plan_id=payload.plan_id,
+        clinic_type=payload.clinic_type.value,
+        enabled_modules=(
+            payload.enabled_modules
+            if payload.enabled_modules is not None
+            else default_modules_for(payload.clinic_type)
+        ),
         billable_workstations=max(1, plan.included_workstations or 1) if plan else 1,
         status="trial" if payload.trial_days else "active",
         trial_ends_at=datetime.utcnow() + timedelta(days=payload.trial_days) if payload.trial_days else None,
@@ -534,12 +563,28 @@ def patch_clinic(clinic_id: int, payload: ClinicPatch, db: Session = Depends(get
     if "billable_workstations" in data and data["billable_workstations"] is None:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, detail="billable_workstations must be between 1 and 500")
     old_workstations = c.billable_workstations
+    old_clinic_type = c.clinic_type
+    old_modules = list(c.enabled_modules or [])
+    if "clinic_type" in data and data["clinic_type"] is None:
+        data.pop("clinic_type", None)
+    if data.get("clinic_type") is not None:
+        clinic_type = data["clinic_type"]
+        data["clinic_type"] = clinic_type.value if isinstance(clinic_type, ClinicType) else clinic_type
+        if "enabled_modules" not in data or data["enabled_modules"] is None:
+            data["enabled_modules"] = default_modules_for(data["clinic_type"])
+    elif data.get("enabled_modules") is None:
+        data.pop("enabled_modules", None)
     for k, v in data.items():
         setattr(c, k, v)
     db.commit()
     if "billable_workstations" in data and data["billable_workstations"] != old_workstations:
         log_change(db, clinic_id, _, "workstations_changed",
                    f"Puestos simultáneos contratados: {old_workstations} → {data['billable_workstations']}")
+    if c.clinic_type != old_clinic_type or list(c.enabled_modules or []) != old_modules:
+        log_change(
+            db, clinic_id, _, "clinic_config_changed",
+            f"Tipo: {old_clinic_type} → {c.clinic_type}; módulos actualizados",
+        )
     return {"detail": "updated"}
 
 

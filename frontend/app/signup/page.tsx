@@ -5,21 +5,30 @@ import Link from 'next/link'
 import { Alert, Button, Card, Input } from '@/components/ui/components'
 import { IconCheck, IconStethoscope } from '@/components/ui/icons'
 import { clearSession, getApiBase, getWorkstationId } from '@/lib/api'
+import { CLINIC_TYPE_OPTIONS, type ClinicType } from '@/lib/clinic-config'
+import { APP_BRAND_NAME } from '@/lib/brand'
 
-const PERKS = ['Sin tarjeta y sin permanencia', 'Agenda semanal, historia clínica y documentos', 'Datos de ejemplo para explorar desde el primer minuto', '2 facultativos y 2 usuarios administrativos incluidos']
+const PERKS = ['Sin tarjeta y sin permanencia', 'Agenda, historia clínica y cobros adaptados a tu actividad', 'Datos de ejemplo acordes al tipo de clínica', 'Profesionales y usuarios administrativos con acceso propio']
 
 // Cloudflare Turnstile site key is injected at build time by Docker Compose.
 const TURNSTILE_SITE_KEY = typeof process.env !== 'undefined' ? (process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || '') : ''
 const TURNSTILE_REQUIRED = typeof process.env !== 'undefined' && process.env.NEXT_PUBLIC_TURNSTILE_REQUIRED === '1'
 
 export default function SignupPage() {
-  const [f, setF] = useState({ clinic_name: '', owner_name: '', email: '', password: '', demo_data: true, website: '', turnstile_token: '' })
+  const [f, setF] = useState({ clinic_name: '', owner_name: '', email: '', password: '', clinic_type: '' as ClinicType | '', demo_data: true, website: '', turnstile_token: '' })
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   const turnstileRef = useRef<HTMLDivElement | null>(null)
   const turnstileWidgetId = useRef<string | null>(null)
   const resolveTurnstileToken = useRef<((token: string) => void) | null>(null)
   const rejectTurnstileToken = useRef<((error: Error) => void) | null>(null)
+
+  useEffect(() => {
+    const requestedType = new URLSearchParams(window.location.search).get('clinic_type')
+    if (CLINIC_TYPE_OPTIONS.some((option) => option.value === requestedType)) {
+      setF((current) => ({ ...current, clinic_type: requestedType as ClinicType }))
+    }
+  }, [])
 
   // Load Turnstile script dynamically
   useEffect(() => {
@@ -125,19 +134,32 @@ export default function SignupPage() {
   return (
     <div className="min-h-screen bg-surface-50 grid lg:grid-cols-2">
       <div className="hidden lg:flex bg-surface-900 text-white p-12 flex-col justify-center">
-        <div className="flex items-center gap-3 mb-8"><div className="w-10 h-10 bg-brand-600 rounded-xl flex items-center justify-center"><IconStethoscope className="w-6 h-6" /></div><span className="text-xl font-semibold">Telemed</span></div>
-        <h1 className="text-3xl font-bold leading-tight">Prueba Telemed gratis</h1>
-        <p className="mt-3 text-surface-500 dark:text-surface-400 max-w-md">Entra, mira cómo funciona con datos de ejemplo y decide más tarde si pasas a un plan de pago.</p>
+        <div className="flex items-center gap-3 mb-8"><div className="w-10 h-10 bg-brand-600 rounded-xl flex items-center justify-center"><IconStethoscope className="w-6 h-6" /></div><span className="text-xl font-semibold tracking-tight">{APP_BRAND_NAME}</span></div>
+        <h1 className="text-3xl font-bold leading-tight">Gestión integral para clínicas presenciales</h1>
+        <p className="mt-3 text-surface-500 dark:text-surface-400 max-w-md">Elige tu tipo de clínica para preparar un entorno de prueba con vocabulario y datos de ejemplo relevantes.</p>
         <ul className="mt-8 space-y-3">{PERKS.map((p) => <li key={p} className="flex gap-3 text-surface-200"><IconCheck className="w-5 h-5 text-success-500 flex-shrink-0" />{p}</li>)}</ul>
       </div>
       <div className="flex items-center justify-center px-6 py-10">
         <Card className="w-full max-w-md">
-          <h2 className="text-xl font-bold text-surface-900">Crea tu clínica</h2>
+          <h2 className="text-xl font-bold text-surface-900">Crea tu espacio de clínica</h2>
           <p className="text-sm text-surface-500 mt-1 mb-5">¿Ya tienes cuenta? <Link href="/login" className="text-brand-600 hover:underline">Inicia sesión</Link></p>
           {err && <Alert variant="error" className="mb-4">{err}</Alert>}
           {TURNSTILE_REQUIRED && !TURNSTILE_SITE_KEY && <Alert variant="error" className="mb-4">El registro está temporalmente no disponible.</Alert>}
           <form onSubmit={submit} className="space-y-4">
             <Input label="Nombre de la clínica" required value={f.clinic_name} onChange={(e) => setF({ ...f, clinic_name: e.target.value })} />
+            <fieldset>
+              <legend className="mb-2 text-sm font-medium text-surface-700">Tipo de clínica*</legend>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {CLINIC_TYPE_OPTIONS.map((option) => (
+                  <label key={option.value} className={`cursor-pointer rounded-lg border p-3 text-sm ${f.clinic_type === option.value ? 'border-brand-500 bg-brand-50' : 'border-surface-200'}`}>
+                    <span className="flex items-start gap-2">
+                      <input type="radio" name="clinic-type" value={option.value} required checked={f.clinic_type === option.value} onChange={() => setF({ ...f, clinic_type: option.value })} />
+                      <span><strong className="block text-surface-900">{option.shortLabel}</strong><span className="text-xs text-surface-500">{option.description}</span></span>
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
             <Input label="Tu nombre" required value={f.owner_name} onChange={(e) => setF({ ...f, owner_name: e.target.value })} />
             <Input label="Email" type="email" required value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
             <Input label="Contraseña (mín. 8 caracteres)" type="password" required minLength={8} value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} />

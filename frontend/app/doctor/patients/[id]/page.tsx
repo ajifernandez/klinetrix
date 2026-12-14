@@ -1,12 +1,15 @@
 'use client'
 
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter, useParams } from 'next/navigation'
 import { getApiBase, getToken, fmtDateTime } from '@/lib/api'
 import SidebarLayout from '@/components/ui/layout'
 import { Card, Badge, Button, Input, Textarea, EmptyState, Modal, StatusBadge, Toggle } from '@/components/ui/components'
 import { ConsentCard } from '@/components/patient/PatientAdmin'
 import TanitaMeasurements from '@/components/patient/TanitaMeasurements'
+import DentalPatient from '@/components/patient/DentalPatient'
+import { useClinicConfig } from '@/lib/useClinicConfig'
+import { can, useSession } from '@/lib/session'
 import {
   IconMail,
   IconPhone,
@@ -65,15 +68,16 @@ type Patient = {
   created_at: string
 }
 
-type TabKey = 'summary' | 'notes' | 'tanita'
+type TabKey = 'summary' | 'notes' | 'tanita' | 'dental'
 type LayoutTabKey = 'summary' | 'notes'
 
 const tabs: { key: TabKey; label: string; icon: any }[] = [
   { key: 'summary', label: 'Resumen', icon: IconActivity },
   { key: 'notes', label: 'Notas clínicas', icon: IconClipboard },
   { key: 'tanita', label: 'Tanita', icon: IconBarChart },
+  { key: 'dental', label: 'Odontología', icon: IconActivity },
 ]
-const layoutTabs = tabs.filter((tab) => tab.key !== 'tanita') as {
+const layoutTabs = tabs.filter((tab) => tab.key !== 'tanita' && tab.key !== 'dental') as {
   key: LayoutTabKey
   label: string
   icon: any
@@ -233,6 +237,10 @@ function RecentVisits({ patientId, apiBase }: { patientId: string; apiBase: stri
 }
 
 export default function DoctorPatientDetailPage() {
+  const clinicConfig = useClinicConfig()
+  const { session } = useSession()
+  const hasClinicalNotes = clinicConfig.isEnabled('clinical_notes')
+  const canManageBilling = can(session, 'billing.manage')
   const router = useRouter()
   const params = useParams()
   const patientId = params?.id as string
@@ -248,10 +256,22 @@ export default function DoctorPatientDetailPage() {
   const [canReadClinical, setCanReadClinical] = useState(false)
   const [canWriteClinical, setCanWriteClinical] = useState(false)
   const [selectedNoteId, setSelectedNoteId] = useState<number | null>(null)
+  const tabQueryApplied = useRef(false)
+  const tabIsEnabled = useCallback((key: TabKey) => {
+    if (key === 'notes') return hasClinicalNotes
+    if (key === 'tanita') return hasClinicalNotes
+    if (key === 'dental') return clinicConfig.isEnabled('odontogram')
+    return true
+  }, [clinicConfig.isEnabled, hasClinicalNotes])
   useEffect(() => {
+    if (clinicConfig.loading || tabQueryApplied.current) return
+    tabQueryApplied.current = true
     const t = new URLSearchParams(window.location.search).get('tab') as TabKey | null
-    if (t && ['summary', 'notes', 'tanita'].includes(t)) setActiveTab(t)
-  }, [])
+    if (t && ['summary', 'notes', 'tanita', 'dental'].includes(t) && tabIsEnabled(t)) setActiveTab(t)
+  }, [clinicConfig.loading, tabIsEnabled])
+  useEffect(() => {
+    if (!clinicConfig.loading && !tabIsEnabled(activeTab)) setActiveTab('summary')
+  }, [activeTab, clinicConfig.loading, tabIsEnabled])
   const [showNewNote, setShowNewNote] = useState(false)
   const [createForm, setCreateForm] = useState({
     chief_complaint: '',
@@ -365,7 +385,7 @@ export default function DoctorPatientDetailPage() {
   }
 
   useEffect(() => {
-    if (!patientId) return
+    if (!patientId || clinicConfig.loading) return
     const info = localStorage.getItem('impersonation_info')
     if (info) {
       try {
@@ -378,7 +398,11 @@ export default function DoctorPatientDetailPage() {
       } catch { /* ignore */ }
     }
     loadPatient()
-    loadHistory()
+    if (hasClinicalNotes) loadHistory()
+    else {
+      setHistory([])
+      setLoadingHistory(false)
+    }
 
     // Load doctor's specialty and layout config
     const token = getToken()
@@ -388,11 +412,11 @@ export default function DoctorPatientDetailPage() {
         .then(data => {
           setCanReadClinical(Boolean(data?.is_superuser || data?.permissions?.includes('clinical.read')))
           setCanWriteClinical(Boolean(data?.is_superuser || data?.permissions?.includes('clinical.write')))
-          if (data?.specialty) {
+          if (hasClinicalNotes && data?.specialty) {
             setDoctorSpecialty(data.specialty)
             loadLayoutConfig(data.specialty)
             loadTemplates(data.specialty)
-          } else {
+          } else if (hasClinicalNotes) {
             loadTemplates()
             loadLayoutConfig()
           }
@@ -400,7 +424,7 @@ export default function DoctorPatientDetailPage() {
         .catch(() => loadTemplates())
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [patientId])
+  }, [patientId, clinicConfig.loading, clinicConfig.isEnabled, hasClinicalNotes])
 
   const filteredHistory = useMemo(() => {
     if (!q.trim()) return history
@@ -771,7 +795,7 @@ export default function DoctorPatientDetailPage() {
             )}
           </div>
           <aside className="rounded-lg border border-warning-200 bg-warning-50/70 p-3 dark:border-warning-900/70 dark:bg-warning-950/20">
-            <h3 className="text-sm font-semibold text-warning-900 dark:text-warning-200">Antes de prescribir</h3>
+            <h3 className="text-sm font-semibold text-warning-900 dark:text-warning-200">Antes de atender</h3>
             <p className="mt-1 text-sm text-warning-800 dark:text-warning-300">
               Confirma alergias y alertas con el paciente; esta vista resume únicamente lo registrado en sus notas.
             </p>
@@ -782,7 +806,7 @@ export default function DoctorPatientDetailPage() {
       {/* Tabs + Quick Actions */}
       <div className="flex items-center justify-between gap-4 mb-6 border-b border-surface-200">
         <div className="flex items-center gap-1 overflow-x-auto">
-          {tabs.map((tab) => {
+          {tabs.filter((tab) => tabIsEnabled(tab.key)).map((tab) => {
             const Icon = tab.icon
             const isActive = activeTab === tab.key
             return (
@@ -803,18 +827,18 @@ export default function DoctorPatientDetailPage() {
           })}
         </div>
         <div className="flex items-center gap-2 shrink-0">
-          <Button variant="secondary" size="sm" onClick={() => { setLayoutEditorOpen(true); setLayoutSaveMessage('') }}>
+          {hasClinicalNotes && <Button variant="secondary" size="sm" onClick={() => { setLayoutEditorOpen(true); setLayoutSaveMessage('') }}>
             <IconSettings className="w-4 h-4" />
             Personalizar vista
-          </Button>
-          <Button variant="secondary" size="sm" onClick={() => setActiveTab('notes')}>
+          </Button>}
+          {hasClinicalNotes && <Button variant="secondary" size="sm" onClick={() => setActiveTab('notes')}>
             <IconClipboard className="w-4 h-4" />
             Historial
-          </Button>
-          <Button variant="secondary" size="sm" onClick={exportHistory}>
+          </Button>}
+          {hasClinicalNotes && <Button variant="secondary" size="sm" onClick={exportHistory}>
             <IconFileText className="w-4 h-4" />
             PDF
-          </Button>
+          </Button>}
         </div>
       </div>
       {layoutSaveMessage && (
@@ -1072,7 +1096,7 @@ export default function DoctorPatientDetailPage() {
         </div>
       )}
 
-      {activeTab === 'tanita' && (
+      {activeTab === 'tanita' && tabIsEnabled('tanita') && (
         <TanitaMeasurements
           key={patientId}
           patientId={Number(patientId)}
@@ -1081,7 +1105,17 @@ export default function DoctorPatientDetailPage() {
         />
       )}
 
-      {activeTab === 'notes' && (
+      {activeTab === 'dental' && clinicConfig.isEnabled('odontogram') && (
+        <DentalPatient
+          key={patientId}
+          patientId={Number(patientId)}
+          canRead={canReadClinical}
+          canWrite={canWriteClinical}
+          canManageBilling={canManageBilling}
+        />
+      )}
+
+      {activeTab === 'notes' && hasClinicalNotes && (
         <div className="space-y-4">
           {!showNewNote && !selectedNote && (
             <div className="space-y-3" data-testid="clinical-note-list-controls">

@@ -8,7 +8,9 @@ import { Button } from './components'
 import { useSession, can, logout, changeActiveClinic } from '@/lib/session'
 import { useTheme } from '@/lib/useTheme'
 import { buildNav, guardFor, isActive } from '@/lib/nav'
+import { CLINIC_TERMINOLOGY, isModuleEnabled, normalizeClinicType } from '@/lib/clinic-config'
 import { alertDialog } from '@/components/ui/confirm'
+import { APP_BRAND_NAME } from '@/lib/brand'
 
 const ROLE_LABEL: Record<string, string> = {
   owner: 'Propietario', medical_admin: 'Admin médico', administration: 'Administración',
@@ -63,8 +65,15 @@ export default function SidebarLayout({ children, title, subtitle, rightActions 
   const activeSection = sections.find((section) => section.title && section.items.some((item) => isActive(pathname, item, flat)))?.title
   const [imp, setImp] = useState<ImpersonationInfo | null>(null)
   const guard = guardFor(pathname)
-  const allowed = !session || (can(session, guard?.perm) && (!guard?.addon || session.addons.includes(guard.addon) || session.is_superuser))
-  const brand = session?.clinic?.name || 'Telemed'
+  const allowed = !session || (
+    can(session, guard?.perm)
+    && (!guard?.addon || session.addons.includes(guard.addon) || session.is_superuser)
+    && (!guard?.module || isModuleEnabled(session.clinic?.enabled_modules, session.clinic?.clinic_type, guard.module))
+  )
+  const roleLabel = session?.role === 'specialist'
+    ? CLINIC_TERMINOLOGY[normalizeClinicType(session.clinic?.clinic_type)].practitioner
+    : ROLE_LABEL[session?.role || ''] || session?.role
+  const brand = session?.clinic?.name || APP_BRAND_NAME
   const b = session?.billing
   const locked = !!session && !session.is_superuser && session.clinic?.status === 'suspended'
   const readOnly = !session?.is_superuser && session?.clinic?.access_mode === 'read_only'
@@ -78,6 +87,10 @@ export default function SidebarLayout({ children, title, subtitle, rightActions 
   useEffect(() => {
     setImp(readImpersonation())
   }, [])
+
+  useEffect(() => {
+    document.title = `${title} | ${APP_BRAND_NAME}`
+  }, [title])
 
   useEffect(() => {
     const updateViewport = () => setShortViewport(window.innerHeight < 1300)
@@ -118,7 +131,7 @@ export default function SidebarLayout({ children, title, subtitle, rightActions 
             {(open || mobile) && (
               <div className="min-w-0">
                 <div className="text-sm font-semibold truncate">{brand}</div>
-                <div className="text-[10px] text-surface-400 truncate">Telemed</div>
+                <div className="text-[10px] text-surface-400 truncate">{APP_BRAND_NAME}</div>
               </div>
             )}
           </Link>
@@ -183,7 +196,7 @@ export default function SidebarLayout({ children, title, subtitle, rightActions 
               <div className="text-xs text-surface-400 truncate">
                 {session.support_access
                   ? 'Superadmin · Acceso de soporte'
-                  : session.is_superuser ? 'Superadmin' : ROLE_LABEL[session.role || ''] || session.role}
+                  : session.is_superuser ? 'Superadmin' : roleLabel}
               </div>
             </div>
           )}

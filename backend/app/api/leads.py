@@ -7,6 +7,7 @@ from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy.orm import Session
 
 from app.api.billing import _require_superadmin
+from app.core.clinic_config import ClinicType
 from app.db.session import get_db
 from app.models.lead import DemoRequest
 from app.services.email import get_email_service
@@ -23,6 +24,7 @@ class DemoRequestIn(BaseModel):
     name: str = Field(min_length=2, max_length=120)
     clinic_name: str | None = Field(None, max_length=120)
     email: EmailStr
+    clinic_type: ClinicType = ClinicType.GENERAL_MEDICINE
     phone: str | None = Field(None, max_length=30)
     message: str | None = Field(None, max_length=1000)
     contact_consent: bool = False
@@ -52,7 +54,7 @@ def create_demo_request(body: DemoRequestIn, request: Request, background: Backg
     if store.increment_with_expiry(f"demo_request:{ip}", ttl=3600) > DEMO_REQUESTS_PER_HOUR:
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, detail="Demasiadas solicitudes. Inténtalo más tarde.")
     lead = DemoRequest(name=body.name.strip(), clinic_name=body.clinic_name, email=str(body.email), phone=body.phone,
-                       message=body.message, contact_consent=True)
+                       message=body.message, clinic_type=body.clinic_type.value, contact_consent=True)
     db.add(lead)
     db.commit()
     db.refresh(lead)
@@ -64,7 +66,8 @@ def create_demo_request(body: DemoRequestIn, request: Request, background: Backg
 def list_demo_requests(db: Session = Depends(get_db), _=Depends(_require_superadmin)):
     rows = db.query(DemoRequest).order_by(DemoRequest.created_at.desc()).limit(200).all()
     return [{"id": r.id, "name": r.name, "clinic_name": r.clinic_name, "email": r.email, "phone": r.phone,
-             "message": r.message, "status": r.status, "created_at": r.created_at.isoformat()} for r in rows]
+             "message": r.message, "clinic_type": r.clinic_type, "status": r.status,
+             "created_at": r.created_at.isoformat()} for r in rows]
 
 
 class DemoRequestStatus(BaseModel):

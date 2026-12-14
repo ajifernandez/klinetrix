@@ -8,6 +8,7 @@ export type AgendaItem = {
   specialty: string; reason: string | null; price: number | null; service_id: number | null
   payment_method: string | null; payment_reference: string | null; payment_status: string | null
   invoice_count?: number; invoice_collected_amount?: number; invoice_balance_due?: number
+  chair_id?: number | null; location_id?: number | null
   remind_whatsapp: boolean; invoiced: boolean; room_url: string | null
 }
 

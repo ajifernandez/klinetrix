@@ -1,0 +1,11 @@
+export const APP_BRAND_NAME = process.env.NEXT_PUBLIC_APP_BRAND_NAME?.trim() || 'Klinetrix'
+export const APP_PUBLIC_URL = (process.env.NEXT_PUBLIC_APP_URL?.trim() || 'https://klinetrix.es').replace(/\/+$/, '')
+export const APP_DESCRIPTION = `${APP_BRAND_NAME} — Software de gestión integral para clínicas presenciales`
+export const APP_LEGAL_NAME = process.env.NEXT_PUBLIC_APP_LEGAL_NAME?.trim() || 'Agustín Jiménez Fernández'
+export const APP_LEGAL_TAX_ID = process.env.NEXT_PUBLIC_APP_LEGAL_TAX_ID?.trim() || '74719636L'
+export const APP_LEGAL_ADDRESS = process.env.NEXT_PUBLIC_APP_LEGAL_ADDRESS?.trim() || 'Calle Plasencia 1, 4A'
+export const APP_LEGAL_POSTAL_CODE = process.env.NEXT_PUBLIC_APP_LEGAL_POSTAL_CODE?.trim() || '18600'
+export const APP_LEGAL_CITY = process.env.NEXT_PUBLIC_APP_LEGAL_CITY?.trim() || 'Motril'
+export const APP_LEGAL_EMAIL = process.env.NEXT_PUBLIC_APP_LEGAL_EMAIL?.trim() || 'facturacion@klinetrix.es'
+export const SUPPORT_EMAIL = process.env.NEXT_PUBLIC_SUPPORT_EMAIL?.trim() || 'soporte@klinetrix.es'
+export const PRIVACY_EMAIL = process.env.NEXT_PUBLIC_PRIVACY_EMAIL?.trim() || 'privacidad@klinetrix.es'

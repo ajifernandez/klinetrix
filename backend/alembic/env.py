@@ -25,6 +25,17 @@ from app.models.prescription import Prescription, PrescriptionItem  # noqa: F401
 from app.models.insurance import Insurance  # noqa: F401
 from app.models.clinic_ops import CashRegisterClose, InsuranceCollection, PatientInvoice  # noqa: F401
 from app.models.documents import SelfInvoice  # noqa: F401
+from app.models.lead import DemoRequest  # noqa: F401
+from app.models.dental import (  # noqa: F401
+    ClinicLocation,
+    DentalChair,
+    DentalChartRevision,
+    DentalInstallment,
+    DentalTreatmentCatalog,
+    DentalTreatmentItem,
+    DentalTreatmentPhase,
+    DentalTreatmentPlan,
+)
 from app.models.tanita import TanitaMeasurement  # noqa: F401
 from app.models.impersonation import ImpersonationSession  # noqa: F401
 from app.models.membership import ClinicInvitation, ClinicMembership  # noqa: F401

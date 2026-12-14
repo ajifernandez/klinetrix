@@ -1,5 +1,5 @@
 import json
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
 import pytest
@@ -30,7 +30,9 @@ def _event(*, tenant_id: str = "clinic-opaque-14") -> dict:
             },
             "clinic_name": "Test Clinic",
             "verification_url": "https://example.test/booking/verify/token",
-            "expires_at": "2026-12-14T09:00:00Z",
+            "expires_at": (
+                datetime.now(timezone.utc) + timedelta(days=1)
+            ).isoformat().replace("+00:00", "Z"),
             "appointment_start_at": "2026-12-14T10:00:00Z",
             "timezone": "Europe/Madrid",
             "locale": "es",
