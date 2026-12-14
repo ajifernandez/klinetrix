@@ -14,7 +14,7 @@ describe('14 · Personalización de la ficha clínica', () => {
         addons: [],
         home: '/doctor',
         billing: null,
-        clinic: { id: 3, name: 'Clínica Demo', status: 'active' },
+        clinic: { id: 3, name: 'Clínica Demo', status: 'active', enabled_modules: ['clinical_notes'] },
         membership_id: 12,
         memberships: [],
       },

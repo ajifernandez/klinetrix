@@ -560,6 +560,7 @@ export default function Home() {
             <strong>Puesta en marcha y migración asistida:</strong> podemos revisar un CSV de pacientes y consultas para estimar el trabajo. No es una migración universal de historias clínicas ni de archivos. <Link href="/contact" className="inline-flex items-center gap-1 font-medium text-brand-600 hover:underline">Consultar alcance <IconArrowRight className="h-4 w-4" aria-hidden="true" /></Link>
           </div>
           <p className="mt-3 text-center text-xs text-surface-500">Los complementos publicados se incluyen durante los 14 días de prueba; al terminar, solo continúan si la clínica los contrata.</p>
+          <p className="mt-2 text-center text-xs text-surface-500">Las funciones no disponibles en la beta requieren implementación antes de su uso clínico.</p>
         </div>
 
         <div className="mt-12 text-center">
