@@ -19,6 +19,9 @@ from sqlalchemy.orm import Session
 from app.core.permissions import ensure_same_clinic, require_perm
 from app.db.session import get_db
 from app.features.clinical_management.application.tanita_import import preview_tanita_csv
+from app.features.clinical_management.application.consent import (
+    require_active_data_processing_consent,
+)
 from app.features.clinical_management.application.tanita_reports import (
     render_tanita_measurement_pdf,
     render_tanita_trend_pdf,
@@ -164,6 +167,7 @@ def preview_patient_tanita_csv(
     db: Session = Depends(get_db),
 ):
     patient = _patient_for_current_clinic(db, patient_id, user)
+    require_active_data_processing_consent(db, patient)
     existing_measurements = _existing_measurement_timestamps(db, patient)
     preview = _parse_upload(file, existing_measurements)
     log_access(
@@ -194,6 +198,7 @@ def import_patient_tanita_csv(
     db: Session = Depends(get_db),
 ):
     patient = _patient_for_current_clinic(db, patient_id, user)
+    require_active_data_processing_consent(db, patient)
     db.query(Patient).filter(Patient.id == patient.id).with_for_update().one()
     preview = _parse_upload(file, _existing_measurement_timestamps(db, patient))
     if not preview.rows:
@@ -267,6 +272,7 @@ def create_patient_tanita_measurement(
     db: Session = Depends(get_db),
 ):
     patient = _patient_for_current_clinic(db, patient_id, user)
+    require_active_data_processing_consent(db, patient)
     measurement = TanitaMeasurement(
         clinic_id=patient.clinic_id,
         patient_id=patient.id,
@@ -307,6 +313,7 @@ def correct_patient_tanita_measurement(
 ):
     patient = _patient_for_current_clinic(db, patient_id, user)
     measurement = _measurement_for_patient(db, patient.id, measurement_id, user)
+    require_active_data_processing_consent(db, patient)
     changes = payload.model_dump(
         exclude={"correction_reason"},
         exclude_unset=True,

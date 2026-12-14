@@ -4,6 +4,7 @@ import React, { useMemo, useRef, useState } from 'react'
 import { Alert, Badge, Button, Card, EmptyState, Input, Modal, Select, Spinner, Textarea } from '@/components/ui/components'
 import { api, ApiError, fmtDateTime, openFile } from '@/lib/api'
 import { useAction, useLoad } from '@/lib/hooks'
+import { ConsentCard } from '@/components/patient/PatientAdmin'
 
 type MetricField = {
   key: string
@@ -297,15 +298,19 @@ export default function TanitaMeasurements({
   patientId,
   canRead,
   canWrite,
+  hasDataProcessingConsent,
+  onDataProcessingConsentChange,
 }: {
   patientId: number
   canRead: boolean
   canWrite: boolean
+  hasDataProcessingConsent: boolean
+  onDataProcessingConsentChange: (consented: boolean) => void
 }) {
   const measurements = useLoad<TanitaMeasurement[]>(
     canRead ? `/doctor/patients/${patientId}/tanita` : null,
   )
-  const canEdit = canRead && canWrite
+  const canEdit = canRead && canWrite && hasDataProcessingConsent
   const createAction = useAction()
   const previewAction = useAction()
   const importAction = useAction()
@@ -561,10 +566,16 @@ export default function TanitaMeasurements({
       {!canRead && (
         <Alert variant="error">No tienes permiso clínico para consultar las mediciones de este paciente.</Alert>
       )}
-      {canRead && !canEdit && (
+      {canRead && !canWrite && (
         <Alert variant="info">
           Tienes acceso de lectura a las mediciones; la captura y las correcciones requieren permiso clínico de escritura.
         </Alert>
+      )}
+      {canRead && canWrite && !hasDataProcessingConsent && (
+        <>
+          <Alert variant="warning">Solicita y registra el consentimiento activo de tratamiento de datos antes de crear o corregir mediciones.</Alert>
+          <ConsentCard patientId={patientId} onDataProcessingConsentChange={onDataProcessingConsentChange} />
+        </>
       )}
 
       {canEdit && (

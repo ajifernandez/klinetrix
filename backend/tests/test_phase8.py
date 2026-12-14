@@ -5,9 +5,18 @@ from decimal import Decimal
 import pytest
 
 from app.api import signup as signup_mod
+from app.core.clinic_config import DEFAULT_MODULES_BY_CLINIC_TYPE
 from app.models.clinic import Clinic
+from app.models.clinic_ops import ClinicService
+from app.models.consultation import Consultation
+from app.models.consent import PatientConsent
+from app.models.dental import DentalTreatmentCatalog
+from app.models.audiology import AudiologyAssessment
+from app.models.diagnostics import DiagnosticOrder, DiagnosticResult
+from app.models.nutrition import NutritionAssessment
 from app.models.plan import Invoice, Plan
 from app.models.saas import ClinicBilling, ClinicDiscount
+from app.models.tanita import TanitaMeasurement
 from app.models.user import User
 from app.services import gateway
 from app.services.billing import calculate_monthly_bill, generate_invoice
@@ -69,6 +78,186 @@ def test_self_signup_creates_professional_trial_with_demo_data(client, free_plan
     assert calculate_monthly_bill(clinic.id, month(), db_session)["total_amount"] > 0
     # no invoice is generated while the clinic is still in its trial
     assert run_billing(db_session, month())["generated"] == 0
+
+
+def test_signup_composes_profiles_and_seeds_each_selected_discipline(client, free_plan, db_session):
+    signup_mod._hits.clear()
+    response = signup(client, {
+        "clinic_name": "Centro Mixto",
+        "owner_name": "Eva",
+        "email": "mixto@example.es",
+        "password": "supersecreta1",
+        "clinic_specialties": ["general_medicine", "dental"],
+        "demo_data": True,
+    })
+
+    assert response.status_code == 201, response.text
+    clinic = db_session.query(Clinic).filter(Clinic.name == "Centro Mixto").one()
+    assert clinic.clinic_type == "polyclinic"
+    assert clinic.clinic_specialties == ["general_medicine", "dental"]
+    assert set(clinic.enabled_modules) == set(
+        DEFAULT_MODULES_BY_CLINIC_TYPE["general_medicine"]
+        + DEFAULT_MODULES_BY_CLINIC_TYPE["dental"]
+    )
+    assert db_session.query(User).filter(
+        User.clinic_id == clinic.id, User.role == "specialist"
+    ).count() == 2
+    assert db_session.query(Consultation).filter(
+        Consultation.clinic_id == clinic.id
+    ).count() == 8
+    assert db_session.query(DentalTreatmentCatalog).filter(
+        DentalTreatmentCatalog.clinic_id == clinic.id
+    ).count() == 9
+    assert db_session.query(ClinicService).filter(
+        ClinicService.clinic_id == clinic.id
+    ).count() >= 5
+
+
+def test_signup_rejects_profiles_that_are_not_available(client, free_plan):
+    signup_mod._hits.clear()
+    response = signup(client, {
+        "clinic_name": "Perfil futuro",
+        "owner_name": "Eva",
+        "email": "futuro@example.es",
+        "password": "supersecreta1",
+        "clinic_specialties": ["unknown_profile"],
+        "demo_data": False,
+    })
+
+    assert response.status_code == 422
+
+
+def test_signup_nutrition_seeds_consent_tanita_series_and_followups(client, free_plan, db_session):
+    signup_mod._hits.clear()
+    response = signup(client, {
+        "clinic_name": "Nutrición Demo",
+        "owner_name": "Eva",
+        "email": "nutricion@example.es",
+        "password": "supersecreta1",
+        "clinic_specialties": ["nutrition"],
+        "demo_data": True,
+    })
+
+    assert response.status_code == 201, response.text
+    clinic = db_session.query(Clinic).filter(Clinic.name == "Nutrición Demo").one()
+    assert clinic.clinic_type == "nutrition"
+    assert clinic.clinic_specialties == ["nutrition"]
+    assert {"nutrition_followup", "tanita_measurements"}.issubset(clinic.enabled_modules)
+    assert db_session.query(TanitaMeasurement).filter(
+        TanitaMeasurement.clinic_id == clinic.id
+    ).count() == 8
+    assert db_session.query(NutritionAssessment).filter(
+        NutritionAssessment.clinic_id == clinic.id
+    ).count() == 8
+    assert db_session.query(PatientConsent).filter(
+        PatientConsent.clinic_id == clinic.id,
+        PatientConsent.consent_type == "data_processing",
+        PatientConsent.is_active.is_(True),
+    ).count() == 4
+
+
+def test_signup_therapy_profile_seeds_episodes_goals_and_sessions(client, free_plan, db_session):
+    from app.models.therapy import TherapyEpisode, TherapyGoal, TherapySession
+
+    signup_mod._hits.clear()
+    response = signup(client, {
+        "clinic_name": "Logopedia Demo",
+        "owner_name": "Eva",
+        "email": "logopedia@example.es",
+        "password": "supersecreta1",
+        "clinic_specialties": ["speech_therapy"],
+        "demo_data": True,
+    })
+
+    assert response.status_code == 201, response.text
+    clinic = db_session.query(Clinic).filter(Clinic.name == "Logopedia Demo").one()
+    assert clinic.clinic_type == "speech_therapy"
+    assert "therapy_management" in clinic.enabled_modules
+    assert db_session.query(TherapyEpisode).filter(
+        TherapyEpisode.clinic_id == clinic.id
+    ).count() == 4
+    assert db_session.query(TherapyGoal).join(TherapyEpisode).filter(
+        TherapyEpisode.clinic_id == clinic.id
+    ).count() == 8
+    assert db_session.query(TherapySession).filter(
+        TherapySession.clinic_id == clinic.id
+    ).count() == 4
+    assert db_session.query(PatientConsent).filter(
+        PatientConsent.clinic_id == clinic.id,
+        PatientConsent.consent_type == "data_processing",
+        PatientConsent.is_active.is_(True),
+    ).count() == 4
+
+
+def test_signup_audiology_seeds_seriated_measurements_and_consent(client, free_plan, db_session):
+    signup_mod._hits.clear()
+    response = signup(client, {
+        "clinic_name": "Audiología Demo",
+        "owner_name": "Eva",
+        "email": "audiologia@example.es",
+        "password": "supersecreta1",
+        "clinic_specialties": ["audiology"],
+        "demo_data": True,
+    })
+
+    assert response.status_code == 201, response.text
+    clinic = db_session.query(Clinic).filter(Clinic.name == "Audiología Demo").one()
+    assert clinic.clinic_type == "audiology"
+    assert "audiology_assessments" in clinic.enabled_modules
+    assert db_session.query(AudiologyAssessment).filter(
+        AudiologyAssessment.clinic_id == clinic.id
+    ).count() == 8
+    assert db_session.query(PatientConsent).filter(
+        PatientConsent.clinic_id == clinic.id,
+        PatientConsent.consent_type == "data_processing",
+        PatientConsent.is_active.is_(True),
+    ).count() == 4
+
+
+def test_signup_diagnostics_seeds_separate_orders_results_and_consent(client, free_plan, db_session):
+    signup_mod._hits.clear()
+    response = signup(client, {
+        "clinic_name": "Diagnóstico Demo",
+        "owner_name": "Eva",
+        "email": "diagnostico@example.es",
+        "password": "supersecreta1",
+        "clinic_specialties": ["ambulatory_diagnostics"],
+        "demo_data": True,
+    })
+
+    assert response.status_code == 201, response.text
+    clinic = db_session.query(Clinic).filter(Clinic.name == "Diagnóstico Demo").one()
+    assert clinic.clinic_type == "ambulatory_diagnostics"
+    assert "diagnostic_workflow" in clinic.enabled_modules
+    assert db_session.query(DiagnosticOrder).filter(
+        DiagnosticOrder.clinic_id == clinic.id
+    ).count() == 4
+    assert db_session.query(DiagnosticResult).filter(
+        DiagnosticResult.clinic_id == clinic.id
+    ).count() == 4
+
+
+def test_signup_diagnostics_seeds_separate_orders_results_and_consent(client, free_plan, db_session):
+    signup_mod._hits.clear()
+    response = signup(client, {
+        "clinic_name": "Diagnóstico Demo",
+        "owner_name": "Eva",
+        "email": "diagnostico@example.es",
+        "password": "supersecreta1",
+        "clinic_specialties": ["ambulatory_diagnostics"],
+        "demo_data": True,
+    })
+
+    assert response.status_code == 201, response.text
+    clinic = db_session.query(Clinic).filter(Clinic.name == "Diagnóstico Demo").one()
+    assert clinic.clinic_type == "ambulatory_diagnostics"
+    assert "diagnostic_workflow" in clinic.enabled_modules
+    assert db_session.query(DiagnosticOrder).filter(
+        DiagnosticOrder.clinic_id == clinic.id
+    ).count() == 4
+    assert db_session.query(DiagnosticResult).filter(
+        DiagnosticResult.clinic_id == clinic.id
+    ).count() == 4
 
 
 def test_signup_guards(client, free_plan, monkeypatch):

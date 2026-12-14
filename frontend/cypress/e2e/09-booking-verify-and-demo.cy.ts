@@ -29,15 +29,31 @@ describe('09 · Confirmación de la reserva por email', () => {
 
 describe('09 · Formulario de demo', () => {
   beforeEach(() => {
+    cy.intercept('GET', '**/public/clinic-profiles', {
+      body: {
+        profiles: [{
+          code: 'dental',
+          label: 'Odontología',
+          short_label: 'Odontología',
+          description: 'Atención odontológica',
+          specialties: ['Odontología'],
+          availability: 'available',
+          default_modules: [],
+          terminology: { practitioner: 'Dentista', appointment: 'Cita', workspace: 'Clínica' },
+        }],
+        module_catalog: {},
+      },
+    }).as('clinicProfiles')
     cy.visit('/contact', { onBeforeLoad: (w) => w.localStorage.clear() })
     cy.get('[aria-label="Aviso de cookies"]').should('be.visible')
+    cy.wait('@clinicProfiles')
   })
 
   it('exige consentimiento y envía los datos', () => {
     cy.intercept('POST', '**/public/demo-request', { statusCode: 201, body: { ok: true } }).as('lead')
     cy.contains('button', 'Solicitar demo').should('be.disabled')
-    cy.get('input[name="demo-clinic-type"][value="dental"]').check().should('be.checked')
-    cy.get('input[type=checkbox]').check()
+    cy.get('input[name="demo-clinic-specialties"][value="dental"]').check().should('be.checked')
+    cy.contains('Acepto que').parent().find('input[type=checkbox]').check()
     cy.get('input[autocomplete=name]').type('Dra. Pérez').should('have.value', 'Dra. Pérez')
     cy.get('input[autocomplete=email]').type('perez@sol.es').should('have.value', 'perez@sol.es')
     cy.get('form').should(($form) => {
@@ -46,6 +62,7 @@ describe('09 · Formulario de demo', () => {
     cy.contains('button', 'Solicitar demo').should('not.be.disabled').click()
     cy.wait('@lead').its('request.body').should((b) => {
       expect(b).to.include({ name: 'Dra. Pérez', email: 'perez@sol.es', clinic_type: 'dental', contact_consent: true })
+      expect(b.clinic_specialties).to.deep.equal(['dental'])
       expect(b.website).to.eq('')  // honeypot stays empty for people
     })
     cy.contains('¡Solicitud recibida!').should('be.visible')
@@ -53,8 +70,8 @@ describe('09 · Formulario de demo', () => {
 
   it('muestra el error del servidor (p. ej. límite de solicitudes)', () => {
     cy.intercept('POST', '**/public/demo-request', { statusCode: 429, body: { detail: 'Demasiadas solicitudes. Inténtalo más tarde.' } })
-    cy.get('input[name="demo-clinic-type"][value="dental"]').check().should('be.checked')
-    cy.get('input[type=checkbox]').check()
+    cy.get('input[name="demo-clinic-specialties"][value="dental"]').check().should('be.checked')
+    cy.contains('Acepto que').parent().find('input[type=checkbox]').check()
     cy.get('input[autocomplete=name]').type('Ana').should('have.value', 'Ana')
     cy.get('input[autocomplete=email]').type('a@b.es').should('have.value', 'a@b.es')
     cy.get('form').should(($form) => {

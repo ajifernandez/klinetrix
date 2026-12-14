@@ -107,8 +107,8 @@ export default function TermsPage() {
             <ul className="list-disc pl-6 space-y-1">
               <li>El cobro se realiza de forma automática mediante Stripe.</li>
               <li>Los add-ons se facturan según su modelo de pricing (fijo o por uso).</li>
-              <li>Si falla el cobro, {APP_BRAND_NAME} realizará hasta tres intentos automáticos mediante Stripe, separados por un día.</li>
-              <li>Tras el tercer fallo se habilitarán 48 horas de acceso de solo lectura para consultar los datos y regularizar la deuda; después la clínica se suspenderá hasta saldar las facturas pendientes.</li>
+              <li>Si falla el cobro, {APP_BRAND_NAME} realizará hasta cuatro intentos automáticos mediante Stripe, separados por un día.</li>
+              <li>Tras el cuarto fallo, el acceso de la clínica se bloqueará hasta regularizar las facturas pendientes.</li>
               <li>Los cambios de plan se prorratean automáticamente para los días restantes del mes.</li>
               <li>No se realizan reembolsos por los días ya consumidos del período de facturación.</li>
             </ul>

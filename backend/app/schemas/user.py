@@ -49,6 +49,7 @@ class ClinicBrief(BaseModel):
     access_mode: Optional[str] = None
     read_only_until: Optional[datetime] = None
     clinic_type: str = "general_medicine"
+    clinic_specialties: list[str] = Field(default_factory=list)
     enabled_modules: list[str] = Field(default_factory=list)
 
 

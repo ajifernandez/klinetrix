@@ -576,6 +576,7 @@ def get_current_user_info(
             "access_mode": access_mode or _clinic_access_mode(clinic),
             "read_only_until": clinic.read_only_until,
             "clinic_type": clinic.clinic_type or "general_medicine",
+            "clinic_specialties": clinic.clinic_specialties or [],
             "enabled_modules": clinic.enabled_modules or [],
         } if clinic else None,
     }

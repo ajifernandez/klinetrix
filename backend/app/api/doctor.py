@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from app.features.identity.dependencies import get_current_user
@@ -47,6 +47,24 @@ def list_patients_for_doctor(
     )
     ids = [p.id for p in patients]
 
+    consented_patient_ids = set()
+    if ids:
+        consented_patient_ids = {
+            patient_id
+            for (patient_id,) in db.query(PatientConsent.patient_id)
+            .filter(
+                PatientConsent.patient_id.in_(ids),
+                PatientConsent.consent_type == "data_processing",
+                PatientConsent.is_active.is_(True),
+                or_(
+                    PatientConsent.clinic_id == current_user.clinic_id,
+                    PatientConsent.clinic_id.is_(None),
+                ),
+            )
+            .distinct()
+            .all()
+        }
+
     has_clinical_notes = clinic_has_module(current_user.clinic, "clinical_notes")
     counts = {}
     latest: dict[int, ClinicalRecordModel] = {}
@@ -76,6 +94,7 @@ def list_patients_for_doctor(
             latest_record=latest.get(p.id),
             records_count=counts.get(p.id, 0),
             latest_record_date=latest[p.id].created_at if p.id in latest else None,
+            has_data_processing_consent=p.id in consented_patient_ids,
         )
         for p in patients
     ]

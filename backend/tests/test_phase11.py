@@ -5,6 +5,8 @@ from app.models.consultation import Consultation, ConsultationStatus
 from app.models.history import ClinicalRecord
 from app.models.prescription import Prescription
 from app.models.user import Patient
+from app.models.therapy import TherapyEpisode, TherapyGoal, TherapySession
+from app.core.clinic_config import default_modules_for_specialties
 from app.services import records as record_svc
 from app.services.commercial_seed import seed_commercial_demo
 from tests.test_clinic_ops import H, world  # noqa: F401
@@ -60,3 +62,25 @@ def test_superadmin_seed_endpoint_uses_commercial_seed(client, world, db_session
         headers=superadmin_auth_headers,
     ).json()
     assert "demo_loaded" in [entry["action"] for entry in history]
+
+
+def test_commercial_seed_composes_therapy_disciplines(world, db_session):
+    clinic = world["a"]
+    clinic.clinic_type = "polyclinic"
+    clinic.clinic_specialties = ["speech_therapy", "occupational_therapy"]
+    clinic.enabled_modules = default_modules_for_specialties(clinic.clinic_specialties)
+    db_session.commit()
+
+    result = seed_commercial_demo(db_session, clinic)
+
+    assert result["skipped"] is False
+    assert result["clinic_specialties"] == ["speech_therapy", "occupational_therapy"]
+    assert db_session.query(TherapyEpisode).filter(
+        TherapyEpisode.clinic_id == clinic.id
+    ).count() == 8
+    assert db_session.query(TherapyGoal).filter(
+        TherapyGoal.clinic_id == clinic.id
+    ).count() == 16
+    assert db_session.query(TherapySession).filter(
+        TherapySession.clinic_id == clinic.id
+    ).count() == 8

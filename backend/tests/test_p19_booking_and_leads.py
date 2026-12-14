@@ -128,11 +128,24 @@ def test_demo_request_consent_honeypot_rate_limit_and_encrypted_storage(client, 
     assert client.post(url, json=body).status_code == 201
     assert len(mail.demo) == 1 and mail.demo[0][0] == "ventas@x.es"
 
+    multi_body = {
+        **body,
+        "email": "mixto@sol.es",
+        "clinic_specialties": ["general_medicine", "dental"],
+        "clinic_type": "polyclinic",
+    }
+    assert client.post(url, json=multi_body).status_code == 201
+
     raw = db_session.execute(text("SELECT email, name FROM demo_requests")).fetchall()
-    assert len(raw) == 1 and "perez@sol.es" not in raw[0][0] and "Pérez" not in raw[0][1]  # PII encrypted at rest
+    assert len(raw) == 2
+    assert all("@sol.es" not in row[0] and "Pérez" not in row[1] for row in raw)
     rows = client.get("/api/v1/platform/demo-requests", headers=superadmin_auth_headers).json()
-    assert rows[0]["email"] == "perez@sol.es" and rows[0]["status"] == "new"
-    assert client.patch(f"/api/v1/platform/demo-requests/{rows[0]['id']}", json={"status": "contacted"}, headers=superadmin_auth_headers).json()["status"] == "contacted"
+    original_lead = next(row for row in rows if row["email"] == "perez@sol.es")
+    assert original_lead["status"] == "new"
+    multi_lead = next(row for row in rows if row["email"] == "mixto@sol.es")
+    assert multi_lead["clinic_specialties"] == ["general_medicine", "dental"]
+    assert multi_lead["clinic_type"] == "polyclinic"
+    assert client.patch(f"/api/v1/platform/demo-requests/{original_lead['id']}", json={"status": "contacted"}, headers=superadmin_auth_headers).json()["status"] == "contacted"
 
     codes = [client.post(url, json=body).status_code for _ in range(6)]
     assert codes[-1] == 429
@@ -141,3 +154,19 @@ def test_demo_request_consent_honeypot_rate_limit_and_encrypted_storage(client, 
 def test_demo_requests_inbox_is_superadmin_only(client, auth_headers):
     assert client.get("/api/v1/platform/demo-requests").status_code == 401
     assert client.get("/api/v1/platform/demo-requests", headers=auth_headers).status_code == 403
+
+
+def test_public_clinic_catalog_exposes_planned_status_without_enabling_it(client):
+    response = client.get("/api/v1/public/clinic-profiles")
+
+    assert response.status_code == 200
+    catalog = response.json()
+    profiles = {profile["code"]: profile for profile in catalog["profiles"]}
+    assert profiles["dental"]["availability"] == "available"
+    assert profiles["nutrition"]["availability"] == "available"
+    assert "tanita_measurements" in profiles["nutrition"]["default_modules"]
+    assert profiles["speech_therapy"]["availability"] == "available"
+    assert profiles["audiology"]["availability"] == "available"
+    assert profiles["ambulatory_diagnostics"]["availability"] == "available"
+    assert catalog["module_catalog"]["external_diagnostic_integrations"]["availability"] == "planned"
+    assert catalog["module_catalog"]["odontogram"]["label"] == "Odontograma"

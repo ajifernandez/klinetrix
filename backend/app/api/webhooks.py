@@ -216,7 +216,7 @@ async def stripe_saas_webhook(
 
 
 def _handle_invoice_payment_failed(db: Session, invoice_data: dict) -> None:
-    """Record an invoice failure without bypassing the platform's three-attempt policy."""
+    """Record a provider failure; the four-attempt local retry policy remains authoritative."""
     metadata = invoice_data.get("metadata", {})
     invoice_id_str = metadata.get("invoice_id")
     clinic_id_str = metadata.get("clinic_id")

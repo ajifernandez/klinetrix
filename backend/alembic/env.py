@@ -62,6 +62,10 @@ from app.models.dental import (  # noqa: F401
     DentalTreatmentPlan,
 )
 from app.models.tanita import TanitaMeasurement  # noqa: F401
+from app.models.nutrition import NutritionAssessment  # noqa: F401
+from app.models.therapy import TherapyEpisode, TherapyGoal, TherapySession  # noqa: F401
+from app.models.audiology import AudiologyAssessment  # noqa: F401
+from app.models.diagnostics import DiagnosticOrder, DiagnosticResult  # noqa: F401
 from app.models.impersonation import ImpersonationSession  # noqa: F401
 from app.models.membership import ClinicInvitation, ClinicMembership  # noqa: F401
 from app.models.support import SupportMessage, SupportTicket  # noqa: F401

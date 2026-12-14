@@ -134,6 +134,11 @@ ENCRYPTED_CLINICAL_COLUMNS = [
     ("clinical_documents", "body"), ("clinical_documents", "patient_signature"),
     ("tanita_measurements", "metrics"), ("tanita_measurements", "segmental_metrics"),
     ("tanita_measurements", "correction_reason"),
+    ("dental_chart_revisions", "odontogram"), ("dental_chart_revisions", "periodontogram"),
+    ("dental_chart_revisions", "note"), ("dental_treatment_plans", "notes"),
+    ("dental_treatment_plans", "acceptance_signature"), ("dental_treatment_items", "notes"),
+    ("dental_treatment_items", "name"), ("dental_treatment_items", "tooth_number"),
+    ("dental_treatment_items", "surface"),
 ]
 
 

@@ -23,9 +23,9 @@
 1. **Generación:** `run_billing(db, month)` itera clínicas activas y genera invoice si no existe
 2. **Registro:** `register_invoice()` asigna número correlativo, calcula IVA, fija parties
 3. **Cobro:** `charge_invoice()` cobra off-session contra la tarjeta guardada en Stripe
-4. **Retry:** Hasta 3 intentos automáticos con 1 día entre intentos
+4. **Retry:** Hasta 4 intentos automáticos con 1 día entre intentos
 5. **Dunning:** Email de recordatorio en cada retry y al bloquear
-6. **Suspensión:** Tras 3 fallos, la clínica se suspende (`status="suspended"`)
+6. **Suspensión:** Tras 4 fallos, la clínica se suspende (`status="suspended"`)
 7. **Reactivación:** `reactivate_if_clear()` al pagar o al aplicar credit note completa
 
 ### Modelos de datos

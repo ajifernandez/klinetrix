@@ -272,14 +272,14 @@ def dunning(clinic_name: str, full_name: str, invoice_number: str, amount: float
     if locked:
         subject_prefix = "&#9888; Cuenta bloqueada"
         level = "danger"
-        message = "Tu cuenta ha sido suspendida por impago. Actualiza tu método de pago para reactivarla."
+        message = "Tu clínica ha quedado bloqueada tras cuatro intentos de cobro fallidos. Regulariza la factura para solicitar la reactivación."
         btn_label = "Actualizar método de pago"
     elif read_only:
         subject_prefix = "Acceso de solo lectura"
         level = "warning"
         message = (
-            "Han fallado los tres intentos de cobro. Durante las próximas 48 horas podrás consultar "
-            "la información, pero no crear ni modificar registros. Actualiza el método de pago y salda la factura."
+            "El acceso de la clínica está limitado por una factura impagada bajo la política de cobros anterior. "
+            "Actualiza el método de pago y regulariza la factura."
         )
         btn_label = "Regularizar el pago"
     else:

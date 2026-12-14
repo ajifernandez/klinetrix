@@ -176,6 +176,7 @@ def list_clinics(
             clinic_id=clinic.id,
             name=clinic.name,
             status=clinic.status,
+            is_active=clinic.is_active,
             plan_name=plan.name if plan else None,
             consultations_used=consultations_used,
             consultations_limit=consultations_limit,
@@ -305,6 +306,7 @@ def get_clinic_detail(
         created_at=clinic.created_at,
         updated_at=clinic.updated_at,
         status=clinic.status,
+        is_active=clinic.is_active,
         plan_name=plan.name if plan else None,
         plan_id=plan.id if plan else None,
         billable_workstations=clinic.billable_workstations or 1,
@@ -343,7 +345,7 @@ def get_clinic_detail(
 @router.post("/clinics/{clinic_id}/suspend")
 def suspend_clinic(
     clinic_id: int,
-    reason: Optional[str] = Query(None),
+    reason: Optional[str] = Query(None, max_length=500),
     db: Session = Depends(get_db),
     user: User = Depends(_require_superadmin),
 ):
@@ -352,9 +354,15 @@ def suspend_clinic(
     if not clinic:
         raise HTTPException(status_code=404, detail="Clinic not found")
 
+    if not clinic.is_active:
+        raise HTTPException(status_code=409, detail="Restaura la clínica antes de cambiar su bloqueo")
+
+    from app.services.saas_billing import MANUAL_SUSPENSION_PREFIX
+
     clinic.status = "suspended"
     clinic.suspended_at = datetime.utcnow()
-    clinic.suspension_reason = reason or "Manually suspended by superadmin"
+    clinic.read_only_until = None
+    clinic.suspension_reason = f"{MANUAL_SUSPENSION_PREFIX} {reason or 'bloqueo manual'}"
     db.commit()
     log_change(db, clinic_id, user, "clinic_suspended", clinic.suspension_reason)
 
@@ -371,6 +379,8 @@ def reactivate_clinic(
     clinic = db.query(Clinic).filter(Clinic.id == clinic_id).first()
     if not clinic:
         raise HTTPException(status_code=404, detail="Clinic not found")
+    if not clinic.is_active:
+        raise HTTPException(status_code=409, detail="Restaura la clínica antes de reactivarla")
 
     unpaid_count = db.query(Invoice).filter(
         Invoice.clinic_id == clinic_id,
@@ -392,6 +402,41 @@ def reactivate_clinic(
     log_change(db, clinic_id, user, "clinic_reactivated", "")
 
     return {"detail": f"Clinic '{clinic.name}' reactivated", "clinic_id": clinic_id}
+
+
+@router.post("/clinics/{clinic_id}/archive")
+def archive_clinic(
+    clinic_id: int,
+    reason: Optional[str] = Query(None, max_length=500),
+    db: Session = Depends(get_db),
+    user: User = Depends(_require_superadmin),
+):
+    """Logically remove a clinic while retaining its clinical and billing records."""
+    clinic = db.query(Clinic).filter(Clinic.id == clinic_id).first()
+    if not clinic:
+        raise HTTPException(status_code=404, detail="Clinic not found")
+    if clinic.is_active:
+        clinic.is_active = False
+        db.commit()
+        log_change(db, clinic_id, user, "clinic_archived", reason or "Baja lógica desde el backoffice")
+    return {"detail": f"Clinic '{clinic.name}' archived", "clinic_id": clinic_id, "is_active": False}
+
+
+@router.post("/clinics/{clinic_id}/restore")
+def restore_clinic(
+    clinic_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(_require_superadmin),
+):
+    """Restore a logically removed clinic without changing its previous billing status."""
+    clinic = db.query(Clinic).filter(Clinic.id == clinic_id).first()
+    if not clinic:
+        raise HTTPException(status_code=404, detail="Clinic not found")
+    if not clinic.is_active:
+        clinic.is_active = True
+        db.commit()
+        log_change(db, clinic_id, user, "clinic_restored", "Clínica restaurada desde el backoffice")
+    return {"detail": f"Clinic '{clinic.name}' restored", "clinic_id": clinic_id, "is_active": True}
 
 
 @router.post("/clinics/{clinic_id}/override", response_model=ClinicLimitOverrideOut)

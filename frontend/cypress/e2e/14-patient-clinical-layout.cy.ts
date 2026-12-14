@@ -36,6 +36,7 @@ describe('Ficha clínica del paciente', () => {
         is_superuser: false,
         home: '/doctor',
         permissions: ['clinical.read', 'clinical.write'],
+        clinic: { id: 1, name: 'Clínica de prueba', status: 'active', enabled_modules: ['clinical_notes'] },
       },
     }).as('authMe')
     cy.intercept('GET', '**/doctor/patients', {

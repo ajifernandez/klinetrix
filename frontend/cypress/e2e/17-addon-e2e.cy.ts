@@ -123,7 +123,7 @@ describe('17 · Recorridos de add-ons en navegador', () => {
         addons: ['whatsapp_reminders'],
         home: '/admin',
         billing: null,
-        clinic: { id: 7, name: 'Clínica E2E', status: 'active' },
+        clinic: { id: 7, name: 'Clínica E2E', status: 'active', enabled_modules: ['whatsapp_reminders'] },
         membership_id: 1,
         memberships: [],
       },
