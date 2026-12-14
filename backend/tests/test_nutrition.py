@@ -16,12 +16,13 @@ from app.models.tanita import TanitaMeasurement
 from app.models.user import Patient
 
 
-def _enable_nutrition(clinic: Clinic) -> None:
+def _enable_nutrition(db_session, clinic: Clinic) -> None:
     clinic.enabled_modules = list(dict.fromkeys([
         *default_modules_for("general_medicine"),
         "nutrition_followup",
         "tanita_measurements",
     ]))
+    db_session.commit()
 
 
 def _add_consent(db_session, clinic: Clinic, patient: Patient) -> None:
@@ -39,7 +40,7 @@ def _add_consent(db_session, clinic: Clinic, patient: Patient) -> None:
 def test_nutrition_assessment_is_encrypted_and_links_tanita(
     client, auth_headers, db_session, test_clinic, test_patient, test_doctor
 ):
-    _enable_nutrition(test_clinic)
+    _enable_nutrition(db_session, test_clinic)
     _add_consent(db_session, test_clinic, test_patient)
     measurement = TanitaMeasurement(
         clinic_id=test_clinic.id,
@@ -96,7 +97,7 @@ def test_nutrition_assessment_is_encrypted_and_links_tanita(
 def test_nutrition_assessment_requires_consent_and_patient_owned_measurement(
     client, auth_headers, db_session, test_clinic, test_patient, test_doctor
 ):
-    _enable_nutrition(test_clinic)
+    _enable_nutrition(db_session, test_clinic)
     url = f"/api/v1/doctor/patients/{test_patient.id}/nutrition/assessments"
     payload = {
         "assessment_type": "follow_up",

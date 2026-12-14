@@ -301,15 +301,23 @@ def test_card_charge_success_marks_paid_and_failure_retries(world, db_session, f
     # the same day no new attempt (retry window = 1 day); next day it retries
     assert run_billing(db, month)["failed"] == 0
     assert run_billing(db, month, now=datetime.utcnow() + timedelta(days=1, minutes=1))["failed"] == 1
-    # 3rd failed charge: the invoice is LOST and the clinic enters a 48-hour read-only grace
+    # The third failure remains retryable; the fourth failure locks the clinic.
     third_attempt_at = datetime.utcnow() + timedelta(days=2, minutes=2)
     out = run_billing(db, month, now=third_attempt_at)
     db.refresh(b)
     db.refresh(world["b"])
-    assert out["lost"] == 1 and b.status == "lost" and b.payment_attempts == 3
+    assert out.get("lost", 0) == 0 and b.status == "sent" and b.payment_attempts == 3
     assert world["b"].status == "active"
-    assert world["b"].read_only_until == third_attempt_at + timedelta(days=2)
-    assert "solo lectura" in world["b"].suspension_reason
+    assert world["b"].read_only_until is None
+
+    fourth_attempt_at = datetime.utcnow() + timedelta(days=3, minutes=3)
+    out = run_billing(db, month, now=fourth_attempt_at)
+    db.refresh(b)
+    db.refresh(world["b"])
+    assert out["lost"] == 1 and b.status == "lost" and b.payment_attempts == 4
+    assert world["b"].status == "suspended"
+    assert world["b"].read_only_until is None
+    assert "Bloqueo automático tras 4 intentos" in world["b"].suspension_reason
 
 
 def test_credit_note_refunds_and_registers(world, db_session, fake_gw):

@@ -132,7 +132,7 @@ def test_invalid_profile_and_module_overrides_are_rejected():
     assert ALL_MODULES
 
 
-def test_clinic_settings_api_saves_multiple_available_profiles_and_rejects_planned(client, world):
+def test_clinic_settings_api_saves_available_profiles_and_rejects_planned_module(client, world):
     response = client.patch(
         "/api/v1/clinic/config",
         headers=H(world["owner_a"]),
@@ -155,6 +155,19 @@ def test_clinic_settings_api_saves_multiple_available_profiles_and_rejects_plann
         "/api/v1/clinic/config",
         headers=H(world["owner_a"]),
         json={"clinic_specialties": ["nutrition"]},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["clinic_specialties"] == ["nutrition"]
+
+    response = client.patch(
+        "/api/v1/clinic/config",
+        headers=H(world["owner_a"]),
+        json={
+            "module_overrides": {
+                "enabled": ["external_diagnostic_integrations"],
+                "disabled": [],
+            }
+        },
     )
     assert response.status_code == 422
 

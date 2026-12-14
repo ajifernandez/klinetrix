@@ -45,6 +45,7 @@ def seed_audiology_example(
             consented_at=datetime.utcnow(),
             notes="Consentimiento de demostración para paciente ficticio",
         ))
+        db.flush()
 
     assessment = AudiologyAssessment(
         clinic_id=clinic_id,
