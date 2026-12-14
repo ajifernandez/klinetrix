@@ -1,0 +1,31 @@
+services:
+  db:
+    container_name: telemed_dev_db
+    ports:
+      - "127.0.0.1:${DEV_POSTGRES_PORT:-5432}:5432"
+
+  redis:
+    container_name: telemed_dev_redis
+    ports:
+      - "127.0.0.1:${DEV_REDIS_PORT:-6379}:6379"
+
+  rabbitmq:
+    container_name: telemed_dev_rabbitmq
+    ports:
+      - "127.0.0.1:${DEV_RABBITMQ_PORT:-5672}:5672"
+
+  rabbitmq-test:
+    image: rabbitmq:4.1-alpine
+    container_name: telemed_dev_rabbitmq_test
+    restart: "no"
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-telemed}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD_required}
+    ports:
+      - "127.0.0.1:${DEV_TEST_RABBITMQ_PORT:-5673}:5672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s

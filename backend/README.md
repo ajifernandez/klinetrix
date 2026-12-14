@@ -32,8 +32,11 @@ make unit-tests
 ### One-Command Setup
 
 ```bash
-# Complete development setup
-make dev-setup
+# Run these commands from the repository root
+make setup
+make requirements
+make requirements-frontend
+make requirements-test
 ```
 
 ## Development Commands
@@ -120,21 +123,22 @@ JITSI_DOMAIN=meet.yourdomain.com
 ## Running Locally
 
 ```bash
-# Start database
-docker-compose -f ../infra/docker-compose.yml up -d db
-
-# Run migrations
-alembic upgrade head
-
-# Start development server
-uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+# Run from the repository root. Infrastructure ports are bound to 127.0.0.1.
+make pfw
+make run
 ```
+
+`make run` starts the backend and frontend in hot-reload mode. Local debugging uses a development email provider, disables payments, and refuses live Stripe keys; use `make debug` to attach a debugger to the backend, or set `WAIT_FOR_DEBUGGER=1` to wait for the IDE. `make pfw` publishes PostgreSQL, Redis, and RabbitMQ only on loopback; configure `.env` first with `make setup`.
 
 ## Testing
 
 ```bash
-# Run all tests
+# Run unit tests without external services
 make unit-tests
+
+# Run integrations with a disposable RabbitMQ container and Stripe sandbox
+# Requires Docker and STRIPE_SECRET_KEY=sk_test_... in .env
+make integration-tests
 
 # Run specific test file
 uv run pytest tests/test_auth.py -v
