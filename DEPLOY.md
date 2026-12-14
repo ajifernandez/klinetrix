@@ -1,19 +1,21 @@
-# Reglas de despliegue — Telemed
+# Reglas de despliegue — Klinetrix
 
 Proceso que sigue el agente de desarrollo para desplegar cambios en producción (`192.168.1.136:8080`).
 
 ## Configuración de la beta pública
 
-Antes de abrir el registro en `https://telemed.familia-jimenez.es`, configura los valores del stack en Dockge o en su archivo `.env` local (nunca los guardes en Git):
+Antes de abrir el registro en `https://klinetrix.es`, configura los valores del stack en Dockge o en su archivo `.env` local (nunca los guardes en Git):
 
 - `ENV=production`, `SELF_SIGNUP=1`, `SEED_DEMO_DATA=0` y `AUTO_CREATE_TABLES=1` para el despliegue actual. El arranque conserva el esquema idempotente existente, pero ya no inserta datos demo globales en clínicas.
-- `EMAIL_PROVIDER=postmark` y `POSTMARK_SERVER_TOKEN`. `PLATFORM_INFO_EMAIL=info@telemed.familia-jimenez.es` es el remitente de invitaciones, recuperación y comunicaciones generales; `PLATFORM_BILLING_EMAIL=facturacion@telemed.familia-jimenez.es` es el remitente de facturas y avisos de cobro. Verifica ambos remitentes en Postmark. El correo corporativo de facturación se configura en `/admin/subscription`; si no se indica, se usa el email del owner de la clínica. `SENDGRID_FROM_EMAIL` queda como compatibilidad heredada y fallback para el remitente de facturación. En producción, el backend no arranca con `DevEmailService` ni con un proveedor implícito. El plan Free/sandbox puede limitar destinatarios; valida los flujos con cuentas autorizadas.
+- `APP_BRAND_NAME=Klinetrix`, `APP_PUBLIC_DOMAIN=https://klinetrix.es`, `FRONTEND_BASE_URL=https://klinetrix.es` y `PUBLIC_APP_URL=https://klinetrix.es` configuran la identidad pública.
+- `APP_LEGAL_NAME`, `APP_LEGAL_TAX_ID`, `APP_LEGAL_ADDRESS`, `APP_LEGAL_POSTAL_CODE`, `APP_LEGAL_CITY` y `APP_LEGAL_EMAIL` son los datos del emisor fiscal. El frontend consume sus equivalentes `NEXT_PUBLIC_APP_LEGAL_*` durante la compilación.
+- `EMAIL_PROVIDER=postmark` y `POSTMARK_SERVER_TOKEN`. `PLATFORM_INFO_EMAIL=noreply@klinetrix.es` es el remitente de invitaciones, recuperación y comunicaciones generales; `PLATFORM_BILLING_EMAIL=facturacion@klinetrix.es` es el remitente de facturas y avisos de cobro. Verifica ambos remitentes en Postmark. El correo corporativo de facturación se configura en `/admin/subscription`; si no se indica, se usa el email del owner de la clínica. `SENDGRID_FROM_EMAIL` queda como compatibilidad heredada y fallback para el remitente de facturación. En producción, el backend no arranca con `DevEmailService` ni con un proveedor implícito. El plan Free/sandbox puede limitar destinatarios; valida los flujos con cuentas autorizadas.
 - `TURNSTILE_REQUIRED=1`, `TURNSTILE_SITE_KEY` y `TURNSTILE_SECRET_KEY` de la misma integración. La site key se inyecta en el build del frontend; la secret key solo llega al backend. Con alta pública habilitada, la aplicación no arranca si falta cualquiera de las dos.
 - `PAYMENTS_ENABLED=0` para simular los cobros sin contactar con Stripe. Si se habilita el gateway durante esta beta, utiliza exclusivamente una clave `sk_test_`; la configuración de producción rechaza claves live.
 - Redis se ejecuta como servicio privado del stack. `REDIS_URL=redis://redis:6379/0` conecta el backend al contenedor interno; no publiques el puerto `6379`. Los datos se conservan en el volumen Docker `redis_data`.
 - RabbitMQ se ejecuta en una red interna separada, sin publicar el puerto `5672`. Configura `RABBITMQ_USER=telemed` y una `RABBITMQ_PASSWORD` generada con `openssl rand -hex 32` en el almacén privado de variables de Dockge o en `.env`; el formato hexadecimal evita problemas de escape en la URL AMQP. No pegues la contraseña en logs, Git ni conversaciones. Los datos se conservan en `rabbitmq_data`.
 - `outbox-relay`, `notifications-worker`, `notification-outcome-consumer`, `clinical-reminder-scheduler`, `backoffice-scheduler` y `whatsapp-legacy-drainer` comparten la imagen/código del backend modular, pero corren como procesos dedicados. El relay publica a RabbitMQ con confirmación desde el Outbox; Notificaciones ACKea tras persistir el estado cifrado y el consumidor de resultados aplica los cambios clínicos/backoffice en sus transacciones. Redis permanece para estado auxiliar y el futuro canal de interfaz, no para eventos durables entre dominios.
-- `FRONTEND_BASE_URL=https://telemed.familia-jimenez.es` y `CORS_ORIGINS=https://telemed.familia-jimenez.es`.
+- `FRONTEND_BASE_URL=https://klinetrix.es` y `CORS_ORIGINS=https://klinetrix.es`.
 
 `compose.yaml` y `docker-compose.dockge.yml` declaran valores beta seguros por defecto, pero Dockge puede conservar variables anteriores. Revisa los valores efectivos del servicio antes de recrearlo y no compartas ni imprimas tokens para comprobarlos.
 
@@ -124,10 +126,10 @@ ssh root@192.168.1.136 "cd $DEPLOY_DIR && docker compose --env-file $ENV_FILE -p
 ### 6. Verificar rutas
 
 ```bash
-curl -sS -o /dev/null -w "http=%{http_code}\n" http://telemed.familia-jimenez.es/
-curl -sS -o /dev/null -w "https=%{http_code}\n" https://telemed.familia-jimenez.es/login
-curl -fsS https://telemed.familia-jimenez.es/api/health
-curl -fsS https://telemed.familia-jimenez.es/api/v1/version/
+curl -sS -o /dev/null -w "http=%{http_code}\n" http://klinetrix.es/
+curl -sS -o /dev/null -w "https=%{http_code}\n" https://klinetrix.es/login
+curl -fsS https://klinetrix.es/api/health
+curl -fsS https://klinetrix.es/api/v1/version/
 ```
 
 La primera petición debe redirigir a HTTPS y las rutas HTTPS deben responder `200`. `/api/v1/version/` devuelve el tag (si se construyó desde un tag) o `dev-<commit>`, junto con el commit y la fecha UTC; también se muestra en el pie de `/status`. `/api/health` permanece sin cambios para Docker y CI.

@@ -43,7 +43,7 @@ describe('09 · Sala de vídeo', () => {
     cy.window().then((w: any) => w.__jitsi.emit('videoConferenceJoined'))
     cy.contains('Conectado').should('be.visible')
     cy.window().then((w: any) => w.__jitsi.emit('readyToClose'))
-    cy.contains('Has salido de la videoconsulta').should('be.visible')
+    cy.contains('Has salido de la sala interna').should('be.visible')
     cy.contains('a', 'Volver al inicio').should('have.attr', 'href', '/')
   })
 

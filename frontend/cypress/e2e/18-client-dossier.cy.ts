@@ -1,3 +1,5 @@
+export {}
+
 type DossierScreen = {
   id: string
   path: string
@@ -63,7 +65,6 @@ const screens: DossierScreen[] = [
   { id: '57-patient-portal-home', path: '/portal/home?token=demo-token' },
   { id: '58-patient-portal-verification', path: '/portal/verify?token=demo-token' },
   { id: '59-waiting-room', path: '/waiting-room?token=demo-token' },
-  { id: '60-video-room', path: '/video-room?token=demo-token' },
   { id: '61-superadmin-home', path: '/superadmin' },
   { id: '62-superadmin-addons', path: '/superadmin/addons' },
   { id: '63-superadmin-analytics', path: '/superadmin/analytics' },
@@ -80,7 +81,7 @@ const screens: DossierScreen[] = [
   { id: '74-superadmin-user-detail', path: '/superadmin/users/1' },
 ]
 
-const patient = {
+const dossierPatient = {
   id: 1,
   full_name: 'Lucía Paciente Demo',
   email: 'lucia.demo@example.test',
@@ -98,7 +99,7 @@ function demoSession(path: string) {
   return {
     id: isSuperadmin ? 900 : isDoctor ? 202 : 101,
     email: isSuperadmin ? 'equipo.demo@example.test' : isDoctor ? 'profesional.demo@example.test' : 'clinica.demo@example.test',
-    full_name: isSuperadmin ? 'Equipo Telemed Demo' : isDoctor ? 'Dra. Profesional Demo' : 'Dirección Clínica Demo',
+    full_name: isSuperadmin ? 'Equipo Klinetrix Demo' : isDoctor ? 'Dra. Profesional Demo' : 'Dirección Clínica Demo',
     role: isSuperadmin ? 'owner' : isDoctor ? 'specialist' : 'owner',
     is_superuser: isSuperadmin,
     is_medical_professional: isDoctor,
@@ -174,12 +175,12 @@ function responseFor(path: string, method: string, session: ReturnType<typeof de
   if (path === '/clinic/onboarding') {
     return { complete: true, steps: [] }
   }
-  if (path === '/admin/patients' || path === '/doctor/patients') return [patient]
+  if (path === '/admin/patients' || path === '/doctor/patients') return [dossierPatient]
   if (path === '/admin/consultations' || path === '/agenda' || path === '/consultations') {
     return [{
       id: 1,
-      patient_id: patient.id,
-      patient,
+      patient_id: dossierPatient.id,
+      patient: dossierPatient,
       doctor: { id: 202, full_name: 'Dra. Profesional Demo' },
       specialty: 'Medicina general',
       consultation_type: 'in_person',
@@ -199,7 +200,7 @@ function responseFor(path: string, method: string, session: ReturnType<typeof de
     return [{ id: 1, name: 'Aseguradora Demo', email: 'pagos@example.test', payment_days: 30, default_coverage_pct: 80, is_active: true }]
   }
   if (path === '/clinic/invoices') {
-    return [{ id: 1, number: 'DEMO-0001', issue_date: '2026-12-01', patient, payer_type: 'patient', total: 60, status: 'paid', payment_method: 'card' }]
+    return [{ id: 1, number: 'DEMO-0001', issue_date: '2026-12-01', patient: dossierPatient, payer_type: 'patient', total: 60, status: 'paid', payment_method: 'card' }]
   }
   if (path === '/clinic/invoices/1') {
     return {
@@ -209,7 +210,7 @@ function responseFor(path: string, method: string, session: ReturnType<typeof de
       due_date: '2026-12-15',
       status: 'paid',
       payer_type: 'patient',
-      patient,
+      patient: dossierPatient,
       clinic: { name: 'Centro de Salud Demo', legal_name: 'Centro de Salud Demo, S.L.', logo_url: null, tax_id: 'DEMO-0001', address: 'Calle de Ejemplo, 10', phone: '600 000 111', email: 'clinica.demo@example.test' },
       lines: [{ description: 'Consulta de medicina general', quantity: 1, unit_price: 60, tax_pct: 0, total: 60 }],
       subtotal: 60,
@@ -247,7 +248,7 @@ function responseFor(path: string, method: string, session: ReturnType<typeof de
     return { consultations: 48, patients: 126, collected: 4320, pending: 360, attendance_rate: 94 }
   }
   if (path === '/financial/summary') {
-    return { total_revenue: 4320, pending_revenue: 360, completed_consultations: 48, pending_consultations: 4, monthly_revenue: [{ month: '2026-12', consultation_count: 48, total_amount: 4320 }], patient_revenue: [{ patient_id: 1, patient_name: patient.full_name, consultation_count: 2, total_amount: 120 }] }
+    return { total_revenue: 4320, pending_revenue: 360, completed_consultations: 48, pending_consultations: 4, monthly_revenue: [{ month: '2026-12', consultation_count: 48, total_amount: 4320 }], patient_revenue: [{ patient_id: 1, patient_name: dossierPatient.full_name, consultation_count: 2, total_amount: 120 }] }
   }
   if (path === '/clinic/billing/summary') {
     return { collected: 4320, pending: 360, outstanding: 360, total: 4680, currency: 'EUR' }
@@ -340,7 +341,7 @@ function responseFor(path: string, method: string, session: ReturnType<typeof de
     return [{ clinic_id: 101, name: 'Centro de Salud Demo' }]
   }
   if (/\/(patients|invoices|clinics|users)\/\d+$/.test(path)) {
-    if (path.includes('/patients/')) return patient
+    if (path.includes('/patients/')) return dossierPatient
     if (path === '/platform/users/1') {
       return { id: 101, email: 'clinica.demo@example.test', full_name: 'Dirección Clínica Demo', is_active: true, is_superuser: false, is_first_login: false, created_at: '2026-01-15T10:00:00Z', last_login: '2026-12-12T09:00:00Z', memberships: [{ membership_id: 501, clinic_id: 101, clinic_name: 'Centro de Salud Demo', clinic_status: 'active', role: 'owner', status: 'active', is_medical_professional: false }] }
     }

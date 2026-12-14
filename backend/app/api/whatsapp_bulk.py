@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session, joinedload
 
+from app.core.config import get_settings
 from app.core.permissions import clinic_scoped, require_addon, require_perm
 from app.db.session import get_db
 from app.models.consultation import Consultation, ConsultationStatus
@@ -186,7 +187,7 @@ def send_bulk(
                     },
                     "template_key": "appointment_reminder",
                     "message": reminder.render_message(template, c, when),
-                    "clinic_name": getattr(user.clinic, "name", None) or "Telemed",
+                    "clinic_name": getattr(user.clinic, "name", None) or get_settings().APP_BRAND_NAME,
                     "appointment_start_at": event_timestamp(c.scheduled_at),
                     "timezone": clinic_timezone,
                     "locale": "es",

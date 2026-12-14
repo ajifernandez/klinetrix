@@ -216,12 +216,12 @@ async def stripe_saas_webhook(
 
 
 def _handle_invoice_payment_failed(db: Session, invoice_data: dict) -> None:
-    """Record an invoice failure without bypassing Telemed's three-attempt policy."""
+    """Record an invoice failure without bypassing the platform's three-attempt policy."""
     metadata = invoice_data.get("metadata", {})
     invoice_id_str = metadata.get("invoice_id")
     clinic_id_str = metadata.get("clinic_id")
     if not invoice_id_str:
-        logger.info("invoice.payment_failed without a Telemed invoice_id; retry policy is unchanged")
+        logger.info("invoice.payment_failed without a platform invoice_id; retry policy is unchanged")
         return
     try:
         clinic_id = int(clinic_id_str) if clinic_id_str else None
@@ -236,13 +236,13 @@ def _handle_invoice_payment_failed(db: Session, invoice_data: dict) -> None:
     inv = db.execute(query).scalar_one_or_none()
 
     if not inv:
-        logger.info("invoice.payment_failed: no matching pending Telemed invoice %s", invoice_id)
+        logger.info("invoice.payment_failed: no matching pending platform invoice %s", invoice_id)
         return
 
     error = invoice_data.get("last_finalization_error") or {}
-    inv.gateway_status = error.get("message") or "Stripe notificó un intento fallido; se aplicarán los reintentos de Telemed."
+    inv.gateway_status = error.get("message") or "Stripe notificó un intento fallido; se aplicarán los reintentos de la plataforma."
     db.commit()
-    logger.info("Stripe invoice failure recorded for Telemed invoice %s; scheduled retries remain active", inv.id)
+    logger.info("Stripe invoice failure recorded for platform invoice %s; scheduled retries remain active", inv.id)
 
 
 def _handle_invoice_payment_succeeded(db: Session, invoice_data: dict) -> None:
@@ -251,7 +251,7 @@ def _handle_invoice_payment_succeeded(db: Session, invoice_data: dict) -> None:
     invoice_id_str = metadata.get("invoice_id")
     clinic_id_str = metadata.get("clinic_id")
     if not invoice_id_str:
-        logger.info("invoice.payment_succeeded without a Telemed invoice_id; ignoring unrelated Stripe invoice")
+        logger.info("invoice.payment_succeeded without a platform invoice_id; ignoring unrelated Stripe invoice")
         return
     try:
         clinic_id = int(clinic_id_str)

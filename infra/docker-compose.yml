@@ -19,12 +19,24 @@ services:
       - ALGORITHM=HS256
       - ACCESS_TOKEN_EXPIRE_MINUTES=30
       - ENCRYPTION_KEY=${ENCRYPTION_KEY}
+      - APP_BRAND_NAME=${APP_BRAND_NAME:-Klinetrix}
+      - APP_PUBLIC_DOMAIN=${APP_PUBLIC_DOMAIN:-https://klinetrix.es}
+      - APP_LEGAL_NAME=${APP_LEGAL_NAME:-Agustín Jiménez Fernández}
+      - APP_LEGAL_TAX_ID=${APP_LEGAL_TAX_ID:-74719636L}
+      - APP_LEGAL_ADDRESS=${APP_LEGAL_ADDRESS:-Calle Plasencia 1, 4A}
+      - APP_LEGAL_POSTAL_CODE=${APP_LEGAL_POSTAL_CODE:-18600}
+      - APP_LEGAL_CITY=${APP_LEGAL_CITY:-Motril}
+      - APP_LEGAL_EMAIL=${APP_LEGAL_EMAIL:-facturacion@klinetrix.es}
       - STRIPE_SECRET_KEY=${STRIPE_SECRET_KEY}
       - STRIPE_WEBHOOK_SECRET=${STRIPE_WEBHOOK_SECRET}
       - SENDGRID_API_KEY=${SENDGRID_API_KEY}
       - SENDGRID_FROM_EMAIL=${SENDGRID_FROM_EMAIL}
-      - PLATFORM_INFO_EMAIL=${PLATFORM_INFO_EMAIL:-info@telemed.familia-jimenez.es}
-      - PLATFORM_BILLING_EMAIL=${PLATFORM_BILLING_EMAIL:-facturacion@telemed.familia-jimenez.es}
+      - PLATFORM_INFO_EMAIL=${PLATFORM_INFO_EMAIL:-noreply@klinetrix.es}
+      - PLATFORM_BILLING_EMAIL=${PLATFORM_BILLING_EMAIL:-facturacion@klinetrix.es}
+      - FROM_NAME=${FROM_NAME:-Klinetrix}
+      - FRONTEND_BASE_URL=${FRONTEND_BASE_URL:-https://klinetrix.es}
+      - PUBLIC_APP_URL=${PUBLIC_APP_URL:-https://klinetrix.es}
+      - CORS_ORIGINS=${CORS_ORIGINS:-https://klinetrix.es}
       - EMAIL_PROVIDER=${EMAIL_PROVIDER}
       - POSTMARK_SERVER_TOKEN=${POSTMARK_SERVER_TOKEN}
       - POSTMARK_WEBHOOK_SECRET=${POSTMARK_WEBHOOK_SECRET}
@@ -92,6 +104,14 @@ services:
       - RABBITMQ_URL=amqp://${RABBITMQ_USER:-telemed}:${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD_required}@rabbitmq:5672/%2F
       - SECRET_KEY=${SECRET_KEY}
       - ENCRYPTION_KEY=${ENCRYPTION_KEY}
+      - APP_BRAND_NAME=${APP_BRAND_NAME:-Klinetrix}
+      - APP_PUBLIC_DOMAIN=${APP_PUBLIC_DOMAIN:-https://klinetrix.es}
+      - APP_LEGAL_NAME=${APP_LEGAL_NAME:-Agustín Jiménez Fernández}
+      - APP_LEGAL_TAX_ID=${APP_LEGAL_TAX_ID:-74719636L}
+      - APP_LEGAL_ADDRESS=${APP_LEGAL_ADDRESS:-Calle Plasencia 1, 4A}
+      - APP_LEGAL_POSTAL_CODE=${APP_LEGAL_POSTAL_CODE:-18600}
+      - APP_LEGAL_CITY=${APP_LEGAL_CITY:-Motril}
+      - APP_LEGAL_EMAIL=${APP_LEGAL_EMAIL:-facturacion@klinetrix.es}
       - ENV=${ENV:-development}
       - REDIS_URL=${REDIS_URL:-redis://redis:6379/0}
       - SELF_SIGNUP=${SELF_SIGNUP:-1}
@@ -100,9 +120,9 @@ services:
       - TURNSTILE_REQUIRED=${TURNSTILE_REQUIRED:-1}
       - PAYMENTS_ENABLED=${PAYMENTS_ENABLED:-0}
       - STRIPE_SECRET_KEY=${STRIPE_SECRET_KEY:-}
-      - PUBLIC_APP_URL=${PUBLIC_APP_URL:-https://telemed.familia-jimenez.es}
-      - FRONTEND_BASE_URL=${FRONTEND_BASE_URL:-https://telemed.familia-jimenez.es}
-      - CORS_ORIGINS=${CORS_ORIGINS:-https://telemed.familia-jimenez.es}
+      - PUBLIC_APP_URL=${PUBLIC_APP_URL:-https://klinetrix.es}
+      - FRONTEND_BASE_URL=${FRONTEND_BASE_URL:-https://klinetrix.es}
+      - CORS_ORIGINS=${CORS_ORIGINS:-https://klinetrix.es}
       - EMAIL_PROVIDER=${EMAIL_PROVIDER:-dev}
       - POSTMARK_SERVER_TOKEN=${POSTMARK_SERVER_TOKEN:-}
       - SENDGRID_API_KEY=${SENDGRID_API_KEY:-}
@@ -111,9 +131,9 @@ services:
       - SMTP_PORT=${SMTP_PORT:-587}
       - SMTP_USER=${SMTP_USER:-}
       - SMTP_PASSWORD=${SMTP_PASSWORD:-}
-      - PLATFORM_INFO_EMAIL=${PLATFORM_INFO_EMAIL:-info@telemed.familia-jimenez.es}
-      - PLATFORM_BILLING_EMAIL=${PLATFORM_BILLING_EMAIL:-facturacion@telemed.familia-jimenez.es}
-      - FROM_NAME=${FROM_NAME:-Telemed}
+      - PLATFORM_INFO_EMAIL=${PLATFORM_INFO_EMAIL:-noreply@klinetrix.es}
+      - PLATFORM_BILLING_EMAIL=${PLATFORM_BILLING_EMAIL:-facturacion@klinetrix.es}
+      - FROM_NAME=${FROM_NAME:-Klinetrix}
       - WHATSAPP_API_KEY=${WHATSAPP_API_KEY}
       - WHATSAPP_REMINDER_URL=${WHATSAPP_REMINDER_URL}
       - NOTIFICATIONS_POLL_SECONDS=${NOTIFICATIONS_POLL_SECONDS:-1}
@@ -203,6 +223,14 @@ services:
       - REDIS_URL=${REDIS_URL:-redis://redis:6379/0}
       - SECRET_KEY=${SECRET_KEY}
       - ENCRYPTION_KEY=${ENCRYPTION_KEY}
+      - APP_BRAND_NAME=${APP_BRAND_NAME:-Klinetrix}
+      - APP_PUBLIC_DOMAIN=${APP_PUBLIC_DOMAIN:-https://klinetrix.es}
+      - APP_LEGAL_NAME=${APP_LEGAL_NAME:-Agustín Jiménez Fernández}
+      - APP_LEGAL_TAX_ID=${APP_LEGAL_TAX_ID:-74719636L}
+      - APP_LEGAL_ADDRESS=${APP_LEGAL_ADDRESS:-Calle Plasencia 1, 4A}
+      - APP_LEGAL_POSTAL_CODE=${APP_LEGAL_POSTAL_CODE:-18600}
+      - APP_LEGAL_CITY=${APP_LEGAL_CITY:-Motril}
+      - APP_LEGAL_EMAIL=${APP_LEGAL_EMAIL:-facturacion@klinetrix.es}
       - ENV=${ENV:-development}
       - EMAIL_PROVIDER=${EMAIL_PROVIDER:-dev}
       - POSTMARK_SERVER_TOKEN=${POSTMARK_SERVER_TOKEN:-}
@@ -212,9 +240,9 @@ services:
       - SMTP_PORT=${SMTP_PORT:-587}
       - SMTP_USER=${SMTP_USER:-}
       - SMTP_PASSWORD=${SMTP_PASSWORD:-}
-      - PLATFORM_INFO_EMAIL=${PLATFORM_INFO_EMAIL:-info@telemed.familia-jimenez.es}
-      - PLATFORM_BILLING_EMAIL=${PLATFORM_BILLING_EMAIL:-facturacion@telemed.familia-jimenez.es}
-      - FROM_NAME=${FROM_NAME:-Telemed}
+      - PLATFORM_INFO_EMAIL=${PLATFORM_INFO_EMAIL:-noreply@klinetrix.es}
+      - PLATFORM_BILLING_EMAIL=${PLATFORM_BILLING_EMAIL:-facturacion@klinetrix.es}
+      - FROM_NAME=${FROM_NAME:-Klinetrix}
       - STRIPE_SECRET_KEY=${STRIPE_SECRET_KEY:-}
       - STRIPE_WEBHOOK_SECRET=${STRIPE_WEBHOOK_SECRET:-}
       - SAAS_BILLING_AUTO=${SAAS_BILLING_AUTO:-0}
@@ -286,9 +314,30 @@ services:
     build:
       context: ../frontend
       dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_APP_BRAND_NAME: ${APP_BRAND_NAME:-Klinetrix}
+        NEXT_PUBLIC_APP_URL: ${APP_PUBLIC_DOMAIN:-https://klinetrix.es}
+        NEXT_PUBLIC_APP_LEGAL_NAME: ${APP_LEGAL_NAME:-Agustín Jiménez Fernández}
+        NEXT_PUBLIC_APP_LEGAL_TAX_ID: ${APP_LEGAL_TAX_ID:-74719636L}
+        NEXT_PUBLIC_APP_LEGAL_ADDRESS: ${APP_LEGAL_ADDRESS:-Calle Plasencia 1, 4A}
+        NEXT_PUBLIC_APP_LEGAL_POSTAL_CODE: ${APP_LEGAL_POSTAL_CODE:-18600}
+        NEXT_PUBLIC_APP_LEGAL_CITY: ${APP_LEGAL_CITY:-Motril}
+        NEXT_PUBLIC_APP_LEGAL_EMAIL: ${APP_LEGAL_EMAIL:-facturacion@klinetrix.es}
+        NEXT_PUBLIC_SUPPORT_EMAIL: ${NEXT_PUBLIC_SUPPORT_EMAIL:-soporte@klinetrix.es}
+        NEXT_PUBLIC_PRIVACY_EMAIL: ${NEXT_PUBLIC_PRIVACY_EMAIL:-privacidad@klinetrix.es}
     container_name: telemed_frontend
     restart: always
     environment:
+      - NEXT_PUBLIC_APP_BRAND_NAME=${APP_BRAND_NAME:-Klinetrix}
+      - NEXT_PUBLIC_APP_URL=${APP_PUBLIC_DOMAIN:-https://klinetrix.es}
+      - NEXT_PUBLIC_APP_LEGAL_NAME=${APP_LEGAL_NAME:-Agustín Jiménez Fernández}
+      - NEXT_PUBLIC_APP_LEGAL_TAX_ID=${APP_LEGAL_TAX_ID:-74719636L}
+      - NEXT_PUBLIC_APP_LEGAL_ADDRESS=${APP_LEGAL_ADDRESS:-Calle Plasencia 1, 4A}
+      - NEXT_PUBLIC_APP_LEGAL_POSTAL_CODE=${APP_LEGAL_POSTAL_CODE:-18600}
+      - NEXT_PUBLIC_APP_LEGAL_CITY=${APP_LEGAL_CITY:-Motril}
+      - NEXT_PUBLIC_APP_LEGAL_EMAIL=${APP_LEGAL_EMAIL:-facturacion@klinetrix.es}
+      - NEXT_PUBLIC_SUPPORT_EMAIL=${NEXT_PUBLIC_SUPPORT_EMAIL:-soporte@klinetrix.es}
+      - NEXT_PUBLIC_PRIVACY_EMAIL=${NEXT_PUBLIC_PRIVACY_EMAIL:-privacidad@klinetrix.es}
       - NEXT_PUBLIC_JITSI_DOMAIN=${JITSI_DOMAIN}
       - NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=${STRIPE_PUBLISHABLE_KEY}
     depends_on:

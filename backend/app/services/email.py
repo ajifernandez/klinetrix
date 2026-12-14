@@ -9,6 +9,12 @@ from email import encoders
 
 import httpx
 
+from app.core.config import (
+    DEFAULT_APP_BRAND_NAME,
+    DEFAULT_PLATFORM_BILLING_EMAIL,
+    DEFAULT_PLATFORM_INFO_EMAIL,
+)
+
 
 
 def _patient_room_link(consultation) -> str:
@@ -36,14 +42,14 @@ class EmailService:
     def __init__(self):
         self.provider = os.getenv("EMAIL_PROVIDER", "dev").lower()
         self.from_email = (
-            os.getenv("PLATFORM_INFO_EMAIL") or "info@telemed.familia-jimenez.es"
+            os.getenv("PLATFORM_INFO_EMAIL") or DEFAULT_PLATFORM_INFO_EMAIL
         ).strip()
         self.billing_from_email = (
             os.getenv("PLATFORM_BILLING_EMAIL")
             or os.getenv("SENDGRID_FROM_EMAIL")
-            or "facturacion@telemed.familia-jimenez.es"
+            or DEFAULT_PLATFORM_BILLING_EMAIL
         ).strip()
-        self.from_name = os.getenv("FROM_NAME", "Tu Clínica Médica")
+        self.from_name = os.getenv("FROM_NAME", os.getenv("APP_BRAND_NAME", DEFAULT_APP_BRAND_NAME))
 
         # Postmark settings (central infrastructure)
         self.postmark_server_token = os.getenv("POSTMARK_SERVER_TOKEN", "")
@@ -270,7 +276,7 @@ class EmailService:
 
         cn = clinic_name or self.from_name
         html = et.welcome(cn, full_name)
-        self._send(to_email, "Bienvenido a Telemed", html)
+        self._send(to_email, f"Bienvenido a {self.from_name}", html)
         return {"success": True}
 
     def send_reminder_24h(self, to_email: str, full_name: str, consultation, clinic_name: str = ""):
@@ -353,11 +359,11 @@ class EmailService:
 
         cn = clinic_name or self.from_name
         if days_left <= 0:
-            subject = "⚠️ Tu prueba de Telemed termina hoy"
+            subject = f"⚠️ Tu prueba de {self.from_name} termina hoy"
         elif days_left == 2:
-            subject = "Quedan 2 días en tu prueba de Telemed"
+            subject = f"Quedan 2 días en tu prueba de {self.from_name}"
         else:
-            subject = "Tu prueba de Telemed termina pronto"
+            subject = f"Tu prueba de {self.from_name} termina pronto"
         html = et.trial_reminder(cn, full_name, days_left)
         self._send(to_email, subject, html)
         return {"success": True}
@@ -463,7 +469,7 @@ class DevEmailService:
 
         invoice_number = invoice_data.get("invoice_number", "")
         amount = float(invoice_data.get("amount", 0))
-        clinic_name = invoice_data.get("clinic_name", "Telemed")
+        clinic_name = invoice_data.get("clinic_name", os.getenv("APP_BRAND_NAME", DEFAULT_APP_BRAND_NAME))
         pdf = invoice_data.get("pdf")
         html = et.invoice_saaS(
             clinic_name,
@@ -573,13 +579,11 @@ def email_provider_ready() -> bool:
     smtp_password = os.getenv("SMTP_PASSWORD", "").strip()
     sendgrid = os.getenv("SENDGRID_API_KEY", "").strip()
     sender = os.getenv("SENDGRID_FROM_EMAIL", "").strip()
-    info_sender = (
-        os.getenv("PLATFORM_INFO_EMAIL") or "info@telemed.familia-jimenez.es"
-    ).strip()
+    info_sender = (os.getenv("PLATFORM_INFO_EMAIL") or DEFAULT_PLATFORM_INFO_EMAIL).strip()
     billing_sender = (
         os.getenv("PLATFORM_BILLING_EMAIL")
         or os.getenv("SENDGRID_FROM_EMAIL")
-        or "facturacion@telemed.familia-jimenez.es"
+        or DEFAULT_PLATFORM_BILLING_EMAIL
     ).strip()
     placeholders = ("change_me", "your_", "example.", "yourdomain", "tuclinica.com")
     sender_configured = "@" in sender and not any(value in sender.lower() for value in placeholders)

@@ -1,6 +1,6 @@
-# Telemed — dossier visual de producto
+# Klinetrix — dossier visual de producto
 
-Recorrido visual de las pantallas web de Telemed, pensado para presentar el producto sin dar acceso a la aplicación. Las capturas se generaron en navegador local con respuestas API y cuentas completamente sintéticas; no contienen datos de pacientes ni credenciales de producción.
+Recorrido visual de las pantallas web de Klinetrix, pensado para presentar el producto sin dar acceso a la aplicación. Las capturas se generan con respuestas API y cuentas completamente sintéticas; no contienen datos de pacientes ni credenciales de producción.
 
 Este documento contiene únicamente pantallas de producto para clínicas y pacientes. Las capturas usan nombres y datos de demostración.
 
@@ -38,7 +38,7 @@ Este documento contiene únicamente pantallas de producto para clínicas y pacie
 ![27 · Liquidaciones profesionales](capturas/18-client-dossier.cy.ts/27-admin-settlements.png)
 ![28 · Configuración de clínica](capturas/18-client-dossier.cy.ts/28-admin-settings.png)
 ![29 · Equipo y personal](capturas/18-client-dossier.cy.ts/29-admin-staff.png)
-![30 · Plan y facturación de Telemed](capturas/18-client-dossier.cy.ts/30-admin-subscription.png)
+![30 · Plan y facturación de Klinetrix](capturas/18-client-dossier.cy.ts/30-admin-subscription.png)
 ![31 · Perfiles de especialidad](capturas/18-client-dossier.cy.ts/31-admin-specialty-profiles.png)
 ![32 · Importación de datos](capturas/18-client-dossier.cy.ts/32-admin-import.png)
 ![33 · Recordatorios de WhatsApp](capturas/18-client-dossier.cy.ts/33-admin-whatsapp.png)
@@ -72,10 +72,9 @@ Este documento contiene únicamente pantallas de producto para clínicas y pacie
 ![57 · Inicio del portal del paciente](capturas/18-client-dossier.cy.ts/57-patient-portal-home.png)
 ![58 · Verificación del portal](capturas/18-client-dossier.cy.ts/58-patient-portal-verification.png)
 ![59 · Sala de espera](capturas/18-client-dossier.cy.ts/59-waiting-room.png)
-![60 · Videoconsulta](capturas/18-client-dossier.cy.ts/60-video-room.png)
 
 ---
 
-**Capturas:** 58 pantallas de producto, Cypress/Electron, entorno local con API interceptada y datos sintéticos. Los flujos externos (correo, pagos, WhatsApp y vídeo) se muestran como interfaz; no representan una validación real de entrega. Para compartir una copia estática, exporta este documento a PDF.
+**Capturas:** 73 pantallas de producto, Cypress/Electron, entorno local con API interceptada y datos sintéticos. Los flujos externos (correo, pagos y WhatsApp) se muestran como interfaz; no representan una validación real de entrega. Para compartir una copia estática, exporta este documento a PDF.
 
 Para regenerar las capturas, desde `frontend` inicia Next.js en el puerto `3100` y ejecuta `npx cypress run --config-file cypress.dossier.config.ts`.

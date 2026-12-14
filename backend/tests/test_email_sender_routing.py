@@ -18,8 +18,8 @@ from tests.test_clinic_ops import H, world  # noqa: F401
 
 
 def test_platform_email_categories_use_separate_senders(monkeypatch):
-    info_email = "info@telemed.familia-jimenez.es"
-    billing_email = "facturacion@telemed.familia-jimenez.es"
+    info_email = "noreply@klinetrix.es"
+    billing_email = "facturacion@klinetrix.es"
     monkeypatch.setenv("PLATFORM_INFO_EMAIL", info_email)
     monkeypatch.setenv("PLATFORM_BILLING_EMAIL", billing_email)
 
@@ -68,20 +68,38 @@ def test_platform_email_categories_use_separate_senders(monkeypatch):
     ]
 
 
-def test_billing_sender_defaults_to_info_not_legacy_sendgrid_sender(monkeypatch):
+def test_info_sender_defaults_to_klinetrix_not_legacy_sendgrid_sender(monkeypatch):
     monkeypatch.delenv("PLATFORM_INFO_EMAIL", raising=False)
-    monkeypatch.setenv("SENDGRID_FROM_EMAIL", "facturacion@telemed.familia-jimenez.es")
+    monkeypatch.setenv("SENDGRID_FROM_EMAIL", "facturacion@klinetrix.es")
 
-    assert EmailService().from_email == "info@telemed.familia-jimenez.es"
+    assert EmailService().from_email == "noreply@klinetrix.es"
+
+
+def test_welcome_email_uses_klinetrix_brand(monkeypatch):
+    monkeypatch.setenv("FROM_NAME", "Klinetrix")
+    service = EmailService()
+    service.provider = "postmark"
+    service.postmark_server_token = "test-token"
+    sent = []
+    monkeypatch.setattr(
+        service,
+        "_send_postmark",
+        lambda to_email, subject, html, pdf=None, **kwargs: sent.append((subject, html)),
+    )
+
+    service.send_welcome_email("owner@example.test", "Owner", "Clínica")
+
+    assert sent[0][0] == "Bienvenido a Klinetrix"
+    assert "Klinetrix" in sent[0][1]
 
 
 def test_postmark_readiness_uses_platform_senders(monkeypatch):
     monkeypatch.setenv("EMAIL_PROVIDER", "postmark")
     monkeypatch.setenv("POSTMARK_SERVER_TOKEN", "server-token")
     monkeypatch.delenv("SENDGRID_FROM_EMAIL", raising=False)
-    monkeypatch.setenv("PLATFORM_INFO_EMAIL", "info@telemed.familia-jimenez.es")
+    monkeypatch.setenv("PLATFORM_INFO_EMAIL", "noreply@klinetrix.es")
     monkeypatch.setenv(
-        "PLATFORM_BILLING_EMAIL", "facturacion@telemed.familia-jimenez.es"
+        "PLATFORM_BILLING_EMAIL", "facturacion@klinetrix.es"
     )
 
     assert email_provider_ready()
@@ -133,7 +151,7 @@ def test_postmark_http_error_preserves_provider_code_and_status(monkeypatch):
 def test_postmark_patient_invoice_uses_billing_sender_and_respects_clinic_override(
     monkeypatch,
 ):
-    billing_sender = "facturacion@telemed.familia-jimenez.es"
+    billing_sender = "facturacion@klinetrix.es"
     monkeypatch.setenv("PLATFORM_BILLING_EMAIL", billing_sender)
     monkeypatch.setattr(postmark, "GLOBAL_POSTMARK_TOKEN", "server-token")
     sent_payloads = []

@@ -173,7 +173,7 @@ def test_bulk_send_to_a_shift_meters_usage_and_never_double_sends(client, world,
     assert clinic_day["sent"][-1] == (
         str(world["a"].id),
         "+34600000004",
-        "Aviso: Paciente 4, cambio de hora.",
+        "Aviso: Paciente 4, cambio de hora.\n\nGestionado con Klinetrix",
     )
     ids = [c.id for c in clinic_day["cons"][:2]]
     r5 = client.post("/api/v1/addons/whatsapp/bulk/send", headers=h, json={"day": day, "consultation_ids": ids[:1], "template": "Hola {nombre}, tu cita se retrasa 15 min.", "resend": True}).json()
@@ -181,7 +181,9 @@ def test_bulk_send_to_a_shift_meters_usage_and_never_double_sends(client, world,
     process_notification_outbox(
         db_session, group_id=_broadcast_group_id(db_session, r5["id"]), sent=clinic_day["sent"]
     )
-    assert clinic_day["sent"][-1][2] == "Hola Paciente 1, tu cita se retrasa 15 min."
+    assert clinic_day["sent"][-1][2] == (
+        "Hola Paciente 1, tu cita se retrasa 15 min.\n\nGestionado con Klinetrix"
+    )
 
 
 def test_bulk_send_audit_failures_and_permissions(client, world, db_session, clinic_day, monkeypatch):

@@ -7,6 +7,7 @@ import { Alert, Badge, Button, Card, EmptyState, Input, Modal, Spinner, StatCard
 import { api, fmtDate, fmtDateTime, money, openFile } from '@/lib/api'
 import { useAction, useLoad } from '@/lib/hooks'
 import { confirmDialog } from '@/components/ui/confirm'
+import { APP_BRAND_NAME } from '@/lib/brand'
 
 export default function PlatformBillingPage() {
   const invoices = useLoad<any[]>('/billing/invoices')
@@ -32,7 +33,7 @@ export default function PlatformBillingPage() {
   const max = Math.max(1, ...hist.map((h) => h.invoiced))
 
   return (
-    <SidebarLayout title="Facturación de la plataforma" subtitle="Facturas que Telemed emite a las clínicas (plan + asientos + add-ons) · cobro solo con tarjeta"
+    <SidebarLayout title="Facturación de la plataforma" subtitle={`Facturas que ${APP_BRAND_NAME} emite a las clínicas (plan + asientos + add-ons) · cobro solo con tarjeta`}
       rightActions={<Link href="/superadmin/issuer"><Button size="sm" variant="secondary">Datos fiscales del emisor</Button></Link>}>
       {act.error && <Alert variant="error" className="mb-4">{act.error}</Alert>}
       {msg && <Alert variant="success" className="mb-4">{msg}</Alert>}
@@ -65,7 +66,7 @@ export default function PlatformBillingPage() {
           <Button onClick={run} disabled={act.busy}>Facturar y cobrar con tarjeta</Button>
           <Button variant="secondary" onClick={overdue} disabled={act.busy}>Revisar facturas vencidas</Button>
         </div>
-        <p className="text-xs text-surface-500 mt-2">Genera facturas y procesa cobros off-session con Stripe. Telemed reintenta cada día hasta 3 veces; tras el tercer fallo hay 48 horas de solo lectura y después se suspende el acceso si la deuda sigue pendiente.</p>
+        <p className="text-xs text-surface-500 mt-2">Genera facturas y procesa cobros off-session con Stripe. {APP_BRAND_NAME} reintenta cada día hasta 3 veces; tras el tercer fallo hay 48 horas de solo lectura y después se suspende el acceso si la deuda sigue pendiente.</p>
       </Card>
 
       <Card padding={false}>

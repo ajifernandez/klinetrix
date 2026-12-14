@@ -5,6 +5,7 @@ import { Suspense, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { api } from '@/lib/api'
 import { Alert, Button, Card, Input } from '@/components/ui/components'
+import { APP_BRAND_NAME } from '@/lib/brand'
 
 function ResetPasswordForm() {
   const token = useSearchParams().get('token') || ''
@@ -62,6 +63,7 @@ export default function ResetPasswordPage() {
   return (
     <div className="min-h-screen bg-surface-50 flex items-center justify-center px-4">
       <Card className="w-full max-w-md">
+        <Link href="/" className="mb-6 block text-lg font-semibold tracking-tight text-surface-900">{APP_BRAND_NAME}</Link>
         <h1 className="text-xl font-bold text-surface-900 mb-4">Crea una contraseña nueva</h1>
         <Suspense fallback={null}><ResetPasswordForm /></Suspense>
       </Card>

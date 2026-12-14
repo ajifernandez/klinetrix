@@ -85,7 +85,7 @@ describe('04 · Suscripciones, planes, add-ons y facturación', () => {
           })
 
           cy.visit('/admin/subscription')
-          cy.contains('h2', 'Facturas de Telemed').should('be.visible')
+          cy.contains('h2', 'Facturas de Klinetrix').should('be.visible')
           cy.contains('tr', invoice.name).within(() => {
             cy.contains('button', 'PDF').should('be.visible')
           })

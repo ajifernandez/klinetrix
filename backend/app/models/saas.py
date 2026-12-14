@@ -4,6 +4,14 @@ from datetime import datetime
 
 from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint
 
+from app.core.config import (
+    DEFAULT_APP_LEGAL_ADDRESS,
+    DEFAULT_APP_LEGAL_CITY,
+    DEFAULT_APP_LEGAL_NAME,
+    DEFAULT_APP_LEGAL_POSTAL_CODE,
+    DEFAULT_APP_LEGAL_TAX_ID,
+    DEFAULT_PLATFORM_BILLING_EMAIL,
+)
 from app.db.session import Base
 
 
@@ -12,13 +20,13 @@ class InvoiceIssuer(Base):
     __tablename__ = "invoice_issuers"
 
     id = Column(Integer, primary_key=True)
-    company_name = Column(String, nullable=False, default="Telemed S.L.")
-    vat_name = Column(String, nullable=True)  # CIF
-    address = Column(String, nullable=True)
-    city = Column(String, nullable=True)
-    zip_code = Column(String, nullable=True)
+    company_name = Column(String, nullable=False, default=DEFAULT_APP_LEGAL_NAME)
+    vat_name = Column(String, nullable=True, default=DEFAULT_APP_LEGAL_TAX_ID)
+    address = Column(String, nullable=True, default=DEFAULT_APP_LEGAL_ADDRESS)
+    city = Column(String, nullable=True, default=DEFAULT_APP_LEGAL_CITY)
+    zip_code = Column(String, nullable=True, default=DEFAULT_APP_LEGAL_POSTAL_CODE)
     country = Column(String, nullable=True, default="ES")
-    email = Column(String, nullable=True)
+    email = Column(String, nullable=True, default=DEFAULT_PLATFORM_BILLING_EMAIL)
     phone = Column(String, nullable=True)
     bank_details = Column(String, nullable=True)
     series_prefix = Column(String, nullable=False, default="TM")

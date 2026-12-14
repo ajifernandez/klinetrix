@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useState } from 'react'
 import { api } from '@/lib/api'
 import { Alert, Button, Card, Input } from '@/components/ui/components'
+import { APP_BRAND_NAME } from '@/lib/brand'
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState('')
@@ -28,6 +29,7 @@ export default function ForgotPasswordPage() {
   return (
     <div className="min-h-screen bg-surface-50 flex items-center justify-center px-4">
       <Card className="w-full max-w-md">
+        <Link href="/" className="mb-6 block text-lg font-semibold tracking-tight text-surface-900">{APP_BRAND_NAME}</Link>
         <h1 className="text-xl font-bold text-surface-900">Recuperar contraseña</h1>
         {sent ? (
           <div className="mt-4 space-y-4">
