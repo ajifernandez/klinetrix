@@ -7,6 +7,7 @@ Documentación técnica y operativa del proyecto.
 | Archivo | Descripción |
 |---------|-------------|
 | [SYSTEM_OVERVIEW.md](./SYSTEM_OVERVIEW.md) | Descripción general del sistema: arquitectura, rutas, endpoints |
+| [WORKFLOWS.md](./WORKFLOWS.md) | Diagramas Mermaid de acceso, atención clínica, notificaciones y cobros de clínica/SaaS |
 | [AUTHENTICATION.md](./AUTHENTICATION.md) | Flujo de autenticación: registro, login, roles, JWT |
 | [JITSI_INTEGRATION.md](./JITSI_INTEGRATION.md) | Configuración Jitsi solo para pruebas internas de soporte |
 | [VIDEO_LIVEKIT_SELF_HOSTED.md](./VIDEO_LIVEKIT_SELF_HOSTED.md) | Configuración LiveKit solo para pruebas internas, red, privacidad y rollback |
