@@ -1,14 +1,13 @@
 'use client'
 
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import Link from 'next/link'
 import SidebarLayout from '@/components/ui/layout'
-import { Alert, Button, Card, Field, Input, Modal, Select, StatCard, StatusBadge, Spinner, Table, Td, Tr, EmptyState, inputCls } from '@/components/ui/components'
+import { Alert, Button, Card, EmptyState, Field, Input, Modal, Select, Spinner, StatCard, StatusBadge, Table, Td, Tr, inputCls } from '@/components/ui/components'
 import { IconDollarSign, IconClock, IconCheck, IconPlus } from '@/components/ui/icons'
 import { api, fmtDate, money } from '@/lib/api'
 import { useAction, useLoad } from '@/lib/hooks'
 import { can, useSession } from '@/lib/session'
-import { confirmDialog } from '@/components/ui/confirm'
 
 type Inv = { id: number; number: string; issue_date: string; patient_name: string | null; insurer_name: string | null; payer_type: string; total: number; collected_amount: number; balance_due: number; status: string; payment_reference: string | null; consultation_id: number | null }
 type Line = { description: string; quantity: number; unit_price: number; tax_pct: number }
@@ -17,53 +16,65 @@ export default function InvoicesPage() {
   const { session } = useSession()
   const [status, setStatus] = useState('')
   const [payer, setPayer] = useState('')
-  const qs = new URLSearchParams({ ...(status && { status }), ...(payer && { payer_type: payer }) }).toString()
-  const list = useLoad<Inv[]>('/clinic/invoices' + (qs ? '?' + qs : ''))
+  const [search, setSearch] = useState('')
+  const list = useLoad<Inv[]>('/clinic/invoices')
   const summary = useLoad<any>('/clinic/billing/summary')
   const [modal, setModal] = useState(false)
+  const [payingInvoice, setPayingInvoice] = useState<Inv | null>(null)
   const [chain, setChain] = useState<any>(null)
   const act = useAction()
   const manage = can(session, 'billing.manage')
+  const invoices = list.data || []
+  const statusOptions = [
+    { value: '', label: 'Todas', count: invoices.length },
+    { value: 'issued', label: 'Pendientes', count: invoices.filter((invoice) => invoice.status === 'issued').length },
+    { value: 'paid', label: 'Cobradas', count: invoices.filter((invoice) => invoice.status === 'paid').length },
+    { value: 'cancelled', label: 'Anuladas', count: invoices.filter((invoice) => invoice.status === 'cancelled').length },
+  ]
+  const filteredInvoices = useMemo(() => {
+    const term = search.trim().toLocaleLowerCase()
+    return invoices.filter((invoice) => {
+      const matchesStatus = !status || invoice.status === status
+      const matchesPayer = !payer || invoice.payer_type === payer
+      const searchable = `${invoice.number} ${invoice.patient_name || ''} ${invoice.insurer_name || ''} ${invoice.payment_reference || ''}`.toLocaleLowerCase()
+      return matchesStatus && matchesPayer && (!term || searchable.includes(term))
+    })
+  }, [invoices, payer, search, status])
 
   const reloadAll = () => { list.reload(); summary.reload() }
-  const pay = (i: Inv, method: string) => act.run(async () => {
-    let reference: string | null = null
-    if (method !== 'cash') {
-      reference = window.prompt(method === 'card' ? 'Referencia del terminal de tarjeta:' : 'Referencia de la transferencia:')
-      if (reference === null) return
-      if (!reference.trim()) {
-        window.alert('Introduce la referencia para poder conciliar este cobro.')
-        return
-      }
-    }
-    await api(`/clinic/invoices/${i.id}/pay`, { method: 'POST', json: { method, reference } })
-    reloadAll()
-  })
-  const cancel = async (i: Inv) => (await confirmDialog(`¿Anular la factura ${i.number}?`)) && act.run(async () => { await api(`/clinic/invoices/${i.id}/cancel`, { method: 'POST' }); reloadAll() })
 
   return (
-    <SidebarLayout title="Facturación" subtitle="Facturas de pacientes y consulta de facturas históricas de aseguradoras"
+    <SidebarLayout title="Facturación" subtitle="Consulta estados, saldos y actividad de facturas en un solo lugar"
       rightActions={<div className="flex gap-2"><Button size="sm" variant="secondary" onClick={() => act.run(async () => setChain(await api<any>('/clinic/invoices/verify-chain')))}>Verificar integridad</Button>
         {manage && <Button size="sm" onClick={() => setModal(true)}><IconPlus className="w-4 h-4" />Nueva factura</Button>}</div>}>
       {chain && <Alert variant={chain.valid ? 'success' : 'error'} className="mb-4">{chain.valid ? `Cadena de facturas íntegra: ${chain.checked} registros verificados, ninguno alterado.` : `¡Atención! Registros alterados o eliminados: ${chain.broken.join(', ')}`}</Alert>}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
-        <StatCard label="Facturado" value={money(summary.data?.invoiced)} icon={<IconDollarSign className="w-5 h-5" />} />
-        <StatCard label="Cobrado" value={money(summary.data?.collected)} color="success" icon={<IconCheck className="w-5 h-5" />} />
         <StatCard label="Pendiente de cobro" value={money(summary.data?.pending)} color="warning" icon={<IconClock className="w-5 h-5" />}
           trend={summary.data ? { value: 0, label: `${money(summary.data.pending_insurers)} históricas de aseguradoras · ${money(summary.data.pending_patients)} pacientes` } : undefined} />
+        <StatCard label="Cobrado" value={money(summary.data?.collected)} color="success" icon={<IconCheck className="w-5 h-5" />} />
+        <StatCard label="Facturado" value={money(summary.data?.invoiced)} icon={<IconDollarSign className="w-5 h-5" />} />
       </div>
 
       {act.error && <Alert variant="error" className="mb-4">{act.error}</Alert>}
-      <div className="flex flex-wrap gap-3 mb-4">
-        <div className="w-48"><Select value={status} onChange={(e) => setStatus(e.target.value)} options={[{ value: '', label: 'Todos los estados' }, { value: 'issued', label: 'Pendientes' }, { value: 'paid', label: 'Cobradas' }, { value: 'cancelled', label: 'Anuladas' }]} /></div>
-        <div className="w-56"><Select value={payer} onChange={(e) => setPayer(e.target.value)} options={[{ value: '', label: 'Pacientes y facturas históricas' }, { value: 'patient', label: 'Pacientes' }, { value: 'insurer', label: 'Aseguradoras (histórico)' }]} /></div>
+      <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="Filtrar facturas por estado">
+        {statusOptions.map((option) => (
+          <button key={option.value} type="button" aria-pressed={status === option.value}
+            onClick={() => setStatus(option.value)}
+            className={`rounded-full border px-3 py-1.5 text-sm font-medium transition-colors ${status === option.value ? 'border-brand-600 bg-brand-50 text-brand-700 dark:bg-brand-900/30 dark:text-brand-200' : 'border-surface-200 bg-white text-surface-600 hover:bg-surface-50 dark:border-surface-700 dark:bg-surface-900 dark:text-surface-300'}`}>
+            {option.label} <span className="ml-1 text-xs opacity-70">{option.count}</span>
+          </button>
+        ))}
+      </div>
+      <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-[minmax(240px,1fr)_240px]">
+        <Input aria-label="Buscar facturas" placeholder="Buscar por número, paciente, aseguradora o referencia…" value={search} onChange={(event) => setSearch(event.target.value)} />
+        <Select aria-label="Filtrar por pagador" value={payer} onChange={(event) => setPayer(event.target.value)} options={[{ value: '', label: 'Todos los pagadores' }, { value: 'patient', label: 'Pacientes' }, { value: 'insurer', label: 'Aseguradoras (histórico)' }]} />
       </div>
 
       <Card padding={false}>
         {list.loading ? <Spinner /> : (
           <Table head={['Nº', 'Fecha', 'Cliente', { label: 'Total', right: true }, { label: 'Cobrado', right: true }, { label: 'Pendiente', right: true }, { label: 'Estado', center: true }, '']}
-            empty={<EmptyState title="Sin facturas" description="Crea una factura o factura una cita desde Citas de la clínica." />}>
-            {(list.data || []).map((i) => (
+            empty={<EmptyState title={search || status || payer ? 'No hay resultados' : 'Sin facturas'} description={search || status || payer ? 'Prueba a cambiar la búsqueda o los filtros.' : 'Crea una factura o factura una cita desde Citas de la clínica.'} action={!search && !status && !payer && manage ? <Button size="sm" onClick={() => setModal(true)}>Nueva factura</Button> : undefined} />}>
+            {filteredInvoices.map((i) => (
               <Tr key={i.id}>
                 <Td><Link href={`/admin/invoices/${i.id}`} className="font-medium text-brand-600 hover:underline">{i.number}</Link></Td>
                 <Td>{fmtDate(i.issue_date)}</Td>
@@ -74,15 +85,10 @@ export default function InvoicesPage() {
                 <Td center><StatusBadge status={i.status} /></Td>
                 <Td right>
                   {manage && i.status === 'issued' && (
-                    <div className="flex gap-2 justify-end">
+                    <div className="flex justify-end">
                       {i.payer_type === 'insurer'
                         ? <Link href={`/admin/insurance-collections?invoice_id=${i.id}`}><Button size="sm" variant="success">Registrar ingreso recibido</Button></Link>
-                        : <>
-                            <Button size="sm" variant="success" disabled={act.busy} onClick={() => pay(i, 'cash')}>Efectivo</Button>
-                            <Button size="sm" variant="secondary" disabled={act.busy} onClick={() => pay(i, 'card')}>Tarjeta</Button>
-                            <Button size="sm" variant="secondary" disabled={act.busy} onClick={() => pay(i, 'transfer')}>Transferencia</Button>
-                          </>}
-                      <Button size="sm" variant="ghost" onClick={() => cancel(i)}>Anular</Button>
+                        : <Button size="sm" variant="success" onClick={() => setPayingInvoice(i)}>Registrar pago</Button>}
                     </div>
                   )}
                 </Td>
@@ -93,7 +99,45 @@ export default function InvoicesPage() {
       </Card>
 
       {modal && <NewInvoice onClose={() => setModal(false)} onDone={() => { setModal(false); reloadAll() }} />}
+      {payingInvoice && <RegisterInvoicePayment invoice={payingInvoice} onClose={() => setPayingInvoice(null)} onPaid={() => { setPayingInvoice(null); reloadAll() }} />}
     </SidebarLayout>
+  )
+}
+
+function RegisterInvoicePayment({ invoice, onClose, onPaid }: { invoice: Inv; onClose: () => void; onPaid: () => void }) {
+  const [method, setMethod] = useState('cash')
+  const [reference, setReference] = useState('')
+  const act = useAction()
+  const requiresReference = method !== 'cash'
+  const submit = () => act.run(async () => {
+    await api(`/clinic/invoices/${invoice.id}/pay`, {
+      method: 'POST',
+      json: { method, reference: reference.trim() || null },
+    })
+    onPaid()
+  })
+
+  return (
+    <Modal open title={`Registrar pago · ${invoice.number}`} onClose={onClose} size="sm">
+      <div className="space-y-4">
+        {act.error && <Alert variant="error">{act.error}</Alert>}
+        <div className="rounded-lg bg-surface-50 p-3 text-sm dark:bg-surface-800">
+          <div className="text-surface-500">Paciente</div>
+          <div className="font-medium text-surface-900 dark:text-white">{invoice.patient_name || '—'}</div>
+          <div className="mt-2 text-surface-500">Saldo de la factura</div>
+          <div className="text-lg font-semibold text-surface-900 dark:text-white">{money(invoice.balance_due)}</div>
+        </div>
+        <Select label="Método de pago" value={method} onChange={(event) => setMethod(event.target.value)}
+          options={[{ value: 'cash', label: 'Efectivo' }, { value: 'card', label: 'Tarjeta' }, { value: 'transfer', label: 'Transferencia' }]} />
+        {requiresReference && <Input label="Referencia del pago *" value={reference} onChange={(event) => setReference(event.target.value)} placeholder={method === 'card' ? 'Referencia del terminal' : 'Referencia de la transferencia'} />}
+        <div className="flex justify-end gap-2">
+          <Button variant="secondary" onClick={onClose}>Cancelar</Button>
+          <Button variant="success" disabled={act.busy || (requiresReference && !reference.trim())} onClick={submit}>
+            {act.busy ? 'Guardando…' : 'Confirmar pago'}
+          </Button>
+        </div>
+      </div>
+    </Modal>
   )
 }
 
