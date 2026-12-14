@@ -445,7 +445,7 @@ services:
       dockerfile: Dockerfile
       args:
         NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:-}
-        NEXT_PUBLIC_TURNSTILE_REQUIRED: ${TURNSTILE_REQUIRED:-1}
+        NEXT_PUBLIC_TURNSTILE_REQUIRED: 1
         NEXT_PUBLIC_JITSI_DOMAIN: ${JITSI_DOMAIN:-meet.familia-jimenez.es}
         NEXT_PUBLIC_APP_BRAND_NAME: ${APP_BRAND_NAME:-Klinetrix}
         NEXT_PUBLIC_APP_URL: ${APP_PUBLIC_DOMAIN:-https://klinetrix.es}
