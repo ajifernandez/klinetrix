@@ -33,12 +33,16 @@ describe('09 · Formulario de demo', () => {
   it('exige consentimiento y envía los datos', () => {
     cy.intercept('POST', '**/public/demo-request', { statusCode: 201, body: { ok: true } }).as('lead')
     cy.contains('button', 'Solicitar demo').should('be.disabled')
-    cy.get('input[autocomplete=name]').type('Dra. Pérez')
-    cy.get('input[autocomplete=email]').type('perez@sol.es')
+    cy.get('input[name="demo-clinic-type"][value="dental"]').check().should('be.checked')
     cy.get('input[type=checkbox]').check()
+    cy.get('input[autocomplete=name]').type('Dra. Pérez').should('have.value', 'Dra. Pérez')
+    cy.get('input[autocomplete=email]').type('perez@sol.es').should('have.value', 'perez@sol.es')
+    cy.get('form').should(($form) => {
+      expect(($form[0] as HTMLFormElement).checkValidity()).to.be.true
+    })
     cy.contains('button', 'Solicitar demo').should('not.be.disabled').click()
     cy.wait('@lead').its('request.body').should((b) => {
-      expect(b).to.include({ name: 'Dra. Pérez', email: 'perez@sol.es', contact_consent: true })
+      expect(b).to.include({ name: 'Dra. Pérez', email: 'perez@sol.es', clinic_type: 'dental', contact_consent: true })
       expect(b.website).to.eq('')  // honeypot stays empty for people
     })
     cy.contains('¡Solicitud recibida!').should('be.visible')
@@ -46,9 +50,13 @@ describe('09 · Formulario de demo', () => {
 
   it('muestra el error del servidor (p. ej. límite de solicitudes)', () => {
     cy.intercept('POST', '**/public/demo-request', { statusCode: 429, body: { detail: 'Demasiadas solicitudes. Inténtalo más tarde.' } })
-    cy.get('input[autocomplete=name]').type('Ana')
-    cy.get('input[autocomplete=email]').type('a@b.es')
+    cy.get('input[name="demo-clinic-type"][value="dental"]').check().should('be.checked')
     cy.get('input[type=checkbox]').check()
+    cy.get('input[autocomplete=name]').type('Ana').should('have.value', 'Ana')
+    cy.get('input[autocomplete=email]').type('a@b.es').should('have.value', 'a@b.es')
+    cy.get('form').should(($form) => {
+      expect(($form[0] as HTMLFormElement).checkValidity()).to.be.true
+    })
     cy.contains('button', 'Solicitar demo').click()
     cy.get('[role=alert]').should('contain', 'Demasiadas solicitudes')
   })

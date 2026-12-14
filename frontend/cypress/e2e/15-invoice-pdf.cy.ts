@@ -93,7 +93,7 @@ describe('15 · Descarga de factura SaaS', () => {
     cy.wait('@subscription')
     cy.wait('@invoices')
     cy.get('body').should(($body) => {
-      expect($body.text()).to.contain('Facturas de Telemed')
+      expect($body.text()).to.contain('Facturas de Klinetrix')
     })
     cy.window().then((window) => cy.stub(window, 'open').as('openedPdf'))
     cy.contains('tr', invoice.name).within(() => {
