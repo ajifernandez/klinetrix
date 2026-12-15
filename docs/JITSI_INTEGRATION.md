@@ -1,4 +1,4 @@
-# Jitsi Meet Integration Guide
+# Jitsi Meet Integration Guide — Klinetrix (internal support only)
 
 > **Uso interno únicamente:** la videoconsulta no está disponible para clínicas ni pacientes, ni como add-on, beta o trial. Esta guía solo sirve para pruebas del equipo de soporte desde el backoffice; usa datos sintéticos y no invites pacientes reales.
 
@@ -75,7 +75,7 @@ docker-compose up -d
 docker-compose ps
 ```
 
-## Integration with Telemedicine Platform
+## Integration with Klinetrix
 
 ### 1. Update Environment Variables
 
@@ -102,7 +102,7 @@ The backend generates secure room names:
 
 ```python
 # backend/app/api/video.py
-room_name = f"Telemed_{consultation.id}_{secrets.token_hex(4)}"
+room_name = f"Klinetrix_{consultation.id}_{secrets.token_hex(4)}"
 jitsi_room_url = f"https://{jitsi_domain}/{room_name}"
 ```
 

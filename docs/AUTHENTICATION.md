@@ -1,4 +1,4 @@
-# Sistema de Autenticación — Telemed
+# Sistema de Autenticación — Klinetrix
 
 **Última actualización:** Noviembre 2026
 
@@ -6,7 +6,7 @@
 
 ## Flujos de Autenticación
 
-Telemed tiene **dos flujos de autenticación** distintos:
+Klinetrix tiene **dos flujos de autenticación** distintos:
 
 1. **Registro SaaS de clínicas** — flujo público para que una clínica se registre en la plataforma
 2. **Registro de profesionales médicos** — flujo privado para invitar médicos a una clínica existente

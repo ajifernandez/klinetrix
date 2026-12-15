@@ -48,7 +48,7 @@ def test_room_names_have_128_bits_of_entropy_and_are_unique():
 
     names = {new_room_name(7) for _ in range(200)}
     assert len(names) == 200
-    assert all(re.fullmatch(r"Telemed_7_[0-9a-f]{32}", n) for n in names)
+    assert all(re.fullmatch(r"Klinetrix_7_[0-9a-f]{32}", n) for n in names)
 
 
 def test_both_room_generators_use_the_shared_helper(monkeypatch):

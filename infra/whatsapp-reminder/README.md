@@ -6,18 +6,18 @@ Usa [`whatsapp-web.js`](https://github.com/pedroslopez/whatsapp-web.js) por deba
 
 **Autor**: [Agustín Jiménez Fernández](https://github.com/ajifernandez) · © 2026
 
-## Despliegue de Telemed: sesiones aisladas por clínica
+## Despliegue de Klinetrix: sesiones aisladas por clínica
 
-La copia que vive en `telemed/infra/whatsapp-reminder` puede ejecutarse como servicio interno multi-sesión. Este modo se activa con `WHATSAPP_TENANT_MODE=1` en Docker Compose y administra un cliente de WhatsApp independiente por `clinic_id`. La aplicación independiente descrita en el resto de esta guía no es el flujo que usa una clínica de Telemed.
+La copia que vive en `klinetrix/infra/whatsapp-reminder` puede ejecutarse como servicio interno multi-sesión. Este modo se activa con `WHATSAPP_TENANT_MODE=1` en Docker Compose y administra un cliente de WhatsApp independiente por `clinic_id`. La aplicación independiente descrita en el resto de esta guía no es el flujo que usa una clínica de Klinetrix.
 
-- El backend de Telemed es el único consumidor. No publiques el puerto 3000, no incluyas `WHATSAPP_API_KEY` en el frontend y no permitas que las clínicas indiquen la URL del servicio.
-- Todas las rutas internas requieren `X-API-Key`: `POST /api/clinics/{clinic_id}/connect`, `GET /api/clinics/{clinic_id}/status`, `DELETE /api/clinics/{clinic_id}/session` y `POST /api/clinics/{clinic_id}/send` (body: `{"telefono":"34612345678","texto":"..."}`). Los envíos se solicitan desde la cola persistente de Telemed; las clínicas no llaman directamente a estas rutas.
+- El backend de Klinetrix es el único consumidor. No publiques el puerto 3000, no incluyas `WHATSAPP_API_KEY` en el frontend y no permitas que las clínicas indiquen la URL del servicio.
+- Todas las rutas internas requieren `X-API-Key`: `POST /api/clinics/{clinic_id}/connect`, `GET /api/clinics/{clinic_id}/status`, `DELETE /api/clinics/{clinic_id}/session` y `POST /api/clinics/{clinic_id}/send` (body: `{"telefono":"34612345678","texto":"..."}`). Los envíos se solicitan desde la cola persistente de Klinetrix; las clínicas no llaman directamente a estas rutas.
 - El estado devuelve el QR temporal solo para esa clínica. El QR caduca a los 2 minutos; al solicitar conexión tras caducar, solo se reinicia esa sesión.
 - Las credenciales persisten en el volumen privado `whatsapp_clinic_sessions`, en una carpeta `clinic_id` por clínica con permisos `0700`. Al arrancar, el servicio solo descubre sesiones guardadas; inicia Chromium al procesar un envío y lo duerme tras 10 minutos de inactividad sin cerrar sesión ni borrar credenciales. La antigua carpeta global `.wwebjs_auth` no se monta ni se asigna a una clínica; las sesiones previas deben vincularse de nuevo.
 - Límites iniciales: `WHATSAPP_MAX_SESSIONS=25` sesiones y `WHATSAPP_MAX_CONCURRENT_STARTS=2` arranques simultáneos. Auméntalos solo tras medir CPU y memoria del servidor.
 - En este modo, las rutas antiguas de sesión global quedan deshabilitadas (`410 Gone`). La configuración legacy de URL por clínica no se usa; `ClinicAddon.config` solo conserva la plantilla y preferencias no secretas.
 
-Para verificar los cambios del servicio: `npm test` en esta carpeta. El backend usa `WHATSAPP_REMINDER_URL` y `WHATSAPP_API_KEY` solo en su configuración interna de Docker; la interfaz habla exclusivamente con la API autenticada de Telemed. La cola usa PostgreSQL y cifra teléfono y texto con la `ENCRYPTION_KEY` de Telemed. La entrega es reintentable y, ante una caída en la ventana posterior al envío remoto, puede ser al-menos-una-vez (duplicado excepcional posible).
+Para verificar los cambios del servicio: `npm test` en esta carpeta. El backend usa `WHATSAPP_REMINDER_URL` y `WHATSAPP_API_KEY` solo en su configuración interna de Docker; la interfaz habla exclusivamente con la API autenticada de Klinetrix. La cola usa PostgreSQL y cifra teléfono y texto con la `ENCRYPTION_KEY` de Klinetrix. La entrega es reintentable y, ante una caída en la ventana posterior al envío remoto, puede ser al-menos-una-vez (duplicado excepcional posible).
 
 ## Qué hace
 

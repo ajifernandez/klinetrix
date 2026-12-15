@@ -1,4 +1,4 @@
-# Auditoría de producto Telemed
+# Auditoría de producto Klinetrix
 
 **Revisión documental:** 15 de diciembre de 2026.
 

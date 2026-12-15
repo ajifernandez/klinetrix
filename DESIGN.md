@@ -1,6 +1,6 @@
-# Guía de estilos de la aplicación — Telemed
+# Guía de estilos de la aplicación — Klinetrix
 
-Esta guía define el lenguaje visual y los patrones de interacción de la interfaz de Telemed. Su objetivo es que las pantallas nuevas se sientan parte del mismo producto: una herramienta sanitaria profesional, tranquila, clara y fácil de usar durante el trabajo clínico.
+Esta guía define el lenguaje visual y los patrones de interacción de la interfaz de Klinetrix. Su objetivo es que las pantallas nuevas se sientan parte del mismo producto: una herramienta sanitaria profesional, tranquila, clara y fácil de usar durante el trabajo clínico.
 
 ## Identidad visual
 
