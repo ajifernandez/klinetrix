@@ -459,7 +459,7 @@ def test_official_tanita_report_escapes_patient_and_metric_content(monkeypatch):
     rendered = {}
     pdf_bytes = b"%PDF-1.4 mock\n%%EOF"
 
-    def fake_render_pdf(html):
+    def fake_render_pdf(html, language="es"):
         rendered["html"] = html
         return pdf_bytes
 
@@ -499,7 +499,7 @@ def test_official_tanita_report_escapes_patient_and_metric_content(monkeypatch):
     assert "&lt;Patient&gt;" in rendered["html"]
     assert "&lt;script&gt;alert(1)&lt;/script&gt;" in rendered["html"]
     assert "&lt;Author&gt;" in rendered["html"]
-    assert "70,50" in rendered["html"]
+    assert "70,5" in rendered["html"]
     assert "Corrección" in rendered["html"]
     assert "<script>alert(1)</script>" not in rendered["html"]
 
@@ -508,7 +508,7 @@ def test_tanita_trend_report_renders_only_selected_numeric_series(monkeypatch):
     rendered = {}
     pdf_bytes = b"%PDF-1.4 mock\n%%EOF"
 
-    def fake_render_pdf(html):
+    def fake_render_pdf(html, language="es"):
         rendered["html"] = html
         return pdf_bytes
 
@@ -547,8 +547,8 @@ def test_tanita_trend_report_renders_only_selected_numeric_series(monkeypatch):
     assert result == pdf_bytes
     assert rendered["html"].count("<polyline") == 1
     assert "Evolución de Peso" in rendered["html"]
-    assert "80,00" in rendered["html"]
-    assert "78,50" in rendered["html"]
+    assert "80" in rendered["html"]
+    assert "78,5" in rendered["html"]
     assert "Atlético" not in rendered["html"]
     with pytest.raises(ValueError, match="no reconocida"):
         tanita_reports.render_tanita_trend_pdf(

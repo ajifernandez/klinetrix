@@ -122,7 +122,7 @@ def render_tanita_measurement_pdf(
     patient: Patient,
     clinic: Clinic,
 ) -> bytes:
-    language = normalize_language(patient.preferred_language)
+    language = normalize_language(getattr(patient, "preferred_language", "es"))
     rows = _metric_rows(measurement.metrics or {}, TANITA_METRIC_CATALOG, language)
     rows.extend(_metric_rows(measurement.segmental_metrics or {}, TANITA_SEGMENTAL_CATALOG, language))
     table_rows = "".join(rows) or f'<tr><td colspan="3">{translate("Sin métricas registradas.", language)}</td></tr>'
@@ -238,7 +238,7 @@ def render_tanita_trend_pdf(
     clinic: Clinic,
     metric_keys: list[str],
 ) -> bytes:
-    language = normalize_language(patient.preferred_language)
+    language = normalize_language(getattr(patient, "preferred_language", "es"))
     if not measurements:
         raise ValueError("No hay mediciones Tanita para informar.")
     if not metric_keys:

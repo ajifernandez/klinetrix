@@ -101,8 +101,9 @@ def resolve_billing_language(db: Session, clinic_id: int, billing: ClinicBilling
     from app.models.user import User
 
     billing = billing or db.query(ClinicBilling).filter(ClinicBilling.clinic_id == clinic_id).first()
-    if billing and billing.email:
-        account = db.query(User).filter(User.email == billing.email.strip()).first()
+    billing_email = getattr(billing, "email", None)
+    if billing_email:
+        account = db.query(User).filter(User.email == billing_email.strip()).first()
         if account:
             return account.preferred_language
 

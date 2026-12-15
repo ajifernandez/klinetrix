@@ -19,7 +19,8 @@
           "required": ["email"],
           "properties": {
             "email": {"type": "string", "format": "email", "maxLength": 254},
-            "display_name": {"type": "string", "maxLength": 120}
+            "display_name": {"type": "string", "maxLength": 120},
+            "preferred_language": {"type": "string", "enum": ["es", "en"]}
           },
           "additionalProperties": false
         },
