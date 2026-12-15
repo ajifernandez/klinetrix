@@ -16,9 +16,10 @@ const agendaData = {
 function assertAgendaUsesMainScroll() {
   cy.get('main').should('be.visible').then(($main) => {
     const main = $main[0]
-    expect(window.getComputedStyle(main).overflowY).to.equal('auto')
+    const documentWindow = main.ownerDocument.defaultView!
+    expect(documentWindow.getComputedStyle(main).overflowY).to.equal('auto')
     const nestedScrollers = Array.from(main.querySelectorAll<HTMLElement>('*')).filter((element) => {
-      const overflowY = window.getComputedStyle(element).overflowY
+      const overflowY = documentWindow.getComputedStyle(element).overflowY
       return ['auto', 'scroll'].includes(overflowY) && element.scrollHeight > element.clientHeight + 1
     })
     expect(nestedScrollers, 'nested vertical scroll containers').to.have.length(0)
