@@ -20,6 +20,18 @@ from app.schemas.support import (
 
 router = APIRouter(tags=["support"])
 
+CLINIC_TICKET_STATUSES = {
+    "open": "open",
+    "waiting_customer": "open",
+    "in_progress": "in_progress",
+    "resolved": "closed",
+    "closed": "closed",
+}
+
+
+def _clinic_ticket_status(status_value: str) -> str:
+    return CLINIC_TICKET_STATUSES.get(status_value, "open")
+
 
 @router.post("/support/tickets", response_model=TicketOut)
 def create_ticket(
@@ -53,12 +65,20 @@ def list_my_tickets(
     """List tickets for the current user's clinic."""
     if not user.clinic_id:
         return []
-    return (
+    tickets = (
         db.query(SupportTicket)
         .filter(SupportTicket.clinic_id == user.clinic_id)
         .order_by(SupportTicket.updated_at.desc())
         .all()
     )
+    if user.is_superuser:
+        return tickets
+    return [
+        TicketListOut.model_validate(ticket).model_copy(
+            update={"status": _clinic_ticket_status(ticket.status)}
+        )
+        for ticket in tickets
+    ]
 
 
 @router.get("/support/tickets/{ticket_id}", response_model=TicketOut)
@@ -76,9 +96,14 @@ def get_ticket(
     if not user.is_superuser and t.clinic_id != user.clinic_id:
         raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Access denied")
 
-    # Filter out internal messages for non-superadmin
     if not user.is_superuser:
-        t.messages = [m for m in t.messages if not m.is_internal]
+        ticket_out = TicketOut.model_validate(t)
+        return ticket_out.model_copy(
+            update={
+                "status": _clinic_ticket_status(ticket_out.status),
+                "messages": [message for message in ticket_out.messages if not message.is_internal],
+            }
+        )
 
     return t
 
