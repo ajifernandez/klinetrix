@@ -24,8 +24,9 @@ from app.core.permissions import (
 from app.core.security import get_password_hash
 from app.core.config import get_settings as get_app_settings
 from app.core.localization import format_date, normalize_language, translate
+from app.core.addon_catalog import BLOCKED_ADDON_CODES
 from app.db.session import get_db
-from app.models.addon import Addon, ClinicAddon, RETIRED_ADDON_CODES
+from app.models.addon import Addon, ClinicAddon
 from app.models.clinic import Clinic, ClinicWorkstationSession
 from app.models.clinic_ops import CashRegisterClose, ClinicService, InsuranceCollection, InsuranceProvider, PatientInvoice, PatientInvoiceLine, PatientPackage
 from app.models.consultation import Consultation, Payment
@@ -1293,7 +1294,7 @@ def my_subscription(
     plan = clinic.plan
     terms = effective_terms(clinic, db) if plan else {}
     catalog = db.query(Addon).filter(
-        Addon.is_active.is_(True), Addon.code.notin_(RETIRED_ADDON_CODES)
+        Addon.is_active.is_(True), Addon.code.notin_(BLOCKED_ADDON_CODES)
     ).order_by(Addon.name).all()
     mine = {a.addon_code: a for a in db.query(ClinicAddon).filter(ClinicAddon.clinic_id == clinic.id).all()}
     invoices = (

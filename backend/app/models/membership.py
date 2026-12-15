@@ -23,7 +23,6 @@ class ClinicMembership(Base):
     status = Column(String(16), nullable=False, default="active", server_default="active")
     is_medical_professional = Column(Boolean, nullable=False, default=False, server_default=false())
     commission_pct = Column(Numeric(5, 2), nullable=True, default=0)
-    ical_token = Column(String, nullable=True, unique=True, index=True)
     invited_by_user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
     updated_at = Column(DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
@@ -63,7 +62,6 @@ def _create_initial_membership(mapper, connection, user) -> None:
             status="active",
             is_medical_professional=bool(user.is_medical_professional) or user.role in {"specialist", "medical_admin"},
             commission_pct=user.commission_pct,
-            ical_token=user.ical_token,
             created_at=user.created_at or datetime.utcnow(),
             updated_at=user.updated_at or datetime.utcnow(),
         )

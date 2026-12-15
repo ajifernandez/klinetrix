@@ -193,7 +193,6 @@ def week(
         docs_q = docs_q.filter(User.specialty == specialty)
     addons = {
         "whatsapp": clinic_has_addon(db, user.clinic_id, "whatsapp_reminders"),
-        "calendar": clinic_has_addon(db, user.clinic_id, "calendar_sync"),
     }
     if can_access_internal_video(user):
         from app.core.config import get_settings
@@ -746,7 +745,3 @@ def delete_block(bid: int, user: User = Depends(_agenda), db: Session = Depends(
     db.delete(b)
     db.commit()
     return {"detail": "deleted"}
-
-
-# ─── Calendar sync (add-on calendar_sync) ────────────────────────────────────
-# Moved to: app/api/calendar_sync.py (router-level gating at /calendar-sync)

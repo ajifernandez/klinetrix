@@ -80,7 +80,7 @@ def test_feature_routes_map_to_target_services_without_changing_booking_paths():
     clinical_integrations = [
         route
         for route in FEATURE_ROUTES
-        if route.prefix in {"/calendar-sync", "/fhir-export"}
+        if route.prefix == "/fhir-export"
     ]
 
     booking_app = FastAPI()
@@ -94,7 +94,7 @@ def test_feature_routes_map_to_target_services_without_changing_booking_paths():
     assert booking_route.target_service == "patient_engagement"
     assert clinical_route.target_service == "clinical_management"
     assert notifications_route.target_service == "notifications"
-    assert len(clinical_integrations) == 2
+    assert len(clinical_integrations) == 1
     assert all(
         route.target_service == "clinical_management" for route in clinical_integrations
     )

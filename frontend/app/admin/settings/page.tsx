@@ -17,18 +17,6 @@ const FIELDS: [string, string, string?][] = [
   ['slot_minutes', 'Agenda: minutos por hueco', 'number'],
 ]
 
-function LabKey() {
-  const [k, setK] = useState<any>(null)
-  const act = useAction()
-  return (
-    <div className="mt-6 pt-6 border-t border-surface-200">
-      <div className="text-sm font-medium text-surface-800">Integración con laboratorio</div>
-      <p className="text-xs text-surface-500 mb-2">Tu laboratorio envía los resultados con <code>POST {'{dominio}'}/api/v1/labs/import</code> y la cabecera <code>X-Lab-Key</code>. Identifica al paciente por email o NIF.</p>
-      {k ? <input readOnly value={k.api_key} onFocus={(e) => e.target.select()} className="w-full px-3 py-2 border border-surface-300 rounded-lg text-xs font-mono" /> : <Button size="sm" variant="secondary" disabled={act.busy} onClick={() => act.run(async () => setK(await api<any>('/labs/api-key')))}>Mostrar clave de API</Button>}
-    </div>
-  )
-}
-
 function WorkstationAccess() {
   const { data, error, loading, reload } = useLoad<any>('/auth/workstations')
   const act = useAction()
@@ -281,7 +269,6 @@ export default function ClinicSettingsPage() {
               <Input key={k} label={label} type={t || 'text'} value={form[k] ?? ''} onChange={(e) => { setSaved(false); setForm({ ...form, [k]: e.target.value }) }} />
             ))}
           </div>
-          {session?.addons.includes('lab_integration') && <LabKey />}
           <label className="flex items-center gap-2 text-sm text-surface-700 mt-5"><input type="checkbox" checked={!!form.email_invoices} onChange={(e) => { setSaved(false); setForm({ ...form, email_invoices: e.target.checked }) }} />Enviar automáticamente cada factura al email del paciente (con el PDF adjunto)</label>
           <p className="text-xs text-surface-500 mt-3">Página pública de la clínica: <code>/c/{data?.slug}</code> · Enlace público de reservas: <code>/booking?clinic={data?.slug}</code></p>
           <div className="mt-6"><Button onClick={save} disabled={act.busy}>Guardar cambios</Button></div>

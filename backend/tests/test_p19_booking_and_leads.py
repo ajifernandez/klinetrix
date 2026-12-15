@@ -45,12 +45,11 @@ def _book(client, world, days=2, email="pac@x.es"):
 def test_booking_is_pending_until_email_confirmed(client, world):
     _reset_store()
     enable(world["db"], world["a"], "online_booking")
-    enable(world["db"], world["a"], "video_consultation")
 
     r = _book(client, world)
     assert r.status_code == 200, r.text
     j = r.json()
-    assert j["verification_required"] is True and j["waiting_room_url"] is None
+    assert j["verification_required"] is True and "waiting_room_url" not in j
     assert j["consultation"]["consultation_type"] == "in_person"
     assert j["consultation"]["status"] == "pending" and "jitsi_room_url" not in j["consultation"]
     cid = j["consultation"]["id"]
@@ -69,7 +68,7 @@ def test_booking_is_pending_until_email_confirmed(client, world):
     assert client.post("/api/v1/consultations/public/confirm", json={"id": cid, "t": "bad"}).status_code == 404
     assert client.post("/api/v1/consultations/public/confirm", json={"id": 99999, "t": "bad"}).status_code == 404
     ok = client.post("/api/v1/consultations/public/confirm", json={"id": cid, "t": booking_token(cid)})
-    assert ok.status_code == 200 and ok.json() == {"status": "confirmed", "waiting_room_url": None}
+    assert ok.status_code == 200 and ok.json() == {"status": "confirmed"}
     assert world["db"].query(OutboxEvent).filter_by(
         event_type="AppointmentConfirmed"
     ).count() == 1

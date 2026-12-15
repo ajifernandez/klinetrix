@@ -6,7 +6,7 @@ import pytest
 from app.models.consultation import Consultation, Payment
 from app.models.clinic_ops import ClinicService
 from app.models.user import Patient
-from tests.test_clinic_ops import H, enable, make_consultation, mk_user, world  # noqa: F401
+from tests.test_clinic_ops import H, make_consultation, mk_user, world  # noqa: F401
 
 
 def _configure_livekit(monkeypatch):
@@ -18,10 +18,6 @@ def _configure_livekit(monkeypatch):
     monkeypatch.setattr(settings, "LIVEKIT_API_SECRET", "x" * 64, raising=False)
     monkeypatch.setattr(settings, "LIVEKIT_PUBLIC_URL", "wss://video.example.test", raising=False)
     monkeypatch.setattr(settings, "LIVEKIT_TOKEN_TTL_MINUTES", 10, raising=False)
-
-
-def _enable_video(db, clinic):
-    enable(db, clinic, "video_consultation")
 
 
 def _internal_headers(world):
@@ -98,7 +94,6 @@ def test_clinic_staff_cannot_create_video_appointment_even_when_provider_is_enab
 
     settings = get_settings()
     monkeypatch.setattr(settings, "VIDEO_PROVIDER", "livekit", raising=False)
-    enable(world["db"], world["a"], "video_consultation")
     patient_count = world["db"].query(Patient).count()
 
     response = client.post(
@@ -179,7 +174,6 @@ def test_backoffice_starts_livekit_consultation_and_gets_short_lived_token(
     client, world, monkeypatch
 ):
     _configure_livekit(monkeypatch)
-    _enable_video(world["db"], world["a"])
     consultation = make_consultation(world)
     consultation.consultation_type = "video"
     world["db"].commit()
@@ -248,9 +242,8 @@ def test_backoffice_cannot_start_video_for_a_regular_appointment(client, world, 
     assert response.status_code == 404
 
 
-def test_clinic_doctor_cannot_get_video_join_token_even_when_addon_is_enabled(client, world, monkeypatch):
+def test_clinic_doctor_cannot_get_internal_video_join_token(client, world, monkeypatch):
     _configure_livekit(monkeypatch)
-    _enable_video(world["db"], world["a"])
     consultation = make_consultation(world)
     consultation.consultation_type = "video"
     world["db"].commit()
@@ -308,7 +301,6 @@ def test_video_tariffs_are_hidden_from_clinic_service_lists(client, world):
 
 def test_patient_livekit_join_token_is_not_available(client, world, monkeypatch):
     _configure_livekit(monkeypatch)
-    _enable_video(world["db"], world["a"])
     consultation = make_consultation(world)
     consultation.consultation_type = "video"
     consultation.video_provider = "livekit"
@@ -324,7 +316,6 @@ def test_patient_livekit_join_token_is_not_available(client, world, monkeypatch)
 
 def test_doctor_cannot_issue_token_for_another_clinic(client, world, monkeypatch):
     _configure_livekit(monkeypatch)
-    _enable_video(world["db"], world["b"])
     consultation = make_consultation(world)
     consultation.consultation_type = "video"
     consultation.clinic_id = world["b"].id
@@ -356,7 +347,6 @@ def test_ending_livekit_consultation_closes_room_before_clearing_it(
     client, world, monkeypatch
 ):
     _configure_livekit(monkeypatch)
-    _enable_video(world["db"], world["a"])
     consultation = make_consultation(world)
     consultation.consultation_type = "video"
     consultation.video_provider = "livekit"
@@ -385,7 +375,6 @@ def test_agenda_completion_closes_livekit_room_and_removes_room_reference(
     client, world, monkeypatch
 ):
     _configure_livekit(monkeypatch)
-    _enable_video(world["db"], world["a"])
     consultation = make_consultation(world)
     consultation.consultation_type = "video"
     consultation.video_provider = "livekit"

@@ -4,12 +4,11 @@
 describe('09 · Confirmación de la reserva por email', () => {
   const open = (qs: string) => cy.visit(`/booking/confirm${qs}`, { onBeforeLoad: (w) => w.localStorage.clear() })
 
-  it('confirma con POST y no ofrece una sala de espera retirada', () => {
-    cy.intercept('POST', '**/consultations/public/confirm', { body: { status: 'confirmed', waiting_room_url: null } }).as('confirm')
+  it('confirma la reserva con POST sin exponer enlaces de sala', () => {
+    cy.intercept('POST', '**/consultations/public/confirm', { body: { status: 'confirmed' } }).as('confirm')
     open('?id=7&t=abc&clinic=clinica-a')
     cy.wait('@confirm').its('request.body').should('deep.equal', { id: 7, t: 'abc' })
     cy.contains('¡Cita confirmada!').should('be.visible')
-    cy.contains('a', 'Ir a la sala de espera').should('not.exist')
   })
 
   it('410: reserva caducada y enlace para reservar de nuevo', () => {

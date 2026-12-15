@@ -139,7 +139,6 @@ def get_patient_summary(
             .filter(
                 PatientConsent.patient_id == patient_id,
                 PatientConsent.is_active.is_(True),
-                PatientConsent.consent_type != "video_consultation",
             )
             .all()
         )

@@ -16,7 +16,7 @@ from app.models.audit import AuditLog  # noqa: F401
 from app.models.clinic import Clinic, ClinicWorkstationSession  # noqa: F401
 from app.models.consent import PatientConsent  # noqa: F401
 from app.models.plan import Plan, ClinicUsage, ClinicLimitOverride, Invoice  # noqa: F401
-from app.models.addon import Addon, ClinicAddon, AddonUsage, PlanChangeLog, RETIRED_ADDON_CODES  # noqa: F401
+from app.models.addon import Addon, ClinicAddon, AddonUsage, PlanChangeLog  # noqa: F401
 from app.models.clinic_ops import CashRegisterClose, ClinicService, InsuranceCollection, InsuranceProvider, PatientInvoice, PatientInvoiceLine, PatientPackage, PrivateConsultationRate  # noqa: F401
 from app.models.extras import (  # noqa: F401
     AgendaBlock, ImagingStudy, LabResult, WhatsappBroadcast, WhatsappClinicAccount, WhatsappMessageJob,
@@ -55,12 +55,7 @@ ADDON_CATALOG = [
     # code, name, description, monthly price, pricing model, released, included units, unit price, unit label
     ("whatsapp_reminders", "Recordatorios por WhatsApp", "Recordatorios automatizados desde una cuenta vinculada por QR. Usa automatización de WhatsApp Web, no la API oficial de Meta; incluye un bono mensual de mensajes.", "29.00", "metered", True, 300, "0.06", "mensajes"),
     ("online_booking", "Reserva online", "Página pública de reserva con huecos libres de cada médico (/booking?clinic=...).", "19.00", "flat", True, 0, "0", None),
-    ("waiting_room", "Sala de espera virtual", "Check-in del paciente y posición en la cola. El tiempo mostrado es orientativo.", "19.00", "flat", True, 0, "0", None),
     ("patient_portal", "Portal del paciente", "Acceso del paciente por enlace de email a sus citas (con anulación), documentos y facturas.", "39.00", "flat", True, 0, "0", None),
-    ("lab_integration", "Resultados de laboratorio", "Carga manual de resultados y recepción mediante API por clave de clínica. No incluye conectores preconfigurados con laboratorios.", "49.00", "flat", True, 0, "0", None),
-    ("medical_imaging", "Adjuntos de imagen clínica", "Almacenamiento y visualización básica de imágenes PNG, JPG y WebP de hasta 4 MB. No es un PACS ni un visor DICOM.", "59.00", "flat", True, 0, "0", None),
-    ("calendar_sync", "Calendario iCal privado", "Feed iCal privado y unidireccional de la agenda del profesional. No sincroniza cambios desde Google Calendar.", "9.00", "flat", True, 0, "0", None),
-    ("e_signature", "Firma electrónica (en desarrollo)", "Pendiente de implementación y revisión jurídica. No se ofrece como firma cualificada ni se garantiza validez legal.", "19.00", "flat", False, 0, "0", None),
     ("fhir_export", "Exportación FHIR R4", "Exportación unidireccional de datos clínicos en un Bundle FHIR R4. La compatibilidad con un sistema receptor concreto no está garantizada.", "49.00", "flat", True, 0, "0", None),
 ]
 
@@ -78,30 +73,12 @@ def _seed_addons():
                              released=released, included_units=inc, unit_price=Decimal(uprice), unit_label=label))
             else:
                 row.name, row.description = name, desc
-                if code == "calendar_sync":
-                    row.pricing_model = "flat"
                 if row.released is None:
                     row.released = released
                 if row.pricing_model == "flat" and model == "metered" and not row.included_units:
                     # Preserve existing WhatsApp prices while moving usage to bundle + overage.
                     row.pricing_model, row.included_units = model, inc
                     row.unit_price, row.unit_label = Decimal(uprice), label
-        for code in RETIRED_ADDON_CODES:
-            row = db.query(Addon).filter(Addon.code == code).first()
-            if row:
-                row.is_active = False
-                row.released = False
-                if code == "video_consultation":
-                    row.name = "Módulo interno deshabilitado"
-                    row.description = "Funcionalidad retirada del catálogo público."
-                    row.monthly_price = Decimal("0")
-                    row.pricing_model = "flat"
-                    row.included_units = 0
-                    row.unit_price = Decimal("0")
-                    row.unit_label = None
-                db.query(ClinicAddon).filter(
-                    ClinicAddon.addon_code == code, ClinicAddon.enabled.is_(True)
-                ).update({"enabled": False}, synchronize_session=False)
         db.commit()
     finally:
         db.close()
@@ -190,7 +167,7 @@ def _seed_clinic_defaults():
                 name="Sede principal demo",
                 address="Dirección de muestra",
             ))
-        # patient_invoicing is a core feature (price 0) — no longer needs explicit seeding
+        # Patient invoicing is core billing functionality, not a separately sold add-on.
         if not db.query(ClinicService).filter(ClinicService.clinic_id == clinic.id).count():
             service_defaults = {
                 "general_medicine": (("Primera consulta", "60", 45), ("Consulta de revisión", "40", 30)),
