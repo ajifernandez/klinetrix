@@ -160,12 +160,10 @@ def test_agenda_blocks_prevent_booking_and_hide_slots(client, world):
     assert client.delete(f"/api/v1/agenda/blocks/{r.json()['id']}", headers=H(world["owner_b"])).status_code == 404
 
 
-def test_ical_feed_remains_gated_for_retired_addon(client, world, db_session):
+def test_ical_feed_routes_are_removed(client, world):
     h = H(world["doc_a"])
-    assert client.get("/api/v1/calendar-sync/ical-link", headers=h).status_code == 402
-    enable(db_session, world["a"], "calendar_sync")
-    assert client.get("/api/v1/calendar-sync/ical-link", headers=h).status_code == 402
-    assert client.post("/api/v1/calendar-sync/ical-link/reset", headers=h).status_code == 402
+    assert client.get("/api/v1/calendar-sync/ical-link", headers=h).status_code == 404
+    assert client.post("/api/v1/calendar-sync/ical-link/reset", headers=h).status_code == 404
 
 
 def test_fhir_bundle_needs_addon(client, world, db_session):
@@ -182,28 +180,24 @@ def test_fhir_bundle_needs_addon(client, world, db_session):
     assert client.get(f"/api/v1/fhir-export/export/{pid}/fhir", headers=H(world["doc_b"])).status_code == 404
 
 
-def test_lab_results_remain_gated_for_retired_addon(client, world, db_session):
+def test_lab_api_routes_are_removed(client, world):
     h = H(world["doc_a"])
     pid = world["pat_a"].id
-    assert client.get(f"/api/v1/labs/patient/{pid}", headers=h).status_code == 402
-    enable(db_session, world["a"], "lab_integration")
-    assert client.get(f"/api/v1/labs/patient/{pid}", headers=h).status_code == 402
-    assert client.post(f"/api/v1/labs/patient/{pid}", headers=h, json={"parameter": "Glucosa", "value": 95}).status_code == 402
-    assert client.get("/api/v1/labs/api-key", headers=H(world["owner_a"])).status_code == 402
+    assert client.get(f"/api/v1/labs/patient/{pid}", headers=h).status_code == 404
+    assert client.post(f"/api/v1/labs/patient/{pid}", headers=h, json={"parameter": "Glucosa", "value": 95}).status_code == 404
+    assert client.get("/api/v1/labs/api-key", headers=H(world["owner_a"])).status_code == 404
 
 
-def test_medical_imaging_remains_gated_for_retired_addon(client, world, db_session):
+def test_medical_imaging_routes_are_removed(client, world):
     h = H(world["doc_a"])
     pid = world["pat_a"].id
-    assert client.get(f"/api/v1/imaging/patient/{pid}", headers=h).status_code == 402
-    enable(db_session, world["a"], "medical_imaging")
-    assert client.get(f"/api/v1/imaging/patient/{pid}", headers=h).status_code == 402
+    assert client.get(f"/api/v1/imaging/patient/{pid}", headers=h).status_code == 404
     assert client.post(
         f"/api/v1/imaging/patient/{pid}",
         headers=h,
         data={"title": "Rx tórax", "modality": "Rx"},
         files={"file": ("x.png", b"not-an-image", "image/png")},
-    ).status_code == 402
+    ).status_code == 404
 
 
 def test_prescription_safety_endpoint_is_not_available(client, world):

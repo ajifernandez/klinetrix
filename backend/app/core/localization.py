@@ -114,7 +114,6 @@ _ENGLISH = {
     "Factura de suscripción": "Subscription invoice",
     "Se ha generado tu factura de suscripción a {brand}:": "Your subscription invoice for {brand} is ready:",
     "Suscripción": "Subscription",
-    "El PDF de la factura está adjunto a este email.": "The invoice PDF is attached to this email.",
     "Puedes consultar y descargar la factura desde Facturación en tu cuenta de {brand}.": "You can view and download the invoice from Billing in your {brand} account.",
     "Tu prueba gratuita termina hoy": "Your free trial ends today",
     "Hoy es el último día de tu prueba gratuita de {brand}.": "Today is the last day of your {brand} free trial.",

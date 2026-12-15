@@ -77,7 +77,6 @@ NEW_COLUMNS = [
     ("payments", "payment_reference", "VARCHAR(100)"),
     ("self_invoices", "payment_method", "VARCHAR(20)"),
     ("self_invoices", "payment_reference", "VARCHAR(100)"),
-    ("users", "ical_token", "VARCHAR"),
     ("plans", "is_free", "BOOLEAN DEFAULT FALSE"),
     ("consultations", "whatsapp_last_sent_at", "TIMESTAMP"),
     ("consultations", "email_reminder_24h_sent_at", "TIMESTAMP"),

@@ -6,11 +6,6 @@ from sqlalchemy.orm import relationship
 
 from app.db.session import Base
 
-RETIRED_ADDON_CODES = frozenset({
-    "insurer_gateway", "signature_pad", "patient_invoicing", "video_consultation", "e_signature",
-    "medical_imaging", "calendar_sync", "lab_integration", "waiting_room",
-})
-
 
 class Addon(Base):
     """Catalog entry. An add-on is sellable only when active and released;

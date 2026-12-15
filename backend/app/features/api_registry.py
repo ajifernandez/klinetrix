@@ -15,9 +15,6 @@ from app.api.video import router as video_router
 from app.api.templates import router as templates_router
 from app.api.pdf_clinica import router as pdf_router
 from app.api.monitoring import router as monitoring_router
-from app.api.waiting_room import public_router as waiting_room_public_router
-from app.api.waiting_room import require_waiting_room_access
-from app.api.waiting_room import router as waiting_room_router
 from app.api.impersonation import router as impersonation_router
 
 from app.api.addons import router as addons_router
@@ -26,13 +23,10 @@ from app.api.platform import router as platform_router
 from app.api.agenda import router as agenda_router
 from app.api.documents import router as documents_router
 from app.api.portal import router as portal_router
-from app.api.labs import router as labs_router
 from app.api.leads import admin_router as leads_admin_router
 from app.api.leads import public_router as leads_public_router
 from app.api.signup import router as signup_router
 from app.api.whatsapp_bulk import router as whatsapp_bulk_router
-from app.api.imaging import router as imaging_router
-from app.api.calendar_sync import router as calendar_sync_router
 from app.api.fhir_export import router as fhir_export_router
 from app.api.webhooks import router as webhooks_router
 from app.api.support import router as support_router
@@ -220,15 +214,6 @@ FEATURE_ROUTES = (
         "operations", monitoring_router, prefix="/monitoring", tags=("monitoring",)
     ),
     FeatureRoute(
-        "patient_engagement",
-        waiting_room_router,
-        tags=("waiting-room",),
-        dependencies=(Depends(require_waiting_room_access),),
-    ),
-    FeatureRoute(
-        "patient_engagement", waiting_room_public_router, tags=("waiting-room",)
-    ),
-    FeatureRoute(
         "clinical_care", video_router, prefix="/video", tags=("video",)
     ),
     FeatureRoute(
@@ -297,14 +282,6 @@ FEATURE_ROUTES = (
         prefix="/portal",
         tags=("patient-portal",),
     ),
-    FeatureRoute("clinical_care", labs_router, prefix="/labs", tags=("labs",)),
-    FeatureRoute(
-        "clinical_care",
-        imaging_router,
-        prefix="/imaging",
-        tags=("imaging",),
-        dependencies=(Depends(require_addon("medical_imaging")),),
-    ),
     FeatureRoute("identity", signup_router, prefix="/public", tags=("public",)),
     FeatureRoute(
         "saas_platform", leads_public_router, prefix="/public", tags=("public",)
@@ -318,13 +295,6 @@ FEATURE_ROUTES = (
         prefix="/addons",
         tags=("addons",),
         dependencies=(Depends(require_addon("whatsapp_reminders")),),
-    ),
-    FeatureRoute(
-        "integrations",
-        calendar_sync_router,
-        prefix="/calendar-sync",
-        tags=("calendar-sync",),
-        deployment_target="clinical_management",
     ),
     FeatureRoute(
         "integrations",

@@ -85,7 +85,6 @@ def ensure_legacy_memberships(db: Session) -> int:
                 status="active",
                 is_medical_professional=bool(user.is_medical_professional) or user.role in {"specialist", "medical_admin"},
                 commission_pct=user.commission_pct,
-                ical_token=user.ical_token,
             )
         )
         created += 1

@@ -60,14 +60,6 @@ class AuthenticatedUser:
     def commission_pct(self):
         return self._membership.commission_pct if self._membership else self._identity.commission_pct
 
-    @property
-    def ical_token(self):
-        return self._membership.ical_token if self._membership else None
-
-    @ical_token.setter
-    def ical_token(self, value):
-        if self._membership:
-            self._membership.ical_token = value
 
     @property
     def is_medical_professional(self):
@@ -82,7 +74,7 @@ class AuthenticatedUser:
         if name == "role" and self._role_override is not None:
             object.__setattr__(self, "_role_override", value)
             return
-        if name in {"role", "commission_pct", "ical_token"} and self._membership:
+        if name in {"role", "commission_pct"} and self._membership:
             setattr(self._membership, name, value)
             return
         setattr(self._identity, name, value)

@@ -14,7 +14,6 @@ function ConfirmContent() {
   const t = params.get('t')
   const clinic = params.get('clinic')
   const [state, setState] = useState<'busy' | 'ok' | 'expired' | 'error'>('busy')
-  const [roomUrl, setRoomUrl] = useState<string | null>(null)
 
   useEffect(() => {
     if (!id || !t) { setState('error'); return }
@@ -23,7 +22,7 @@ function ConfirmContent() {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, t }),
     }).then(async (res) => {
       if (!active) return
-      if (res.ok) { setRoomUrl((await res.json()).waiting_room_url || null); setState('ok') }
+      if (res.ok) setState('ok')
       else setState(res.status === 410 ? 'expired' : 'error')
     }).catch(() => active && setState('error'))
     return () => { active = false }
@@ -42,7 +41,6 @@ function ConfirmContent() {
       <div className="w-full max-w-md bg-white rounded-xl border border-surface-200 shadow-sm p-8 text-center">
         <h1 className="text-xl font-semibold text-surface-900">{copy[0]}</h1>
         <p role="status" aria-live="polite" className="mt-2 text-sm text-surface-600">{copy[1]}</p>
-        {state === 'ok' && roomUrl && <a href={roomUrl} className="inline-block mt-5 rounded-lg bg-brand-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-brand-700">Ir a la sala de espera</a>}
         {(state === 'expired' || state === 'error') && <Link href={`/booking${clinic ? `?clinic=${encodeURIComponent(clinic)}` : ''}`} className="inline-block mt-5 text-sm text-brand-600 hover:underline">Reservar de nuevo</Link>}
       </div>
     </div>

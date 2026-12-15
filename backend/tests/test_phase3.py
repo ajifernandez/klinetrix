@@ -194,10 +194,10 @@ class TestConsent:
         assert types == {"data_processing", "video_consultation", "marketing"}
 
 
-# === Waiting Room Tests ===
+# === Appointment queue state tests ===
 
-class TestWaitingRoom:
-    def test_join_waiting_room(self, db, phase3_consultation):
+class TestAppointmentQueueState:
+    def test_arriving_patient_can_be_marked_waiting(self, db, phase3_consultation):
         phase3_consultation.status = ConsultationStatus.WAITING
         db.commit()
         assert phase3_consultation.status == ConsultationStatus.WAITING
