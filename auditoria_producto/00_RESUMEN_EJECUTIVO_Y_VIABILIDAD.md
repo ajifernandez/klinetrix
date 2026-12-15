@@ -1,7 +1,7 @@
 # RESUMEN EJECUTIVO Y VIABILIDAD COMERCIAL
 
 **Fecha de revisión:** 13 de diciembre de 2026
-**Producto:** Telemed — Plataforma SaaS de gestión clínica y telemedicina
+**Producto:** Klinetrix — Plataforma SaaS de gestión clínica presencial
 **Autoría:** revisión documental interna basada en el repositorio
 
 > Alcance: revisión documental del código y de los documentos del repositorio; no es una auditoría externa de seguridad, una revisión jurídica ni una validación de producción. Las cifras de conversión y las puntuaciones de versiones anteriores no se han vuelto a medir.

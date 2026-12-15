@@ -4,7 +4,7 @@
 
 ## Alcance y estado
 
-Telemed conserva una integración experimental con LiveKit Server para pruebas internas. Los Compose de producción dejan el vídeo deshabilitado por defecto; no se ofrece ni se activa por clínica.
+Klinetrix conserva una integración experimental con LiveKit Server para pruebas internas. Los Compose de producción dejan el vídeo deshabilitado por defecto; no se ofrece ni se activa por clínica.
 
 Esta integración no certifica ni garantiza cumplimiento RGPD, LOPDGDD, normativa sanitaria, requisitos de conservación o reglas de contratación pública. El alojamiento propio evita enviar el medio a una nube de vídeo gestionada, pero el responsable de la operación sigue teniendo que proteger la infraestructura, definir roles legales, contratos, retención, gestión de incidentes y derechos de los interesados. No se deben tratar datos reales hasta una revisión jurídica y de seguridad independiente.
 

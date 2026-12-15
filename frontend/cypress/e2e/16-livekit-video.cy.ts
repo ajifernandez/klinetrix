@@ -1,7 +1,7 @@
 /// <reference types="cypress" />
 
 describe('15 · Acceso seguro a LiveKit', () => {
-  it('permite al soporte interno finalizar la consulta desde Telemed', () => {
+  it('permite al soporte interno finalizar la consulta desde Klinetrix', () => {
     cy.intercept('GET', '**/auth/me', { body: { id: 1, email: 'admin@example.test', is_superuser: true } })
     cy.intercept({ method: 'POST', pathname: '/api/v1/video/consultations/123/start-video' }, {
       body: { provider: 'livekit', url: 'wss://video.example.test', token: 'test-token' },

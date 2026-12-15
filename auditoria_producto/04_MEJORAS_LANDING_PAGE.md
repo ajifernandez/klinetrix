@@ -28,7 +28,7 @@
 
 La evaluación original consideró que la landing respondía a estas cuatro preguntas; la versión actual no se revalidó visualmente en esta actualización documental:
 1. ✅ **Qué problema resuelve** — sección de pain points antes de features
-2. ✅ **Por qué elegir Telemed** — diferenciación en hero y features
+2. ✅ **Por qué elegir Klinetrix** — diferenciación en hero y features
 3. ✅ **Cuánto cuesta** — tabla de precios con puestos y profesionales nominativos separados
 4. ✅ **Si es confiable** — FAQ, datos de contacto y páginas legales; sustituir placeholders antes de publicar claims
 
@@ -75,7 +75,7 @@ Sin tarjeta de crédito · Setup en 5 minutos · Soporte incluido
 ❌ Tus médicos pierden tiempo reescribiendo lo mismo en cada historia clínica
 ❌ No tienes visibilidad real de cómo va la clínica: ingresos, gastos, rendimiento
 
-Telemed resuelve todo esto en una sola plataforma.
+Klinetrix resuelve todo esto en una sola plataforma.
 ```
 
 ### Features (reemplazar las 6 cards actuales)
@@ -154,7 +154,7 @@ No. Tienes 14 días para probar Professional y los add-ons publicados, sin tarje
 La importación cubre pacientes y consultas CSV. Podemos revisar un archivo de muestra y cotizar una puesta en marcha asistida; no es una migración universal de historias, adjuntos o integraciones.
 
 **¿Mis datos están seguros?**
-Telemed dispone de controles de acceso, funciones de consentimiento y exportación. Revisa la política de privacidad y el acuerdo de tratamiento para conocer los servicios y ubicaciones concretas.
+Klinetrix dispone de controles de acceso, funciones de consentimiento y exportación. Revisa la política de privacidad y el acuerdo de tratamiento para conocer los servicios y ubicaciones concretas.
 
 **¿Qué pasa con la videoconsulta? ¿Necesito instalar algo?**
 La videoconsulta todavía no está habilitada para contratar en esta beta. La ofreceremos cuando validemos audio, vídeo y reconexión desde redes externas.
@@ -166,7 +166,7 @@ Confirmar el procedimiento y condiciones vigentes del contrato antes de publicar
 Confirmar idiomas, canales y horarios de soporte vigentes antes de publicar la respuesta.
 
 **¿Cumple con VeriFactu?**
-La plataforma incluye funciones de facturación clínica. Confirma con Telemed el alcance de VeriFactu aplicable antes de tomar una decisión basada en ese requisito.
+La plataforma incluye funciones de facturación clínica. Confirma con Klinetrix el alcance de VeriFactu aplicable antes de tomar una decisión basada en ese requisito.
 ```
 
 ### CTA Final (NUEVA — antes del footer)
@@ -199,7 +199,7 @@ Añadir JSON-LD para SEO:
 {
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
-  "name": "Telemed",
+  "name": "Klinetrix",
   "applicationCategory": "HealthApplication",
   "operatingSystem": "Web",
   "offers": {
@@ -219,7 +219,7 @@ Añadir JSON-LD para SEO:
 ### Open Graph / Twitter Cards
 
 ```html
-<meta property="og:title" content="Telemed — Software de gestión clínica" />
+<meta property="og:title" content="Klinetrix — Software de gestión clínica" />
 <meta property="og:description" content="Reduce no-shows, elimina papeleo y atiende por video. Desde 29€/mes." />
 <meta property="og:image" content="/og-image.png" />
 ```

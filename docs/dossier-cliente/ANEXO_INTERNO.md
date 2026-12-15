@@ -1,6 +1,6 @@
 # Anexo interno — herramientas de plataforma
 
-**Solo para uso interno de Telemed. No compartir con clínicas ni posibles clientes.** Estas imágenes documentan herramientas de soporte, acceso técnico y superadministración. Fueron generadas con datos sintéticos en un entorno local aislado.
+**Solo para uso interno de Klinetrix. No compartir con clínicas ni posibles clientes.** Estas imágenes documentan herramientas de soporte, acceso técnico y superadministración. Fueron generadas con datos sintéticos en un entorno local aislado.
 
 ## Acceso de soporte y IT
 

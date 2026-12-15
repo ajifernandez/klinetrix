@@ -41,6 +41,10 @@ El propietario y dos usuarios administrativos están incluidos; administrativo a
 | **Tests** | pytest, httpx, factory-boy |
 | **Infra** | Docker Compose, Dockge compatible |
 
+## Compatibilidad de despliegues existentes
+
+La marca del producto es Klinetrix. Los nombres técnicos `telemed_*` de bases de datos, contenedores, redes, colas, prefijos Redis, almacenamiento local del navegador y rutas de despliegues existentes se conservan para no romper instalaciones ni migraciones; no deben tratarse como copy de marca ni renombrarse sin una migración operativa específica.
+
 Para los límites de features, el estado real de acoplamiento y la ruta gradual hacia microservicios, consulta [Límites de features y preparación para microservicios](docs/FEATURE_BOUNDARIES.md). La arquitectura propuesta no implica que existan microservicios desplegados.
 
 ## Inicio Rápido
@@ -55,9 +59,9 @@ Para los límites de features, el estado real de acoplamiento y la ruta gradual 
 ### Instalación
 
 ```bash
-# 1. Clonar repositorio (necesitas un PAT para clonar, es un repo privado)
-git clone https://<TU_TOKEN>@github.com/ajifernandez/telemed.git
-cd telemed
+# 1. Clonar el repositorio privado (usa Git Credential Manager o GitHub CLI; no pongas PATs en la URL)
+git clone https://github.com/ajifernandez/klinetrix.git
+cd klinetrix
 
 # 2. Generar secrets y archivo .env
 make setup
@@ -296,13 +300,12 @@ NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=pk_test_...
 
 Si usas [Dockge](https://github.com/louislam/dockge) en tu servidor (TrueNAS, Ubuntu, etc.), puedes gestionar Klinetrix junto a tus otros servicios. El despliegue se hace directamente desde el repositorio GitHub privado.
 
-### Paso 1: Generar un Token de GitHub
+### Paso 1: Configurar autenticación de lectura en Git
 
-Necesitas un **Personal Access Token (PAT)** para que Dockge pueda clonar el repositorio privado:
+Usa Git Credential Manager, GitHub CLI o una deploy key de solo lectura configurada en el servidor. No incrustes un PAT en la URL de clonación, en scripts ni en el historial del shell:
 
-1. Ve a **GitHub → Settings → Developer settings → Personal access tokens → Fine-grained tokens**
-2. Crea un token con acceso de **read** al repositorio `ajifernandez/telemed`
-3. Copia el token generado (lo necesitarás en el paso 2)
+1. Autentica Git Credential Manager o `gh auth login` con una cuenta autorizada.
+2. Clona `https://github.com/ajifernandez/klinetrix.git` después de configurar la credencial.
 
 ### Paso 2: Clonar el repositorio en tu servidor
 
@@ -313,7 +316,7 @@ ssh root@tu-servidor
 # Clona el repositorio en la carpeta de stacks de Dockge
 mkdir -p /mnt/pool/stacks/telemed
 cd /mnt/pool/stacks/telemed
-git clone https://<TU_TOKEN>@github.com/ajifernandez/telemed.git .
+git clone https://github.com/ajifernandez/klinetrix.git .
 ```
 
 ### Paso 3: Configurar variables de entorno
@@ -341,7 +344,7 @@ El resto de variables tienen valores por defecto en `.env.dockge`. Consulta ese 
 ### Paso 4: Arrancar desde Dockge
 
 1. Abre la UI de Dockge: `http://tu-servidor:5001`
-2. El stack `telemed` aparecerá automáticamente (Dockge detecta `compose.yaml`)
+2. El stack técnico `telemed` aparecerá automáticamente (Dockge detecta `compose.yaml`)
 3. Haz clic en **Compose Again** para arrancar todos los servicios
 4. Espera a que los contenedores se construyan (primera vez tarda ~5 min)
 
@@ -461,7 +464,7 @@ MIT License - Ver archivo LICENSE para detalles
 ## Soporte
 
 Para problemas y preguntas:
-- **Email**: soporte@yourdomain.com
+- **Email**: soporte@klinetrix.es
 - **Documentación**: [docs/](docs/)
 
 ---

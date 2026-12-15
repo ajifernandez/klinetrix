@@ -7,7 +7,7 @@ const pendingInvite = {
   expires_at: '2026-12-07T10:00:00',
 }
 
-const inviteUrl = 'https://telemed.example.test/invitations/accept?token=single-use-test-token'
+const inviteUrl = 'https://klinetrix.example.test/invitations/accept?token=single-use-test-token'
 
 const enterAsOwner = (writeText: (text: string) => Promise<void>) => {
   cy.intercept('GET', '**/auth/me*', {

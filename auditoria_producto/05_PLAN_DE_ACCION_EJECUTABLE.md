@@ -24,7 +24,7 @@
 
 **Lo implementado (543 líneas, todo en page.tsx):**
 1. **Schema.org JSON-LD** — Marcado estructurado SoftwareApplication con precio y categoría HealthApplication.
-2. **Navegación** — Logo Telemed, enlace "Soy paciente" (/portal), "Iniciar sesión" (/login), CTA "Probar gratis" (/signup).
+2. **Navegación** — Logo Klinetrix, enlace "Soy paciente" (/portal), "Iniciar sesión" (/login), CTA "Probar gratis" (/signup).
 3. **Hero orientado a problema** — Trial de 14 días sin tarjeta, CTA dual y señales de confianza; sin porcentajes de resultados no verificados.
 4. **Pain points** — La versión histórica incluía no-shows, papeleo, videoconsulta y otras dificultades; no reutilizar la videoconsulta como oferta vigente.
 5. **6 Feature cards** — La propuesta anterior incluía videoconsulta como opcional; actualmente no se ofrece comercialmente.
@@ -873,7 +873,7 @@
 ## P2-16: Documentación de onboarding para clientes ✅ IMPLEMENTADO
 
 **Impacto:** Sin guía de onboarding, cada cliente nuevo requiere intervención directa del equipo de soporte — no escalable.
-**Archivos:** `telemed/docs/ONBOARDING.md` (nuevo), `frontend/lib/nav.ts`
+**Archivos:** `docs/ONBOARDING.md` (nuevo), `frontend/lib/nav.ts`
 **Tiempo estimado:** 30 minutos → **Completado**
 
 **Lo implementado:**
@@ -906,7 +906,7 @@
 
 Sección nueva entre FAQ y CTA final con 3 tarjetas de contacto:
 
-1. **Email** — `soporte@telemed.es` con enlace `mailto:` y promesa de respuesta en <4 horas.
+1. **Email** — `soporte@klinetrix.es` con enlace `mailto:`; cualquier promesa de tiempo de respuesta debe confirmarse antes de publicarse.
 2. **Teléfono** — `900 000 000` con enlace `tel:` y horario de atención.
 3. **Chat en vivo** — Enlace a `/contact` con indicación de disponibilidad en horario laboral.
 
@@ -1216,7 +1216,7 @@ Cada tarjeta tiene icono SVG inline, hover con borde azul y sombra, y diseño re
 
 ## P2-27: Status page pública ✅ IMPLEMENTADO
 
-**Impacto:** Sin status page, las clínicas no tienen visibilidad del estado de los servicios. Cuando algo falla, no saben si es un problema de Telemed o de su conexión — generan llamadas de soporte innecesarias y pierden confianza. Una status page pública es estándar en SaaS y transmite profesionalidad.
+**Impacto:** Sin status page, las clínicas no tienen visibilidad del estado de los servicios. Cuando algo falla, no saben si es un problema de Klinetrix o de su conexión — generan llamadas de soporte innecesarias y pierden confianza. Una status page pública es estándar en SaaS y transmite profesionalidad.
 **Archivos:** `backend/app/models/extras.py`, `backend/app/api/monitoring.py`, `frontend/app/status/page.tsx` (nueva), `frontend/app/superadmin/status/page.tsx` (nueva), `frontend/lib/nav.ts`, `frontend/app/page.tsx`
 **Tiempo estimado:** 2 horas → **Completado**
 

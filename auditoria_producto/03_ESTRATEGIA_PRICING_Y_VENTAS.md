@@ -19,7 +19,7 @@
 | Doctoralia Profesionales | Marketplace + SaaS | Gratuito (visibilidad) + premium | Médicos individuales |
 | Clinicasa | SaaS | 29-99€/mes | Clínicas pequeñas |
 
-### ⚔️ Comparación directa: Telemed vs competencia principal
+### ⚔️ Comparación directa: Klinetrix vs competencia principal
 
 **⚠️ Dato clave:** Axon no publica una tarifa comparable verificable en esta auditoría. Para los ejemplos siguientes se usa únicamente como hipótesis comercial la referencia aportada por el usuario: 70€ por un puesto y 32€ por cada puesto adicional; solicitar cotización escrita antes de usarla en ventas.
 
@@ -36,9 +36,9 @@
 | **Doctoralia Pro** | No publicado | Presupuesto a medida | Clínicas con volumen |
 | **Axon** | No publicado | Presupuesto a medida | Clínicas y hospitales |
 
-**Modelo híbrido de Telemed:** cuota fija por clínica que incluye un número de **puestos simultáneos contratados** y cuentas de **profesionales nominativos**. Se factura un extra mensual por cada puesto o profesional sobre el paquete. No se comparten credenciales: cada persona mantiene su usuario y trazabilidad. El límite se configura por clínica y el backend lo aplica a sesiones de navegador mediante leases renovables de cinco minutos; no es una detección de ordenadores físicos.
+**Modelo híbrido de Klinetrix:** cuota fija por clínica que incluye un número de **puestos simultáneos contratados** y cuentas de **profesionales nominativos**. Se factura un extra mensual por cada puesto o profesional sobre el paquete. No se comparten credenciales: cada persona mantiene su usuario y trazabilidad. El límite se configura por clínica y el backend lo aplica a sesiones de navegador mediante leases renovables de cinco minutos; no es una detección de ordenadores físicos.
 
-| Característica | **Telemed** | **Axon** | **Clinic Cloud** | **Nubimed** |
+| Característica | **Klinetrix** | **Axon** | **Clinic Cloud** | **Nubimed** |
 |---------------|-------------|----------|------------------|-------------|
 | **Precio base** | 29€/mes (Starter, 1 puesto + 2 profesionales) | Cotización; referencia del usuario | 29€/mes (Mini) | 27,40€/mes (Lite) |
 | **Precio para 3 doctores / 2 puestos** | **52€/mes** (Starter + 1 profesional y 1 puesto extra), o 59€ Professional | 102€ según referencia aportada (2 puestos) | 49€/mes (alcance publicado por verificar) | 32,20€/mes estimados (alcance por verificar) |
@@ -58,21 +58,21 @@
 
 La tabla no sustituye una prueba de producto ni una cotización comparable. Las funciones de terceros se marcan como no verificadas cuando no existe evidencia directa de esta auditoría.
 
-#### Ventajas competitivas clave de Telemed
+#### Ventajas competitivas clave de Klinetrix
 
-1. **Identidad por profesional y trazabilidad** — Telemed registra acciones clínicas concretas asociadas a cuentas individuales. La cobertura no debe describirse como un registro exhaustivo de todo acceso hasta auditar cada endpoint; tampoco se debe afirmar que un producto rival carece de logs sin una prueba directa.
+1. **Identidad por profesional y trazabilidad** — Klinetrix registra acciones clínicas concretas asociadas a cuentas individuales. La cobertura no debe describirse como un registro exhaustivo de todo acceso hasta auditar cada endpoint; tampoco se debe afirmar que un producto rival carece de logs sin una prueba directa.
 
 2. **Modelo modular — pagas solo lo que usas** — Reserva online, portal, recordatorios por WhatsApp y exportación FHIR R4 son add-ons publicados; el pack de autoservicio (reserva + portal) suma 58€/mes. La videoconsulta no está disponible comercialmente.
 
-3. **Sin inversión en servidor propio** — Telemed se ofrece como SaaS; comparar el coste total y condiciones de cada oferta, no solo el precio de licencia.
+3. **Sin inversión en servidor propio** — Klinetrix se ofrece como SaaS; comparar el coste total y condiciones de cada oferta, no solo el precio de licencia.
 
 4. **Prueba de 14 días sin tarjeta** — permite validar el flujo con usuarios propios antes de comprometerse.
 
 5. **Transparencia operativa** — status page pública, soporte integrado y exportación de datos; verificar el alcance de exportación que necesita cada clínica.
 
-6. **Precios predecibles** — A diferencia de Axon (presupuesto a medida), Telemed tiene precios fijos y transparentes. El cliente sabe exactamente cuánto paga cada mes.
+6. **Precios predecibles** — A diferencia de Axon (presupuesto a medida), Klinetrix tiene precios fijos y transparentes. El cliente sabe exactamente cuánto paga cada mes.
 
-### Posicionamiento actual de Telemed
+### Posicionamiento actual de Klinetrix
 
 **Ventajas competitivas (vs Axon y el mercado):**
 - ✅ **Identidad y trazabilidad de acciones clínicas** — valor de control operativo; no presentarlo como certificación ni como obligación legal específica.
@@ -118,7 +118,7 @@ La tarifa mensual se calcula como: `base del plan + profesionales clínicos exce
 **Ejemplos comparables:**
 - 3 profesionales y 2 puestos: Starter = 29€ + 1×8€ + 1×15€ = **52€/mes**. Professional cuesta 59€ e incluye hasta 6 profesionales y 3 puestos; para una clínica que prevé crecer, la diferencia compra capacidad de reserva.
 - 15 profesionales y 8 puestos: Business = 119€ + 3×5€ + 2×13€ = **160€/mes**.
-- Con la referencia aportada para Axon, 8 puestos serían 70€ + 7×32€ = 294€/mes; frente a Telemed 160€, diferencia orientativa de 134€/mes. No usar como claim hasta verificar una oferta escrita equivalente (mismo alcance, IVA, soporte, módulos y permanencia).
+- Con la referencia aportada para Axon, 8 puestos serían 70€ + 7×32€ = 294€/mes; frente a Klinetrix 160€, diferencia orientativa de 134€/mes. No usar como claim hasta verificar una oferta escrita equivalente (mismo alcance, IVA, soporte, módulos y permanencia).
 
 **Add-ons: precios actuales del catálogo backend** (variables por clínica solo mediante acuerdo superadmin):
 
@@ -182,27 +182,27 @@ La comparación con competidores debe normalizar profesionales nominativos, conc
 
 | Objeción | Argumento |
 |----------|-----------|
-| "Ya usamos Axon" | "Comparemos una cotización con el mismo número de puestos, profesionales, soporte y módulos. En Telemed cada profesional conserva su cuenta, y la tarifa combina puestos simultáneos con cuentas nominativas." |
+| "Ya usamos Axon" | "Comparemos una cotización con el mismo número de puestos, profesionales, soporte y módulos. En Klinetrix cada profesional conserva su cuenta, y la tarifa combina puestos simultáneos con cuentas nominativas." |
 | "Ya usamos otro software" | "Podemos revisar un CSV de pacientes y consultas y cotizar una puesta en marcha asistida. No es una migración completa de historias clínicas. El portal está disponible como complemento; la videoconsulta aún no se ofrece." |
 | "Es caro" | "Elige el paquete según concurrencia y profesionales: por ejemplo, 3 profesionales y 2 puestos cuestan 52€/mes en Starter o 59€ en Professional. Add-ons e IVA se muestran aparte." |
 | "¿Tenéis videoconsulta?" | "La integración técnica existe, pero no la ofrecemos todavía: primero validaremos la calidad desde redes externas." |
 | "¿Y mis datos?" | "Te enseñamos los controles de acceso, el registro de acciones disponible y las opciones de exportación; revisa también el acuerdo de tratamiento, retención y ubicación de servicios." |
-| "¿Qué pasa si dejáis de existir?" | "Telemed dispone de exportaciones ZIP/FHIR; confirmaremos qué categorías y formatos cubren tu caso antes del contrato." |
+| "¿Qué pasa si dejáis de existir?" | "Klinetrix dispone de exportaciones ZIP/FHIR; confirmaremos qué categorías y formatos cubren tu caso antes del contrato." |
 | "¿Por qué elegir un proveedor nuevo?" | "Te damos una prueba de 14 días y una demo con tu flujo para que evalúes la experiencia, el soporte y la migración antes de decidir." |
 
 ### Para el médico especialista
 
 | Objeción | Argumento |
 |----------|-----------|
-| "No quiero aprender otro sistema" | "Interfaz simple. Si sabes usar un email, sabes usar Telemed. Y tenemos templates para que no escribas lo mismo cada vez." |
-| "Las recetas las hago en papel" | "Telemed no incluye emisión ni gestión de recetas; puedes seguir usando el proceso externo de tu clínica." |
-| "Mi clínica ya tiene software" | "Antes de ofrecer una integración, confirmaremos qué conexión existe. También puedes probar Telemed con sus funciones clínicas y exportaciones disponibles." |
+| "No quiero aprender otro sistema" | "Interfaz simple. Si sabes usar un email, sabes usar Klinetrix. Y tenemos templates para que no escribas lo mismo cada vez." |
+| "Las recetas las hago en papel" | "Klinetrix no incluye emisión ni gestión de recetas; puedes seguir usando el proceso externo de tu clínica." |
+| "Mi clínica ya tiene software" | "Antes de ofrecer una integración, confirmaremos qué conexión existe. También puedes probar Klinetrix con sus funciones clínicas y exportaciones disponibles." |
 
 ### Para el administrativo/recepción
 
 | Objeción | Argumento |
 |----------|-----------|
-| "La agenda actual me va bien" | "Con Telemed, los pacientes pueden reservar online 24/7. Tú solo gestionas los casos especiales." |
+| "La agenda actual me va bien" | "Con Klinetrix, los pacientes pueden reservar online 24/7. Tú solo gestionas los casos especiales." |
 | "Los recordatorios los hago por teléfono" | "Puedes empezar con recordatorios disponibles y probar WhatsApp como add-on; mediremos el efecto en tu clínica sin prometer porcentajes no validados." |
 
 ---
@@ -297,17 +297,17 @@ Add-ons (WhatsApp, etc.)
 
 ### El pitch en 30 segundos
 
-> "Telemed combina una cuota por clínica con puestos de acceso simultáneo y cuentas profesionales nominativas. Por ejemplo, tres profesionales y dos puestos cuestan 52€ al mes en Starter, antes de IVA; cada profesional conserva su propio usuario y el backend aplica el límite de sesiones contratadas. Puedes probar el producto durante 14 días sin tarjeta y añadir los módulos publicados que necesite tu clínica."
+> "Klinetrix combina una cuota por clínica con puestos de acceso simultáneo y cuentas profesionales nominativas. Por ejemplo, tres profesionales y dos puestos cuestan 52€ al mes en Starter, antes de IVA; cada profesional conserva su propio usuario y el backend aplica el límite de sesiones contratadas. Puedes probar el producto durante 14 días sin tarjeta y añadir los módulos publicados que necesite tu clínica."
 
 ### Los 3 pilares del posicionamiento
 
 1. **Precio alineado al uso previsto** — el plan incluye puestos simultáneos y usuarios clínicos nominativos; los extras tienen precio por unidad visible. El backend limita las sesiones de puesto mediante leases renovables; no detecta hardware físico.
 
-2. **Identidad profesional y trazabilidad** — cada profesional utiliza su propia cuenta; Telemed registra algunas acciones clínicas. No presentarlo como cobertura completa, certificación RGPD ni ventaja frente a competidores sin pruebas comparativas.
+2. **Identidad profesional y trazabilidad** — cada profesional utiliza su propia cuenta; Klinetrix registra algunas acciones clínicas. No presentarlo como cobertura completa, certificación RGPD ni ventaja frente a competidores sin pruebas comparativas.
 
 3. **Modularidad sin paquetes forzados** — reserva, portal, WhatsApp y FHIR R4 son los add-ons publicados; videoconsulta no está disponible. Se presenta el precio vigente por separado y se valida el coste final con impuestos, consumo y soporte.
 
-### Cuándo NO vender Telemed (aún)
+### Cuándo NO vender Klinetrix (aún)
 
 - Clínicas con >20 doctores que necesitan integración profunda con sistemas hospitalarios (HIS/ERP) → falta API pública y FHIR completo
 - Clínicas que requieren Axon por exigencia de una aseguradora específica → dependencia contractual
