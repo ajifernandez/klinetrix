@@ -30,7 +30,9 @@ export function getIntlLocale(language: PreferredLanguage = getStoredLanguage())
 }
 
 export function formatRelativeTime(value: string | number | Date, language: PreferredLanguage = getStoredLanguage()): string {
-  const elapsedSeconds = Math.round((new Date(value).getTime() - Date.now()) / 1000)
+  const timestamp = new Date(value).getTime()
+  if (!Number.isFinite(timestamp)) return '—'
+  const elapsedSeconds = Math.round((timestamp - Date.now()) / 1000)
   const relative = new Intl.RelativeTimeFormat(getIntlLocale(language), { numeric: 'auto', style: 'short' })
   if (Math.abs(elapsedSeconds) < 60) return relative.format(0, 'second')
   const elapsedMinutes = Math.round(elapsedSeconds / 60)
