@@ -97,11 +97,11 @@ export default function WeekCalendar({ blocks = [], onBlock, weekStart, days = 7
   }
 
   return (
-    <div className="bg-white rounded-xl border border-surface-200 overflow-hidden">
-      <div className="overflow-auto max-h-[calc(100vh-14rem)]">
+    <div data-testid="agenda-week-calendar" className="bg-white rounded-xl border border-surface-200 overflow-hidden">
+      <div className="overflow-x-auto">
         <div style={{ minWidth: days === 1 ? 360 : 860 }}>
           {/* header */}
-          <div className="grid sticky top-0 z-20 bg-white border-b border-surface-200" style={{ gridTemplateColumns: `56px repeat(${days}, 1fr)` }}>
+          <div className="grid bg-white border-b border-surface-200" style={{ gridTemplateColumns: `56px repeat(${days}, 1fr)` }}>
             <div />
             {dayList.map((d) => {
               const isToday = iso(d) === todayIso
