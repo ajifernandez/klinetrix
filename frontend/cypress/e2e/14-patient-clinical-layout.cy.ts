@@ -185,7 +185,7 @@ describe('Ficha clínica del paciente', () => {
     cy.contains('button', 'Guardar nota').click()
     cy.get('[data-testid="clinical-note-save-error"]')
       .should('contain', 'Completa los campos obligatorios: Motivo de consulta.')
-    cy.get('[data-testid="clinical-note-field-chief_complaint"]')
+    cy.get('#clinical-note-field-chief_complaint')
       .should('have.attr', 'aria-invalid', 'true')
   })
 
