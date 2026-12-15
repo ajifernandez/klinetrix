@@ -3,8 +3,9 @@ import { defineConfig } from 'cypress'
 export default defineConfig({
   video: false,
   screenshotOnRunFailure: false,
+  trashAssetsBeforeRuns: false,
   screenshotsFolder: '../docs/dossier-cliente/capturas',
-  expose: { dossierHomeOnly: process.env.CYPRESS_DOSSIER_HOME_ONLY === '1' },
+  expose: { dossierScreen: process.env.CYPRESS_DOSSIER_SCREEN },
   viewportWidth: 1440,
   viewportHeight: 960,
   e2e: {
