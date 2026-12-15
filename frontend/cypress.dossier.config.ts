@@ -4,6 +4,7 @@ export default defineConfig({
   video: false,
   screenshotOnRunFailure: false,
   screenshotsFolder: '../docs/dossier-cliente/capturas',
+  expose: { dossierHomeOnly: process.env.CYPRESS_DOSSIER_HOME_ONLY === '1' },
   viewportWidth: 1440,
   viewportHeight: 960,
   e2e: {

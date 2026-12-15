@@ -137,6 +137,21 @@ function demoSession(path: string) {
 
 function responseFor(path: string, method: string, session: ReturnType<typeof demoSession>) {
   if (path === '/auth/me') return session
+  if (path === '/addons/catalog') {
+    return [
+      { code: 'online_booking', name: 'Reserva online', description: 'Solicitudes de cita desde una página pública.', monthly_price: 19, pricing_model: 'flat', included_units: 0, unit_price: 0, unit_label: null },
+      { code: 'patient_portal', name: 'Portal del paciente', description: 'Acceso del paciente a citas, documentos y facturas.', monthly_price: 39, pricing_model: 'flat', included_units: 0, unit_price: 0, unit_label: null },
+      { code: 'whatsapp_reminders', name: 'Recordatorios por WhatsApp', description: '300 mensajes incluidos; 0,06 € por mensaje adicional.', monthly_price: 29, pricing_model: 'metered', included_units: 300, unit_price: 0.06, unit_label: 'mensaje' },
+      { code: 'fhir_export', name: 'Exportación FHIR R4', description: 'Exportación unidireccional de datos clínicos.', monthly_price: 49, pricing_model: 'flat', included_units: 0, unit_price: 0, unit_label: null },
+    ]
+  }
+  if (path === '/billing/catalog/plans') {
+    return [
+      { name: 'Starter', description: 'Para consultas pequeñas.', monthly_price: 29, currency: 'EUR', consultations_limit: 0, doctors_limit: 1, included_workstations: 1, storage_limit_gb: 5, included_users: 2, excess_user_price: 5, excess_doctor_price: 15, excess_workstation_price: 10, is_free: false },
+      { name: 'Professional', description: 'Para equipos en crecimiento.', monthly_price: 59, currency: 'EUR', consultations_limit: 0, doctors_limit: 3, included_workstations: 2, storage_limit_gb: 25, included_users: 2, excess_user_price: 5, excess_doctor_price: 14, excess_workstation_price: 10, is_free: false },
+      { name: 'Business', description: 'Para clínicas con varios profesionales.', monthly_price: 119, currency: 'EUR', consultations_limit: 0, doctors_limit: 6, included_workstations: 4, storage_limit_gb: 100, included_users: 2, excess_user_price: 5, excess_doctor_price: 13, excess_workstation_price: 10, is_free: false },
+    ]
+  }
   if (path === '/rgpd/audit/logs') return { items: [], total: 0, limit: 50, offset: 0 }
   if (path === '/public/c/centro-demo') {
     return {
@@ -352,7 +367,11 @@ function responseFor(path: string, method: string, session: ReturnType<typeof de
 }
 
 describe('Capturas del dossier comercial con datos sintéticos', () => {
-  screens.forEach((screen) => {
+  const screensToCapture = Cypress.expose('dossierHomeOnly')
+    ? screens.filter((screen) => screen.id === '01-home')
+    : screens
+
+  screensToCapture.forEach((screen) => {
     it(`captura ${screen.path}`, () => {
       const session = demoSession(screen.path)
       cy.intercept('**/api/v1/**', (request) => {
@@ -379,6 +398,7 @@ describe('Capturas del dossier comercial con datos sintéticos', () => {
       cy.document().then((document) => {
         document.querySelector('nextjs-portal')?.remove()
       })
+      cy.get('[data-testid="public-language-selector"]').then(($selector) => $selector.remove())
       cy.wait(100)
       cy.screenshot(screen.id, { capture: 'fullPage', overwrite: true, scale: false })
     })
