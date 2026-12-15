@@ -253,7 +253,7 @@ def test_email_adapter_formats_clinic_time_and_escapes_legacy_template_values(mo
         sent = None
 
         def send_consultation_confirmation(
-            self, email, full_name, consultation, clinic_name
+            self, email, full_name, consultation, clinic_name, language="es"
         ):
             self.sent = (email, full_name, consultation.scheduled_at, clinic_name)
 
@@ -276,6 +276,6 @@ def test_email_adapter_formats_clinic_time_and_escapes_legacy_template_values(mo
     assert service.sent == (
         "patient@example.test",
         "&lt;img src=x&gt;",
-        "14/12/2026 11:00",
+        "14 de diciembre de 2026 a las 11:00",
         "&lt;Clinic&gt;",
     )

@@ -6,6 +6,7 @@ import { getApiBase } from '@/lib/api'
 import { clinicTypeForSelection, toggleClinicProfile, type ClinicType, type ClinicProfile } from '@/lib/clinic-config'
 import { useClinicProfiles } from '@/lib/useClinicProfiles'
 import { APP_BRAND_NAME } from '@/lib/brand'
+import { LocalizedTree } from '@/lib/i18n'
 
 const input = 'mt-1 w-full rounded-lg border border-surface-300 dark:border-surface-600 bg-white dark:bg-surface-800 px-3 py-2 text-sm text-surface-900 dark:text-white'
 
@@ -53,14 +54,17 @@ export default function DemoForm() {
 
   if (state === 'done') {
     return (
+      <LocalizedTree>
       <div role="status" className="mt-10 rounded-xl border border-success-200 bg-success-50 dark:bg-success-900/20 p-6 text-center">
         <h2 className="font-semibold text-surface-900 dark:text-white">¡Solicitud recibida!</h2>
         <p className="mt-2 text-sm text-surface-600 dark:text-surface-300">Te escribiremos al email que nos has indicado para acordar la demo.</p>
       </div>
+      </LocalizedTree>
     )
   }
 
   return (
+    <LocalizedTree>
     <form onSubmit={submit} className="mt-10 rounded-xl border border-surface-200 dark:border-surface-700 bg-white dark:bg-surface-800 p-6 space-y-4">
       <h2 className="font-semibold text-surface-900 dark:text-white">Solicitar una demo</h2>
       <div className="grid gap-4 sm:grid-cols-2">
@@ -106,5 +110,6 @@ export default function DemoForm() {
         {state === 'busy' ? 'Enviando…' : 'Solicitar demo'}
       </button>
     </form>
+    </LocalizedTree>
   )
 }

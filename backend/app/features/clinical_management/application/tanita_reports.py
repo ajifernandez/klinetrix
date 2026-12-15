@@ -7,6 +7,7 @@ from math import isfinite
 from typing import Iterable
 
 from app.core.config import get_settings
+from app.core.localization import format_datetime, format_number, normalize_language, translate
 from app.models.clinic import Clinic
 from app.models.tanita import TanitaMeasurement
 from app.models.user import Patient
@@ -41,11 +42,11 @@ def _escaped(value: object) -> str:
     return escape(str(value), quote=True)
 
 
-def _format_datetime(value: datetime | None) -> str:
-    return value.strftime("%d/%m/%Y %H:%M") if value else "—"
+def _format_datetime(value: datetime | None, language: str = "es") -> str:
+    return format_datetime(value, language) if value else "—"
 
 
-def _format_value(value: object) -> str:
+def _format_value(value: object, language: str = "es") -> str:
     if value is None:
         return "—"
     if isinstance(value, bool):
@@ -53,7 +54,7 @@ def _format_value(value: object) -> str:
     if isinstance(value, (int, float)):
         if not isfinite(float(value)):
             return "—"
-        return f"{value:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+        return format_number(value, language)
     return _escaped(value)
 
 
@@ -64,9 +65,11 @@ def _color(clinic: Clinic) -> str:
     return value if re.fullmatch(r"#[0-9a-fA-F]{6}", value) else "#1e40af"
 
 
-def _clinic_header(clinic: Clinic, title: str) -> str:
-    clinic_name = clinic.name or clinic.legal_name or "Clínica"
+def _clinic_header(clinic: Clinic, title: str, language: str = "es") -> str:
+    clinic_name = clinic.name or clinic.legal_name or translate("Clínica", language)
     contact = [part for part in (clinic.address, clinic.phone, clinic.email) if part]
+    if clinic.phone:
+        contact[contact.index(clinic.phone)] = f"{translate('Teléfono', language)}: {clinic.phone}"
     contact_html = " · ".join(_escaped(part) for part in contact)
     color = _color(clinic)
     return f"""
@@ -74,22 +77,22 @@ def _clinic_header(clinic: Clinic, title: str) -> str:
     <header class="header">
       <div class="header-text">
         <div class="header-title" style="color:{color}">{_escaped(clinic_name)}</div>
-        <div class="header-subtitle">{_escaped(title)}</div>
+        <div class="header-subtitle">{_escaped(translate(title, language))}</div>
       </div>
-      <div class="header-date">Generado el {_format_datetime(datetime.now())}</div>
+      <div class="header-date">{translate('Generado el', language)} {_format_datetime(datetime.now(), language)}</div>
     </header>
     {f'<div class="contact-line">{contact_html}</div>' if contact_html else ''}
     """
 
 
-def _patient_identity(patient: Patient) -> str:
+def _patient_identity(patient: Patient, language: str = "es") -> str:
     name = patient.full_name or patient.email or f"Paciente #{patient.id}"
     return f"""
     <section class="identity">
-      <p><strong>Paciente:</strong> {_escaped(name)}</p>
-      <p><strong>Identificador:</strong> {patient.id}</p>
-      <p><strong>Email:</strong> {_escaped(patient.email or '—')}</p>
-      <p><strong>Teléfono:</strong> {_escaped(patient.phone or '—')}</p>
+      <p><strong>{translate('Paciente:', language)}</strong> {_escaped(name)}</p>
+      <p><strong>{translate('Identificador:', language)}</strong> {patient.id}</p>
+      <p><strong>{translate('Email:', language)}</strong> {_escaped(patient.email or '—')}</p>
+      <p><strong>{translate('Teléfono:', language)}</strong> {_escaped(patient.phone or '—')}</p>
     </section>
     """
 
@@ -97,6 +100,7 @@ def _patient_identity(patient: Patient) -> str:
 def _metric_rows(
     values: dict[str, object],
     catalog: dict[str, dict[str, object]],
+    language: str = "es",
 ) -> list[str]:
     rows = []
     for key, definition in catalog.items():
@@ -105,9 +109,9 @@ def _metric_rows(
         unit = definition.get("unit")
         rows.append(
             "<tr>"
-            f"<td>{_escaped(definition['label'])}</td>"
-            f"<td>{_format_value(values[key])}</td>"
-            f"<td>{_escaped(unit) if unit else '—'}</td>"
+            f"<td>{_escaped(translate(str(definition['label']), language))}</td>"
+            f"<td>{_format_value(values[key], language)}</td>"
+            f"<td>{_escaped(translate(str(unit), language)) if unit else '—'}</td>"
             "</tr>"
         )
     return rows
@@ -118,12 +122,13 @@ def render_tanita_measurement_pdf(
     patient: Patient,
     clinic: Clinic,
 ) -> bytes:
-    rows = _metric_rows(measurement.metrics or {}, TANITA_METRIC_CATALOG)
-    rows.extend(_metric_rows(measurement.segmental_metrics or {}, TANITA_SEGMENTAL_CATALOG))
-    table_rows = "".join(rows) or '<tr><td colspan="3">Sin métricas registradas.</td></tr>'
-    source = "Importación CSV Tanita" if measurement.source == "csv" else "Registro manual"
+    language = normalize_language(getattr(patient, "preferred_language", "es"))
+    rows = _metric_rows(measurement.metrics or {}, TANITA_METRIC_CATALOG, language)
+    rows.extend(_metric_rows(measurement.segmental_metrics or {}, TANITA_SEGMENTAL_CATALOG, language))
+    table_rows = "".join(rows) or f'<tr><td colspan="3">{translate("Sin métricas registradas.", language)}</td></tr>'
+    source = translate("Importación CSV Tanita", language) if measurement.source == "csv" else translate("Registro manual", language)
     if measurement.source_row_number:
-        source += f" · fila {_format_value(measurement.source_row_number)}"
+        source += f" · {translate('fila', language)} {_format_value(measurement.source_row_number, language)}"
     author_name = getattr(measurement.created_by, "full_name", None) or f"Usuario #{measurement.created_by_id}"
     correction_html = ""
     if measurement.corrected_at:
@@ -132,29 +137,29 @@ def render_tanita_measurement_pdf(
             or f"Usuario #{measurement.corrected_by_id}"
         )
         correction_html = (
-            f"<p><strong>Corrección:</strong> {_format_datetime(measurement.corrected_at)}"
+            f"<p><strong>{translate('Corrección:', language)}</strong> {_format_datetime(measurement.corrected_at, language)}"
             f" · {_escaped(correction_name)}</p>"
         )
 
     html = f"""
     {_REPORT_CSS}
-    {_clinic_header(clinic, 'Ficha de medición Tanita')}
-    {_patient_identity(patient)}
-    <h1 class="tanita-title">Ficha de composición corporal</h1>
-    <p class="tanita-subtitle">Medición del {_format_datetime(measurement.measured_at)}</p>
+    {_clinic_header(clinic, 'Ficha de medición Tanita', language)}
+    {_patient_identity(patient, language)}
+    <h1 class="tanita-title">{translate('Ficha de composición corporal', language)}</h1>
+    <p class="tanita-subtitle">{translate('Medición del', language)} {_format_datetime(measurement.measured_at, language)}</p>
     <table class="tanita-table">
-      <thead><tr><th>Métrica</th><th>Valor</th><th>Unidad</th></tr></thead>
+      <thead><tr><th>{translate('Métrica', language)}</th><th>{translate('Valor', language)}</th><th>{translate('Unidad', language)}</th></tr></thead>
       <tbody>{table_rows}</tbody>
     </table>
     <section class="meta">
-      <p><strong>Procedencia:</strong> {_escaped(source)}</p>
-      <p><strong>Registrada:</strong> {_format_datetime(measurement.created_at)} · {_escaped(author_name)}</p>
+      <p><strong>{translate('Procedencia:', language)}</strong> {_escaped(source)}</p>
+      <p><strong>{translate('Registrada:', language)}</strong> {_format_datetime(measurement.created_at, language)} · {_escaped(author_name)}</p>
       {correction_html}
     </section>
-    <p class="disclaimer">Informe descriptivo de mediciones; no constituye un diagnóstico ni sustituye la valoración profesional.</p>
-    <div class="tanita-footer">{_escaped(get_settings().APP_BRAND_NAME)} · Historia clínica</div>
+    <p class="disclaimer">{translate('Informe descriptivo de mediciones; no constituye un diagnóstico ni sustituye la valoración profesional.', language)}</p>
+    <div class="tanita-footer">{_escaped(get_settings().APP_BRAND_NAME)} · {translate('Historia clínica', language)}</div>
     """
-    return render_pdf(html)
+    return render_pdf(html, language)
 
 
 def _numeric_series(
@@ -197,6 +202,7 @@ def _chart_svg(
     points: list[tuple[datetime, float]],
     label: str,
     unit: str | None,
+    language: str = "es",
 ) -> str:
     width, height = 640, 210
     values = [value for _, value in points]
@@ -210,18 +216,18 @@ def _chart_svg(
     polyline = " ".join(f"{x:.2f},{y:.2f}" for x, y, _, _ in coordinates)
     circles = "".join(
         f'<circle cx="{x:.2f}" cy="{y:.2f}" r="4" fill="#2563eb">'
-        f"<title>{_escaped(_format_datetime(measured_at))}: {_escaped(_format_value(value))}"
-        f"{f' {_escaped(unit)}' if unit else ''}</title></circle>"
+        f"<title>{_escaped(_format_datetime(measured_at, language))}: {_escaped(_format_value(value, language))}"
+        f"{f' {_escaped(translate(unit, language))}' if unit else ''}</title></circle>"
         for x, y, measured_at, value in coordinates
     )
     return f"""
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" role="img" aria-label="Evolución de {_escaped(label)}">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" role="img" aria-label="{translate('Evolución de', language)} {_escaped(label)}">
       <line x1="40" y1="16" x2="40" y2="{height - 34}" stroke="#94a3b8" />
       <line x1="40" y1="{height - 34}" x2="{width - 40}" y2="{height - 34}" stroke="#94a3b8" />
       <polyline points="{polyline}" fill="none" stroke="#2563eb" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" />
       {circles}
-      <text x="40" y="14" font-size="11" fill="#475569">{_escaped(_format_value(high))}{f' {_escaped(unit)}' if unit else ''}</text>
-      <text x="40" y="{height - 4}" font-size="11" fill="#475569">{_escaped(_format_value(low))}{f' {_escaped(unit)}' if unit else ''}</text>
+      <text x="40" y="14" font-size="11" fill="#475569">{_escaped(_format_value(high, language))}{f' {_escaped(translate(unit, language))}' if unit else ''}</text>
+      <text x="40" y="{height - 4}" font-size="11" fill="#475569">{_escaped(_format_value(low, language))}{f' {_escaped(translate(unit, language))}' if unit else ''}</text>
     </svg>
     """
 
@@ -232,6 +238,7 @@ def render_tanita_trend_pdf(
     clinic: Clinic,
     metric_keys: list[str],
 ) -> bytes:
+    language = normalize_language(getattr(patient, "preferred_language", "es"))
     if not measurements:
         raise ValueError("No hay mediciones Tanita para informar.")
     if not metric_keys:
@@ -256,15 +263,15 @@ def render_tanita_trend_pdf(
         points = _numeric_series(measurements, metric_key)
         if not points:
             continue
-        label = str(definition["label"])
+        label = translate(str(definition["label"]), language)
         unit = definition.get("unit")
-        unit_value = str(unit) if unit else None
+        unit_value = translate(str(unit), language) if unit else None
         charts.append(
             f'<section class="chart"><h3>{_escaped(label)}{f" ({_escaped(unit_value)})" if unit_value else ""}</h3>'
-            f"{_chart_svg(points, label, unit_value)}</section>"
+            f"{_chart_svg(points, label, unit_value, language)}</section>"
         )
     table_headers = "".join(
-        f"<th>{_escaped(_series_definition(key)['label'])}</th>" for key in metric_keys
+        f"<th>{_escaped(translate(str(_series_definition(key)['label']), language))}</th>" for key in metric_keys
         if _numeric_series(measurements, key)
     )
     table_rows = []
@@ -277,31 +284,31 @@ def render_tanita_trend_pdf(
                 value = source.get(key)
                 unit = definition.get("unit")
                 values.append(
-                    f"<td>{_format_value(value)}{f' {_escaped(unit)}' if unit else ''}</td>"
+                    f"<td>{_format_value(value, language)}{f' {_escaped(translate(str(unit), language))}' if unit else ''}</td>"
                 )
             else:
                 values.append("<td>—</td>")
         table_rows.append(
-            f"<tr><td>{_format_datetime(measurement.measured_at)}</td>{''.join(values)}</tr>"
+            f"<tr><td>{_format_datetime(measurement.measured_at, language)}</td>{''.join(values)}</tr>"
         )
     selected_count = len(charts)
     date_range = (
-        f"{_format_datetime(min(m.measured_at for m in measurements))} — "
-        f"{_format_datetime(max(m.measured_at for m in measurements))}"
+        f"{_format_datetime(min(m.measured_at for m in measurements), language)} — "
+        f"{_format_datetime(max(m.measured_at for m in measurements), language)}"
     )
     html = f"""
     {_REPORT_CSS}
-    {_clinic_header(clinic, 'Informe gráfico de evolución Tanita')}
-    {_patient_identity(patient)}
-    <h1 class="tanita-title">Evolución de mediciones</h1>
-    <p class="tanita-subtitle">{len(measurements)} mediciones · {selected_count} series · {date_range}</p>
+    {_clinic_header(clinic, 'Informe gráfico de evolución Tanita', language)}
+    {_patient_identity(patient, language)}
+    <h1 class="tanita-title">{translate('Evolución de mediciones', language)}</h1>
+    <p class="tanita-subtitle">{len(measurements)} {translate('mediciones', language)} · {selected_count} {translate('series', language)} · {date_range}</p>
     {''.join(charts)}
-    <h2 class="section-title">Valores incluidos</h2>
+    <h2 class="section-title">{translate('Valores incluidos', language)}</h2>
     <table class="tanita-table">
-      <thead><tr><th>Fecha</th>{table_headers}</tr></thead>
+      <thead><tr><th>{translate('Fecha', language)}</th>{table_headers}</tr></thead>
       <tbody>{''.join(table_rows)}</tbody>
     </table>
-    <p class="disclaimer">Informe descriptivo de mediciones y tendencias; no constituye un diagnóstico ni sustituye la valoración profesional. Las unidades segmentales no indicadas por el archivo de origen se muestran sin unidad.</p>
-    <div class="tanita-footer">{_escaped(get_settings().APP_BRAND_NAME)} · Historia clínica</div>
+    <p class="disclaimer">{translate('Informe descriptivo de mediciones y tendencias; no constituye un diagnóstico ni sustituye la valoración profesional. Las unidades segmentales no indicadas por el archivo de origen se muestran sin unidad.', language)}</p>
+    <div class="tanita-footer">{_escaped(get_settings().APP_BRAND_NAME)} · {translate('Historia clínica', language)}</div>
     """
-    return render_pdf(html)
+    return render_pdf(html, language)

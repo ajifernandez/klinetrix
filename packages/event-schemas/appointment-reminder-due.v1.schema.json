@@ -19,7 +19,8 @@
           "properties": {
             "email": {"type": "string", "format": "email", "maxLength": 254},
             "phone": {"type": "string", "pattern": "^\\+[1-9][0-9]{7,14}$"},
-            "display_name": {"type": "string", "maxLength": 120}
+            "display_name": {"type": "string", "maxLength": 120},
+            "preferred_language": {"type": "string", "enum": ["es", "en"]}
           },
           "additionalProperties": false,
           "anyOf": [{"required": ["email"]}, {"required": ["phone"]}]

@@ -1,8 +1,10 @@
 import Link from 'next/link'
 import { APP_BRAND_NAME, APP_LEGAL_ADDRESS, APP_LEGAL_CITY, APP_LEGAL_EMAIL, APP_LEGAL_NAME, APP_LEGAL_POSTAL_CODE, APP_LEGAL_TAX_ID, PRIVACY_EMAIL } from '@/lib/brand'
+import { LocalizedTree } from '@/lib/i18n'
 
 export default function PrivacyPage() {
   return (
+    <LocalizedTree>
     <div className="min-h-screen bg-white dark:bg-surface-900">
       {/* Navigation */}
       <nav className="border-b border-surface-200 dark:border-surface-700">
@@ -195,5 +197,6 @@ export default function PrivacyPage() {
         </footer>
       </main>
     </div>
+    </LocalizedTree>
   )
 }

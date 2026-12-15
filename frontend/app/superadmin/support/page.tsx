@@ -2,10 +2,11 @@
 
 import { useState, useEffect } from 'react';
 import { useSession } from '@/lib/session';
-import { api } from '@/lib/api';
+import { api, getIntlLocale } from '@/lib/api';
 import SidebarLayout from '@/components/ui/layout';
 import { Alert, Card, Button, Badge, Spinner, Textarea } from '@/components/ui/components';
 import { APP_BRAND_NAME } from '@/lib/brand';
+import { useI18n } from '@/lib/i18n';
 
 type Ticket = {
   id: number;
@@ -121,6 +122,7 @@ function TicketReplyForm({ ticketId, onSent }: { ticketId: number; onSent: (mess
 }
 
 export default function SuperadminSupportPage() {
+  useI18n()
   const session = useSession();
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [stats, setStats] = useState<Stats | null>(null);
@@ -263,7 +265,7 @@ export default function SuperadminSupportPage() {
                   >
                     <div className="min-w-0 flex-1">
                       <p className="font-medium text-surface-900 dark:text-surface-100">{t.subject}</p>
-                      <p className="text-sm text-surface-500">#{t.id} · {t.category} · {new Date(t.created_at).toLocaleDateString('es-ES')}</p>
+                      <p className="text-sm text-surface-500">#{t.id} · {t.category} · {new Date(t.created_at).toLocaleDateString(getIntlLocale())}</p>
                       {ticketDetails[t.id] && (
                         <p className="mt-1 line-clamp-2 text-sm text-surface-600 dark:text-surface-300">
                           {ticketDetails[t.id].body}
@@ -326,7 +328,7 @@ export default function SuperadminSupportPage() {
                                           {message.is_internal ? 'Nota interna' : 'Respuesta'} · Usuario #{message.user_id}
                                         </span>
                                         <time className="text-xs text-surface-500" dateTime={message.created_at}>
-                                          {new Date(message.created_at).toLocaleString('es-ES')}
+                                          {new Date(message.created_at).toLocaleString(getIntlLocale())}
                                         </time>
                                       </div>
                                       <p className="whitespace-pre-wrap break-words text-sm text-surface-700 dark:text-surface-300">{message.body}</p>

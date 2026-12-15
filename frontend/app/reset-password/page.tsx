@@ -6,6 +6,7 @@ import { useSearchParams } from 'next/navigation'
 import { api } from '@/lib/api'
 import { Alert, Button, Card, Input } from '@/components/ui/components'
 import { APP_BRAND_NAME } from '@/lib/brand'
+import { LocalizedTree } from '@/lib/i18n'
 
 function ResetPasswordForm() {
   const token = useSearchParams().get('token') || ''
@@ -61,6 +62,7 @@ function ResetPasswordForm() {
 
 export default function ResetPasswordPage() {
   return (
+    <LocalizedTree>
     <div className="min-h-screen bg-surface-50 flex items-center justify-center px-4">
       <Card className="w-full max-w-md">
         <Link href="/" className="mb-6 block text-lg font-semibold tracking-tight text-surface-900">{APP_BRAND_NAME}</Link>
@@ -68,5 +70,6 @@ export default function ResetPasswordPage() {
         <Suspense fallback={null}><ResetPasswordForm /></Suspense>
       </Card>
     </div>
+    </LocalizedTree>
   )
 }

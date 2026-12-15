@@ -5,7 +5,7 @@ import Link from 'next/link'
 import SidebarLayout from '@/components/ui/layout'
 import { Alert, Badge, Button, Card, EmptyState, Input, Modal, Select, Spinner, StatCard, StatusBadge, Table, Td, Tr } from '@/components/ui/components'
 import { IconAlertTriangle, IconBuilding, IconDollarSign, IconPlus, IconSettings, IconUsers } from '@/components/ui/icons'
-import { api, money } from '@/lib/api'
+import { api, getIntlLocale, money } from '@/lib/api'
 import { useAction, useLoad } from '@/lib/hooks'
 import { clinicTypeForSelection, toggleClinicProfile, type ClinicType } from '@/lib/clinic-config'
 import { useClinicProfiles } from '@/lib/useClinicProfiles'
@@ -136,7 +136,7 @@ export default function SuperadminPage() {
           empty={<EmptyState title="Sin solicitudes" description="Aparecerán aquí cuando alguien pida una demo desde la web." />}>
           {(leads.data || []).map((l) => (
             <Tr key={l.id}>
-              <Td>{new Date(l.created_at).toLocaleDateString('es-ES')}</Td>
+              <Td>{new Date(l.created_at).toLocaleDateString(getIntlLocale())}</Td>
               <Td className="font-medium text-surface-900">{l.name}</Td>
               <Td>{l.clinic_name || '—'}</Td>
               <Td>{(l.clinic_specialties?.length ? l.clinic_specialties : [l.clinic_type]).map((code: string) => profiles.find((profile) => profile.code === code)?.short_label || code).join(' · ') || '—'}</Td>

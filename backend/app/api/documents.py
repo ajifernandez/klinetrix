@@ -8,6 +8,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
+from app.core.localization import format_date, translate
 from app.core.permissions import clinic_scoped, ensure_same_clinic, require_perm
 from app.db.session import get_db
 from app.models.clinic import Clinic
@@ -158,26 +159,28 @@ def list_documents(patient_id: int, user: User = Depends(_read), db: Session = D
     return [_doc_out(r, names.get(r.doctor_id)) for r in rows]
 
 
-def render_document_pdf(db: Session, d: ClinicalDocument) -> bytes:
+def render_document_pdf(db: Session, d: ClinicalDocument, language: str | None = None) -> bytes:
     clinic = db.query(Clinic).filter(Clinic.id == d.clinic_id).first()
     doctor = db.query(User).filter(User.id == d.doctor_id).first()
     patient = db.query(Patient).filter(Patient.id == d.patient_id).first()
+    language = language or (patient.preferred_language if patient else "es")
     body = escape(d.body).replace("\n", "<br/>")
     color = "#1e40af"
     if clinic and clinic.primary_color:
         c = clinic.primary_color
         color = c if c.startswith("#") else f"#{c}"
-    inner = f"""{clinic_header(clinic, subtitle=escape(d.title))}
-    <div class="muted" style="margin-bottom:12px">Nº {d.number} · {d.created_at:%d/%m/%Y}</div>
-    <div class="box"><b>Paciente:</b> {escape(patient.full_name or '')}{(' · NIF ' + escape(patient.tax_id)) if patient.tax_id else ''}</div>
+    title = translate(d.title, language) if d.title in TYPES.values() else d.title
+    inner = f"""{clinic_header(clinic, subtitle=title, language=language)}
+    <div class="muted" style="margin-bottom:12px">Nº {d.number} · {format_date(d.created_at, language)}</div>
+    <div class="box"><b>{translate('Paciente:', language)}</b> {escape(patient.full_name or '')}{(' · ' + translate('NIF', language) + ' ' + escape(patient.tax_id)) if patient.tax_id else ''}</div>
     <p style="margin-top:22px;line-height:1.6">{body}</p>
     <table style="margin-top:60px;border:0"><tr>
     <td style="border:0;width:50%;vertical-align:bottom"><div style="border-top:1px solid {color};width:260px;padding-top:4px">
-    Dr/a. {escape(doctor.full_name or '')}<br/><span class="muted">Nº colegiado: {escape(doctor.license_number or '-')}</span></div></td>
-    <td style="border:0;vertical-align:bottom">{('<img src="' + d.patient_signature + '" style="max-height:70px"/><div style="border-top:1px solid {color};width:220px;padding-top:4px">Firma del paciente</div>') if d.patient_signature else ''}</td></tr></table>
-    {'<p style="color:#dc2626"><b>DOCUMENTO ANULADO</b></p>' if d.status == 'cancelled' else ''}
-    <div class="footer-note">Documento generado por {get_settings().APP_BRAND_NAME} — {d.created_at:%d/%m/%Y}</div>"""
-    return render_pdf(inner)
+    Dr/a. {escape(doctor.full_name or '')}<br/><span class="muted">{translate('Nº colegiado:', language)} {escape(doctor.license_number or '-')}</span></div></td>
+    <td style="border:0;vertical-align:bottom">{('<img src="' + d.patient_signature + '" style="max-height:70px"/><div style="border-top:1px solid {color};width:220px;padding-top:4px">' + translate('Firma del paciente', language) + '</div>') if d.patient_signature else ''}</td></tr></table>
+    {'<p style="color:#dc2626"><b>' + translate('DOCUMENTO ANULADO', language) + '</b></p>' if d.status == 'cancelled' else ''}
+    <div class="footer-note">{translate('Documento generado por', language)} {get_settings().APP_BRAND_NAME} — {format_date(d.created_at, language)}</div>"""
+    return render_pdf(inner, language=language)
 
 
 @router.get("/{doc_id}/pdf")

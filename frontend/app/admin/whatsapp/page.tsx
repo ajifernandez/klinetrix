@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import SidebarLayout from '@/components/ui/layout'
 import { Alert, Button, Card, Field, Input, Spinner, inputCls } from '@/components/ui/components'
-import { api } from '@/lib/api'
+import { api, getIntlLocale } from '@/lib/api'
 import { useAction, useLoad } from '@/lib/hooks'
 import BulkReminders from '@/components/whatsapp/BulkReminders'
 import { can, useSession } from '@/lib/session'
@@ -146,7 +146,7 @@ export default function WhatsappAddonPage() {
                 <div className="text-sm text-surface-700 space-y-2">
                   <p className="font-semibold text-surface-900">Escanea este código desde WhatsApp</p>
                   <p>En el móvil: <strong>Ajustes → Dispositivos vinculados → Vincular un dispositivo</strong>.</p>
-                  {connection.qrExpiresAt && <p>El código caduca a las {new Date(connection.qrExpiresAt).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}.</p>}
+                  {connection.qrExpiresAt && <p>El código caduca a las {new Date(connection.qrExpiresAt).toLocaleTimeString(getIntlLocale(), { hour: '2-digit', minute: '2-digit' })}.</p>}
                   <p>El QR es temporal y solo se muestra dentro de la sesión autenticada de esta clínica.</p>
                 </div>
               </div>
@@ -164,7 +164,7 @@ export default function WhatsappAddonPage() {
               <Alert variant="success">
                 WhatsApp está conectado. Los mensajes de esta clínica se enviarán desde su número vinculado.
                 {(connection.sender_name || connection.sender_phone_masked) && <span className="block mt-1">Remitente: {[connection.sender_name, connection.sender_phone_masked].filter(Boolean).join(' · ')}</span>}
-                {connection.connectedAt && <span className="block text-xs mt-1">Conectado desde {new Date(connection.connectedAt).toLocaleString('es-ES')}.</span>}
+                {connection.connectedAt && <span className="block text-xs mt-1">Conectado desde {new Date(connection.connectedAt).toLocaleString(getIntlLocale())}.</span>}
               </Alert>
             )}
             {connection?.state === 'sleeping' && (

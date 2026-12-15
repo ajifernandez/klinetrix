@@ -1,6 +1,10 @@
 // Central API helpers: base URL, token lookup, authenticated fetch, formatting.
 // Relative base (/api/v1) works behind the Nginx proxy; override with NEXT_PUBLIC_API_BASE for local dev.
 
+import { getIntlLocale } from './locale'
+
+export { getIntlLocale }
+
 export function getApiBase(): string {
   if (process.env.NEXT_PUBLIC_API_BASE) return process.env.NEXT_PUBLIC_API_BASE
   return '/api/v1'
@@ -148,8 +152,8 @@ export async function openFile(path: string, filename?: string) {
 }
 
 export const money = (n: number | null | undefined, cur = 'EUR') =>
-  new Intl.NumberFormat('es-ES', { style: 'currency', currency: cur }).format(Number(n || 0))
+  new Intl.NumberFormat(getIntlLocale(), { style: 'currency', currency: cur }).format(Number(n || 0))
 
-export const fmtDate = (s?: string | null) => (s ? new Date(s).toLocaleDateString('es-ES') : '—')
+export const fmtDate = (s?: string | null) => (s ? new Date(s).toLocaleDateString(getIntlLocale()) : '—')
 export const fmtDateTime = (s?: string | null) =>
-  s ? new Date(s).toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' }) : '—'
+  s ? new Date(s).toLocaleString(getIntlLocale(), { dateStyle: 'short', timeStyle: 'short' }) : '—'

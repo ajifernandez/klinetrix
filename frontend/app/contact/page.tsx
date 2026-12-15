@@ -2,9 +2,11 @@ import Link from 'next/link'
 
 import DemoForm from './DemoForm'
 import { APP_BRAND_NAME, SUPPORT_EMAIL } from '@/lib/brand'
+import { LocalizedTree } from '@/lib/i18n'
 
 export default function ContactPage() {
   return (
+    <LocalizedTree>
     <main className="min-h-screen bg-surface-50 dark:bg-surface-900">
       <header className="border-b border-surface-200 dark:border-surface-700 bg-white dark:bg-surface-800">
         <div className="max-w-5xl mx-auto px-6 h-16 flex items-center justify-between">
@@ -47,5 +49,6 @@ export default function ContactPage() {
         </div>
       </section>
     </main>
+    </LocalizedTree>
   )
 }

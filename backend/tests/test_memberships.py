@@ -235,7 +235,7 @@ def test_clinic_owner_invites_existing_cross_clinic_user(client: TestClient, db_
         invite_url = ""
         to_email = ""
 
-        def send_clinic_invitation(self, to_email, clinic_name, inviter_name, role, invite_url):
+        def send_clinic_invitation(self, to_email, clinic_name, inviter_name, role, invite_url, language="es"):
             self.invite_url = invite_url
             self.to_email = to_email
 
@@ -348,7 +348,7 @@ def test_resending_invitation_rotates_token_and_returns_delivery_status(
     class CapturingEmailService:
         invite_url = ""
 
-        def send_clinic_invitation(self, to_email, clinic_name, inviter_name, role, invite_url):
+        def send_clinic_invitation(self, to_email, clinic_name, inviter_name, role, invite_url, language="es"):
             self.invite_url = invite_url
 
     email_service = CapturingEmailService()

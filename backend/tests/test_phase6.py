@@ -37,7 +37,7 @@ def test_portal_login_email_link_completes_patient_session(client, world, monkey
     class Mail:
         links = []
 
-        def send_portal_link(self, to, name, url, clinic_name):
+        def send_portal_link(self, to, name, url, clinic_name, language="es"):
             self.links.append((to, url, clinic_name))
 
     mail = Mail()
@@ -91,7 +91,7 @@ def test_portal_login_combines_matching_email_across_enabled_clinics(client, wor
     class Mail:
         links = []
 
-        def send_portal_link(self, to, name, url, clinic_name):
+        def send_portal_link(self, to, name, url, clinic_name, language="es"):
             self.links.append((to, url, clinic_name))
 
     mail = Mail()
@@ -149,7 +149,7 @@ def test_portal_link_expires_after_30_minutes_and_is_one_time(client, world, mon
     class Mail:
         links = []
 
-        def send_portal_link(self, to, name, url, clinic_name):
+        def send_portal_link(self, to, name, url, clinic_name, language="es"):
             self.links.append(url)
 
     mail = Mail()

@@ -39,7 +39,7 @@ def test_saas_invoice_notification_passes_generated_pdf(
     monkeypatch.setattr(
         saas_pdf,
         "saas_invoice_pdf",
-        lambda _invoice: pdf_bytes,
+        lambda _invoice, language="es": pdf_bytes,
     )
     monkeypatch.setattr(email, "get_email_service", lambda: EmailCapture())
 
@@ -67,7 +67,7 @@ def test_saas_invoice_notification_sends_without_attachment_when_pdf_fails(
         def send_invoice_email(self, to_email, full_name, invoice_data):
             sent.append((to_email, full_name, invoice_data))
 
-    def fail_pdf_render(_invoice):
+    def fail_pdf_render(_invoice, language="es"):
         raise RuntimeError("PDF renderer unavailable")
 
     monkeypatch.setattr(

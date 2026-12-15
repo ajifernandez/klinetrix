@@ -23,6 +23,7 @@ from app.models.clinic_ops import PatientInvoice
 from app.models.consultation import Consultation, ConsultationStatus
 from app.models.documents import ClinicalDocument
 from app.models.user import Patient
+from app.schemas.user import UserPreferences, UserPreferencesUpdate
 from app.services import patients as patient_svc
 from app.services.email import get_email_service
 from app.services.redis_store import store
@@ -106,10 +107,14 @@ def login_link(body: LinkRequest, db: Session = Depends(get_db)):
     email_hash = blind_index(body.email)
     patients = _eligible_patients(db, email_hash) if email_hash else []
     if patients:
+        patient_languages = {patient.preferred_language for patient in patients}
+        language = next(iter(patient_languages)) if len(patient_languages) == 1 else "es"
         base = os.getenv("FRONTEND_BASE_URL", "").rstrip("/")
         url = f"{base}/portal/verify?token={_login_link_token(email_hash)}"
         try:
-            get_email_service().send_portal_link(body.email, "", url, settings.APP_BRAND_NAME)
+            get_email_service().send_portal_link(
+                body.email, "", url, settings.APP_BRAND_NAME, language=language
+            )
         except Exception as exc:  # noqa: BLE001
             print(f"Portal link email failed: {exc}")
     return {"detail": "Si el email está registrado, recibirás un enlace de acceso."}
@@ -144,13 +149,27 @@ def me(patients: list[Patient] = Depends(current_patients), db: Session = Depend
     names = {patient.full_name for patient in patients if patient.full_name}
     phones = {patient.phone for patient in patients if patient.phone}
     secondary_phones = {patient.phone_secondary for patient in patients if patient.phone_secondary}
+    languages = {patient.preferred_language for patient in patients}
     return {
         "full_name": next(iter(names)) if len(names) == 1 else "Paciente",
         "email": patients[0].email,
         "phone": next(iter(phones)) if len(phones) == 1 else None,
         "phone_secondary": next(iter(secondary_phones)) if len(secondary_phones) == 1 else None,
+        "preferred_language": next(iter(languages)) if len(languages) == 1 else "es",
         "clinics": [_clinic_payload(clinic) for clinic in clinics.values()],
     }
+
+
+@router.patch("/preferences", response_model=UserPreferences)
+def update_preferences(
+    preferences: UserPreferencesUpdate,
+    patients: list[Patient] = Depends(current_patients),
+    db: Session = Depends(get_db),
+):
+    for patient in patients:
+        patient.preferred_language = preferences.preferred_language
+    db.commit()
+    return {"preferred_language": preferences.preferred_language}
 
 
 @router.get("/appointments")
@@ -199,12 +218,13 @@ def cancel(
         "clinic_name": clinic.name if clinic and clinic.name else settings.APP_BRAND_NAME,
         "appointment_start_at": event_timestamp(c.scheduled_at),
         "timezone": getattr(clinic, "timezone", None) or "Europe/Madrid",
-        "locale": "es",
+        "locale": c.patient.preferred_language if c.patient else "es",
     }
     if c.patient and c.patient.email:
         payload["recipient"] = {
             "email": c.patient.email,
             "display_name": c.patient.full_name,
+            "preferred_language": c.patient.preferred_language,
         }
     enqueue_event(
         db,

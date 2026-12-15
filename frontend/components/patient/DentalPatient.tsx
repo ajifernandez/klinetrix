@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { Alert, Badge, Button, Card, Input, Select, Spinner, Textarea } from '@/components/ui/components'
-import { api, money } from '@/lib/api'
+import { api, getIntlLocale, money } from '@/lib/api'
 import { useAction, useLoad } from '@/lib/hooks'
 import { useClinicConfig } from '@/lib/useClinicConfig'
 
@@ -235,7 +235,7 @@ export default function DentalPatient({ patientId, canRead, canWrite, canManageB
               </section>}
             </div>
             <div className="mt-4"><Textarea label="Nota de la revisión" rows={3} disabled={!canWrite} value={note} onChange={(event) => setNote(event.target.value)} /></div>
-            {chart.data?.history?.length > 0 && <p className="mt-3 text-xs text-surface-500">Última revisión: {new Date(chart.data.current.created_at).toLocaleString('es-ES')} · {chart.data.current.recorded_by || 'Profesional'}</p>}
+            {chart.data?.history?.length > 0 && <p className="mt-3 text-xs text-surface-500">Última revisión: {new Date(chart.data.current.created_at).toLocaleString(getIntlLocale())} · {chart.data.current.recorded_by || 'Profesional'}</p>}
           </Card>
 
           {hasTreatmentPlans && <Card>

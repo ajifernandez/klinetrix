@@ -2,8 +2,10 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import Link from 'next/link'
-import { getApiBase } from '@/lib/api'
+import { getApiBase, getIntlLocale } from '@/lib/api'
 import { APP_BRAND_NAME } from '@/lib/brand'
+import { formatRelativeTime } from '@/lib/locale'
+import { LocalizedTree, useI18n } from '@/lib/i18n'
 
 const API_BASE = getApiBase()
 
@@ -77,17 +79,11 @@ const SEVERITY_LABEL: Record<string, string> = {
 }
 
 function timeAgo(iso: string): string {
-  const diff = Date.now() - new Date(iso).getTime()
-  const mins = Math.floor(diff / 60000)
-  if (mins < 1) return 'ahora mismo'
-  if (mins < 60) return `hace ${mins} min`
-  const hrs = Math.floor(mins / 60)
-  if (hrs < 24) return `hace ${hrs}h`
-  const days = Math.floor(hrs / 24)
-  return `hace ${days}d`
+  return formatRelativeTime(iso)
 }
 
 export default function StatusPage() {
+  useI18n()
   const [status, setStatus] = useState<any>(null)
   const [incidents, setIncidents] = useState<any[]>([])
   const [buildInfo, setBuildInfo] = useState<BuildInfo | null>(null)
@@ -124,6 +120,7 @@ export default function StatusPage() {
   }, [fetchStatus])
 
   return (
+    <LocalizedTree>
     <div className="min-h-screen bg-white dark:bg-surface-900">
       {/* Navigation */}
       <nav className="border-b border-surface-200 dark:border-surface-700">
@@ -304,10 +301,11 @@ export default function StatusPage() {
         {buildInfo && (
           <p className="max-w-5xl mx-auto px-6 pb-5 text-center text-xs text-surface-400 dark:text-surface-500">
             Versión {buildInfo.version} · commit {buildInfo.commit}
-            {buildInfo.built_at && ` · compilado ${new Date(buildInfo.built_at).toLocaleString('es-ES', { timeZone: 'UTC' })} UTC`}
+            {buildInfo.built_at && ` · compilado ${new Date(buildInfo.built_at).toLocaleString(getIntlLocale(), { timeZone: 'UTC' })} UTC`}
           </p>
         )}
       </footer>
     </div>
+    </LocalizedTree>
   )
 }

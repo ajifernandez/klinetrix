@@ -1,7 +1,9 @@
 from datetime import datetime
-from typing import Optional
+from typing import Literal, Optional
 
 from pydantic import BaseModel, EmailStr, Field
+
+SupportedLanguage = Literal["es", "en"]
 
 
 class UserBase(BaseModel):
@@ -23,6 +25,14 @@ class UserUpdate(BaseModel):
     specialty: Optional[str] = None
 
 
+class UserPreferencesUpdate(BaseModel):
+    preferred_language: SupportedLanguage
+
+
+class UserPreferences(BaseModel):
+    preferred_language: SupportedLanguage
+
+
 class User(UserBase):
     id: int
     clinic_id: Optional[int] = None
@@ -31,6 +41,7 @@ class User(UserBase):
     is_active: bool
     is_superuser: bool
     is_first_login: bool
+    preferred_language: SupportedLanguage = "es"
     created_at: datetime
     updated_at: datetime
     last_login: Optional[datetime] = None

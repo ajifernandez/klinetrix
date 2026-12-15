@@ -23,7 +23,7 @@ def test_signup_sends_welcome_email_and_survives_mail_failure(client, free_plan,
     calls = []
 
     class Svc:
-        def send_welcome_email(self, to, name, clinic_name=""):
+        def send_welcome_email(self, to, name, clinic_name="", language="es"):
             calls.append((to, clinic_name))
 
     monkeypatch.setattr("app.services.email.get_email_service", lambda: Svc())
@@ -60,7 +60,7 @@ def test_reset_request_same_response_existing_or_not_and_only_mails_real_user(cl
         def send_welcome_email(self, *a, **k):
             pass
 
-        def send_password_reset_email(self, to, name, token):
+        def send_password_reset_email(self, to, name, token, language="es"):
             sent.append(to)
 
     monkeypatch.setattr("app.services.email.get_email_service", lambda: Svc())
@@ -100,7 +100,7 @@ def test_reset_request_rate_limited_per_email_silently_and_per_ip_with_429(clien
         def send_welcome_email(self, *a, **k):
             pass
 
-        def send_password_reset_email(self, to, name, token):
+        def send_password_reset_email(self, to, name, token, language="es"):
             sent.append(to)
 
     monkeypatch.setattr("app.api.auth.get_email_service", lambda: Svc())
@@ -154,7 +154,7 @@ def test_reset_token_is_stored_hashed_and_still_works(client, free_plan, monkeyp
         def send_welcome_email(self, *a, **k):
             pass
 
-        def send_password_reset_email(self, to, name, token):
+        def send_password_reset_email(self, to, name, token, language="es"):
             sent.append(token)
 
     monkeypatch.setattr("app.api.auth.get_email_service", lambda: Svc())

@@ -3,7 +3,8 @@
 import Link from 'next/link'
 import { useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { getApiBase, getToken } from '@/lib/api'
+import { getApiBase, getIntlLocale, getToken } from '@/lib/api'
+import { useI18n } from '@/lib/i18n'
 import SidebarLayout from '@/components/ui/layout'
 
 type Payment = {
@@ -33,13 +34,13 @@ type Payment = {
 function formatDateTime(iso: string) {
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return iso
-  return d.toLocaleString()
+  return d.toLocaleString(getIntlLocale())
 }
 
 function formatDate(iso: string) {
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return iso
-  return d.toLocaleDateString('es-ES')
+  return d.toLocaleDateString(getIntlLocale())
 }
 
 function getPaymentStatusColor(status: string) {
@@ -65,6 +66,7 @@ function getPaymentStatusText(status: string) {
 }
 
 export default function DoctorPaymentsPage() {
+  useI18n()
   const router = useRouter()
 
   const apiBase = getApiBase()

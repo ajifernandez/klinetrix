@@ -154,7 +154,7 @@ def _expire_unverified(db: Session) -> int:
                     "clinic_name": getattr(clinic, "name", None) or get_settings().APP_BRAND_NAME,
                     "appointment_start_at": event_timestamp(consultation.scheduled_at),
                     "timezone": getattr(clinic, "timezone", None) or "Europe/Madrid",
-                    "locale": "es",
+                    "locale": consultation.patient.preferred_language if consultation.patient else "es",
                 },
             ),
         )
@@ -212,11 +212,14 @@ def public_book_consultation(payload: PublicBookingCreate, request: Request, db:
             email=payload.patient.email,
             phone=payload.patient.phone,
             phone_secondary=payload.patient.phone_secondary,
+            preferred_language=payload.patient.preferred_language,
             clinic_id=clinic_id,
         )
         db.add(patient)
         db.commit()
         db.refresh(patient)
+    else:
+        patient.preferred_language = payload.patient.preferred_language
 
     # Consultations are unlimited on every plan (licences are what is priced)
     from app.models.consent import PatientConsent
@@ -262,6 +265,7 @@ def public_book_consultation(payload: PublicBookingCreate, request: Request, db:
             "recipient": {
                 "email": patient.email,
                 "display_name": patient.full_name,
+                "preferred_language": patient.preferred_language,
             },
             "clinic_name": clinic_name or get_settings().APP_BRAND_NAME,
             "verification_url": booking_verify_url(
@@ -270,7 +274,7 @@ def public_book_consultation(payload: PublicBookingCreate, request: Request, db:
             "expires_at": event_timestamp(consultation.verification_expires_at),
             "appointment_start_at": event_timestamp(consultation.scheduled_at),
             "timezone": clinic_timezone,
-            "locale": "es",
+            "locale": patient.preferred_language,
         },
     )
     enqueue_event(db, event)
@@ -320,11 +324,12 @@ def public_confirm_booking(payload: PublicBookingConfirm, request: Request, db: 
         "recipient": {
             "email": c.patient.email,
             "display_name": c.patient.full_name,
+            "preferred_language": c.patient.preferred_language,
         },
         "clinic_name": clinic_name,
         "appointment_start_at": event_timestamp(c.scheduled_at),
         "timezone": clinic_timezone,
-        "locale": "es",
+        "locale": c.patient.preferred_language,
     }
     enqueue_event(
         db,
@@ -349,13 +354,14 @@ def public_confirm_booking(payload: PublicBookingConfirm, request: Request, db: 
                     "recipient": {
                         "email": doctor.email,
                         "display_name": doctor.full_name,
+                        "preferred_language": doctor.preferred_language,
                     },
                     "patient_display_name": c.patient.full_name,
                     "specialty": c.specialty or "Medicina general",
                     "clinic_name": clinic_name,
                     "appointment_start_at": event_timestamp(c.scheduled_at),
                     "timezone": clinic_timezone,
-                    "locale": "es",
+                    "locale": doctor.preferred_language,
                 },
             ),
         )

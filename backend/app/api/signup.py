@@ -5,6 +5,7 @@ import re
 import secrets
 import time
 from datetime import datetime, timedelta
+from typing import Literal
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request, status
@@ -50,6 +51,7 @@ class SignupIn(BaseModel):
     owner_name: str = Field(min_length=2, max_length=120)
     email: EmailStr
     password: str = Field(min_length=8, max_length=128)
+    preferred_language: Literal["es", "en"] = "es"
     clinic_type: ClinicType | None = None
     clinic_specialties: list[str] | None = Field(default=None, min_length=1)
     demo_data: bool = True
@@ -448,7 +450,8 @@ def signup(body: SignupIn, request: Request, db: Session = Depends(get_db)):
     db.add(clinic)
     db.flush()
     owner = User(email=body.email, full_name=body.owner_name, role="owner", clinic_id=clinic.id, is_active=True,
-                 is_first_login=False, hashed_password=get_password_hash(body.password))
+                 is_first_login=False, preferred_language=body.preferred_language,
+                 hashed_password=get_password_hash(body.password))
     db.add(owner)
     db.flush()
     membership = db.query(ClinicMembership).filter(
@@ -467,7 +470,9 @@ def signup(body: SignupIn, request: Request, db: Session = Depends(get_db)):
     try:  # the clinic is already created: a mail failure must not fail the signup
         from app.services.email import get_email_service
 
-        get_email_service().send_welcome_email(owner.email, owner.full_name, clinic.name)
+        get_email_service().send_welcome_email(
+            owner.email, owner.full_name, clinic.name, language=owner.preferred_language
+        )
     except Exception:  # noqa: BLE001
         logging.getLogger(__name__).warning("Welcome email failed for clinic %s", clinic.id, exc_info=True)
     token_data = {"sub": str(owner.id)}

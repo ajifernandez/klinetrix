@@ -81,6 +81,7 @@ def _send_invitation_email(
             inviter.full_name or inviter.email,
             invitation.role,
             invite_url,
+            language=getattr(inviter, "preferred_language", "es"),
         )
         return not (isinstance(result, dict) and result.get("success") is False)
     except Exception as exc:
