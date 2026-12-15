@@ -2,11 +2,12 @@
 
 import Link from 'next/link'
 import { useState, useEffect } from 'react'
-import { getApiBase } from '@/lib/api'
+import { getApiBase, getIntlLocale } from '@/lib/api'
 import { IconArrowRight, IconCalendar, IconCheck, IconChevronRight, IconClock, IconUsers } from '@/components/ui/icons'
 import type { ClinicProfile, ClinicType } from '@/lib/clinic-config'
 import { useClinicProfiles } from '@/lib/useClinicProfiles'
 import { APP_BRAND_NAME, SUPPORT_EMAIL } from '@/lib/brand'
+import { LocalizedTree } from '@/lib/i18n'
 
 type PublicAddon = {
   code: string
@@ -113,7 +114,7 @@ export default function Home() {
     extraDoctor: plan.excess_doctor_price,
     extraWorkstation: plan.excess_workstation_price,
     admins: plan.included_users,
-    consultations: plan.consultations_limit === 0 ? 'Ilimitadas' : plan.consultations_limit.toLocaleString('es-ES'),
+    consultations: plan.consultations_limit === 0 ? 'Ilimitadas' : plan.consultations_limit.toLocaleString(getIntlLocale()),
     storage: `${plan.storage_limit_gb} GB`,
     portal: 'Opcional',
     reminders: 'Email',
@@ -191,7 +192,7 @@ export default function Home() {
   const bookingAddon = addonByCode.get('online_booking')
   const portalAddon = addonByCode.get('patient_portal')
   const whatsappAddon = addonByCode.get('whatsapp_reminders')
-  const euro = (amount: number, currency = 'EUR') => new Intl.NumberFormat('es-ES', {
+  const euro = (amount: number, currency = 'EUR') => new Intl.NumberFormat(getIntlLocale(), {
     style: 'currency', currency, maximumFractionDigits: 2,
   }).format(amount)
   const addonPriceDetails = (addon: PublicAddon) => {
@@ -204,6 +205,7 @@ export default function Home() {
   }
 
   return (
+    <LocalizedTree>
     <div className="min-h-screen bg-white">
       <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-white focus:px-4 focus:py-3 focus:text-brand-800 focus:shadow-lg">
         Saltar al contenido
@@ -670,5 +672,6 @@ export default function Home() {
       </footer>
 
     </div>
+    </LocalizedTree>
   )
 }

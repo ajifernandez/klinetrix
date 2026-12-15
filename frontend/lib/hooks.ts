@@ -2,9 +2,11 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { api } from './api'
+import { useI18n } from './i18n'
 
 /** GET a JSON endpoint; `reload()` refetches. Pass null to skip. */
 export function useLoad<T = any>(path: string | null) {
+  useI18n()
   const [data, setData] = useState<T | null>(null)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(!!path)
@@ -31,6 +33,7 @@ export function useLoad<T = any>(path: string | null) {
 
 /** Run a mutation with shared busy/error state. */
 export function useAction() {
+  useI18n()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const run = async <T,>(fn: () => Promise<T>): Promise<T | undefined> => {

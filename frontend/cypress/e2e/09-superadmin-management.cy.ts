@@ -248,7 +248,8 @@ describe('09 · Backoffice Superadmin: equipo, usuarios y facturación', () => {
     cy.contains('button[role="tab"]', 'Plan y condiciones').click()
     cy.wait('@clinicAddons').its('response.body').should('have.length', 2)
     cy.get('[data-testid^="clinic-addon-row-"]').should('have.length', 2)
-    cy.get('select').filter(':visible').first().select('2')
+    const planSelect = () => cy.contains('label', 'Plan').parent().find('select')
+    planSelect().select('2')
     cy.get('input[aria-label="Puestos simultáneos contratados"]').clear().type('4')
     cy.get('input[placeholder="Precio pactado"]').first().clear().type('15')
     cy.get('[data-testid="clinic-addon-row-whatsapp_bulk"]').within(() => {
@@ -263,7 +264,7 @@ describe('09 · Backoffice Superadmin: equipo, usuarios y facturación', () => {
     cy.contains('button', 'Editar datos fiscales').click()
     cy.get('input[name="legal_name"]').clear().type('Clínica Demo Renovada S.L.')
     cy.contains('button[role="tab"]', 'Plan y condiciones').click()
-    cy.get('select').filter(':visible').first().should('have.value', '2')
+    planSelect().should('have.value', '2')
     cy.get('input[aria-label="Puestos simultáneos contratados"]').should('have.value', '4')
     cy.get('input[placeholder="Precio pactado"]').first().should('have.value', '15')
 

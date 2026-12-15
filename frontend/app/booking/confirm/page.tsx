@@ -5,6 +5,7 @@ import { Suspense, useEffect, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 
 import { getApiBase } from '@/lib/api'
+import { LocalizedTree } from '@/lib/i18n'
 
 // Opened from the verification email. Confirming is a POST made here (not a GET), so mail scanners that prefetch links do not confirm for the patient.
 function ConfirmContent() {
@@ -36,6 +37,7 @@ function ConfirmContent() {
   }[state]
 
   return (
+    <LocalizedTree>
     <div className="min-h-screen bg-surface-50 flex items-center justify-center px-4">
       <div className="w-full max-w-md bg-white rounded-xl border border-surface-200 shadow-sm p-8 text-center">
         <h1 className="text-xl font-semibold text-surface-900">{copy[0]}</h1>
@@ -44,6 +46,7 @@ function ConfirmContent() {
         {(state === 'expired' || state === 'error') && <Link href={`/booking${clinic ? `?clinic=${encodeURIComponent(clinic)}` : ''}`} className="inline-block mt-5 text-sm text-brand-600 hover:underline">Reservar de nuevo</Link>}
       </div>
     </div>
+    </LocalizedTree>
   )
 }
 

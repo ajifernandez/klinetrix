@@ -6,15 +6,18 @@ import { useEffect, useState } from 'react'
 import { Badge, Button, Card, Spinner } from '@/components/ui/components'
 import { IconStethoscope } from '@/components/ui/icons'
 import { getApiBase, money } from '@/lib/api'
+import { LocalizedTree, useI18n } from '@/lib/i18n'
 
 export default function ClinicPublicPage() {
+  useI18n()
   const { slug } = useParams() as { slug: string }
   const [c, setC] = useState<any>(null)
   const [missing, setMissing] = useState(false)
   useEffect(() => { fetch(`${getApiBase()}/public/c/${slug}`).then((r) => (r.ok ? r.json() : Promise.reject())).then(setC).catch(() => setMissing(true)) }, [slug])
-  if (missing) return <div className="min-h-screen flex items-center justify-center text-surface-500">Clínica no encontrada</div>
+  if (missing) return <LocalizedTree><div className="min-h-screen flex items-center justify-center text-surface-500">Clínica no encontrada</div></LocalizedTree>
   if (!c) return <Spinner />
   return (
+    <LocalizedTree>
     <div className="min-h-screen bg-surface-50">
       <header className="bg-white border-b border-surface-200"><div className="max-w-4xl mx-auto px-6 h-16 flex items-center justify-between">
         <div className="flex items-center gap-3">{c.logo_url ? <img src={c.logo_url} alt="" className="w-9 h-9 object-contain" /> : <div className="w-9 h-9 bg-brand-600 rounded-lg flex items-center justify-center"><IconStethoscope className="w-5 h-5 text-white" /></div>}<span className="text-lg font-semibold text-surface-900">{c.name}</span></div>
@@ -34,5 +37,6 @@ export default function ClinicPublicPage() {
         <p className="text-xs text-surface-400 text-center"><Link href="/privacidad" className="underline">Privacidad</Link> · <Link href="/terminos" className="underline">Términos</Link></p>
       </main>
     </div>
+    </LocalizedTree>
   )
 }

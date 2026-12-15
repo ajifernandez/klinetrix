@@ -3,7 +3,8 @@
 import { useEffect, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { api, fmtDateTime, getToken, money } from '@/lib/api'
+import { api, fmtDateTime, getIntlLocale, getToken, money } from '@/lib/api'
+import { useI18n } from '@/lib/i18n'
 import SidebarLayout from '@/components/ui/layout'
 import ClinicCommercial from '@/components/superadmin/ClinicCommercial'
 import ClinicDeal from '@/components/superadmin/ClinicDeal'
@@ -143,6 +144,7 @@ function createConfigurationDraft(clinic: ClinicDetail, addons: any[], deal: any
 }
 
 export default function ClinicDetailPage() {
+    useI18n()
     const params = useParams()
     const router = useRouter()
     const clinicId = params.id as string
@@ -530,7 +532,7 @@ export default function ClinicDetailPage() {
             )}
             {clinic.billing_access_mode === 'read_only' && (
                 <Alert variant="warning" className="mb-6">
-                    Solo lectura por impago hasta {clinic.read_only_until ? new Date(`${clinic.read_only_until}Z`).toLocaleString('es-ES') : 'el fin del plazo de gracia'}. Después se suspenderá el acceso si la deuda continúa pendiente.
+                    Solo lectura por impago hasta {clinic.read_only_until ? new Date(`${clinic.read_only_until}Z`).toLocaleString(getIntlLocale()) : 'el fin del plazo de gracia'}. Después se suspenderá el acceso si la deuda continúa pendiente.
                 </Alert>
             )}
             {!clinic.is_active && <Alert variant="warning" className="mb-6">Clínica dada de baja. Se conserva la información, pero su acceso está bloqueado. Puedes restaurarla desde aquí.</Alert>}
@@ -787,7 +789,7 @@ export default function ClinicDetailPage() {
                                     <tr key={o.id} className="hover:bg-surface-50 transition-colors">
                                         <td className="px-6 py-3 text-sm">{o.override_type}</td>
                                         <td className="px-6 py-3 text-sm">+{o.extra_limit}</td>
-                                        <td className="px-6 py-3 text-sm">{new Date(o.expires_at).toLocaleDateString('es-ES')}</td>
+                                        <td className="px-6 py-3 text-sm">{new Date(o.expires_at).toLocaleDateString(getIntlLocale())}</td>
                                         <td className="px-6 py-3 text-sm text-surface-500">{o.reason || '—'}</td>
                                     </tr>
                                 ))}

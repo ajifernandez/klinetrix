@@ -5,11 +5,13 @@ import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { Alert, Button, Card, Input, Spinner, inputCls } from '@/components/ui/components'
 import { IconCheck, IconStethoscope } from '@/components/ui/icons'
-import { getApiBase } from '@/lib/api'
+import { getApiBase, getIntlLocale } from '@/lib/api'
+import { LocalizedTree, useI18n } from '@/lib/i18n'
 
 type Doctor = { id: number; full_name: string; specialty?: string | null }
 
 function Booking() {
+  const { language } = useI18n()
   const clinicParam = useSearchParams().get('clinic') || ''
   const q = clinicParam ? `?clinic=${encodeURIComponent(clinicParam)}` : ''
   const [clinic, setClinic] = useState<{ id: number; name: string; primary_color?: string | null; portal?: boolean } | null>(null)
@@ -48,7 +50,7 @@ function Booking() {
       const res = await fetch(`${getApiBase()}/consultations/public/book`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          doctor_id: doctor!.id, clinic_id: clinic?.id, patient: { full_name: f.name, email: f.email, phone: f.phone || null, phone_secondary: f.phone_secondary || null },
+          doctor_id: doctor!.id, clinic_id: clinic?.id, patient: { full_name: f.name, email: f.email, phone: f.phone || null, phone_secondary: f.phone_secondary || null, preferred_language: language },
           specialty: doctor!.specialty || 'Medicina general', reason_for_visit: f.reason || null,
           scheduled_at: new Date(when).toISOString(), duration_minutes: 30, accept_privacy: privacy,
         }),
@@ -68,6 +70,7 @@ function Booking() {
 
   const steps = ['Médico', 'Fecha y hora', 'Tus datos']
   return (
+    <LocalizedTree>
     <div className="min-h-screen bg-surface-50">
       <header className="bg-white border-b border-surface-200">
         <div className="max-w-3xl mx-auto px-6 h-16 flex items-center justify-between">
@@ -84,7 +87,7 @@ function Booking() {
           <Card className="text-center py-10">
             <div className="w-12 h-12 rounded-full bg-success-100 text-success-600 flex items-center justify-center mx-auto"><IconCheck className="w-6 h-6" /></div>
             <h1 className="mt-4 text-xl font-bold text-surface-900">Casi listo: confirma tu cita</h1>
-            <p className="mt-2 text-sm text-surface-600">{doctor?.full_name} · {new Date(when).toLocaleString('es-ES', { dateStyle: 'full', timeStyle: 'short' })}</p>
+            <p className="mt-2 text-sm text-surface-600">{doctor?.full_name} · {new Date(when).toLocaleString(getIntlLocale(), { dateStyle: 'full', timeStyle: 'short' })}</p>
             <p className="mt-1 text-sm text-surface-500">{done.emailSent ? `Tu reserva está pendiente. Te enviaremos un email a ${f.email}; pulsa el botón del mensaje en los próximos 30 minutos para confirmar la cita. Si no, la hora se libera.` : 'No hemos podido programar el email de confirmación. Inténtalo de nuevo en unos minutos.'}</p>
           </Card>
         ) : (
@@ -149,6 +152,7 @@ function Booking() {
         )}
       </main>
     </div>
+    </LocalizedTree>
   )
 }
 

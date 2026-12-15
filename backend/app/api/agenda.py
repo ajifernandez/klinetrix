@@ -591,7 +591,11 @@ def move(
     clinic_name = getattr(clinic, "name", None) or get_settings().APP_BRAND_NAME
     clinic_timezone = getattr(clinic, "timezone", None) or "Europe/Madrid"
     recipient = (
-        {"email": c.patient.email, "display_name": c.patient.full_name}
+        {
+            "email": c.patient.email,
+            "display_name": c.patient.full_name,
+            "preferred_language": c.patient.preferred_language,
+        }
         if c.patient and c.patient.email
         else None
     )
@@ -602,7 +606,7 @@ def move(
             "clinic_name": clinic_name,
             "appointment_start_at": event_timestamp(old_start),
             "timezone": clinic_timezone,
-            "locale": "es",
+            "locale": c.patient.preferred_language if c.patient else "es",
         }
         if recipient:
             event_payload["recipient"] = recipient
@@ -636,7 +640,7 @@ def move(
                     "clinic_name": clinic_name,
                     "appointment_start_at": event_timestamp(c.scheduled_at),
                     "timezone": clinic_timezone,
-                    "locale": "es",
+                    "locale": c.patient.preferred_language if c.patient else "es",
                 },
             ),
         )
@@ -647,7 +651,7 @@ def move(
             "previous_start_at": event_timestamp(old_start),
             "new_start_at": event_timestamp(new_start),
             "timezone": clinic_timezone,
-            "locale": "es",
+            "locale": c.patient.preferred_language if c.patient else "es",
         }
         if recipient:
             event_payload["recipient"] = recipient

@@ -2,7 +2,8 @@
 
 import SidebarLayout from '@/components/ui/layout'
 import { useState, useEffect, useCallback } from 'react'
-import { getApiBase, getToken } from '@/lib/api'
+import { getApiBase, getIntlLocale, getToken } from '@/lib/api'
+import { useI18n } from '@/lib/i18n'
 import { confirmDialog } from '@/components/ui/confirm'
 
 const API_BASE = getApiBase()
@@ -22,6 +23,7 @@ const DEFAULT_ENTRY = {
 }
 
 export default function DPORegisterPage() {
+  useI18n()
   const [entries, setEntries] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
   const [showForm, setShowForm] = useState(false)
@@ -455,7 +457,7 @@ export default function DPORegisterPage() {
                     <div>
                       <p className="text-xs text-surface-500 dark:text-surface-400 mb-1">Última revisión</p>
                       <p className="text-surface-700 dark:text-surface-200">
-                        {entry.last_reviewed_at ? new Date(entry.last_reviewed_at).toLocaleDateString('es-ES') : 'Sin revisar'}
+                        {entry.last_reviewed_at ? new Date(entry.last_reviewed_at).toLocaleDateString(getIntlLocale()) : 'Sin revisar'}
                       </p>
                     </div>
                   </div>

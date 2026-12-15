@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { Button, Modal } from './components'
+import { useI18n } from '@/lib/i18n'
 
 type Req = { message: string; confirmLabel: string; cancellable: boolean; resolve: (ok: boolean) => void }
 
@@ -20,6 +21,7 @@ export const alertDialog = (message: string) => ask(message, 'Entendido', false)
 
 /** Mount once (root layout). */
 export function ConfirmHost() {
+  const { t } = useI18n()
   const [req, setReq] = useState<Req | null>(null)
   const current = useRef<Req | null>(null)
   current.current = req
@@ -39,7 +41,7 @@ export function ConfirmHost() {
 
   return (
     <Modal open={!!req} onClose={() => close(false)} title={req?.cancellable ? 'Confirmar acción' : 'Aviso'} size="sm">
-      <p className="text-sm text-surface-700 dark:text-surface-300">{req?.message}</p>
+      <p className="text-sm text-surface-700 dark:text-surface-300">{req ? t(req.message) : ''}</p>
       <div className="mt-5 flex justify-end gap-2">
         {req?.cancellable && <Button variant="secondary" onClick={() => close(false)}>Cancelar</Button>}
         <Button onClick={() => close(true)}>{req?.confirmLabel}</Button>

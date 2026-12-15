@@ -6,7 +6,7 @@ import SidebarLayout from '@/components/ui/layout'
 import { Alert, Button, Input, Modal, Select, StatusBadge, Textarea, Toggle } from '@/components/ui/components'
 import Combobox from '@/components/ui/Combobox'
 import { IconChevronRight, IconPlus } from '@/components/ui/icons'
-import { api, money } from '@/lib/api'
+import { api, getIntlLocale, money } from '@/lib/api'
 import { useAction, useLoad } from '@/lib/hooks'
 import { can, useSession } from '@/lib/session'
 import { useClinicConfig } from '@/lib/useClinicConfig'
@@ -83,8 +83,8 @@ export default function AgendaView({ title, subtitle, own }: { title: string; su
 
   const shift = (dir: number) => { const d = new Date(cursor); d.setDate(d.getDate() + dir * days); setCursor(d) }
   const label = view === 'week'
-    ? `${weekStart.toLocaleDateString('es-ES', { day: 'numeric', month: 'short' })} – ${to.toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' })}`
-    : weekStart.toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+    ? `${weekStart.toLocaleDateString(getIntlLocale(), { day: 'numeric', month: 'short' })} – ${to.toLocaleDateString(getIntlLocale(), { day: 'numeric', month: 'short', year: 'numeric' })}`
+    : weekStart.toLocaleDateString(getIntlLocale(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
   const isSpecialtyView = groupBySpecialty
 
   const patch = useCallback((id: number, body: any) => act.run(async () => {
@@ -210,7 +210,7 @@ export default function AgendaView({ title, subtitle, own }: { title: string; su
       <Modal open={!!block} onClose={() => setBlock(null)} title="Franja bloqueada">
         {block && (
           <div className="space-y-4 text-sm">
-            <p><strong>{block.reason || 'Bloqueado'}</strong><br />{new Date(block.start).toLocaleString('es-ES')} → {new Date(block.end).toLocaleString('es-ES')}</p>
+            <p><strong>{block.reason || 'Bloqueado'}</strong><br />{new Date(block.start).toLocaleString(getIntlLocale())} → {new Date(block.end).toLocaleString(getIntlLocale())}</p>
             <div className="flex justify-end gap-2"><Button variant="secondary" onClick={() => setBlock(null)}>Cerrar</Button>
               <Button variant="danger" onClick={() => act.run(async () => { await api(`/agenda/blocks/${block.id}`, { method: 'DELETE' }); setBlock(null); data.reload() })}>Quitar bloqueo</Button></div>
           </div>
@@ -486,7 +486,7 @@ function SpecialtyView({ days, items, doctors, onSelect }: { days: Date[]; items
               <div className="bg-surface-50 border-b border-surface-200 px-4 py-2 flex items-center gap-3">
                 {isToday && <span className="w-2 h-2 rounded-full bg-brand-600" />}
                 <span className="text-sm font-semibold text-surface-900 capitalize">{DAYS[(d.getDay() + 6) % 7]}</span>
-                <span className="text-sm text-surface-500">{d.getDate()} de {d.toLocaleDateString('es-ES', { month: 'long' })}</span>
+                <span className="text-sm text-surface-500">{d.getDate()} {d.toLocaleDateString(getIntlLocale(), { month: 'long' })}</span>
                 <span className="ml-auto text-xs text-surface-500 dark:text-surface-400">{dayItems.length} citas</span>
               </div>
 
@@ -579,7 +579,7 @@ function ChairView({ chairs, items, onSelect }: { chairs: any[]; items: AgendaIt
               {[...chair.items].sort((a: AgendaItem, b: AgendaItem) => a.start.localeCompare(b.start)).map((item: AgendaItem) => (
                 <button key={item.id} type="button" onClick={() => onSelect(item)} className="w-full rounded-lg border border-surface-200 bg-surface-50 p-3 text-left hover:border-brand-300 hover:bg-brand-50">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-semibold text-surface-900">{new Date(item.start).toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short' })} · {new Date(item.start).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}</span>
+                    <span className="text-sm font-semibold text-surface-900">{new Date(item.start).toLocaleDateString(getIntlLocale(), { weekday: 'short', day: 'numeric', month: 'short' })} · {new Date(item.start).toLocaleTimeString(getIntlLocale(), { hour: '2-digit', minute: '2-digit' })}</span>
                     <StatusBadge status={item.status} />
                   </div>
                   <p className="mt-1 truncate text-sm text-surface-700">{item.patient_name || 'Paciente'} · {item.doctor_name || 'Profesional'}</p>

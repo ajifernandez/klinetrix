@@ -162,13 +162,17 @@ def send_now(
             "reminder_kind": "manual",
             "notification_group_id": group_id,
             "channel": "whatsapp",
-            "recipient": {"phone": phone, "display_name": c.patient.full_name},
+            "recipient": {
+                "phone": phone,
+                "display_name": c.patient.full_name,
+                "preferred_language": c.patient.preferred_language,
+            },
             "template_key": "appointment_reminder",
             "message": reminder.render_message(cfg["template"], c, when),
             "clinic_name": getattr(getattr(c, "clinic", None), "name", None) or get_settings().APP_BRAND_NAME,
             "appointment_start_at": event_timestamp(c.scheduled_at),
             "timezone": getattr(getattr(c, "clinic", None), "timezone", None) or "Europe/Madrid",
-            "locale": "es",
+            "locale": c.patient.preferred_language,
         },
     )
     enqueue_event(

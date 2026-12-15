@@ -95,6 +95,33 @@ def resolve_billing_contact(
     return None, "missing"
 
 
+def resolve_billing_language(db: Session, clinic_id: int, billing: ClinicBilling | None = None) -> str:
+    """Use the billing contact's account preference, falling back to an active owner."""
+    from app.models.membership import ClinicMembership
+    from app.models.user import User
+
+    billing = billing or db.query(ClinicBilling).filter(ClinicBilling.clinic_id == clinic_id).first()
+    billing_email = getattr(billing, "email", None)
+    if billing_email:
+        account = db.query(User).filter(User.email == billing_email.strip()).first()
+        if account:
+            return account.preferred_language
+
+    owner = (
+        db.query(User)
+        .join(ClinicMembership, ClinicMembership.user_id == User.id)
+        .filter(
+            ClinicMembership.clinic_id == clinic_id,
+            ClinicMembership.role == "owner",
+            ClinicMembership.status == "active",
+            User.is_active.is_(True),
+        )
+        .order_by(ClinicMembership.id.asc())
+        .first()
+    )
+    return owner.preferred_language if owner else "es"
+
+
 def get_billing(db: Session, clinic_id: int) -> ClinicBilling:
     b = db.query(ClinicBilling).filter(ClinicBilling.clinic_id == clinic_id).first()
     if not b:
@@ -156,10 +183,11 @@ def _notify(db: Session, inv: Invoice) -> None:
 
     billing = get_billing(db, inv.clinic_id)
     to_email, _ = resolve_billing_contact(db, inv.clinic_id, billing)
+    language = resolve_billing_language(db, inv.clinic_id, billing)
     if not to_email:
         return
     try:
-        pdf = saas_invoice_pdf(inv)
+        pdf = saas_invoice_pdf(inv, language)
     except Exception:
         logger.warning(
             "Could not render SaaS invoice PDF; sending a link-only notification",
@@ -172,7 +200,7 @@ def _notify(db: Session, inv: Invoice) -> None:
             to_email, billing.company_name or "", {
                 "invoice_number": inv.name, "amount": float(inv.total_amount),
                 "date": inv.billing_date.strftime("%d/%m/%Y") if inv.billing_date else "",
-                "pdf": pdf,
+                "pdf": pdf, "preferred_language": language,
             })
     except Exception as exc:  # noqa: BLE001 - never block billing on email
         print(f"Invoice email failed for {inv.name}: {exc}")
@@ -184,6 +212,7 @@ def _dunning(db: Session, inv: Invoice, stage: str) -> None:
 
     billing = get_billing(db, inv.clinic_id)
     to_email, _ = resolve_billing_contact(db, inv.clinic_id, billing)
+    language = resolve_billing_language(db, inv.clinic_id, billing)
     if not to_email:
         return
     svc = get_email_service()
@@ -192,6 +221,7 @@ def _dunning(db: Session, inv: Invoice, stage: str) -> None:
             svc.send_dunning_email(to_email, billing.company_name or "", {
                 "invoice_number": inv.name, "amount": float(inv.total_amount), "stage": stage,
                 "attempts": inv.payment_attempts or 0, "reason": inv.gateway_status or "",
+                "preferred_language": language,
             })
     except Exception as exc:  # noqa: BLE001
         print(f"Dunning email failed for {inv.name}: {exc}")

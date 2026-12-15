@@ -3,6 +3,8 @@
 import SidebarLayout from '@/components/ui/layout'
 import { useState, useEffect, useCallback } from 'react'
 import { api, getApiBase, getToken } from '@/lib/api'
+import { formatRelativeTime, getIntlLocale } from '@/lib/locale'
+import { useI18n } from '@/lib/i18n'
 
 const API_BASE = getApiBase()
 
@@ -67,21 +69,15 @@ const SERVICE_OPTIONS = [
 ]
 
 function timeAgo(iso: string): string {
-  const diff = Date.now() - new Date(iso).getTime()
-  const mins = Math.floor(diff / 60000)
-  if (mins < 1) return 'ahora mismo'
-  if (mins < 60) return `hace ${mins} min`
-  const hrs = Math.floor(mins / 60)
-  if (hrs < 24) return `hace ${hrs}h`
-  const days = Math.floor(hrs / 24)
-  return `hace ${days}d`
+  return formatRelativeTime(iso)
 }
 
 function dateTime(iso?: string | null): string {
-  return iso ? new Date(iso).toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' }) : 'Sin registros'
+  return iso ? new Date(iso).toLocaleString(getIntlLocale(), { dateStyle: 'short', timeStyle: 'short' }) : 'Sin registros'
 }
 
 export default function SuperadminStatusPage() {
+  useI18n()
   const [status, setStatus] = useState<any>(null)
   const [incidents, setIncidents] = useState<any[]>([])
   const [whatsappStatus, setWhatsappStatus] = useState<WhatsAppOperationsStatus | null>(null)

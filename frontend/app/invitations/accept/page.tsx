@@ -3,6 +3,7 @@
 import { FormEvent, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { getApiBase } from '@/lib/api'
+import { LocalizedTree } from '@/lib/i18n'
 
 export default function AcceptInvitationPage() {
   const [token, setToken] = useState('')
@@ -37,6 +38,7 @@ export default function AcceptInvitationPage() {
   }
 
   return (
+    <LocalizedTree>
     <main className="min-h-screen flex items-center justify-center bg-surface-50 dark:bg-surface-950 px-4 py-10">
       <div className="w-full max-w-md rounded-xl border border-surface-200 dark:border-surface-700 bg-white dark:bg-surface-900 p-6 shadow-sm">
         <h1 className="text-xl font-semibold text-surface-900 dark:text-white">Invitación a una clínica</h1>
@@ -61,5 +63,6 @@ export default function AcceptInvitationPage() {
         )}
       </div>
     </main>
+    </LocalizedTree>
   )
 }

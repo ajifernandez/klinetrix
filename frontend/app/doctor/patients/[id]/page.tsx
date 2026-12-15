@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter, useParams } from 'next/navigation'
-import { getApiBase, getToken, fmtDateTime } from '@/lib/api'
+import { getApiBase, getIntlLocale, getToken, fmtDateTime } from '@/lib/api'
 import SidebarLayout from '@/components/ui/layout'
 import { Card, Badge, Button, Input, Textarea, EmptyState, Modal, StatusBadge, Toggle } from '@/components/ui/components'
 import { ConsentCard } from '@/components/patient/PatientAdmin'
@@ -14,6 +14,7 @@ import DiagnosticWorkflow from '@/components/patient/DiagnosticWorkflow'
 import DentalPatient from '@/components/patient/DentalPatient'
 import { useClinicConfig } from '@/lib/useClinicConfig'
 import { can, useSession } from '@/lib/session'
+import { useI18n } from '@/lib/i18n'
 import {
   IconMail,
   IconPhone,
@@ -210,7 +211,7 @@ function applyLayoutPreferences(layout: LayoutConfig, preferences: LayoutPrefere
 function formatDateTime(iso: string) {
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return iso
-  return d.toLocaleString('es-ES')
+  return d.toLocaleString(getIntlLocale())
 }
 
 function RecentVisits({ patientId, apiBase }: { patientId: string; apiBase: string }) {
@@ -247,6 +248,7 @@ function RecentVisits({ patientId, apiBase }: { patientId: string; apiBase: stri
 }
 
 export default function DoctorPatientDetailPage() {
+  useI18n()
   const clinicConfig = useClinicConfig()
   const { session } = useSession()
   const hasClinicalNotes = clinicConfig.isEnabled('clinical_notes')
@@ -818,7 +820,7 @@ export default function DoctorPatientDetailPage() {
                 </span>
               )}
               <span className="flex items-center gap-1.5">
-                <IconCalendar className="w-4 h-4" /> Registrado {new Date(patient.created_at).toLocaleDateString('es-ES')}
+                <IconCalendar className="w-4 h-4" /> Registrado {new Date(patient.created_at).toLocaleDateString(getIntlLocale())}
               </span>
             </div>
           </div>

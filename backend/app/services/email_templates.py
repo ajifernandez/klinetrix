@@ -19,6 +19,7 @@ from datetime import datetime
 from html import escape
 
 from app.core.config import get_settings
+from app.core.localization import format_currency, normalize_language, translate
 
 
 # ---------------------------------------------------------------------------
@@ -43,6 +44,11 @@ BORDER_COLOR = "#e5e7eb"
 SUCCESS_COLOR = "#059669"
 WARNING_COLOR = "#d97706"
 DANGER_COLOR = "#dc2626"
+
+
+def _t(language: str, text: str, **values) -> str:
+    translated = translate(text, language)
+    return translated.format(**values) if values else translated
 
 
 # ---------------------------------------------------------------------------
@@ -82,12 +88,12 @@ def _button(url: str, label: str, bg_color: str = BRAND_COLOR) -> str:
 </table>"""
 
 
-def _info_table(rows: list[tuple[str, str]]) -> str:
+def _info_table(rows: list[tuple[str, str]], language: str = "es") -> str:
     """Key-value info table."""
     cells = ""
     for label, value in rows:
         cells += f"""<tr>
-      <td style="padding:8px 16px;font-size:14px;color:{MUTED_COLOR};font-family:Arial,sans-serif;border-bottom:1px solid {BORDER_COLOR};">{label}</td>
+      <td style="padding:8px 16px;font-size:14px;color:{MUTED_COLOR};font-family:Arial,sans-serif;border-bottom:1px solid {BORDER_COLOR};">{_t(language, label)}</td>
       <td style="padding:8px 16px;font-size:14px;color:{TEXT_COLOR};font-family:Arial,sans-serif;border-bottom:1px solid {BORDER_COLOR};">{value}</td>
     </tr>"""
     return f"""<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:16px 0;">
@@ -116,17 +122,17 @@ def _alert(message: str, level: str = "info") -> str:
 </table>"""
 
 
-def _footer(clinic_name: str, clinic_address: str = "") -> str:
+def _footer(clinic_name: str, clinic_address: str = "", language: str = "es") -> str:
     """Footer with clinic info and copyright (transactional emails: no unsubscribe page exists)."""
     year = datetime.utcnow().year
     lines = f"""<p style="font-size:12px;color:{MUTED_COLOR};font-family:Arial,sans-serif;margin:0 0 4px;">{clinic_name}</p>"""
     if clinic_address:
         lines += f"""<p style="font-size:12px;color:{MUTED_COLOR};font-family:Arial,sans-serif;margin:0 0 8px;">{clinic_address}</p>"""
     lines += f"""<p style="font-size:11px;color:{MUTED_COLOR};font-family:Arial,sans-serif;margin:0 0 4px;">
-      Este email fue enviado automáticamente. Si no deseas recibir más avisos, contacta con la clínica.
+      {_t(language, "Este email se envió automáticamente. Si no deseas recibir más avisos, contacta con la clínica.")}
     </p>"""
     lines += f"""<p style="font-size:11px;color:{MUTED_COLOR};font-family:Arial,sans-serif;margin:8px 0 0;">
-      &copy; {year} {BRAND_NAME}. Todos los derechos reservados.
+      &copy; {year} {BRAND_NAME}. {_t(language, "Todos los derechos reservados.")}
     </p>"""
     return f"""<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:{BG_COLOR};margin-top:24px;">
   <tr>
@@ -137,10 +143,11 @@ def _footer(clinic_name: str, clinic_address: str = "") -> str:
 </table>"""
 
 
-def _wrap(clinic_name: str, body_html: str, clinic_address: str = "") -> str:
+def _wrap(clinic_name: str, body_html: str, clinic_address: str = "", language: str = "es") -> str:
     """Wrap content in the full email layout."""
+    language = normalize_language(language)
     return f"""<!DOCTYPE html>
-<html lang="es">
+<html lang="{language}">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -158,7 +165,7 @@ def _wrap(clinic_name: str, body_html: str, clinic_address: str = "") -> str:
             </td>
           </tr>
         </table>
-        {_footer(clinic_name, clinic_address)}
+        {_footer(clinic_name, clinic_address, language)}
       </td>
     </tr>
   </table>
@@ -170,14 +177,14 @@ def _wrap(clinic_name: str, body_html: str, clinic_address: str = "") -> str:
 # Templates
 # ---------------------------------------------------------------------------
 
-def consultation_confirmation(clinic_name: str, full_name: str, specialty: str, scheduled_at: str, room_url: str = "", clinic_address: str = "") -> str:
+def consultation_confirmation(clinic_name: str, full_name: str, specialty: str, scheduled_at: str, room_url: str = "", clinic_address: str = "", language: str = "es") -> str:
     """Confirmation email after booking a consultation."""
-    body = f"""<h2 style="font-size:20px;color:{TEXT_COLOR};margin:0 0 12px;font-family:Arial,sans-serif;">Consulta confirmada</h2>
-<p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">Hola {full_name},</p>
-<p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">Tu cita ha sido confirmada. Aquí tienes los detalles:</p>
-{_info_table([("Especialidad", specialty), ("Fecha y hora", scheduled_at)])}"""
-    body += _alert("Si necesitas cancelar o reprogramar, contacta con tu clínica lo antes posible.", "warning")
-    return _wrap(clinic_name, body, clinic_address)
+    body = f"""<h2 style="font-size:20px;color:{TEXT_COLOR};margin:0 0 12px;font-family:Arial,sans-serif;">{_t(language, "Consulta confirmada")}</h2>
+<p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">{_t(language, "Hola")} {full_name},</p>
+<p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">{_t(language, "Tu cita ha sido confirmada. Aquí tienes los detalles:")}</p>
+{_info_table([("Especialidad", specialty), ("Fecha y hora", scheduled_at)], language)}"""
+    body += _alert(_t(language, "Si necesitas cancelar o reprogramar, contacta con tu clínica lo antes posible."), "warning")
+    return _wrap(clinic_name, body, clinic_address, language)
 
 
 def notification_update(
@@ -186,16 +193,17 @@ def notification_update(
     title: str,
     summary: str,
     details: list[tuple[str, str]],
+    language: str = "es",
 ) -> str:
     safe_clinic_name = escape(clinic_name or "")
     safe_name = escape(full_name or "")
-    rows = [(escape(label), escape(value)) for label, value in details]
-    body = f"""<h2 style="font-size:20px;color:{TEXT_COLOR};margin:0 0 12px;font-family:Arial,sans-serif;">{escape(title)}</h2>
-<p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">Hola {safe_name},</p>
-<p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">{escape(summary)}</p>"""
+    rows = [(escape(_t(language, label)), escape(value)) for label, value in details]
+    body = f"""<h2 style="font-size:20px;color:{TEXT_COLOR};margin:0 0 12px;font-family:Arial,sans-serif;">{escape(_t(language, title))}</h2>
+<p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">{_t(language, "Hola")} {safe_name},</p>
+<p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">{escape(_t(language, summary))}</p>"""
     if rows:
-        body += _info_table(rows)
-    return _wrap(safe_clinic_name, body)
+        body += _info_table(rows, language)
+    return _wrap(safe_clinic_name, body, language=language)
 
 
 def doctor_notification(
@@ -204,37 +212,35 @@ def doctor_notification(
     patient_name: str,
     specialty: str,
     scheduled_at: str,
+    language: str = "es",
 ) -> str:
     details = _info_table(
-        [
-            ("Paciente", escape(patient_name)),
-            ("Especialidad", escape(specialty)),
-            ("Fecha y hora", escape(scheduled_at)),
-        ]
+        [("Paciente", escape(patient_name)), ("Especialidad", escape(specialty)), ("Fecha y hora", escape(scheduled_at))],
+        language,
     )
-    body = f"""<h2 style="font-size:20px;color:{TEXT_COLOR};margin:0 0 12px;font-family:Arial,sans-serif;">Nueva cita confirmada</h2>
-<p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">Hola {escape(doctor_name)},</p>
-<p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">Se ha confirmado una nueva cita en tu agenda.</p>
+    body = f"""<h2 style="font-size:20px;color:{TEXT_COLOR};margin:0 0 12px;font-family:Arial,sans-serif;">{_t(language, "Nueva cita confirmada")}</h2>
+<p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">{_t(language, "Hola")} {escape(doctor_name)},</p>
+<p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">{_t(language, "Se ha confirmado una nueva cita en tu agenda.")}</p>
 {details}"""
-    return _wrap(escape(clinic_name or ""), body)
+    return _wrap(escape(clinic_name or ""), body, language=language)
 
 
-def booking_verification(clinic_name: str, full_name: str, specialty: str, scheduled_at: str, verify_url: str, minutes: int = 30, clinic_address: str = "") -> str:
+def booking_verification(clinic_name: str, full_name: str, specialty: str, scheduled_at: str, verify_url: str, minutes: int = 30, clinic_address: str = "", language: str = "es") -> str:
     """Double opt-in: the online booking only counts once the patient clicks the link."""
-    body = f"""<h2 style="font-size:20px;color:{TEXT_COLOR};margin:0 0 12px;font-family:Arial,sans-serif;">Confirma tu cita</h2>
-<p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">Hola {full_name},</p>
-<p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">Hemos recibido tu solicitud de cita. Para reservarla, confírmala con el botón de abajo:</p>
-{_info_table([("Especialidad", specialty), ("Fecha y hora", scheduled_at)])}"""
-    body += _button(verify_url, "Confirmar mi cita")
-    body += _alert(f"Si no la confirmas en {minutes} minutos, la reserva se libera. Si no la has pedido tú, ignora este email.", "warning")
-    return _wrap(clinic_name, body, clinic_address)
+    body = f"""<h2 style="font-size:20px;color:{TEXT_COLOR};margin:0 0 12px;font-family:Arial,sans-serif;">{_t(language, "Confirma tu cita")}</h2>
+<p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">{_t(language, "Hola")} {full_name},</p>
+<p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">{_t(language, "Hemos recibido tu solicitud de cita. Para reservarla, confírmala con el botón de abajo:")}</p>
+{_info_table([("Especialidad", specialty), ("Fecha y hora", scheduled_at)], language)}"""
+    body += _button(verify_url, _t(language, "Confirmar mi cita"))
+    body += _alert(_t(language, "Si no la confirmas en {minutes} minutos, la reserva se libera. Si no la has pedido tú, ignora este email.", minutes=minutes), "warning")
+    return _wrap(clinic_name, body, clinic_address, language)
 
 
-def temporary_password(clinic_name: str, full_name: str, temporary_password: str, login_url: str = BRAND_URL + "/login", clinic_address: str = "") -> str:
+def temporary_password(clinic_name: str, full_name: str, temporary_password: str, login_url: str = BRAND_URL + "/login", clinic_address: str = "", language: str = "es") -> str:
     """Temporary password email sent when an admin creates a user."""
-    body = f"""<h2 style="font-size:20px;color:{TEXT_COLOR};margin:0 0 12px;font-family:Arial,sans-serif;">Tu contraseña temporal</h2>
-<p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">Hola {full_name},</p>
-<p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">Se ha creado tu cuenta en {clinic_name}. Tu contraseña temporal es:</p>
+    body = f"""<h2 style="font-size:20px;color:{TEXT_COLOR};margin:0 0 12px;font-family:Arial,sans-serif;">{_t(language, "Tu contraseña temporal")}</h2>
+<p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">{_t(language, "Hola")} {full_name},</p>
+<p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">{_t(language, "Se ha creado tu cuenta en {clinic}. Tu contraseña temporal es:", clinic=clinic_name)}</p>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:16px 0;background-color:{BG_COLOR};border-radius:6px;border:2px dashed {BORDER_COLOR};">
   <tr>
     <td align="center" style="padding:16px;font-size:24px;font-weight:bold;letter-spacing:4px;color:{TEXT_COLOR};font-family:monospace;">
@@ -242,93 +248,92 @@ def temporary_password(clinic_name: str, full_name: str, temporary_password: str
     </td>
   </tr>
 </table>"""
-    body += _button(login_url, "Iniciar sesión")
-    body += _alert("Importante: cambia esta contraseña inmediatamente tras el primer acceso.", "warning")
-    return _wrap(clinic_name, body, clinic_address)
+    body += _button(login_url, _t(language, "Iniciar sesión"))
+    body += _alert(_t(language, "Importante: cambia esta contraseña inmediatamente tras el primer acceso."), "warning")
+    return _wrap(clinic_name, body, clinic_address, language)
 
 
-def password_reset(clinic_name: str, full_name: str, reset_url: str, clinic_address: str = "") -> str:
+def password_reset(clinic_name: str, full_name: str, reset_url: str, clinic_address: str = "", language: str = "es") -> str:
     """Password reset email with expiring link."""
-    body = f"""<h2 style="font-size:20px;color:{TEXT_COLOR};margin:0 0 12px;font-family:Arial,sans-serif;">Restablecer contraseña</h2>
-<p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">Hola {full_name},</p>
-<p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">Has solicitado restablecer tu contraseña en {clinic_name}. Haz clic en el botón de abajo para elegir una nueva:</p>"""
-    body += _button(reset_url, "Restablecer contraseña")
-    body += _alert("El enlace expira en 1 hora. Si no has solicitado este cambio, ignora este email.", "info")
-    return _wrap(clinic_name, body, clinic_address)
+    body = f"""<h2 style="font-size:20px;color:{TEXT_COLOR};margin:0 0 12px;font-family:Arial,sans-serif;">{_t(language, "Restablecer contraseña")}</h2>
+<p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">{_t(language, "Hola")} {full_name},</p>
+<p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">{_t(language, "Has solicitado restablecer tu contraseña en {clinic}. Haz clic en el botón de abajo para elegir una nueva:", clinic=clinic_name)}</p>"""
+    body += _button(reset_url, _t(language, "Restablecer contraseña"))
+    body += _alert(_t(language, "El enlace expira en 1 hora. Si no has solicitado este cambio, ignora este email."), "info")
+    return _wrap(clinic_name, body, clinic_address, language)
 
 
-def patient_invoice(clinic_name: str, full_name: str, invoice_number: str, total: float, clinic_address: str = "") -> str:
+def patient_invoice(clinic_name: str, full_name: str, invoice_number: str, total: float, clinic_address: str = "", language: str = "es") -> str:
     """Invoice email for patient payments."""
-    body = f"""<h2 style="font-size:20px;color:{TEXT_COLOR};margin:0 0 12px;font-family:Arial,sans-serif;">Factura {invoice_number}</h2>
-<p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">Hola {full_name},</p>
-<p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">Adjuntamos tu factura de {clinic_name}:</p>
-{_info_table([("Número de factura", invoice_number), ("Importe", f"{total:.2f} €")])}
-<p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">El PDF de la factura está adjunto a este email.</p>"""
-    return _wrap(clinic_name, body, clinic_address)
+    body = f"""<h2 style="font-size:20px;color:{TEXT_COLOR};margin:0 0 12px;font-family:Arial,sans-serif;">{_t(language, "Factura {invoice_number}", invoice_number=invoice_number)}</h2>
+<p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">{_t(language, "Hola")} {full_name},</p>
+<p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">{_t(language, "Adjuntamos tu factura de {clinic}:", clinic=clinic_name)}</p>
+{_info_table([("Número de factura", invoice_number), ("Importe", format_currency(total, language=language))], language)}
+<p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">{_t(language, "El PDF de la factura está adjunto a este email.")}</p>"""
+    return _wrap(clinic_name, body, clinic_address, language)
 
 
-def dunning(clinic_name: str, full_name: str, invoice_number: str, amount: float, reason: str, attempts: int, locked: bool, subscription_url: str = BRAND_URL + "/admin/subscription", clinic_address: str = "", read_only: bool = False) -> str:
+def dunning(clinic_name: str, full_name: str, invoice_number: str, amount: float, reason: str, attempts: int, locked: bool, subscription_url: str = BRAND_URL + "/admin/subscription", clinic_address: str = "", read_only: bool = False, language: str = "es") -> str:
     """Dunning email for failed SaaS payments."""
     if locked:
-        subject_prefix = "&#9888; Cuenta bloqueada"
+        subject_prefix = "&#9888; " + _t(language, "Cuenta bloqueada")
         level = "danger"
-        message = "Tu clínica ha quedado bloqueada tras cuatro intentos de cobro fallidos. Regulariza la factura para solicitar la reactivación."
-        btn_label = "Actualizar método de pago"
+        message = _t(language, "Tu clínica ha quedado bloqueada tras cuatro intentos de cobro fallidos. Regulariza la factura para solicitar la reactivación.")
+        btn_label = _t(language, "Actualizar método de pago")
     elif read_only:
-        subject_prefix = "Acceso de solo lectura"
+        subject_prefix = _t(language, "Acceso de solo lectura")
         level = "warning"
         message = (
-            "El acceso de la clínica está limitado por una factura impagada bajo la política de cobros anterior. "
-            "Actualiza el método de pago y regulariza la factura."
+            _t(language, "El acceso de la clínica está limitado por una factura impagada bajo la política de cobros anterior. Actualiza el método de pago y regulariza la factura.")
         )
-        btn_label = "Regularizar el pago"
+        btn_label = _t(language, "Regularizar el pago")
     else:
-        subject_prefix = "Cobro fallido"
+        subject_prefix = _t(language, "Cobro fallido")
         level = "warning"
-        message = f"No hemos podido cobrar tu factura. Intento {attempts}. Volveremos a intentarlo pronto."
-        btn_label = "Actualizar tarjeta"
+        message = _t(language, "No hemos podido cobrar tu factura. Intento {attempts}. Volveremos a intentarlo pronto.", attempts=attempts)
+        btn_label = _t(language, "Actualizar tarjeta")
     body = f"""<h2 style="font-size:20px;color:{TEXT_COLOR};margin:0 0 12px;font-family:Arial,sans-serif;">{subject_prefix} — Factura {invoice_number}</h2>
-<p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">Hola {full_name},</p>"""
+<p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">{_t(language, "Hola")} {full_name},</p>"""
     body += _alert(message, level)
-    body += _info_table([("Factura", invoice_number), ("Importe", f"{amount:.2f} €"), ("Motivo", reason)])
+    body += _info_table([("Factura", invoice_number), ("Importe", format_currency(amount, language=language)), ("Motivo", reason)], language)
     body += _button(subscription_url, btn_label)
-    return _wrap(clinic_name, body, clinic_address)
+    return _wrap(clinic_name, body, clinic_address, language)
 
 
-def portal_link(clinic_name: str, full_name: str, url: str, clinic_address: str = "") -> str:
+def portal_link(clinic_name: str, full_name: str, url: str, clinic_address: str = "", language: str = "es") -> str:
     """One-time portal access link for patients."""
-    greeting = f"Hola {full_name}," if full_name else "Hola,"
-    body = f"""<h2 style="font-size:20px;color:{TEXT_COLOR};margin:0 0 12px;font-family:Arial,sans-serif;">Tu acceso al portal del paciente</h2>
+    greeting = f"{_t(language, 'Hola')} {full_name}," if full_name else _t(language, "Hola,")
+    body = f"""<h2 style="font-size:20px;color:{TEXT_COLOR};margin:0 0 12px;font-family:Arial,sans-serif;">{_t(language, "Tu acceso al portal del paciente")}</h2>
 <p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">{greeting}</p>
-<p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">Has solicitado un enlace para consultar la información disponible en las clínicas que ofrecen el portal:</p>"""
-    body += _button(url, "Acceder al portal")
-    body += _alert("El enlace caduca en 30 minutos y solo funciona una vez por razones de seguridad.", "warning")
-    return _wrap(clinic_name, body, clinic_address)
+<p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">{_t(language, "Has solicitado un enlace para consultar la información disponible en las clínicas que ofrecen el portal:")}</p>"""
+    body += _button(url, _t(language, "Acceder al portal"))
+    body += _alert(_t(language, "El enlace caduca en 30 minutos y solo funciona una vez por razones de seguridad."), "warning")
+    return _wrap(clinic_name, body, clinic_address, language)
 
 
-def welcome(clinic_name: str, full_name: str, dashboard_url: str = BRAND_URL + "/admin/dashboard", clinic_address: str = "") -> str:
+def welcome(clinic_name: str, full_name: str, dashboard_url: str = BRAND_URL + "/admin/dashboard", clinic_address: str = "", language: str = "es") -> str:
     """Welcome email for new users."""
-    body = f"""<h2 style="font-size:20px;color:{TEXT_COLOR};margin:0 0 12px;font-family:Arial,sans-serif;">Bienvenido a {BRAND_NAME}</h2>
-<p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">Hola {full_name},</p>
-<p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">Tu cuenta en <b>{clinic_name}</b> está lista. Con {BRAND_NAME} podrás:</p>
+    body = f"""<h2 style="font-size:20px;color:{TEXT_COLOR};margin:0 0 12px;font-family:Arial,sans-serif;">{_t(language, "Bienvenido a {brand}", brand=BRAND_NAME)}</h2>
+<p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">{_t(language, "Hola")} {full_name},</p>
+<p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">{_t(language, "Tu cuenta en {clinic} está lista. Con {brand} podrás:", clinic=clinic_name, brand=BRAND_NAME)}</p>
 <ul style="font-size:15px;line-height:1.8;color:{TEXT_COLOR};font-family:Arial,sans-serif;">
-  <li>&#128197; Gestionar la agenda y citas de tu clínica</li>
-  <li>&#128172; Llevar la historia clínica electrónica</li>
-  <li>&#128176; Facturar y gestionar pagos</li>
+  <li>&#128197; {_t(language, "Gestionar la agenda y citas de tu clínica")}</li>
+  <li>&#128172; {_t(language, "Llevar la historia clínica electrónica")}</li>
+  <li>&#128176; {_t(language, "Facturar y gestionar pagos")}</li>
 </ul>
-{_button(dashboard_url, "Ir al dashboard")}
-<p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">Si necesitas ayuda, consulta nuestra <a href="{BRAND_URL}/onboarding" style="color:{BRAND_COLOR};">guía de inicio</a>.</p>"""
-    return _wrap(clinic_name, body, clinic_address)
+{_button(dashboard_url, _t(language, "Ir al dashboard"))}
+<p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">{_t(language, "Si necesitas ayuda, consulta nuestra guía de inicio.")}</p>"""
+    return _wrap(clinic_name, body, clinic_address, language)
 
 
-def reminder_24h(clinic_name: str, full_name: str, specialty: str, scheduled_at: str, room_url: str = "", clinic_address: str = "") -> str:
+def reminder_24h(clinic_name: str, full_name: str, specialty: str, scheduled_at: str, room_url: str = "", clinic_address: str = "", language: str = "es") -> str:
     """24-hour reminder before a consultation."""
-    body = f"""<h2 style="font-size:20px;color:{TEXT_COLOR};margin:0 0 12px;font-family:Arial,sans-serif;">Recordatorio: consulta mañana</h2>
-<p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">Hola {full_name},</p>
-<p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">Te recordamos que tienes una cita programada para mañana:</p>
-{_info_table([("Especialidad", specialty), ("Fecha y hora", scheduled_at)])}"""
-    body += _alert("Si necesitas cancelar o reprogramar, contacta con tu clínica.", "warning")
-    return _wrap(clinic_name, body, clinic_address)
+    body = f"""<h2 style="font-size:20px;color:{TEXT_COLOR};margin:0 0 12px;font-family:Arial,sans-serif;">{_t(language, "Recordatorio: consulta mañana")}</h2>
+<p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">{_t(language, "Hola")} {full_name},</p>
+<p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">{_t(language, "Te recordamos que tienes una cita programada para mañana:")}</p>
+{_info_table([("Especialidad", specialty), ("Fecha y hora", scheduled_at)], language)}"""
+    body += _alert(_t(language, "Si necesitas cancelar o reprogramar, contacta con tu clínica."), "warning")
+    return _wrap(clinic_name, body, clinic_address, language)
 
 
 def invoice_saaS(
@@ -338,59 +343,60 @@ def invoice_saaS(
     amount: float,
     clinic_address: str = "",
     pdf_attached: bool = False,
+    language: str = "es",
 ) -> str:
     """SaaS invoice email for clinic subscription."""
     document_notice = (
-        "El PDF de la factura está adjunto a este email."
+        _t(language, "El PDF de la factura está adjunto a este email.")
         if pdf_attached
-        else f"Puedes consultar y descargar la factura desde Facturación en tu cuenta de {BRAND_NAME}."
+        else _t(language, "Puedes consultar y descargar la factura desde Facturación en tu cuenta de {brand}.", brand=BRAND_NAME)
     )
-    body = f"""<h2 style="font-size:20px;color:{TEXT_COLOR};margin:0 0 12px;font-family:Arial,sans-serif;">Factura de suscripción</h2>
-<p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">Hola {full_name},</p>
-<p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">Se ha generado tu factura de suscripción a {BRAND_NAME}:</p>
-{_info_table([("Factura", invoice_number), ("Importe", f"{amount:.2f} €"), ("Suscripción", f"{clinic_name} — {BRAND_NAME}")])}
+    body = f"""<h2 style="font-size:20px;color:{TEXT_COLOR};margin:0 0 12px;font-family:Arial,sans-serif;">{_t(language, "Factura de suscripción")}</h2>
+<p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">{_t(language, "Hola")} {full_name},</p>
+<p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">{_t(language, "Se ha generado tu factura de suscripción a {brand}:", brand=BRAND_NAME)}</p>
+{_info_table([("Factura", invoice_number), ("Importe", format_currency(amount, language=language)), ("Suscripción", f"{clinic_name} — {BRAND_NAME}")], language)}
 <p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">{document_notice}</p>"""
-    return _wrap(clinic_name, body, clinic_address)
+    return _wrap(clinic_name, body, clinic_address, language)
 
 
-def trial_reminder(clinic_name: str, full_name: str, days_left: int, subscription_url: str = BRAND_URL + "/admin/subscription", clinic_address: str = "") -> str:
+def trial_reminder(clinic_name: str, full_name: str, days_left: int, subscription_url: str = BRAND_URL + "/admin/subscription", clinic_address: str = "", language: str = "es") -> str:
     """Trial reminder email. days_left: 4 (day 10), 2 (day 12), or 0 (day 14)."""
     if days_left <= 0:
-        body = f"""<h2 style="font-size:20px;color:{DANGER_COLOR};margin:0 0 12px;font-family:Arial,sans-serif;">Tu prueba gratuita termina hoy</h2>
-<p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">Hola {full_name},</p>"""
-        body += _alert(f"Hoy es el último día de tu prueba gratuita de {BRAND_NAME}.", "danger")
-        body += f"""<p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">Para no perder el acceso a tu clínica y todos tus datos, añade una tarjeta de pago:</p>"""
-        body += _button(subscription_url, "Añadir tarjeta y continuar")
-        body += _alert("Tras la prueba, tienes 7 días de gracia antes de que la cuenta se suspenda.", "info")
+        body = f"""<h2 style="font-size:20px;color:{DANGER_COLOR};margin:0 0 12px;font-family:Arial,sans-serif;">{_t(language, "Tu prueba gratuita termina hoy")}</h2>
+<p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">{_t(language, "Hola")} {full_name},</p>"""
+        body += _alert(_t(language, "Hoy es el último día de tu prueba gratuita de {brand}.", brand=BRAND_NAME), "danger")
+        body += f"""<p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">{_t(language, "Para no perder el acceso a tu clínica y todos tus datos, añade una tarjeta de pago:")}</p>"""
+        body += _button(subscription_url, _t(language, "Añadir tarjeta y continuar"))
+        body += _alert(_t(language, "Tras la prueba, tienes 7 días de gracia antes de que la cuenta se suspenda."), "info")
 
     elif days_left == 2:
-        body = f"""<h2 style="font-size:20px;color:{WARNING_COLOR};margin:0 0 12px;font-family:Arial,sans-serif;">Quedan 2 días en tu prueba</h2>
-<p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">Hola {full_name},</p>"""
-        body += _alert(f"Quedan solo <b>2 días</b> en tu prueba gratuita de {BRAND_NAME}.", "warning")
-        body += f"""<p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">Si estás satisfecho con la plataforma, añade tu tarjeta para continuar sin interrupciones:</p>"""
-        body += _button(subscription_url, "Configurar pago")
+        body = f"""<h2 style="font-size:20px;color:{WARNING_COLOR};margin:0 0 12px;font-family:Arial,sans-serif;">{_t(language, "Quedan 2 días en tu prueba")}</h2>
+<p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">{_t(language, "Hola")} {full_name},</p>"""
+        body += _alert(_t(language, "Quedan solo <b>{days} días</b> en tu prueba gratuita de {brand}.", days=2, brand=BRAND_NAME), "warning")
+        body += f"""<p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">{_t(language, "Si estás satisfecho con la plataforma, añade tu tarjeta para continuar sin interrupciones:")}</p>"""
+        body += _button(subscription_url, _t(language, "Configurar pago"))
 
     else:  # days_left == 4
-        body = f"""<h2 style="font-size:20px;color:{BRAND_COLOR};margin:0 0 12px;font-family:Arial,sans-serif;">Tu prueba termina pronto</h2>
-<p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">Hola {full_name},</p>
-<p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">Te escribimos para recordarte que <b>quedan 4 días</b> en tu prueba gratuita de {BRAND_NAME}.</p>
-<p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">Aprovecha para explorar todas las funciones:</p>
+        body = f"""<h2 style="font-size:20px;color:{BRAND_COLOR};margin:0 0 12px;font-family:Arial,sans-serif;">{_t(language, "Tu prueba termina pronto")}</h2>
+<p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">{_t(language, "Hola")} {full_name},</p>
+<p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">{_t(language, "Te escribimos para recordarte que quedan 4 días en tu prueba gratuita de {brand}.", brand=BRAND_NAME)}</p>
+<p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">{_t(language, "Aprovecha para explorar todas las funciones:")}</p>
 <ul style="font-size:15px;line-height:1.8;color:{TEXT_COLOR};font-family:Arial,sans-serif;">
-  <li>&#128197; Agenda y gestión de citas</li>
-  <li>&#128172; Historia clínica electrónica</li>
+  <li>&#128197; {_t(language, "Agenda y gestión de citas")}</li>
+  <li>&#128172; {_t(language, "Llevar la historia clínica electrónica")}</li>
 </ul>
-<p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">Cuando estés listo, añade una tarjeta para pasar a un plan de pago.</p>"""
-    return _wrap(clinic_name, body, clinic_address)
+<p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">{_t(language, "Cuando estés listo, añade una tarjeta para pasar a un plan de pago.")}</p>"""
+    return _wrap(clinic_name, body, clinic_address, language)
 
 
-def clinic_invitation(clinic_name: str, inviter_name: str, role: str, invite_url: str) -> str:
+def clinic_invitation(clinic_name: str, inviter_name: str, role: str, invite_url: str, language: str = "es") -> str:
     """Invitation to join a clinic using a single-use, expiring link."""
     safe_clinic = escape(clinic_name)
     safe_inviter = escape(inviter_name)
     safe_role = escape(role)
     safe_url = escape(invite_url, quote=True)
-    body = f"""<h2 style="font-size:20px;color:{TEXT_COLOR};margin:0 0 12px;font-family:Arial,sans-serif;">Invitación a {safe_clinic}</h2>
-<p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">{safe_inviter} te invita a colaborar en su clínica como <b>{safe_role}</b>.</p>
-{_button(safe_url, "Aceptar invitación")}
-{_alert("El enlace es de un solo uso y caduca en 7 días.", "warning")}"""
-    return _wrap(safe_clinic, body)
+    body = f"""<h2 style="font-size:20px;color:{TEXT_COLOR};margin:0 0 12px;font-family:Arial,sans-serif;">{_t(language, "Invitación a {clinic}", clinic=safe_clinic)}</h2>
+<p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">{_t(language, "{inviter} te invita a colaborar en su clínica como {role}.", inviter=safe_inviter, role=safe_role)}</p>
+{_button(safe_url, _t(language, "Aceptar invitación"))}
+{_alert(_t(language, "El enlace es de un solo uso y caduca en 7 días."), "warning")}"""
+    return _wrap(safe_clinic, body, language=language)

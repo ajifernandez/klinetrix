@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from weasyprint import HTML
 
 from app.core.config import get_settings
+from app.core.localization import format_date, format_datetime, normalize_language, translate
 from app.features.identity.dependencies import get_current_user
 from app.core.permissions import clinic_scoped, ensure_same_clinic, has_perm, require_perm
 from app.api.doctor import _require_medical_user
@@ -81,18 +82,18 @@ def _clinic_primary_color(clinic: Clinic | None) -> str:
     return "#1e40af"
 
 
-def _clinic_name(clinic: Clinic | None) -> str:
-    return (clinic.name or clinic.legal_name or "Clínica") if clinic else "Clínica"
+def _clinic_name(clinic: Clinic | None, language: str = "es") -> str:
+    return (clinic.name or clinic.legal_name or translate("Clínica", language)) if clinic else translate("Clínica", language)
 
 
-def _clinic_contact_parts(clinic: Clinic | None) -> list[str]:
+def _clinic_contact_parts(clinic: Clinic | None, language: str = "es") -> list[str]:
     if not clinic:
         return []
     parts = []
     if clinic.address:
         parts.append(clinic.address)
     if clinic.phone:
-        parts.append(f"Tlf: {clinic.phone}")
+        parts.append(f"{translate('Teléfono', language)}: {clinic.phone}")
     if clinic.email:
         parts.append(clinic.email)
     return parts
@@ -289,6 +290,7 @@ def _build_records_html(
     records: list[ClinicalRecord],
     fields: list[str] | None = None,
     color: str = "#1e40af",
+    language: str = "es",
 ) -> str:
     """Build HTML for clinical records, optionally filtering to *fields*."""
     if fields is None:
@@ -300,7 +302,7 @@ def _build_records_html(
 
     html = ""
     for i, r in enumerate(records, 1):
-        dt = r.created_at.strftime("%d/%m/%Y %H:%M")
+        dt = format_datetime(r.created_at, language)
         author = r.author_name or ""
         author_badge = ""
         if author:
@@ -308,7 +310,7 @@ def _build_records_html(
 
         html += f'<div class="record">\n'
         html += f'  <div class="record-header">'
-        html += f'<span style="font-weight:600;">Nota {i}</span>'
+        html += f'<span style="font-weight:600;">{translate("Nota {number}", language).format(number=i)}</span>'
         html += f'{author_badge}'
         html += f'<span class="record-header-date">{dt}</span>'
         html += f'</div>\n'
@@ -320,7 +322,7 @@ def _build_records_html(
         # Render full-width fields
         for fld in full_fields:
             val = getattr(r, fld, None)
-            label = _FIELD_LABELS[fld]
+            label = translate(_FIELD_LABELS[fld], language)
             html += f'  <div class="field full-width">'
             html += f'    <span class="field-label">{label}</span>'
             html += f'    <div class="field-value">{val or {_EM_DASH}}</div>'
@@ -333,7 +335,7 @@ def _build_records_html(
                 html += f'  <div class="fields-row">\n'
                 for fld in pair:
                     val = getattr(r, fld, None)
-                    label = _FIELD_LABELS[fld]
+                    label = translate(_FIELD_LABELS[fld], language)
                     html += f'    <div class="field">'
                     html += f'      <span class="field-label">{label}</span>'
                     html += f'      <div class="field-value">{val or {_EM_DASH}}</div>'
@@ -342,7 +344,7 @@ def _build_records_html(
             else:
                 fld = pair[0]
                 val = getattr(r, fld, None)
-                label = _FIELD_LABELS[fld]
+                label = translate(_FIELD_LABELS[fld], language)
                 html += f'  <div class="field full-width">'
                 html += f'    <span class="field-label">{label}</span>'
                 html += f'    <div class="field-value">{val or {_EM_DASH}}</div>'
@@ -359,17 +361,22 @@ def _generate_patient_history_pdf(
     subtitle: str = "Historia Clínica Completa",
     fields: list[str] | None = None,
 ) -> bytes:
-    cn = _clinic_name(clinic)
+    language = normalize_language(getattr(patient, "preferred_language", "es"))
+    if subtitle == "Historia Clínica Completa":
+        subtitle = translate(subtitle, language)
+    elif subtitle.startswith("Historia por Motivo: "):
+        subtitle = f"{translate('Historia por Motivo', language)}: {subtitle.split(': ', 1)[1]}"
+    cn = _clinic_name(clinic, language)
     color = _clinic_primary_color(clinic)
     logo = _clinic_logo_src(clinic)
-    gen = datetime.now().strftime("%d/%m/%Y %H:%M")
-    contact_parts = _clinic_contact_parts(clinic)
+    gen = format_datetime(datetime.now(), language)
+    contact_parts = _clinic_contact_parts(clinic, language)
 
     if fields is None:
         fields = _ALL_RECORD_FIELDS
 
-    records_html = _build_records_html(records, fields, color) if records else (
-        '<p style="color:#6b7280;font-style:italic;">No se registraron notas clínicas para este paciente.</p>'
+    records_html = _build_records_html(records, fields, color, language) if records else (
+        f'<p style="color:#6b7280;font-style:italic;">{translate("No se registraron notas clínicas para este paciente.", language)}</p>'
     )
 
     contact_html = ""
@@ -378,10 +385,10 @@ def _generate_patient_history_pdf(
 
     dob = ""
     if hasattr(patient, "date_of_birth") and patient.date_of_birth:
-        dob = f'            <div class="info-item"><span class="info-label">Nacimiento:</span><span class="info-value">{patient.date_of_birth.strftime("%d/%m/%Y")}</span></div>\n'
+        dob = f'            <div class="info-item"><span class="info-label">{translate("Nacimiento:", language)}</span><span class="info-value">{format_date(patient.date_of_birth, language)}</span></div>\n'
 
     html = f"""<!DOCTYPE html>
-    <html><head><meta charset="UTF-8"><style>{_SHARED_CSS}</style></head>
+    <html lang="{language}"><head><meta charset="UTF-8"><style>{_SHARED_CSS.replace('Página', translate('Página', language)).replace('" de "', '" of "' if language == 'en' else '" de "')}</style></head>
     <body>
         <div class="header-bar" style="background:{color}"></div>
         <div class="header">
@@ -390,20 +397,20 @@ def _generate_patient_history_pdf(
                 <div class="header-title" style="color:{color}">{cn}</div>
                 <div class="header-subtitle">{subtitle}</div>
             </div>
-            <div class="header-date">Generado el {gen}</div>
+            <div class="header-date">{translate('Generado el', language)} {gen}</div>
         </div>
         {contact_html}
         <div class="patient-card" style="border-left-color:{color}">
-            <div class="info-item"><span class="info-label">Paciente:</span><span class="info-value">{patient.full_name or {_EM_DASH}}</span></div>
-            <div class="info-item"><span class="info-label">Email:</span><span class="info-value">{patient.email}</span></div>
-            <div class="info-item"><span class="info-label">Teléfono:</span><span class="info-value">{patient.phone or {_EM_DASH}}</span></div>
-            <div class="info-item"><span class="info-label">Teléfono secundario:</span><span class="info-value">{patient.phone_secondary or {_EM_DASH}}</span></div>
-            <div class="info-item"><span class="info-label">Registro:</span><span class="info-value">{patient.created_at.strftime("%d/%m/%Y")}</span></div>
+            <div class="info-item"><span class="info-label">{translate('Paciente:', language)}</span><span class="info-value">{patient.full_name or {_EM_DASH}}</span></div>
+            <div class="info-item"><span class="info-label">{translate('Email:', language)}</span><span class="info-value">{patient.email}</span></div>
+            <div class="info-item"><span class="info-label">{translate('Teléfono:', language)}</span><span class="info-value">{patient.phone or {_EM_DASH}}</span></div>
+            <div class="info-item"><span class="info-label">{translate('Teléfono secundario:', language)}</span><span class="info-value">{patient.phone_secondary or {_EM_DASH}}</span></div>
+            <div class="info-item"><span class="info-label">{translate('Registro:', language)}</span><span class="info-value">{format_date(patient.created_at, language)}</span></div>
 {dob}        </div>
-        <div class="section-title" style="color:{color}">Notas Clínicas ({len(records)} notas)</div>
+        <div class="section-title" style="color:{color}">{translate('Notas Clínicas', language)} ({len(records)} {translate('notas', language)})</div>
         <style>.section-title::after{{background:{color}}}.record-header-badge{{background:{color}}}</style>
         {records_html}
-        <div class="footer-note">Documento generado por {get_settings().APP_BRAND_NAME} {_EM_DASH} {gen}</div>
+        <div class="footer-note">{translate('Documento generado por', language)} {get_settings().APP_BRAND_NAME} {_EM_DASH} {gen}</div>
     </body></html>"""
     return HTML(string=html).write_pdf()
 
@@ -429,17 +436,18 @@ def _generate_consultation_pdf(
     patient: Patient,
     clinic: Clinic | None = None,
 ) -> bytes:
-    cn = _clinic_name(clinic)
+    language = normalize_language(getattr(patient, "preferred_language", "es"))
+    cn = _clinic_name(clinic, language)
     color = _clinic_primary_color(clinic)
     logo = _clinic_logo_src(clinic)
-    gen = datetime.now().strftime("%d/%m/%Y %H:%M")
-    dt = consultation.start_time.strftime("%d/%m/%Y %H:%M")
-    topic = consultation.type or "Consulta médica"
-    notes = consultation.clinical_notes or '<span style="color:#6b7280;font-style:italic;">Sin notas clínicas.</span>'
+    gen = format_datetime(datetime.now(), language)
+    dt = format_datetime(consultation.start_time, language)
+    topic = translate(consultation.type or "Consulta médica", language)
+    notes = consultation.clinical_notes or f'<span style="color:#6b7280;font-style:italic;">{translate("Sin notas clínicas.", language)}</span>'
     doctor_name = consultation.staff.full_name or {_EM_DASH} if consultation.staff else {_EM_DASH}
     specialty = consultation.staff.specialty or {_EM_DASH} if consultation.staff else {_EM_DASH}
-    dob = patient.date_of_birth.strftime("%d/%m/%Y") if patient.date_of_birth else {_EM_DASH}
-    contact_parts = _clinic_contact_parts(clinic)
+    dob = format_date(patient.date_of_birth, language) if patient.date_of_birth else {_EM_DASH}
+    contact_parts = _clinic_contact_parts(clinic, language)
 
     contact_html = ""
     if contact_parts:
@@ -448,13 +456,13 @@ def _generate_consultation_pdf(
     diagnosis_section = ""
     if consultation.diagnosis or consultation.treatment:
         diagnosis_section = f"""
-        <div class="section-title" style="color:{color}">Diagnóstico y Tratamiento</div>
+        <div class="section-title" style="color:{color}">{translate('Diagnóstico y Tratamiento', language)}</div>
         <div class="field full-width" style="margin-bottom:10px;">
-            <span class="field-label">Diagnóstico</span>
+            <span class="field-label">{translate('Diagnóstico', language)}</span>
             <div class="field-value">{consultation.diagnosis or {_EM_DASH}}</div>
         </div>
         <div class="field full-width">
-            <span class="field-label">Tratamiento</span>
+            <span class="field-label">{translate('Tratamiento', language)}</span>
             <div class="field-value">{consultation.treatment or {_EM_DASH}}</div>
         </div>"""
 
@@ -462,67 +470,67 @@ def _generate_consultation_pdf(
     if consultation.follow_up_required:
         fu_notes = consultation.follow_up_notes or "Sin notas"
         followup_section = f"""
-        <div class="section-title" style="color:{color}">Seguimiento</div>
+        <div class="section-title" style="color:{color}">{translate('Seguimiento', language)}</div>
         <div class="field full-width">
-            <span class="field-label">Requiere seguimiento</span>
-            <div class="field-value">{_SI}</div>
+            <span class="field-label">{translate('Requiere seguimiento', language)}</span>
+            <div class="field-value">{translate(_SI, language)}</div>
         </div>
         <div class="field full-width">
-            <span class="field-label">Notas de seguimiento</span>
+            <span class="field-label">{translate('Notas de seguimiento', language)}</span>
             <div class="field-value">{fu_notes}</div>
         </div>"""
 
     html = f"""<!DOCTYPE html>
-    <html><head><meta charset="UTF-8"><style>{_SHARED_CSS}</style></head>
+    <html lang="{language}"><head><meta charset="UTF-8"><style>{_SHARED_CSS.replace('Página', translate('Página', language)).replace('" de "', '" of "' if language == 'en' else '" de "')}</style></head>
     <body>
         <div class="header-bar" style="background:{color}"></div>
         <div class="header">
             <img src="{logo}" class="header-logo" alt="Logo">
             <div class="header-text">
                 <div class="header-title" style="color:{color}">{cn}</div>
-                <div class="header-subtitle">Informe de Consulta Médica</div>
+                <div class="header-subtitle">{translate('Informe de Consulta Médica', language)}</div>
             </div>
-            <div class="header-date">Generado el {gen}</div>
+            <div class="header-date">{translate('Generado el', language)} {gen}</div>
         </div>
         {contact_html}
         <div class="patient-card" style="border-left-color:{color}">
-            <div class="info-item"><span class="info-label">Paciente:</span><span class="info-value">{patient.full_name or {_EM_DASH}}</span></div>
-            <div class="info-item"><span class="info-label">Email:</span><span class="info-value">{patient.email}</span></div>
-            <div class="info-item"><span class="info-label">Teléfono:</span><span class="info-value">{patient.phone or {_EM_DASH}}</span></div>
-            <div class="info-item"><span class="info-label">Teléfono secundario:</span><span class="info-value">{patient.phone_secondary or {_EM_DASH}}</span></div>
-            <div class="info-item"><span class="info-label">Nacimiento:</span><span class="info-value">{dob}</span></div>
+            <div class="info-item"><span class="info-label">{translate('Paciente:', language)}</span><span class="info-value">{patient.full_name or {_EM_DASH}}</span></div>
+            <div class="info-item"><span class="info-label">{translate('Email:', language)}</span><span class="info-value">{patient.email}</span></div>
+            <div class="info-item"><span class="info-label">{translate('Teléfono:', language)}</span><span class="info-value">{patient.phone or {_EM_DASH}}</span></div>
+            <div class="info-item"><span class="info-label">{translate('Teléfono secundario:', language)}</span><span class="info-value">{patient.phone_secondary or {_EM_DASH}}</span></div>
+            <div class="info-item"><span class="info-label">{translate('Nacimiento:', language)}</span><span class="info-value">{dob}</span></div>
         </div>
         <style>.section-title::after{{background:{color}}}</style>
-        <div class="section-title" style="color:{color}">Detalles de la Consulta</div>
+        <div class="section-title" style="color:{color}">{translate('Detalles de la Consulta', language)}</div>
         <div class="fields-row">
             <div class="field">
-                <span class="field-label">Fecha y hora</span>
+                <span class="field-label">{translate('Fecha y hora', language)}</span>
                 <div class="field-value">{dt}</div>
             </div>
             <div class="field">
-                <span class="field-label">Estado</span>
-                <div class="field-value">{consultation.status}</div>
+                <span class="field-label">{translate('Estado', language)}</span>
+                <div class="field-value">{translate(consultation.status, language)}</div>
             </div>
         </div>
         <div class="fields-row">
             <div class="field">
-                <span class="field-label">Médico</span>
+                <span class="field-label">{translate('Médico', language)}</span>
                 <div class="field-value">{doctor_name}</div>
             </div>
             <div class="field">
-                <span class="field-label">Especialidad</span>
+                <span class="field-label">{translate('Especialidad', language)}</span>
                 <div class="field-value">{specialty}</div>
             </div>
         </div>
         <div class="field full-width" style="margin-top:6px;">
-            <span class="field-label">Motivo de consulta</span>
+            <span class="field-label">{translate('Motivo de consulta', language)}</span>
             <div class="field-value">{topic}</div>
         </div>
-        <div class="section-title" style="color:{color}">Notas Clínicas</div>
+        <div class="section-title" style="color:{color}">{translate('Notas Clínicas', language)}</div>
         <div class="field-value" style="white-space:pre-wrap;">{notes}</div>
         {diagnosis_section}
         {followup_section}
-        <div class="footer-note">Documento generado por {get_settings().APP_BRAND_NAME} {_EM_DASH} {gen}</div>
+        <div class="footer-note">{translate('Documento generado por', language)} {get_settings().APP_BRAND_NAME} {_EM_DASH} {gen}</div>
     </body></html>"""
     return HTML(string=html).write_pdf()
 

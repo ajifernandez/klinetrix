@@ -4,7 +4,8 @@ import { type FormEvent, useEffect, useMemo, useState } from 'react'
 
 import { Alert, Badge, Button, Card, Input, Spinner } from '@/components/ui/components'
 import SidebarLayout from '@/components/ui/layout'
-import { api } from '@/lib/api'
+import { api, getIntlLocale } from '@/lib/api'
+import { useI18n } from '@/lib/i18n'
 import { can, useSession } from '@/lib/session'
 
 type AuditLog = {
@@ -48,6 +49,7 @@ function actionBadge(action: string) {
 }
 
 export default function AdminAuditLogsPage() {
+  useI18n()
   const { session, loading: sessionLoading } = useSession()
   const [draft, setDraft] = useState<AuditFilters>(EMPTY_FILTERS)
   const [filters, setFilters] = useState<AuditFilters>(EMPTY_FILTERS)
@@ -178,7 +180,7 @@ export default function AdminAuditLogsPage() {
                 <tbody>
                   {logs.map((log) => (
                     <tr key={log.id} className="border-b border-surface-100 hover:bg-surface-50">
-                      <td className="whitespace-nowrap px-4 py-3 text-surface-600">{new Date(log.created_at).toLocaleString('es-ES')}</td>
+                      <td className="whitespace-nowrap px-4 py-3 text-surface-600">{new Date(log.created_at).toLocaleString(getIntlLocale())}</td>
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-2">
                           <div className="flex h-7 w-7 items-center justify-center rounded-full bg-brand-100 text-xs font-medium text-brand-700">

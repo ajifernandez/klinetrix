@@ -7,13 +7,15 @@ import { fmtDate, fmtDateTime, money } from '@/lib/api'
 import { PORTAL_KEY, portalApi } from '@/lib/portal'
 import { confirmDialog } from '@/components/ui/confirm'
 import { APP_BRAND_NAME } from '@/lib/brand'
+import { LocalizedTree, useI18n } from '@/lib/i18n'
+import { clearExplicitLanguageSelection, getStoredLanguage, hasExplicitLanguageSelection } from '@/lib/locale'
 
 type Tab = 'citas' | 'documentos' | 'facturas'
 
-function groupByClinic(rows: any[]) {
+function groupByClinic(rows: any[], defaultClinicName: string) {
   const groups = new Map<number, { clinic: any; rows: any[] }>()
   rows.forEach((row) => {
-    const clinic = row.clinic || { id: 0, name: 'Clínica' }
+    const clinic = row.clinic || { id: 0, name: defaultClinicName }
     const group = groups.get(clinic.id) || { clinic, rows: [] }
     group.rows.push(row)
     groups.set(clinic.id, group)
@@ -22,6 +24,7 @@ function groupByClinic(rows: any[]) {
 }
 
 export default function PortalHome() {
+  const { t, setLanguage, syncLanguage } = useI18n()
   const [tab, setTab] = useState<Tab>('citas')
   const [me, setMe] = useState<any>(null)
   const [data, setData] = useState<Record<string, any[]>>({})
@@ -31,8 +34,17 @@ export default function PortalHome() {
 
   useEffect(() => {
     if (!localStorage.getItem(PORTAL_KEY)) { window.location.replace('/portal'); return }
-    portalApi('/me').then(setMe).catch((e) => setErr(e.message))
-  }, [])
+    portalApi<any>('/me').then((profile) => {
+      setMe(profile)
+      const localLanguage = getStoredLanguage()
+      if (hasExplicitLanguageSelection() && localLanguage !== profile.preferred_language) {
+        setLanguage(localLanguage)
+      } else {
+        clearExplicitLanguageSelection()
+        syncLanguage(profile.preferred_language)
+      }
+    }).catch((e) => setErr(e.message))
+  }, [setLanguage, syncLanguage])
   const load = (t: Tab) => portalApi<any[]>(path[t]).then((d) => setData((p) => ({ ...p, [t]: d }))).catch((e) => setErr(e.message))
   useEffect(() => { if (!data[tab]) load(tab) }, [tab]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -43,24 +55,25 @@ export default function PortalHome() {
   }
   const openPdf = async (id: number) => { const b = await portalApi<Blob>(`/documents/${id}/pdf`); window.open(URL.createObjectURL(b), '_blank') }
   const rows = data[tab]
-  const groups = rows ? groupByClinic(rows) : []
+  const groups = rows ? groupByClinic(rows, t('Clínica')) : []
 
   return (
+    <LocalizedTree>
     <div className="min-h-screen bg-surface-50">
       <header className="bg-white border-b border-surface-200">
         <div className="max-w-3xl mx-auto px-5 h-16 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="w-8 h-8 bg-brand-600 rounded-lg flex items-center justify-center"><IconStethoscope className="w-5 h-5 text-white" /></div>
-            <div><div className="text-sm font-semibold text-surface-900">Portal del paciente</div><div className="text-xs text-surface-500">{me?.email} · {APP_BRAND_NAME}</div></div>
+            <div><div className="text-sm font-semibold text-surface-900">{t('Portal del paciente')}</div><div className="text-xs text-surface-500">{me?.email} · {APP_BRAND_NAME}</div></div>
           </div>
-          <button className="text-sm text-surface-600 hover:text-surface-900" onClick={() => { localStorage.removeItem(PORTAL_KEY); window.location.href = '/portal' }}>Salir</button>
+          <button className="text-sm text-surface-600 hover:text-surface-900" onClick={() => { localStorage.removeItem(PORTAL_KEY); window.location.href = '/portal' }}>{t('Salir')}</button>
         </div>
       </header>
       <main className="max-w-3xl mx-auto px-5 py-6">
         {err && <Alert variant="error" className="mb-4">{err}</Alert>}
         <div className="flex gap-1 border-b border-surface-200 mb-5 overflow-x-auto">
-          {(['citas', 'documentos', 'facturas'] as Tab[]).map((t) => (
-            <button key={t} onClick={() => setTab(t)} className={`px-4 py-2 text-sm capitalize border-b-2 -mb-px ${tab === t ? 'border-brand-600 text-brand-700 font-medium' : 'border-transparent text-surface-500'}`}>{t}</button>
+          {(['citas', 'documentos', 'facturas'] as Tab[]).map((tabKey) => (
+            <button key={tabKey} onClick={() => setTab(tabKey)} className={`px-4 py-2 text-sm capitalize border-b-2 -mb-px ${tab === tabKey ? 'border-brand-600 text-brand-700 font-medium' : 'border-transparent text-surface-500'}`}>{t(tabKey)}</button>
           ))}
         </div>
         {!rows ? <Spinner /> : rows.length === 0 ? <EmptyState title="Nada por aquí todavía" /> : (
@@ -93,5 +106,6 @@ export default function PortalHome() {
         <p className="text-xs text-surface-500 dark:text-surface-400 mt-8">Para cambiar una cita con menos de 2 horas de antelación, contacta con la clínica correspondiente.</p>
       </main>
     </div>
+    </LocalizedTree>
   )
 }

@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { clearSession, getApiBase, getWorkstationId } from '@/lib/api'
 import { APP_BRAND_NAME } from '@/lib/brand'
+import { LocalizedTree } from '@/lib/i18n'
 
 export default function UnifiedLoginPage() {
   const router = useRouter()
@@ -54,6 +55,7 @@ export default function UnifiedLoginPage() {
   }
 
   return (
+    <LocalizedTree>
     <div className="min-h-screen flex">
       {/* Left panel - branding */}
       <div className="hidden lg:flex lg:w-1/2 bg-surface-900 relative overflow-hidden">
@@ -179,5 +181,6 @@ export default function UnifiedLoginPage() {
         </div>
       </div>
     </div>
+    </LocalizedTree>
   )
 }

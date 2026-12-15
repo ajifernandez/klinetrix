@@ -82,6 +82,8 @@ def send_trial_reminders(db) -> int:
     from datetime import datetime, timedelta
 
     from app.models.clinic import Clinic
+    from app.models.membership import ClinicMembership
+    from app.models.user import User
     from app.services.email import get_email_service
     from app.services.redis_store import store
 
@@ -110,34 +112,28 @@ def send_trial_reminders(db) -> int:
         if store.is_in_set(reminder_key):
             continue
         
-        # Get clinic owner's email — try clinic.email first, then first user
-        to_email = clinic.email
-        full_name = clinic.name or ""
-        if not to_email:
-            from app.models.membership import ClinicMembership
-            from app.models.user import User
-
-            owner_membership = (
-                db.query(ClinicMembership)
-                .join(User, User.id == ClinicMembership.user_id)
-                .filter(
-                    ClinicMembership.clinic_id == clinic.id,
-                    ClinicMembership.status == "active",
-                    ClinicMembership.role == "owner",
-                    User.is_active.is_(True),
-                )
-                .first()
+        owner_membership = (
+            db.query(ClinicMembership)
+            .join(User, User.id == ClinicMembership.user_id)
+            .filter(
+                ClinicMembership.clinic_id == clinic.id,
+                ClinicMembership.status == "active",
+                ClinicMembership.role == "owner",
+                User.is_active.is_(True),
             )
-            owner = owner_membership.user if owner_membership else None
-            if owner:
-                to_email = owner.email
-                full_name = owner.full_name or ""
+            .order_by(ClinicMembership.id.asc())
+            .first()
+        )
+        owner = owner_membership.user if owner_membership else None
+        to_email = clinic.email or (owner.email if owner else None)
+        full_name = owner.full_name if owner else clinic.name or ""
+        language = owner.preferred_language if owner else "es"
         
         if not to_email:
             continue
         
         try:
-            email_svc.send_trial_reminder_email(to_email, full_name, days_left)
+            email_svc.send_trial_reminder_email(to_email, full_name, days_left, language=language)
             # Mark as sent with 24h expiry to allow re-sending next cycle
             store.add_to_set(reminder_key, "sent", ttl=86400)
             sent += 1

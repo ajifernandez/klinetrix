@@ -8,6 +8,7 @@ import { clearSession, getApiBase, getWorkstationId } from '@/lib/api'
 import { clinicTypeForSelection, toggleClinicProfile, type ClinicType } from '@/lib/clinic-config'
 import { useClinicProfiles } from '@/lib/useClinicProfiles'
 import { APP_BRAND_NAME } from '@/lib/brand'
+import { LocalizedTree, useI18n } from '@/lib/i18n'
 
 const PERKS = ['Sin tarjeta y sin permanencia', 'Agenda, historia clínica y cobros adaptados a tu actividad', 'Datos de ejemplo acordes al tipo de clínica', 'Profesionales y usuarios administrativos con acceso propio']
 
@@ -16,6 +17,7 @@ const TURNSTILE_SITE_KEY = typeof process.env !== 'undefined' ? (process.env.NEX
 const TURNSTILE_REQUIRED = typeof process.env !== 'undefined' && process.env.NEXT_PUBLIC_TURNSTILE_REQUIRED === '1'
 
 export default function SignupPage() {
+  const { language } = useI18n()
   const [f, setF] = useState({ clinic_name: '', owner_name: '', email: '', password: '', clinic_specialties: [] as ClinicType[], demo_data: true, website: '', turnstile_token: '' })
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
@@ -128,6 +130,7 @@ export default function SignupPage() {
       let body = {
         ...f,
         clinic_type: clinicTypeForSelection(f.clinic_specialties),
+        preferred_language: language,
       }
       if (TURNSTILE_SITE_KEY) {
         const token = await getTurnstileToken()
@@ -145,6 +148,7 @@ export default function SignupPage() {
   }
 
   return (
+    <LocalizedTree>
     <div className="min-h-screen bg-surface-50 grid lg:grid-cols-2">
       <div className="hidden lg:flex bg-surface-900 text-white p-12 flex-col justify-center">
         <div className="flex items-center gap-3 mb-8"><div className="w-10 h-10 bg-brand-600 rounded-xl flex items-center justify-center"><IconStethoscope className="w-6 h-6" /></div><span className="text-xl font-semibold tracking-tight">{APP_BRAND_NAME}</span></div>
@@ -188,5 +192,6 @@ export default function SignupPage() {
         </Card>
       </div>
     </div>
+    </LocalizedTree>
   )
 }

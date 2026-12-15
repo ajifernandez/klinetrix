@@ -235,11 +235,12 @@ async def handle_checkout_session_completed(session: dict, db: Session):
                             "recipient": {
                                 "email": consultation.patient.email,
                                 "display_name": consultation.patient.full_name,
+                                "preferred_language": consultation.patient.preferred_language,
                             },
                             "clinic_name": clinic_name,
                             "appointment_start_at": event_timestamp(consultation.scheduled_at),
                             "timezone": clinic_timezone,
-                            "locale": "es",
+                            "locale": consultation.patient.preferred_language,
                         },
                     ),
                 )
@@ -256,13 +257,14 @@ async def handle_checkout_session_completed(session: dict, db: Session):
                             "recipient": {
                                 "email": consultation.doctor.email,
                                 "display_name": consultation.doctor.full_name,
+                                "preferred_language": consultation.doctor.preferred_language,
                             },
                             "patient_display_name": consultation.patient.full_name,
                             "specialty": consultation.specialty or "Medicina general",
                             "clinic_name": clinic_name,
                             "appointment_start_at": event_timestamp(consultation.scheduled_at),
                             "timezone": clinic_timezone,
-                            "locale": "es",
+                            "locale": consultation.doctor.preferred_language,
                         },
                     ),
                 )

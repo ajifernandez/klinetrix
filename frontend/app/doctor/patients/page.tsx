@@ -3,7 +3,8 @@
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { getApiBase, getToken } from '@/lib/api'
+import { getApiBase, getIntlLocale, getToken } from '@/lib/api'
+import { useI18n } from '@/lib/i18n'
 import SidebarLayout from '@/components/ui/layout'
 import { Badge, Card, Alert, Input, Button, EmptyState } from '@/components/ui/components'
 import {
@@ -43,6 +44,7 @@ type Patient = {
 }
 
 export default function DoctorPatientsPage() {
+  useI18n()
   const router = useRouter()
 
   const apiBase = getApiBase()
@@ -277,7 +279,7 @@ export default function DoctorPatientsPage() {
                             <div className="mt-1 text-surface-500">{p.latest_record.plan}</div>
                           )}
                           <div className="text-surface-500 dark:text-surface-400 mt-1">
-                            {p.latest_record_date ? new Date(p.latest_record_date).toLocaleDateString('es-ES') : ''}
+                            {p.latest_record_date ? new Date(p.latest_record_date).toLocaleDateString(getIntlLocale()) : ''}
                           </div>
                         </div>
                       ) : (

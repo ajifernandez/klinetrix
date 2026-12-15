@@ -5,6 +5,7 @@ import { useSearchParams, useRouter } from 'next/navigation'
 
 import { getApiBase } from '@/lib/api'
 import { confirmDialog } from '@/components/ui/confirm'
+import { LocalizedTree } from '@/lib/i18n'
 
 const API_BASE = getApiBase()
 
@@ -102,6 +103,7 @@ function WaitingRoomContent() {
   }
 
   return (
+    <LocalizedTree>
     <div className="min-h-screen bg-surface-50 flex items-center justify-center px-4">
       <div className="w-full max-w-lg">
         {/* Card */}
@@ -194,6 +196,7 @@ function WaitingRoomContent() {
         </p>
       </div>
     </div>
+    </LocalizedTree>
   )
 }
 

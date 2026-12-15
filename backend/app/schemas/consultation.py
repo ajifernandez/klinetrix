@@ -1,7 +1,7 @@
 from datetime import datetime
 from decimal import Decimal
 from enum import Enum
-from typing import List, Optional
+from typing import List, Literal, Optional
 
 from pydantic import BaseModel, EmailStr, Field, model_validator
 
@@ -204,6 +204,7 @@ class PatientBase(BaseModel):
     email: EmailStr
     phone: PhoneNumber = None
     phone_secondary: PhoneNumber = None
+    preferred_language: Literal["es", "en"] = "es"
 
     @model_validator(mode="after")
     def validate_phones(self):
