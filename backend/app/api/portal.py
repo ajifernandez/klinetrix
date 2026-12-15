@@ -124,6 +124,49 @@ class VerifyBody(BaseModel):
     token: str
 
 
+class GoogleTicketBody(BaseModel):
+    ticket: str
+
+
+@router.get("/google/config")
+def google_login_config():
+    from app.services.google_oauth import google_oauth_enabled
+
+    return {"enabled": google_oauth_enabled()}
+
+
+@router.post("/google/login/start")
+def start_google_patient_login():
+    from app.services.google_oauth import GoogleOAuthError, create_google_authorization_url
+
+    try:
+        authorization_url, oauth_state = create_google_authorization_url(
+            flow="patient", purpose="login", return_to="/portal"
+        )
+    except GoogleOAuthError as error:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, detail=error.code)
+    return {"authorization_url": authorization_url, "state": oauth_state}
+
+
+@router.post("/google/link/start")
+def start_google_patient_link(patients: list[Patient] = Depends(current_patients)):
+    from app.services.google_oauth import GoogleOAuthError, create_google_authorization_url
+
+    email_hashes = {patient.email_hash for patient in patients}
+    if len(email_hashes) != 1 or not next(iter(email_hashes), None):
+        raise HTTPException(status.HTTP_409_CONFLICT, detail="patient_account_identity_ambiguous")
+    try:
+        authorization_url, oauth_state = create_google_authorization_url(
+            flow="patient",
+            purpose="link",
+            patient_email_hash=next(iter(email_hashes)),
+            return_to="/portal/security",
+        )
+    except GoogleOAuthError as error:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, detail=error.code)
+    return {"authorization_url": authorization_url, "state": oauth_state}
+
+
 @router.post("/verify")
 def verify(body: VerifyBody, db: Session = Depends(get_db)):
     try:
@@ -170,6 +213,116 @@ def update_preferences(
         patient.preferred_language = preferences.preferred_language
     db.commit()
     return {"preferred_language": preferences.preferred_language}
+
+
+@router.get("/google/identity")
+def google_identity(patients: list[Patient] = Depends(current_patients), db: Session = Depends(get_db)):
+    from app.models.oauth import OAuthIdentity
+
+    email_hash = patients[0].email_hash
+    identity = db.query(OAuthIdentity).filter_by(
+        provider="google", patient_email_hash=email_hash
+    ).first()
+    return {
+        "linked": identity is not None,
+        "provider": identity.provider if identity else None,
+        "email": identity.provider_email if identity else None,
+        "linked_at": identity.linked_at.isoformat() if identity else None,
+    }
+
+
+@router.delete("/google/identity")
+def unlink_google_patient_identity(
+    request: Request,
+    patients: list[Patient] = Depends(current_patients),
+    db: Session = Depends(get_db),
+):
+    from app.models.oauth import OAuthIdentity
+    from app.services.audit import log_access
+
+    email_hashes = {patient.email_hash for patient in patients}
+    if len(email_hashes) != 1:
+        raise HTTPException(status.HTTP_409_CONFLICT, detail="patient_account_identity_ambiguous")
+    identity = db.query(OAuthIdentity).filter_by(
+        provider="google", patient_email_hash=next(iter(email_hashes))
+    ).first()
+    if identity:
+        identity_id = identity.id
+        db.delete(identity)
+        db.flush()
+        for patient in patients:
+            log_access(
+                db,
+                action="oauth_identity_unlinked",
+                resource_type="oauth_identity",
+                resource_id=identity_id,
+                patient_id=patient.id,
+                clinic_id=patient.clinic_id,
+                details="provider=google",
+                request=request,
+            )
+    return {"linked": False}
+
+
+@router.post("/google/exchange")
+def exchange_google_patient_ticket(
+    body: GoogleTicketBody,
+    db: Session = Depends(get_db),
+):
+    from app.models.oauth import OAuthIdentity
+    from app.services.google_oauth import GoogleOAuthError, consume_login_ticket
+
+    try:
+        ticket_data = consume_login_ticket(body.ticket, "patient_login")
+    except GoogleOAuthError as error:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, detail=error.code)
+    if not ticket_data:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="oauth_ticket_invalid")
+    identity = db.query(OAuthIdentity).filter_by(
+        id=ticket_data.get("identity_id"),
+        provider="google",
+        patient_email_hash=ticket_data.get("patient_email_hash"),
+    ).first()
+    email_hash = identity.patient_email_hash if identity else None
+    patients = _eligible_patients(db, email_hash) if email_hash else []
+    if not identity or not patients:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail="oauth_account_unavailable")
+    identity.last_used_at = datetime.utcnow()
+    db.commit()
+    return {"access_token": _token(email_hash, "patient", SESSION_HOURS * 60), "token_type": "bearer"}
+
+
+@router.post("/google/link/complete")
+def complete_google_patient_link(
+    body: GoogleTicketBody,
+    request: Request,
+    patients: list[Patient] = Depends(current_patients),
+    db: Session = Depends(get_db),
+):
+    from app.api.auth import _google_profile_from_ticket, _link_google_identity
+    from app.services.google_oauth import GoogleOAuthError, consume_login_ticket
+
+    try:
+        ticket_data = consume_login_ticket(body.ticket, "patient_link")
+    except GoogleOAuthError as error:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, detail=error.code)
+    email_hashes = {patient.email_hash for patient in patients}
+    if not ticket_data or len(email_hashes) != 1 or ticket_data.get("patient_email_hash") != next(iter(email_hashes)):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="oauth_ticket_invalid")
+    try:
+        _link_google_identity(
+            db,
+            _google_profile_from_ticket(ticket_data),
+            patient_email_hash=ticket_data["patient_email_hash"],
+            request=request,
+        )
+    except Exception as error:
+        from app.services.google_oauth import GoogleOAuthError
+
+        if isinstance(error, GoogleOAuthError):
+            raise HTTPException(status.HTTP_409_CONFLICT, detail=error.code)
+        raise
+    return {"linked": True, "return_to": "/portal/security"}
 
 
 @router.get("/appointments")

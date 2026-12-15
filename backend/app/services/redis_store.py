@@ -34,6 +34,10 @@ from typing import Any
 logger = logging.getLogger(__name__)
 
 
+class RedisUnavailableError(RuntimeError):
+    """Raised when an operation requires shared Redis state but Redis is unavailable."""
+
+
 class RedisStore:
     """Redis-backed store with automatic fallback to in-memory mode."""
 
@@ -175,6 +179,15 @@ class RedisStore:
         self._in_memory[key] = data
         self._in_memory_expiry[key] = time.time() + ttl
 
+    def set_shared_token(self, key: str, data: dict, ttl: int = 900) -> None:
+        """Store a one-time token in Redis without falling back to process memory."""
+        if self._redis is None:
+            raise RedisUnavailableError("Redis is required for shared one-time state")
+        try:
+            self._redis.setex(key, ttl, json.dumps(data))
+        except Exception as error:  # noqa: BLE001
+            raise RedisUnavailableError("Redis is unavailable for shared one-time state") from error
+
     def get_token(self, key: str) -> dict | None:
         """Retrieve a token. Returns None if not found or expired."""
         if self._redis:
@@ -215,6 +228,21 @@ class RedisStore:
             data = self._in_memory.pop(key, None)
             self._in_memory_expiry.pop(key, None)
             return data
+
+    def consume_shared_token(self, key: str) -> dict | None:
+        """Consume a one-time token in Redis; never accept process-local fallback state."""
+        if self._redis is None:
+            raise RedisUnavailableError("Redis is required for shared one-time state")
+        try:
+            value = self._redis.eval(
+                "local value = redis.call('GET', KEYS[1]); "
+                "if value then redis.call('DEL', KEYS[1]); end; return value",
+                1,
+                key,
+            )
+        except Exception as error:  # noqa: BLE001
+            raise RedisUnavailableError("Redis is unavailable for shared one-time state") from error
+        return json.loads(value) if value else None
 
     def delete_token(self, key: str) -> dict | None:
         """Consume-once: get and delete a token. Returns data or None."""

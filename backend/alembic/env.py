@@ -68,6 +68,7 @@ from app.models.audiology import AudiologyAssessment  # noqa: F401
 from app.models.diagnostics import DiagnosticOrder, DiagnosticResult  # noqa: F401
 from app.models.impersonation import ImpersonationSession  # noqa: F401
 from app.models.membership import ClinicInvitation, ClinicMembership  # noqa: F401
+from app.models.oauth import OAuthIdentity  # noqa: F401
 from app.models.support import SupportMessage, SupportTicket  # noqa: F401
 from app.messaging.models import OutboxEvent, ProcessedDomainEvent  # noqa: F401
 from app.features.notifications.domain.models import NotificationDelivery  # noqa: F401

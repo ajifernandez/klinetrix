@@ -55,6 +55,9 @@ class Settings:
 
     # Redis (optional — for rate limiting, webhook idempotency, RGPD tokens)
     REDIS_URL: str = ""
+    GOOGLE_OAUTH_CLIENT_ID: str = ""
+    GOOGLE_OAUTH_CLIENT_SECRET: str = ""
+    GOOGLE_OAUTH_REDIRECT_URI: str = ""
 
     # Jitsi is the development fallback; production defaults to disabled unless configured.
     VIDEO_PROVIDER: str = "disabled" if os.getenv("ENV", "development") == "production" else "jitsi"
@@ -94,6 +97,9 @@ class Settings:
         ).strip()
         self.APP_LEGAL_EMAIL = os.getenv("APP_LEGAL_EMAIL", self.PLATFORM_BILLING_EMAIL).strip()
         self.REDIS_URL = os.getenv("REDIS_URL", "")
+        self.GOOGLE_OAUTH_CLIENT_ID = os.getenv("GOOGLE_OAUTH_CLIENT_ID", "").strip()
+        self.GOOGLE_OAUTH_CLIENT_SECRET = os.getenv("GOOGLE_OAUTH_CLIENT_SECRET", "").strip()
+        self.GOOGLE_OAUTH_REDIRECT_URI = os.getenv("GOOGLE_OAUTH_REDIRECT_URI", "").strip()
         video_default = "disabled" if self.ENV == "production" else "jitsi"
         self.VIDEO_PROVIDER = os.getenv("VIDEO_PROVIDER", video_default).strip().lower()
         self.LIVEKIT_INTERNAL_URL = os.getenv("LIVEKIT_INTERNAL_URL", "http://livekit:7880").rstrip("/")
@@ -116,6 +122,8 @@ class Settings:
     def _validate_required(self):
         """Fail fast if required secrets are missing or look like defaults."""
         errors = []
+        if bool(self.GOOGLE_OAUTH_CLIENT_ID) != bool(self.GOOGLE_OAUTH_CLIENT_SECRET):
+            errors.append("GOOGLE_OAUTH_CLIENT_ID and GOOGLE_OAUTH_CLIENT_SECRET must be configured together.")
         if self.VIDEO_PROVIDER not in {"jitsi", "livekit", "disabled"}:
             errors.append("VIDEO_PROVIDER must be one of: jitsi, livekit, disabled.")
         if not 5 <= self.LIVEKIT_TOKEN_TTL_MINUTES <= 60:

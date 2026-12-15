@@ -5,6 +5,7 @@ import { Alert, Button, Card, Input, Spinner } from '@/components/ui/components'
 import { IconStethoscope } from '@/components/ui/icons'
 import { getApiBase } from '@/lib/api'
 import { APP_BRAND_NAME } from '@/lib/brand'
+import { oauthErrorText } from '@/lib/i18n'
 
 function Login() {
   const [email, setEmail] = useState('')
@@ -12,8 +13,21 @@ function Login() {
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const [hydrated, setHydrated] = useState(false)
+  const [googleEnabled, setGoogleEnabled] = useState(false)
+  const [googleBusy, setGoogleBusy] = useState(false)
 
-  useEffect(() => { setHydrated(true) }, [])
+  useEffect(() => {
+    setHydrated(true)
+    const oauthError = new URLSearchParams(window.location.search).get('oauth_error')
+    if (oauthError) {
+      setErr(oauthErrorText(oauthError))
+      window.history.replaceState({}, '', window.location.pathname)
+    }
+    fetch(`${getApiBase()}/portal/google/config`)
+      .then((response) => response.ok ? response.json() : { enabled: false })
+      .then((config) => setGoogleEnabled(config.enabled === true))
+      .catch(() => setGoogleEnabled(false))
+  }, [])
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -24,6 +38,25 @@ function Login() {
       if (!r.ok) throw new Error('No se pudo enviar el enlace')
       setSent(true)
     } catch (e: any) { setErr(e.message) } finally { setBusy(false) }
+  }
+
+  const startGoogleLogin = async () => {
+    setErr('')
+    setGoogleBusy(true)
+    try {
+      const response = await fetch(`${getApiBase()}/portal/google/login/start`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      })
+      const result = await response.json().catch(() => ({}))
+      if (!response.ok || !result.authorization_url || !result.state) throw new Error(oauthErrorText(result.detail || 'provider_error'))
+      sessionStorage.setItem('google_oauth_state', result.state)
+      window.location.assign(result.authorization_url)
+    } catch (reason: any) {
+      setErr(reason?.message || oauthErrorText('provider_error'))
+      setGoogleBusy(false)
+    }
   }
 
   return (
@@ -39,6 +72,27 @@ function Login() {
             <Input label="Email" type="email" required disabled={!hydrated} value={email} onChange={(e) => setEmail(e.target.value)} />
             <Button type="submit" disabled={busy || !hydrated} className="w-full">{busy ? 'Enviando…' : 'Enviarme el enlace'}</Button>
           </form>
+        )}
+        {googleEnabled && (
+          <div className="mt-5">
+            <div className="mb-4 flex items-center gap-3 text-xs text-surface-400">
+              <span className="h-px flex-1 bg-surface-200" />
+              <span>o</span>
+              <span className="h-px flex-1 bg-surface-200" />
+            </div>
+            <button
+              type="button"
+              onClick={startGoogleLogin}
+              disabled={googleBusy || !hydrated}
+              className="flex w-full items-center justify-center gap-3 rounded-lg border border-surface-300 bg-white px-4 py-2.5 text-sm font-medium text-surface-700 hover:bg-surface-50 disabled:opacity-50"
+            >
+              <span aria-hidden="true" className="flex h-5 w-5 items-center justify-center rounded-full border border-surface-300 font-semibold">G</span>
+              {googleBusy ? 'Conectando…' : 'Continuar con Google'}
+            </button>
+            <p className="mt-3 text-center text-xs text-surface-500">
+              El acceso con Google solo está disponible después de vincular la cuenta desde Seguridad del portal.
+            </p>
+          </div>
         )}
       </Card>
     </div>

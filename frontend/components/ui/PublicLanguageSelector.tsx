@@ -5,7 +5,7 @@ import LanguageSelector from '@/components/ui/LanguageSelector'
 
 export default function PublicLanguageSelector() {
   const pathname = usePathname() || '/'
-  const usesSidebar = /^\/(admin|doctor|superadmin|it)(\/|$)/.test(pathname)
+  const usesSidebar = /^\/(admin|doctor|superadmin|it|account)(\/|$)/.test(pathname)
     && !pathname.endsWith('/login')
 
   if (usesSidebar) {

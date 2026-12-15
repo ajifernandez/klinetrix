@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import Link from 'next/link'
 import { Alert, Button, Card, EmptyState, Spinner, StatusBadge } from '@/components/ui/components'
 import { IconStethoscope } from '@/components/ui/icons'
 import { fmtDate, fmtDateTime, money } from '@/lib/api'
@@ -66,7 +67,10 @@ export default function PortalHome() {
             <div className="w-8 h-8 bg-brand-600 rounded-lg flex items-center justify-center"><IconStethoscope className="w-5 h-5 text-white" /></div>
             <div><div className="text-sm font-semibold text-surface-900">{t('Portal del paciente')}</div><div className="text-xs text-surface-500">{me?.email} · {APP_BRAND_NAME}</div></div>
           </div>
-          <button className="text-sm text-surface-600 hover:text-surface-900" onClick={() => { localStorage.removeItem(PORTAL_KEY); window.location.href = '/portal' }}>{t('Salir')}</button>
+          <div className="flex items-center gap-4">
+            <Link href="/portal/security" className="text-sm text-surface-600 hover:text-surface-900">{t('Seguridad')}</Link>
+            <button className="text-sm text-surface-600 hover:text-surface-900" onClick={() => { localStorage.removeItem(PORTAL_KEY); window.location.href = '/portal' }}>{t('Salir')}</button>
+          </div>
         </div>
       </header>
       <main className="max-w-3xl mx-auto px-5 py-6">
