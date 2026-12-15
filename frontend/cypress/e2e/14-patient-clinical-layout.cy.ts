@@ -3,10 +3,14 @@
 describe('Ficha clínica del paciente', () => {
   let consentGranted: boolean
   let createdNote: any
+  let createFailure: { statusCode: number; body: any } | null
+  let failCreateWithNetwork: boolean
 
   beforeEach(() => {
     consentGranted = false
     createdNote = null
+    createFailure = null
+    failCreateWithNetwork = false
     cy.intercept('GET', '**/rgpd/consent/14', (request) => {
       request.reply({ body: consentGranted ? [{
         id: 1,
@@ -22,10 +26,14 @@ describe('Ficha clínica del paciente', () => {
       request.reply({ body: { id: 1, consented_at: '2026-12-11T10:00:00Z', version: '1.0' } })
     }).as('recordConsent')
     cy.intercept('POST', '**/doctor/patients/14/history', (request) => {
-      const response = consentGranted
-        ? { statusCode: 200, body: { id: 141, patient_id: 14, chief_complaint: request.body.chief_complaint, created_at: '2026-12-11T10:01:00Z' } }
-        : { statusCode: 403, body: { detail: 'El paciente no tiene consentimiento activo de tratamiento de datos.' } }
-      if (consentGranted) createdNote = response.body
+      if (failCreateWithNetwork) {
+        request.destroy()
+        return
+      }
+      const response = !consentGranted
+        ? { statusCode: 403, body: { detail: 'El paciente no tiene consentimiento activo de tratamiento de datos.' } }
+        : createFailure || { statusCode: 200, body: { id: 141, patient_id: 14, chief_complaint: request.body.chief_complaint, created_at: '2026-12-11T10:01:00Z' } }
+      if (consentGranted && !createFailure) createdNote = response.body
       request.reply(response)
     }).as('createNote')
     cy.intercept('GET', '**/auth/me*', {
@@ -138,11 +146,11 @@ describe('Ficha clínica del paciente', () => {
   it('permite gestionar el consentimiento desde el formulario de notas', () => {
     cy.contains('button', 'Notas clínicas').click()
     cy.contains('button', 'Nueva nota').click()
-
     cy.contains('label', 'Motivo de consulta').parent().find('textarea').type('Consulta de prueba')
     cy.contains('button', 'Guardar nota').click()
     cy.wait('@createNote').its('response.statusCode').should('eq', 403)
-    cy.contains('El paciente no tiene consentimiento activo de tratamiento de datos.').should('be.visible')
+    cy.get('[data-testid="clinical-note-save-error"]')
+      .should('contain', 'El paciente no tiene consentimiento activo de tratamiento de datos.')
 
     cy.get('[data-testid="clinical-consent"]').within(() => {
       cy.contains('Tratamiento de datos (RGPD)').should('be.visible')
@@ -163,5 +171,55 @@ describe('Ficha clínica del paciente', () => {
     cy.wait('@createNote').its('response.statusCode').should('eq', 200)
     cy.get('[data-testid="clinical-note-detail"]').should('be.visible').and('contain', 'Nota #141')
     cy.get('[data-testid="clinical-note-list"]').should('not.exist')
+  })
+
+  it('explica el campo obligatorio antes de permitir guardar', () => {
+    cy.contains('button', 'Notas clínicas').click()
+    cy.contains('button', 'Nueva nota').click()
+
+    cy.get('[data-testid="clinical-note-form"]')
+      .should('contain', 'Completa los campos marcados con *. El motivo de consulta es obligatorio.')
+      .find('textarea')
+      .first()
+      .should('have.attr', 'required')
+    cy.contains('button', 'Guardar nota').click()
+    cy.get('[data-testid="clinical-note-save-error"]')
+      .should('contain', 'Completa los campos obligatorios: Motivo de consulta.')
+    cy.get('[data-testid="clinical-note-field-chief_complaint"]')
+      .should('have.attr', 'aria-invalid', 'true')
+  })
+
+  it('muestra la validación del servidor sin borrar el borrador', () => {
+    consentGranted = true
+    createFailure = {
+      statusCode: 422,
+      body: { detail: [{ loc: ['body', 'chief_complaint'], msg: 'Field required', type: 'missing' }] },
+    }
+    cy.contains('button', 'Notas clínicas').click()
+    cy.contains('button', 'Nueva nota').click()
+    cy.contains('label', 'Motivo de consulta').parent().find('textarea').type('Consulta pendiente de validar')
+    cy.contains('button', 'Guardar nota').click()
+
+    cy.wait('@createNote').its('response.statusCode').should('eq', 422)
+    cy.get('[data-testid="clinical-note-save-error"]')
+      .should('contain', 'No se pudo guardar la nota. Revisa: Motivo de consulta.')
+    cy.contains('label', 'Motivo de consulta').parent().find('textarea')
+      .should('have.value', 'Consulta pendiente de validar')
+  })
+
+  it('conserva el borrador y permite reintentar si falla la conexión', () => {
+    consentGranted = true
+    failCreateWithNetwork = true
+    cy.contains('button', 'Notas clínicas').click()
+    cy.contains('button', 'Nueva nota').click()
+    cy.contains('label', 'Motivo de consulta').parent().find('textarea').type('Consulta pendiente de conexión')
+    cy.contains('button', 'Guardar nota').click()
+
+    cy.wait('@createNote').should('have.property', 'error')
+    cy.get('[data-testid="clinical-note-save-error"]')
+      .should('contain', 'No se pudo conectar. El borrador sigue disponible; comprueba la conexión e inténtalo de nuevo.')
+    cy.contains('label', 'Motivo de consulta').parent().find('textarea')
+      .should('have.value', 'Consulta pendiente de conexión')
+    cy.contains('button', 'Guardar nota').should('be.enabled')
   })
 })

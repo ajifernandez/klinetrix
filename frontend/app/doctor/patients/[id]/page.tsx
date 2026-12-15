@@ -302,6 +302,8 @@ export default function DoctorPatientDetailPage() {
   })
   const [customFieldValues, setCustomFieldValues] = useState<Record<string, string>>({})
   const [saving, setSaving] = useState(false)
+  const [noteSaveError, setNoteSaveError] = useState<string | null>(null)
+  const [noteValidationAttempted, setNoteValidationAttempted] = useState(false)
   const [templates, setTemplates] = useState<ClinicalTemplate[]>([])
   const [amending, setAmending] = useState<ClinicalRecord | null>(null)   // note being corrected (notes are append-only)
   const [integrity, setIntegrity] = useState<{ checked: number; valid: boolean; broken: number[]; legacy_unsigned: number } | null>(null)
@@ -586,6 +588,7 @@ export default function DoctorPatientDetailPage() {
   }
 
   const applyTemplate = (t: ClinicalTemplate) => {
+    setNoteSaveError(null)
     setCreateForm({
       chief_complaint: t.chief_complaint || '',
       background: t.background || '',
@@ -599,9 +602,24 @@ export default function DoctorPatientDetailPage() {
   }
 
   const handleCreate = async () => {
-    setSaving(true); setError(null)
+    setNoteSaveError(null)
+    setNoteValidationAttempted(true)
+    const missingRequiredFields = visibleNoteFields.filter((field) => {
+      if (!field.required) return false
+      const isCustom = field.is_custom || !Object.prototype.hasOwnProperty.call(createForm, field.field)
+      const value = isCustom
+        ? customFieldValues[field.field]
+        : createForm[field.field as keyof typeof createForm]
+      return !value?.trim()
+    })
+    if (missingRequiredFields.length > 0) {
+      setNoteSaveError(`Completa los campos obligatorios: ${missingRequiredFields.map((field) => field.label).join(', ')}.`)
+      document.getElementById(`clinical-note-field-${missingRequiredFields[0].field}`)?.focus()
+      return
+    }
     const token = getToken()
     if (!token) { router.push('/login'); return }
+    setSaving(true)
     try {
       const payload: Record<string, any> = Object.fromEntries(
         Object.entries(createForm).filter(([_, v]) => v.trim() !== '')
@@ -620,15 +638,38 @@ export default function DoctorPatientDetailPage() {
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify(amending ? { ...payload, amends_id: amending.id } : payload),
       })
-      if (!res.ok) throw new Error((await res.json().catch(() => null))?.detail || 'No se pudo guardar la nota')
-      const createdRecord = await res.json().catch(() => null)
+      const responseBody = await res.json().catch(() => null)
+      if (!res.ok) {
+        if (res.status === 422) {
+          const invalidFields = Array.isArray(responseBody?.detail)
+            ? responseBody.detail.map((issue: { loc?: unknown[] }) => {
+              const fieldKey = [...(issue.loc || [])].reverse().find((part) => typeof part === 'string')
+              return visibleNoteFields.find((field) => field.field === fieldKey)?.label
+            }).filter((label: string | undefined): label is string => Boolean(label))
+            : []
+          const uniqueInvalidFields = [...new Set(invalidFields)]
+          setNoteSaveError(uniqueInvalidFields.length > 0
+            ? `No se pudo guardar la nota. Revisa: ${uniqueInvalidFields.join(', ')}.`
+            : 'No se pudo guardar la nota. Revisa los campos obligatorios y vuelve a intentarlo.')
+        } else if (res.status === 403 && typeof responseBody?.detail === 'string') {
+          setNoteSaveError(responseBody.detail)
+        } else {
+          setNoteSaveError('No se pudo guardar la nota. Inténtalo de nuevo.')
+        }
+        return
+      }
+      const createdRecord = responseBody
       setSelectedNoteId(typeof createdRecord?.id === 'number' ? createdRecord.id : null)
       await loadHistory()
       setAmending(null)
       setShowNewNote(false)
       setCustomFieldValues({})
       setCreateForm({ chief_complaint: '', background: '', assessment: '', plan: '', allergies: '', medications: '', icd9: '', vitals: '' })
-    } catch (e: any) { setError(e?.message || 'Error creando nota') }
+      setNoteSaveError(null)
+      setNoteValidationAttempted(false)
+    } catch {
+      setNoteSaveError('No se pudo conectar. El borrador sigue disponible; comprueba la conexión e inténtalo de nuevo.')
+    }
     finally { setSaving(false) }
   }
 
@@ -640,6 +681,8 @@ export default function DoctorPatientDetailPage() {
       plan: record.plan || '', allergies: record.allergies || '', medications: record.medications || '', icd9: '', vitals: '',
     })
     setCustomFieldValues(record.custom_fields || {})
+    setNoteSaveError(null)
+    setNoteValidationAttempted(false)
     setShowNewNote(true)
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
@@ -649,6 +692,8 @@ export default function DoctorPatientDetailPage() {
     setAmending(null)
     setCustomFieldValues({})
     setCreateForm({ chief_complaint: '', background: '', assessment: '', plan: '', allergies: '', medications: '', icd9: '', vitals: '' })
+    setNoteSaveError(null)
+    setNoteValidationAttempted(false)
   }
 
   const verifyIntegrity = async () => {
@@ -1317,12 +1362,24 @@ export default function DoctorPatientDetailPage() {
                 <h3 className="mb-3 text-base font-semibold text-surface-900 dark:text-surface-100">
                   {amending ? `Corrección de la nota #${amending.id}` : 'Nueva nota clínica'}
                 </h3>
+                <p data-testid="clinical-required-guidance" className="mb-3 text-sm text-surface-600 dark:text-surface-300">
+                  Completa los campos marcados con *. El motivo de consulta es obligatorio.
+                </p>
+                {noteSaveError && (
+                  <div
+                    role="alert"
+                    data-testid="clinical-note-save-error"
+                    className="mb-3 rounded-lg border border-danger-200 bg-danger-50 px-3 py-2 text-sm text-danger-700"
+                  >
+                    {noteSaveError}
+                  </div>
+                )}
                 <div data-testid="clinical-note-form-actions" className="sticky top-2 z-10 mb-4 flex flex-wrap items-center gap-3 rounded-lg border border-brand-200 bg-white/95 p-3 shadow-sm backdrop-blur dark:border-surface-700 dark:bg-surface-900/95">
                   <Button
                     variant="primary"
                     size="sm"
                     onClick={handleCreate}
-                    disabled={saving || !createForm.chief_complaint.trim()}
+                    disabled={saving}
                   >
                     {saving ? (
                       <>
@@ -1384,7 +1441,11 @@ export default function DoctorPatientDetailPage() {
                     const value = isCustom
                       ? (customFieldValues[field.field] || '')
                       : (createForm[field.field as keyof typeof createForm] as string || '')
+                    const fieldId = `clinical-note-field-${field.field}`
+                    const fieldErrorId = `${fieldId}-error`
+                    const missingRequired = noteValidationAttempted && field.required && !value.trim()
                     const onChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+                      setNoteSaveError(null)
                       if (isCustom) {
                         setCustomFieldValues({ ...customFieldValues, [field.field]: e.target.value })
                       } else {
@@ -1399,23 +1460,36 @@ export default function DoctorPatientDetailPage() {
                         className={`${widthClass} min-w-0 rounded-xl border border-surface-200 bg-white p-3 dark:border-surface-700 dark:bg-surface-900/40`}
                         style={gridStyle}
                       >
-                        <label className="mb-2 block text-sm font-semibold text-surface-700 dark:text-surface-200">
+                        <label htmlFor={fieldId} className="mb-2 block text-sm font-semibold text-surface-700 dark:text-surface-200">
                           {field.label} {field.required && <span className="text-danger-500">*</span>}
                           {isCustom && <span className="text-xs text-purple-500 ml-1">(personalizado)</span>}
                         </label>
                         {field.type === 'textarea' || isAllergyField ? (
                           <Textarea
+                            id={fieldId}
                             placeholder={`Describe ${field.label.toLowerCase()}...`}
                             value={value}
                             onChange={onChange}
+                            required={field.required}
+                            aria-invalid={missingRequired}
+                            aria-describedby={missingRequired ? fieldErrorId : undefined}
                             rows={isAllergyField ? 3 : rowSpan >= 3 ? 4 : rowSpan >= 2 ? 3 : 2}
                           />
                         ) : (
                           <Input
+                            id={fieldId}
                             placeholder={field.field === 'vitals' ? 'TA: 120/80, FC: 72, T: 36.5°C...' : `Ej: ${field.label}...`}
                             value={value}
                             onChange={onChange}
+                            required={field.required}
+                            aria-invalid={missingRequired}
+                            aria-describedby={missingRequired ? fieldErrorId : undefined}
                           />
+                        )}
+                        {missingRequired && (
+                          <p id={fieldErrorId} className="mt-2 text-xs text-danger-700" role="status">
+                            Completa este campo antes de guardar la nota.
+                          </p>
                         )}
                       </div>
                     )
@@ -1426,7 +1500,10 @@ export default function DoctorPatientDetailPage() {
                   <Input
                     placeholder="Ej: 401.1, 493.00..."
                     value={createForm.icd9}
-                    onChange={(e) => setCreateForm({ ...createForm, icd9: e.target.value })}
+                    onChange={(e) => {
+                      setNoteSaveError(null)
+                      setCreateForm({ ...createForm, icd9: e.target.value })
+                    }}
                   />
                 </div>
                 </div>
