@@ -28,6 +28,8 @@ function assertAgendaUsesMainScroll() {
 function stubAgenda(session: Record<string, unknown>, path: string) {
   cy.intercept('GET', '**/api/v1/auth/me', { body: session }).as('authMe')
   cy.intercept('GET', '**/api/v1/agenda*', { body: agendaData }).as('agenda')
+  cy.intercept('GET', '**/public/clinic-profiles', { body: { profiles: [], module_catalog: {} } })
+  cy.intercept('POST', '**/auth/workstations/heartbeat', { body: { ok: true } })
   cy.visit(path, {
     onBeforeLoad(win) {
       win.localStorage.setItem('access_token', 'agenda-viewport-test-token')
@@ -46,11 +48,17 @@ describe('Vista de agenda a 1920×1080', () => {
     stubAgenda({
       id: 21,
       email: 'doctor@example.test',
+      full_name: 'Doctora Demo',
       role: 'specialist',
       is_superuser: false,
+      is_medical_professional: true,
       home: '/doctor',
       permissions: ['clinical.read', 'consultations.own'],
-      clinic: { id: 7, name: 'Clínica Demo', status: 'active', enabled_modules: ['clinical_notes'] },
+      addons: [],
+      billing: null,
+      membership_id: null,
+      memberships: [],
+      clinic: { id: 7, name: 'Clínica Demo', status: 'active', enabled_modules: ['clinical_notes', 'agenda_by_practitioner'] },
     }, '/doctor/agenda')
 
     cy.contains('button', 'Semana').should('be.visible')
@@ -66,11 +74,17 @@ describe('Vista de agenda a 1920×1080', () => {
     stubAgenda({
       id: 22,
       email: 'owner@example.test',
+      full_name: 'Propietaria Demo',
       role: 'owner',
       is_superuser: false,
+      is_medical_professional: false,
       home: '/admin',
       permissions: ['consultations.manage'],
-      clinic: { id: 7, name: 'Clínica Demo', status: 'active', enabled_modules: ['clinical_notes'] },
+      addons: [],
+      billing: null,
+      membership_id: null,
+      memberships: [],
+      clinic: { id: 7, name: 'Clínica Demo', status: 'active', enabled_modules: ['clinical_notes', 'agenda_by_practitioner'] },
     }, '/admin/agenda')
 
     cy.contains('label', 'Agrupar por especialidad').find('input').check({ force: true })
