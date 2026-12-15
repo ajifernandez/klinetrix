@@ -14,7 +14,7 @@ const agendaData = {
 }
 
 function assertAgendaUsesMainScroll() {
-  cy.get('main').should('be.visible').then(($main) => {
+  cy.get('main.overflow-y-auto').should('be.visible').then(($main) => {
     const main = $main[0]
     const documentWindow = main.ownerDocument.defaultView!
     expect(main.classList.contains('overflow-y-auto')).to.equal(true)
