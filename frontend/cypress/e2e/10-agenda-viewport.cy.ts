@@ -17,10 +17,15 @@ function assertAgendaUsesMainScroll() {
   cy.get('main').should('be.visible').then(($main) => {
     const main = $main[0]
     const documentWindow = main.ownerDocument.defaultView!
-    expect(documentWindow.getComputedStyle(main).overflowY).to.equal('auto')
-    const nestedScrollers = Array.from(main.querySelectorAll<HTMLElement>('*')).filter((element) => {
+    expect(main.classList.contains('overflow-y-auto')).to.equal(true)
+    const agendaDescendants = main.querySelectorAll<HTMLElement>(
+      '[data-testid="agenda-week-calendar"] *, [data-testid="agenda-specialty-view"] *',
+    )
+    const nestedScrollers = Array.from(agendaDescendants).filter((element) => {
       const overflowY = documentWindow.getComputedStyle(element).overflowY
-      return ['auto', 'scroll'].includes(overflowY) && element.scrollHeight > element.clientHeight + 1
+      const verticalScrollClass = ['overflow-auto', 'overflow-y-auto', 'overflow-scroll', 'overflow-y-scroll']
+        .some((className) => element.classList.contains(className))
+      return verticalScrollClass || (['auto', 'scroll'].includes(overflowY) && element.scrollHeight > element.clientHeight + 1)
     })
     expect(nestedScrollers, 'nested vertical scroll containers').to.have.length(0)
   })
