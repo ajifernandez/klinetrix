@@ -11,11 +11,13 @@ type Ticket = {
   id: number;
   subject: string;
   category: string;
-  status: string;
+  status: ClinicTicketStatus;
   priority: string;
   created_at: string;
   updated_at: string;
 };
+
+type ClinicTicketStatus = 'open' | 'in_progress' | 'closed';
 
 type Message = {
   id: number;
@@ -30,11 +32,9 @@ type TicketDetail = Ticket & {
   messages: Message[];
 };
 
-const STATUS_COLORS: Record<string, string> = {
+const STATUS_COLORS: Record<ClinicTicketStatus, string> = {
   open: 'bg-red-100 text-red-800',
   in_progress: 'bg-blue-100 text-blue-800',
-  waiting_customer: 'bg-yellow-100 text-yellow-800',
-  resolved: 'bg-green-100 text-green-800',
   closed: 'bg-gray-100 text-gray-800',
 };
 
@@ -45,9 +45,15 @@ const PRIORITY_COLORS: Record<string, string> = {
   critical: 'bg-red-100 text-red-800',
 };
 
-function statusLabel(s: string) {
-  const labels: Record<string, string> = { open: 'Abierto', in_progress: 'En progreso', waiting_customer: 'Esperando cliente', resolved: 'Resuelto', closed: 'Cerrado' };
-  return labels[s] || s;
+function clinicStatus(status: string): ClinicTicketStatus {
+  if (status === 'in_progress') return 'in_progress';
+  if (status === 'resolved' || status === 'closed') return 'closed';
+  return 'open';
+}
+
+function statusLabel(status: ClinicTicketStatus) {
+  const labels: Record<ClinicTicketStatus, string> = { open: 'Abierto', in_progress: 'En progreso', closed: 'Cerrado' };
+  return labels[status];
 }
 
 function priorityLabel(p: string) {
@@ -132,7 +138,7 @@ function TicketDetail({ ticket, onBack }: { ticket: TicketDetail; onBack: () => 
         <div className="flex items-start justify-between mb-2">
           <h2 className="text-xl font-bold">{ticket.subject}</h2>
           <div className="flex gap-2">
-            <Badge className={STATUS_COLORS[ticket.status] || ''}>{statusLabel(ticket.status)}</Badge>
+            <Badge className={STATUS_COLORS[clinicStatus(ticket.status)]}>{statusLabel(clinicStatus(ticket.status))}</Badge>
             <Badge className={PRIORITY_COLORS[ticket.priority] || ''}>{priorityLabel(ticket.priority)}</Badge>
           </div>
         </div>
@@ -205,7 +211,7 @@ export default function SupportPage() {
                         <p className="text-sm text-surface-500">{new Date(t.created_at).toLocaleDateString('es-ES')}</p>
                       </div>
                       <div className="flex gap-2 ml-4">
-                        <Badge className={STATUS_COLORS[t.status] || ''}>{statusLabel(t.status)}</Badge>
+                        <Badge className={STATUS_COLORS[clinicStatus(t.status)]}>{statusLabel(clinicStatus(t.status))}</Badge>
                         <Badge className={PRIORITY_COLORS[t.priority] || ''}>{priorityLabel(t.priority)}</Badge>
                       </div>
                     </div>
