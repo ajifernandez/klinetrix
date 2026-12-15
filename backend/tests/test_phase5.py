@@ -101,7 +101,7 @@ def test_free_slots_exclude_busy(client, world):
     assert "10:00" not in slots and "10:30" in slots and "08:00" in slots
 
 
-def test_video_and_whatsapp_flags_need_addons(client, world):
+def test_internal_video_stays_restricted_and_whatsapp_uses_its_addon(client, world):
     start = next_monday_10()
     base = {"doctor_id": world["doc_a"].id, "patient_id": world["pat_a"].id, "start": start.isoformat()}
     h = H(world["owner_a"])
@@ -112,17 +112,13 @@ def test_video_and_whatsapp_flags_need_addons(client, world):
     assert r.status_code == 201 and r.json()["remind_whatsapp"] is True
 
 
-def test_waiting_room_and_online_booking_are_independent_addons(client, world):
+def test_waiting_room_is_removed_and_online_booking_remains(client, world):
     c = make_consultation(world)
-    wr = f"/api/v1/waiting-room/patient/{c.id}"
-    assert client.get(wr, headers=H(world["doc_a"])).status_code == 402
+    assert client.get(f"/api/v1/waiting-room/patient/{c.id}", headers=H(world["doc_a"])).status_code == 404
     assert client.get("/api/v1/consultations/public/doctors?clinic=a").status_code == 404
-    enable(world["db"], world["a"], "waiting_room")          # historical activation cannot revive the retired add-on
-    assert client.get(wr, headers=H(world["doc_a"])).status_code == 402  # retired add-on cannot be re-enabled
-    assert client.get("/api/v1/consultations/public/doctors?clinic=a").status_code == 404
+    assert client.post(f"/api/v1/waiting-room/{c.id}/accept", headers=H(world["doc_a"])).status_code == 404
     enable(world["db"], world["a"], "online_booking")
     assert client.get("/api/v1/consultations/public/doctors?clinic=a").status_code == 200
-    assert client.get(wr, headers=H(world["doc_b"])).status_code == 402   # other clinic still locked
 
 
 def test_whatsapp_is_metered_but_internal_video_is_not(client, world, db_session, monkeypatch):
@@ -135,11 +131,9 @@ def test_whatsapp_is_metered_but_internal_video_is_not(client, world, db_session
     from app.services.billing import addon_units_used
 
     db = db_session
-    db.add_all([Addon(code="whatsapp_reminders", name="WA", monthly_price=Decimal("29"), pricing_model="metered", included_units=1, unit_price=Decimal("0.5")),
-                Addon(code="video_consultation", name="Video", monthly_price=Decimal("35"), pricing_model="metered", included_units=10, unit_price=Decimal("0.1"))])
+    db.add(Addon(code="whatsapp_reminders", name="WA", monthly_price=Decimal("29"), pricing_model="metered", included_units=1, unit_price=Decimal("0.5")))
     db.flush()
-    db.add_all([ClinicAddon(clinic_id=world["a"].id, addon_code="whatsapp_reminders", enabled=True),
-                ClinicAddon(clinic_id=world["a"].id, addon_code="video_consultation", enabled=True)])
+    db.add(ClinicAddon(clinic_id=world["a"].id, addon_code="whatsapp_reminders", enabled=True))
     db.commit()
     month = datetime.utcnow().strftime("%Y-%m")
     c = make_consultation(world)

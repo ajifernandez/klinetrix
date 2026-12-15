@@ -1,6 +1,6 @@
 # Catálogo comercial de add-ons
 
-**Actualizado:** 12 de diciembre de 2026. La fuente de precios es `GET /api/v1/addons/catalog`, alimentado por el catálogo de backend; se verificó que la API pública devuelve los cuatro productos indicados abajo. Los precios son mensuales, antes de IVA; una condición acordada por clínica puede sustituir el precio estándar.
+**Actualizado:** 15 de diciembre de 2026. La fuente de precios es `GET /api/v1/addons/catalog`, alimentado por el catálogo de backend; se verificó que la API pública devuelve los cuatro productos indicados abajo. Los precios son mensuales, antes de IVA; una condición acordada por clínica puede sustituir el precio estándar.
 
 ## Publicados
 
@@ -13,23 +13,17 @@
 
 El pack **Autoservicio del paciente** combina reserva online y portal por **58 €/mes** (suma de las dos tarifas, sin descuento). WhatsApp no se incluye en ese pack.
 
-## No publicados actualmente
+## Retirados y eliminados del catálogo
 
-La respuesta del catálogo público consultada el 12 de diciembre de 2026 no incluye estos productos. No deben ofrecerse ni activarse mientras sigan ocultos/desactivados:
+La migración `remove_retired_addons` elimina del catálogo y de `clinic_addons` las filas de: `insurer_gateway`, `signature_pad`, `patient_invoicing`, `video_consultation`, `e_signature`, `medical_imaging`, `calendar_sync`, `lab_integration` y `waiting_room`. El backoffice y los endpoints comerciales bloquean su recreación o activación.
 
-- **Sala de espera (`waiting_room`):** no aparece entre los productos contratables.
-- **Resultados de laboratorio (`lab_integration`):** no aparece entre los productos contratables.
-- **Adjuntos de imagen clínica (`medical_imaging`):** no aparece entre los productos contratables.
-- **Calendario iCal privado (`calendar_sync`):** no aparece entre los productos contratables.
+- **Pasarela de aseguradoras (`insurer_gateway`):** retirada; la gestión manual de aseguradoras no es una integración directa.
+- **Hardware/tabletas de firma (`signature_pad`) y firma electrónica (`e_signature`):** no se ofrecen; no prometer firma cualificada ni validez legal.
+- **Facturación al paciente (`patient_invoicing`):** el código comercial queda retirado; la facturación clínica básica sigue siendo funcionalidad de plataforma, no un add-on.
+- **Vídeo (`video_consultation`):** retirado como add-on comercial. El vídeo interno ya usado por las citas autorizadas y soporte no se retira.
+- **Sala de espera (`waiting_room`)**, **laboratorio (`lab_integration`)**, **imágenes (`medical_imaging`)** y **calendario iCal (`calendar_sync`):** sus opciones comerciales y rutas específicas se retiran.
 
-## Retirados/no ofrecidos
-
-- **Firma electrónica (`e_signature`):** no se ofrece ni se muestra en el catálogo o suscripción de las clínicas; su registro se conserva desactivado para administración interna. No prometer firma cualificada ni validez legal.
-- **Pasarela de aseguradoras (`insurer_gateway`):** no se ofrece ni se planifica hasta que exista una cartera importante de clientes y una decisión de producto explícita. La gestión manual de aseguradoras no es una integración directa.
-- **Hardware/tabletas de firma (`signature_pad`):** no vendemos ni ofrecemos tabletas o dispositivos.
-- **Facturación al paciente (`patient_invoicing`):** es funcionalidad base incluida, no un add-on facturable.
-
-Los códigos retirados están desactivados y la API rechaza reactivarlos. La facturación manual y registro de cobros de pacientes no significa que la pasarela Stripe para pagos de pacientes esté habilitada; los pagos externos permanecen desactivados en la beta salvo habilitación explícita.
+La migración conserva facturas emitidas, `AddonUsage` histórico y `PlanChangeLog` como evidencia contable/auditora. También conserva los resultados clínicos de laboratorio e imágenes ya asociados a pacientes; no se borran datos de historia clínica junto con la oferta comercial. La migración de eliminación es irreversible: para restaurar esas filas se necesita una copia de seguridad previa.
 
 ## Cobertura y resultado de pruebas
 
@@ -37,24 +31,24 @@ Las pruebas backend existentes cubren comportamientos clave de los cuatro addons
 
 | Add-on | Cobertura automatizada existente |
 |---|---|
-| Reserva online | `backend/tests/test_p19_booking_and_leads.py` (pendiente hasta confirmar email, idempotencia, expiración y liberación de huecos); `backend/tests/test_phase5.py::test_waiting_room_and_online_booking_are_independent_addons` (gating independiente de los dos addons). |
+| Reserva online | `backend/tests/test_p19_booking_and_leads.py` (confirmación de email, idempotencia, expiración y liberación de huecos). |
 | Portal del paciente | `backend/tests/test_phase6.py` (gating por licencia, acceso solo a datos propios, cancelación, documentos y facturas). |
 | Recordatorios por WhatsApp | `backend/tests/test_clinic_ops.py`, `backend/tests/test_phase5.py` y `backend/tests/test_phase12.py` (licencia, cola, aislamiento por clínica, envíos masivos y medición de uso); `backend/tests/test_whatsapp_ops_status.py` (estado operativo sin exponer datos sensibles). |
 | Exportación FHIR R4 | `backend/tests/test_phase7.py::test_fhir_bundle_needs_addon` (licencia, Bundle, recursos y aislamiento entre clínicas). |
 
 La prueba de interfaz `frontend/cypress/e2e/13-addon-catalog.cy.ts` comprueba la presentación de los cuatro productos y sus precios. Las pruebas backend usan SQLite y dobles de prueba; no envían email ni mensajes reales.
 
-Resultado de ejecución local (12 de diciembre de 2026; Cypress desde `frontend/` con `CYPRESS_BASE_URL=http://localhost:3100`):
+Resultado de ejecución local (15 de diciembre de 2026):
 
-- `npx cypress run --config-file cypress.mock.config.ts --spec cypress/e2e/13-addon-catalog.cy.ts`: **1/1 aprobado**; verifica los cuatro productos, sus precios, el pack y las limitaciones publicadas.
-- `npx cypress run --config-file cypress.mock.config.ts --spec cypress/e2e/09-booking-verify-and-demo.cy.ts`: las **3 pruebas de confirmación de reserva aprobaron**. El spec completo quedó en 3/5 porque sus otras dos pruebas del formulario de demo no observaron la petición ni el mensaje de error; son casos ajenos a los addons.
-- Desde `backend/` se intentó ejecutar `python -m pytest tests/test_p19_booking_and_leads.py tests/test_phase5.py tests/test_phase6.py tests/test_phase7.py tests/test_phase12.py tests/test_clinic_ops.py tests/test_whatsapp_ops_status.py -q`. **No llegó a iniciarse**: devolvió el código 9009 porque `python` apunta al alias de Microsoft Store y no hay intérprete instalado. Docker tampoco está disponible en este equipo. Por tanto, la cobertura backend enumerada arriba no se considera aprobada en esta ejecución.
+- Desde `backend/`, `.venv/Scripts/python -m pytest tests/test_retired_addons.py tests/test_clinic_ops.py tests/test_phase5.py tests/test_phase7.py tests/test_phase3.py tests/test_p19_booking_and_leads.py tests/test_feature_api_registry.py -q`: **112/112 aprobados**.
+- `alembic heads` devuelve una sola cabeza, `remove_retired_addons`; se añadió una prueba SQLite para la limpieza de catálogo/activaciones, preservación de `AddonUsage` histórico y eliminación de tokens iCal.
+- No se ejecutó Next.js ni Cypress localmente: faltan `frontend/node_modules/.bin/next` y `cypress`. Los checks remotos de CI deben validar esas suites antes del merge.
 
 ## Trial y contratación
 
 - Durante el trial de 14 días se habilitan sin coste solo los add-ons activos y publicados. Los productos de desarrollo y retirados siguen bloqueados.
 - El exceso de consumo medido no se cobra durante el trial. Al finalizarlo, un add-on solo continúa si se contrata.
-- El superadmin puede conceder un trial individual de hasta 14 días a un add-on publicado; no puede usarlo para activar productos retirados o no publicados.
+- El superadmin puede conceder un trial individual de hasta 14 días a un add-on publicado; los códigos retirados ya no existen en el catálogo ni pueden reactivarse.
 - La pantalla `/admin/subscription` muestra los estados y permite pedir activación o prórroga mediante un ticket.
 - La landing obtiene la lista y los precios públicos de la API. Si no puede cargar el catálogo, no sustituye los importes por valores hardcodeados.
 
@@ -64,4 +58,4 @@ Puede cotizarse una puesta en marcha asistida tras revisar el CSV de pacientes/c
 
 ## Despliegue
 
-Antes de desplegar en una base existente, revisar y aplicar las migraciones pendientes del commit (`alembic upgrade head`). Las migraciones actualizan el catálogo y pueden desactivar productos ocultos; comprobar su impacto y respaldar la base de datos conforme a [`DEPLOY.md`](../DEPLOY.md).
+Antes de desplegar en una base existente, revisar y aplicar las migraciones pendientes del commit (`alembic upgrade head`). `remove_retired_addons` elimina filas de catálogo y activaciones por clínica de los códigos retirados y elimina tokens iCal legacy; preserva facturas, uso histórico y resultados clínicos. Es irreversible sin restaurar una copia de seguridad; comprueba el backup y el impacto conforme a [`DEPLOY.md`](../DEPLOY.md).

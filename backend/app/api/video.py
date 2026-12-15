@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.features.identity.dependencies import get_current_user
-from app.core.permissions import can_access_internal_video, clinic_has_addon, ensure_same_clinic
+from app.core.permissions import can_access_internal_video, ensure_same_clinic
 from app.db.session import get_db
 from app.models.consultation import Consultation
 from app.models.user import User
@@ -25,13 +25,6 @@ _logger = logging.getLogger(__name__)
 def _require_internal_video_access(current_user: User = Depends(get_current_user)) -> None:
     if not can_access_internal_video(current_user):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
-
-
-def _require_video_addon(consultation: Consultation, db: Session, current_user: User) -> None:
-    if not can_access_internal_video(current_user) and (
-        not consultation.clinic_id or not clinic_has_addon(db, consultation.clinic_id, "video_consultation")
-    ):
-        raise HTTPException(status_code=status.HTTP_402_PAYMENT_REQUIRED, detail="Esta modalidad de cita no está disponible.")
 
 
 def _require_video_consultation(consultation: Consultation) -> None:
@@ -117,7 +110,6 @@ def start_video_consultation(
             detail="La consulta no se puede iniciar",
         )
 
-    _require_video_addon(consultation, db, current_user)
     provider = get_settings().VIDEO_PROVIDER
     response.headers["Cache-Control"] = "no-store, private"
     if provider == "disabled":

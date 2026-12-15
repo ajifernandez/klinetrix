@@ -78,11 +78,8 @@ backend/app/
 │   ├── monitoring.py       # Status page, health checks
 │   ├── webhooks.py         # Webhook Stripe SaaS
 │   ├── support.py          # Tickets de soporte
-│   ├── calendar_sync.py    # iCal sync (con gating)
 │   ├── fhir_export.py      # Export FHIR R4 (con gating)
 │   ├── portal.py           # Portal del paciente (con gating)
-│   ├── labs.py             # Laboratorios (con gating)
-│   ├── imaging.py          # Imágenes médicas (con gating)
 │   ├── whatsapp_bulk.py    # WhatsApp bulk (con gating)
 │   ├── import_csv.py       # Importación CSV
 │   └── api_v1.py           # Router principal con gating de add-ons

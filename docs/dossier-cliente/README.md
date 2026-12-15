@@ -71,10 +71,9 @@ Este documento contiene únicamente pantallas de producto para clínicas y pacie
 ![56 · Portal del paciente](capturas/18-client-dossier.cy.ts/56-patient-portal.png)
 ![57 · Inicio del portal del paciente](capturas/18-client-dossier.cy.ts/57-patient-portal-home.png)
 ![58 · Verificación del portal](capturas/18-client-dossier.cy.ts/58-patient-portal-verification.png)
-![59 · Sala de espera](capturas/18-client-dossier.cy.ts/59-waiting-room.png)
 
 ---
 
-**Capturas:** 73 pantallas de producto, Cypress/Electron, entorno local con API interceptada y datos sintéticos. Los flujos externos (correo, pagos y WhatsApp) se muestran como interfaz; no representan una validación real de entrega. Para compartir una copia estática, exporta este documento a PDF.
+**Capturas:** 72 pantallas de producto, Cypress/Electron, entorno local con API interceptada y datos sintéticos. Los flujos externos (correo, pagos y WhatsApp) se muestran como interfaz; no representan una validación real de entrega. Para compartir una copia estática, exporta este documento a PDF.
 
 Para regenerar las capturas, desde `frontend` inicia Next.js en el puerto `3100` y ejecuta `npx cypress run --config-file cypress.dossier.config.ts`.

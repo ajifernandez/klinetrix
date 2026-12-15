@@ -1,4 +1,4 @@
-"""Add-on data: lab results, medical imaging, agenda blocks, and DPO processing register."""
+"""Clinical history and operational records, including legacy lab and imaging data."""
 from datetime import datetime
 
 from sqlalchemy import Boolean, Column, DateTime, Float, ForeignKey, Index, Integer, LargeBinary, String, Text, UniqueConstraint
@@ -7,7 +7,7 @@ from app.db.session import Base
 
 
 class LabResult(Base):
-    """One analytical parameter value (add-on lab_integration): entered by hand or pushed by a laboratory."""
+    """Historical clinical parameter result retained for patient portability and exports."""
     __tablename__ = "lab_results"
 
     id = Column(Integer, primary_key=True)
@@ -27,7 +27,7 @@ class LabResult(Base):
 
 
 class ImagingStudy(Base):
-    """Medical image (add-on medical_imaging). Stored in the DB: fine for MVP sizes, move to object storage later."""
+    """Historical patient image record retained for portability; image upload routes are retired."""
     __tablename__ = "imaging_studies"
 
     id = Column(Integer, primary_key=True)

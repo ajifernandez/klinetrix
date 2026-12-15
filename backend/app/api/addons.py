@@ -10,6 +10,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
+from app.core.addon_catalog import BLOCKED_ADDON_CODES
 from app.core.permissions import require_addon, require_perm
 from app.db.session import get_db
 from app.core.security import decrypt_data
@@ -17,7 +18,7 @@ from app.features.notifications.domain.models import NotificationDelivery
 from app.messaging.context import request_id_for
 from app.messaging.events import create_event, event_timestamp
 from app.messaging.outbox import enqueue_event
-from app.models.addon import Addon, ClinicAddon, RETIRED_ADDON_CODES
+from app.models.addon import Addon, ClinicAddon
 from app.models.clinic import Clinic
 from app.models.consultation import Consultation
 from app.models.extras import WhatsappBroadcast, WhatsappClinicAccount, WhatsappMessageJob
@@ -51,7 +52,7 @@ def public_addon_catalog(db: Session = Depends(get_db)):
             "unit_price": float(addon.unit_price or 0),
             "unit_label": addon.unit_label,
         }
-        for addon in rows if addon.code not in RETIRED_ADDON_CODES
+        for addon in rows if addon.code not in BLOCKED_ADDON_CODES
     ]
 
 

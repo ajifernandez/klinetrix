@@ -283,7 +283,6 @@ def public_book_consultation(payload: PublicBookingCreate, request: Request, db:
 
     return {
         "consultation": consultation,
-        "waiting_room_url": None,
         "verification_required": True,
         "patient_email_sent": False,
         "verification_notification_status": "queued",
@@ -309,7 +308,7 @@ def public_confirm_booking(payload: PublicBookingConfirm, request: Request, db: 
     if c.consultation_type == ConsultationType.VIDEO.value:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
     if c.status == ConsultationStatus.CONFIRMED:
-        return {"status": c.status, "waiting_room_url": None}
+        return {"status": c.status}
     _expire_unverified(db)
     db.refresh(c)
     if c.status != ConsultationStatus.PENDING or c.verification_expires_at is None:
@@ -372,7 +371,7 @@ def public_confirm_booking(payload: PublicBookingConfirm, request: Request, db: 
     db.refresh(c)
     if c.clinic_id:
         track_consultation(c.clinic_id, db)
-    return {"status": c.status, "waiting_room_url": None}
+    return {"status": c.status}
 
 
 @router.get("/public/availability")
@@ -494,10 +493,7 @@ def create_consultation_staff(
         db.commit()
         db.refresh(consultation)
 
-    return {
-        "consultation": consultation,
-        "waiting_room_url": None,
-    }
+    return {"consultation": consultation}
 
 
 @router.get("/me", response_model=list[ConsultationWithPatient])

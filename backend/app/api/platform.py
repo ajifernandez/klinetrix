@@ -22,8 +22,9 @@ from app.core.clinic_config import (
     validate_available_specialties,
 )
 from app.core.security import get_password_hash
+from app.core.addon_catalog import BLOCKED_ADDON_CODES
 from app.db.session import get_db
-from app.models.addon import Addon, ClinicAddon, PlanChangeLog, RETIRED_ADDON_CODES
+from app.models.addon import Addon, ClinicAddon, PlanChangeLog
 from app.services.plan_history import log_change
 from app.models.clinic import Clinic, ClinicWorkstationSession
 from app.models.membership import ClinicInvitation, ClinicMembership
@@ -78,14 +79,20 @@ def _addon_out(a: Addon, clinics_enabled: int | None = None) -> dict:
 def list_addons(db: Session = Depends(get_db), _: User = Depends(_require_superadmin)):
     counts = dict(
         db.query(ClinicAddon.addon_code, func.count(ClinicAddon.id))
-        .filter(ClinicAddon.enabled.is_(True)).group_by(ClinicAddon.addon_code).all()
+        .filter(
+            ClinicAddon.enabled.is_(True),
+            ClinicAddon.addon_code.notin_(BLOCKED_ADDON_CODES),
+        ).group_by(ClinicAddon.addon_code).all()
     )
-    return [_addon_out(a, counts.get(a.code, 0)) for a in db.query(Addon).order_by(Addon.name).all()]
+    return [
+        _addon_out(a, counts.get(a.code, 0))
+        for a in db.query(Addon).filter(Addon.code.notin_(BLOCKED_ADDON_CODES)).order_by(Addon.name).all()
+    ]
 
 
 @router.post("/addons", status_code=201)
 def create_addon(payload: AddonIn, db: Session = Depends(get_db), _: User = Depends(_require_superadmin)):
-    if payload.code in RETIRED_ADDON_CODES:
+    if payload.code in BLOCKED_ADDON_CODES:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="This add-on is no longer offered")
     if db.query(Addon).filter(Addon.code == payload.code).first():
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Addon code already exists")
@@ -98,12 +105,12 @@ def create_addon(payload: AddonIn, db: Session = Depends(get_db), _: User = Depe
 
 @router.patch("/addons/{code}")
 def update_addon(code: str, payload: AddonUpdate, db: Session = Depends(get_db), _: User = Depends(_require_superadmin)):
+    if code in BLOCKED_ADDON_CODES:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Addon not found")
     a = db.query(Addon).filter(Addon.code == code).first()
     if not a:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Addon not found")
     changes = payload.model_dump(exclude_unset=True)
-    if code in RETIRED_ADDON_CODES and (changes.get("is_active") is True or changes.get("released") is True):
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="This add-on is permanently retired")
     for k, v in changes.items():
         setattr(a, k, v)
     db.commit()
@@ -431,7 +438,7 @@ def clinic_addons(clinic_id: int, db: Session = Depends(get_db), _: User = Depen
     _clinic_or_404(db, clinic_id)
     mine = {r.addon_code: r for r in db.query(ClinicAddon).filter(ClinicAddon.clinic_id == clinic_id).all()}
     out = []
-    for a in db.query(Addon).order_by(Addon.name).all():
+    for a in db.query(Addon).filter(Addon.code.notin_(BLOCKED_ADDON_CODES)).order_by(Addon.name).all():
         r = mine.get(a.code)
         out.append({
             **_addon_out(a),
@@ -454,11 +461,9 @@ def set_clinic_addon(
     admin = _
     _clinic_or_404(db, clinic_id)
     addon = db.query(Addon).filter(Addon.code == code).first()
-    if not addon:
+    if code in BLOCKED_ADDON_CODES or not addon:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Addon not found")
-    if payload.enabled and (
-        code in RETIRED_ADDON_CODES or not addon.is_active or addon.released is False
-    ):
+    if payload.enabled and (not addon.is_active or addon.released is False):
         raise HTTPException(status.HTTP_409_CONFLICT, detail="Este add-on no está disponible para activación")
     r = db.query(ClinicAddon).filter(ClinicAddon.clinic_id == clinic_id, ClinicAddon.addon_code == code).first()
     if not r:
@@ -1018,6 +1023,8 @@ def update_clinic_configuration(
     addon_codes = [item.code for item in payload.addons]
     if len(addon_codes) != len(set(addon_codes)):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, detail="No se puede incluir el mismo add-on más de una vez")
+    if set(addon_codes).intersection(BLOCKED_ADDON_CODES):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="One or more add-ons were not found")
     addons_by_code = {}
     if addon_codes:
         addons_by_code = {
@@ -1029,8 +1036,7 @@ def update_clinic_configuration(
         unavailable = [
             item.code for item in payload.addons
             if item.enabled and (
-                item.code in RETIRED_ADDON_CODES
-                or not addons_by_code[item.code].is_active
+                not addons_by_code[item.code].is_active
                 or addons_by_code[item.code].released is False
             )
         ]

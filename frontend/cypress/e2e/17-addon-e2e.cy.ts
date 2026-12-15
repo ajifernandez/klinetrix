@@ -22,7 +22,6 @@ describe('17 · Recorridos de add-ons en navegador', () => {
       })
       request.reply({ body: {
         consultation: { id: 91, status: 'pending', consultation_type: 'in_person' },
-        waiting_room_url: null,
         verification_required: true,
         patient_email_sent: false,
         verification_notification_status: 'queued',
@@ -49,9 +48,9 @@ describe('17 · Recorridos de add-ons en navegador', () => {
     cy.contains('pulsa el botón del mensaje en los próximos 30 minutos').should('be.visible')
   })
 
-  it('confirma una reserva por POST sin ofrecer la sala de espera retirada', () => {
+  it('confirma una reserva por POST sin emitir una capacidad de sala', () => {
     cy.intercept('POST', '**/consultations/public/confirm', {
-      body: { status: 'confirmed', waiting_room_url: null },
+      body: { status: 'confirmed' },
     }).as('confirmBooking')
 
     cy.visit('/booking/confirm?id=91&t=valid-token&clinic=clinic-a', { onBeforeLoad: (win) => win.localStorage.clear() })

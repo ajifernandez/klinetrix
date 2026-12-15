@@ -224,9 +224,10 @@ def _clinic_is_in_trial(db: Session, clinic_id: int | None) -> bool:
 def clinic_has_addon(db: Session, clinic_id: int | None, code: str) -> bool:
     from datetime import datetime
 
-    from app.models.addon import Addon, ClinicAddon, RETIRED_ADDON_CODES
+    from app.core.addon_catalog import BLOCKED_ADDON_CODES
+    from app.models.addon import Addon, ClinicAddon
 
-    if not clinic_id or code in RETIRED_ADDON_CODES:
+    if not clinic_id or code in BLOCKED_ADDON_CODES:
         return False
     addon = db.query(Addon).filter(Addon.code == code).first()
     if not addon or not addon.is_active or addon.released is False:
@@ -249,17 +250,20 @@ def clinic_has_addon(db: Session, clinic_id: int | None, code: str) -> bool:
 
 
 def enabled_addons(db: Session, clinic_id: int | None) -> list[str]:
-    from app.models.addon import Addon, RETIRED_ADDON_CODES
+    from app.core.addon_catalog import BLOCKED_ADDON_CODES
+    from app.models.addon import Addon
 
     if not clinic_id:
         return []
     # Trial clinics see all sellable add-ons as enabled.
     if _clinic_is_in_trial(db, clinic_id):
         return [a.code for a in db.query(Addon).filter(
-            Addon.is_active.is_(True), Addon.released.is_not(False)
-        ).all() if a.code not in RETIRED_ADDON_CODES]
+            Addon.is_active.is_(True), Addon.released.is_not(False),
+            Addon.code.notin_(BLOCKED_ADDON_CODES),
+        ).all()]
     return [a.code for a in db.query(Addon).filter(
-        Addon.is_active.is_(True), Addon.released.is_not(False)
+        Addon.is_active.is_(True), Addon.released.is_not(False),
+        Addon.code.notin_(BLOCKED_ADDON_CODES),
     ).all()
             if clinic_has_addon(db, clinic_id, a.code)]
 

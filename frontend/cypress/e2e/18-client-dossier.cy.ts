@@ -64,7 +64,6 @@ const screens: DossierScreen[] = [
   { id: '56-patient-portal', path: '/portal' },
   { id: '57-patient-portal-home', path: '/portal/home?token=demo-token' },
   { id: '58-patient-portal-verification', path: '/portal/verify?token=demo-token' },
-  { id: '59-waiting-room', path: '/waiting-room?token=demo-token' },
   { id: '61-superadmin-home', path: '/superadmin' },
   { id: '62-superadmin-addons', path: '/superadmin/addons' },
   { id: '63-superadmin-analytics', path: '/superadmin/analytics' },

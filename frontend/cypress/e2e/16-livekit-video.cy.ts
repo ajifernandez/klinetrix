@@ -20,17 +20,6 @@ describe('15 · Acceso seguro a LiveKit', () => {
     cy.contains('Finalizada').should('be.visible')
   })
 
-  it('no ofrece la llamada de video a pacientes en la sala de espera', () => {
-    cy.intercept({ method: 'GET', pathname: '/api/v1/waiting-room/public/123', query: { t: 'patient-capability' } }, {
-      body: { consultation_id: 123, status: 'in_progress', video_provider: 'livekit' },
-    }).as('patientStatus')
-
-    cy.visit('/waiting-room?id=123&t=patient-capability')
-    cy.wait('@patientStatus')
-    cy.contains('Tu consulta está en curso.').should('be.visible')
-    cy.contains('Entrar a la Videoconsulta').should('not.exist')
-    cy.location('pathname').should('equal', '/waiting-room')
-  })
 
   it('permite al soporte simular al paciente en una pestaña independiente', () => {
     cy.intercept('GET', '**/auth/me', { body: { id: 1, email: 'admin@example.test', is_superuser: true } })

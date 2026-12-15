@@ -36,7 +36,6 @@ class User(Base):
     tax_id = Column(String, nullable=True)
     address = Column(String, nullable=True)
     irpf_pct = Column(Numeric(5, 2), nullable=True)
-    ical_token = Column(String, nullable=True, index=True)  # secret URL token for the calendar feed (add-on calendar_sync)
 
     # Multi-tenancy
     clinic_id = Column(Integer, ForeignKey("clinics.id"), nullable=True)

@@ -81,9 +81,10 @@ def record_addon_usage(
     db: Session, clinic_id: int | None, code: str, units: int = 1, *, commit: bool = True
 ) -> None:
     """Meter consumption of a usage-priced, non-retired add-on."""
-    from app.models.addon import AddonUsage, RETIRED_ADDON_CODES
+    from app.core.addon_catalog import BLOCKED_ADDON_CODES
+    from app.models.addon import AddonUsage
 
-    if not clinic_id or units <= 0 or code in RETIRED_ADDON_CODES:
+    if not clinic_id or units <= 0 or code in BLOCKED_ADDON_CODES:
         return
     month = datetime.utcnow().strftime("%Y-%m")
     row = db.query(AddonUsage).filter(
@@ -105,7 +106,8 @@ def addon_charges(clinic_id: int, admins: int, db: Session, month: str | None = 
     metered   flat monthly price (includes N units) + units beyond the bundle x unit_price
     A negotiated custom_price replaces the catalog monthly price.
     """
-    from app.models.addon import Addon, ClinicAddon, RETIRED_ADDON_CODES
+    from app.core.addon_catalog import BLOCKED_ADDON_CODES
+    from app.models.addon import Addon, ClinicAddon
     from app.models.clinic import Clinic
 
     now = datetime.utcnow()
@@ -121,7 +123,7 @@ def addon_charges(clinic_id: int, admins: int, db: Session, month: str | None = 
             ClinicAddon.enabled.is_(True),
             Addon.is_active.is_(True),
             Addon.released.is_not(False),
-            Addon.code.notin_(RETIRED_ADDON_CODES),
+            Addon.code.notin_(BLOCKED_ADDON_CODES),
         )
         .all()
     )

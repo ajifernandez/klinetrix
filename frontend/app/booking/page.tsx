@@ -26,7 +26,7 @@ function Booking() {
   const [privacy, setPrivacy] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const [done, setDone] = useState<{ url: string | null; emailSent: boolean } | null>(null)
+  const [done, setDone] = useState<{ emailSent: boolean } | null>(null)
 
   useEffect(() => {
     const base = getApiBase()
@@ -57,10 +57,7 @@ function Booking() {
       })
       if (!res.ok) throw new Error((await res.json().catch(() => null))?.detail || 'No se pudo reservar')
       const data = await res.json()
-      setDone({
-        url: null,
-        emailSent: data.verification_notification_status === 'queued' || !!data.patient_email_sent,
-      })
+      setDone({ emailSent: data.verification_notification_status === 'queued' || !!data.patient_email_sent })
     } catch (e: any) {
       setError(e.message)
     } finally {
