@@ -347,7 +347,7 @@ export default function SidebarLayout({ children, title, subtitle, rightActions 
               )}
             </div>
           ) : allowed ? (
-            {localizeNode(children, t)}
+            <>{localizeNode(children, t)}</>
           ) : (
             <div className="max-w-md mx-auto mt-16 text-center">
               <IconAlertTriangle className="w-10 h-10 text-warning-500 mx-auto" />
