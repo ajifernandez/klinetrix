@@ -854,12 +854,15 @@ async def google_callback(
             _user_context(db, user, allow_fallback=True)
         except GoogleOAuthError as oauth_error:
             return _oauth_failure(state_data, oauth_error.code)
-        ticket = create_login_ticket({
-            "flow": "staff_link",
-            "user_id": user.id,
-            "profile": _google_link_ticket_profile(profile),
-            "return_to": _oauth_return_path(state_data),
-        })
+        try:
+            ticket = create_login_ticket({
+                "flow": "staff_link",
+                "user_id": user.id,
+                "profile": _google_link_ticket_profile(profile),
+                "return_to": _oauth_return_path(state_data),
+            })
+        except GoogleOAuthError as oauth_error:
+            return _oauth_failure(state_data, oauth_error.code)
         return _oauth_redirect("/oauth/callback", flow="staff_link", ticket=ticket, state=state)
 
     if purpose == "link" and flow == "patient":
@@ -869,12 +872,15 @@ async def google_callback(
         patients = _eligible_patients(db, email_hash) if isinstance(email_hash, str) else []
         if not patients:
             return _oauth_failure(state_data, "account_unavailable")
-        ticket = create_login_ticket({
-            "flow": "patient_link",
-            "patient_email_hash": email_hash,
-            "profile": _google_link_ticket_profile(profile),
-            "return_to": _oauth_return_path(state_data),
-        })
+        try:
+            ticket = create_login_ticket({
+                "flow": "patient_link",
+                "patient_email_hash": email_hash,
+                "profile": _google_link_ticket_profile(profile),
+                "return_to": _oauth_return_path(state_data),
+            })
+        except GoogleOAuthError as oauth_error:
+            return _oauth_failure(state_data, oauth_error.code)
         return _oauth_redirect("/oauth/callback", flow="patient_link", ticket=ticket, state=state)
 
     if purpose != "login":
@@ -899,12 +905,15 @@ async def google_callback(
         ).first()
         if not user:
             return _oauth_failure(state_data, "account_unavailable")
-        ticket = create_login_ticket({
-            "flow": "staff_login",
-            "identity_id": identity.id,
-            "user_id": user.id,
-            "workstation_id": state_data.get("workstation_id"),
-        })
+        try:
+            ticket = create_login_ticket({
+                "flow": "staff_login",
+                "identity_id": identity.id,
+                "user_id": user.id,
+                "workstation_id": state_data.get("workstation_id"),
+            })
+        except GoogleOAuthError as oauth_error:
+            return _oauth_failure(state_data, oauth_error.code)
         return _oauth_redirect("/oauth/callback", flow="staff_login", ticket=ticket, state=state)
 
     if flow == "patient" and identity.patient_email_hash:
@@ -912,11 +921,14 @@ async def google_callback(
 
         if not _eligible_patients(db, identity.patient_email_hash):
             return _oauth_failure(state_data, "account_unavailable")
-        ticket = create_login_ticket({
-            "flow": "patient_login",
-            "identity_id": identity.id,
-            "patient_email_hash": identity.patient_email_hash,
-        })
+        try:
+            ticket = create_login_ticket({
+                "flow": "patient_login",
+                "identity_id": identity.id,
+                "patient_email_hash": identity.patient_email_hash,
+            })
+        except GoogleOAuthError as oauth_error:
+            return _oauth_failure(state_data, oauth_error.code)
         return _oauth_redirect("/oauth/callback", flow="patient_login", ticket=ticket, state=state)
 
     return _oauth_failure(state_data, "not_linked")
