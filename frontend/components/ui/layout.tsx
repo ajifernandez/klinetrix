@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { IconStethoscope, IconLogOut, IconMenu, IconMask, IconAlertTriangle, IconSun, IconMoon } from './icons'
+import { IconStethoscope, IconLogOut, IconMenu, IconMask, IconAlertTriangle, IconSun, IconMoon, IconSettings } from './icons'
 import { Button } from './components'
 import { useSession, can, logout, changeActiveClinic } from '@/lib/session'
 import { useTheme } from '@/lib/useTheme'
@@ -211,14 +211,27 @@ export default function SidebarLayout({ children, title, subtitle, rightActions 
         </nav>
 
         <div className="border-t border-surface-700 p-3">
-          {(open || mobile) && session && (
+          {session && (
             <div className="px-2 pb-2">
-              <div className="text-sm font-medium truncate">{session.full_name || session.email}</div>
-              <div className="text-xs text-surface-400 truncate">
-                {session.support_access
-                  ? t('Superadmin · Acceso de soporte')
-                  : session.is_superuser ? t('Superadmin') : t(roleLabel || '')}
-              </div>
+              {(open || mobile) && (
+                <>
+                  <div className="text-sm font-medium truncate">{session.full_name || session.email}</div>
+                  <div className="text-xs text-surface-400 truncate">
+                    {session.support_access
+                      ? t('Superadmin · Acceso de soporte')
+                      : session.is_superuser ? t('Superadmin') : t(roleLabel || '')}
+                  </div>
+                </>
+              )}
+              <Link
+                href="/account/security"
+                title={open || mobile ? undefined : t('Seguridad de la cuenta')}
+                aria-label={t('Seguridad de la cuenta')}
+                className="mt-2 flex items-center justify-center gap-2 rounded-lg px-2 py-1.5 text-xs text-surface-300 hover:bg-surface-800 hover:text-white"
+              >
+                <IconSettings className="h-4 w-4" />
+                {(open || mobile) && <span>{t('Seguridad de la cuenta')}</span>}
+              </Link>
             </div>
           )}
           <button

@@ -1,15 +1,21 @@
 import logging
+import re
 import secrets
 import string
 import time
 from datetime import datetime, timedelta
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
+from fastapi.responses import RedirectResponse
 from sqlalchemy.orm import Session
+from pydantic import BaseModel, Field
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from app.core.security import (
     create_access_token,
     create_refresh_token,
+    decrypt_data,
+    encrypt_data,
     get_password_hash,
     verify_password,
 )
@@ -30,7 +36,8 @@ from app.features.identity.memberships import active_memberships
 from app.models.clinic import ClinicWorkstationSession
 from app.models.clinic import Clinic
 from app.models.membership import ClinicMembership
-from app.models.user import User
+from app.models.oauth import OAuthIdentity
+from app.models.user import User, Patient
 from app.schemas.user import (
     MedicalProfessionalRegister,
     PasswordChange,
@@ -47,6 +54,17 @@ from app.schemas.user import (
     UserMe,
 )
 from app.services.email import get_email_service
+from app.services.audit import log_access
+from app.services.google_oauth import (
+    GoogleOAuthError,
+    consume_login_ticket,
+    create_google_authorization_url,
+    create_login_ticket,
+    consume_oauth_state,
+    exchange_code_for_google_profile,
+    google_oauth_enabled,
+)
+from app.services.redis_store import store
 from app.services.workstation_sessions import (
     WORKSTATION_LEASE_MINUTES,
     release_workstation_session,
@@ -59,6 +77,132 @@ _DUMMY_TEMPORARY_PASSWORD_HASH = get_password_hash("unused-temporary-password-ha
 settings = get_settings()
 TEMPORARY_PASSWORD_LENGTH = 12
 RESET_TOKEN_EXPIRE_HOURS = 1
+
+
+class GoogleLoginStart(BaseModel):
+    workstation_id: str | None = Field(default=None, max_length=128)
+
+
+class GoogleTicketRequest(BaseModel):
+    ticket: str = Field(min_length=32, max_length=128)
+
+
+def _oauth_return_path(state_data: dict) -> str:
+    flow = state_data.get("flow")
+    if state_data.get("purpose") == "link":
+        candidate = state_data.get("return_to")
+        if candidate in {"/account/security", "/portal/security"}:
+            return candidate
+    return "/portal" if flow == "patient" else "/login"
+
+
+def _oauth_redirect(path: str, **params) -> RedirectResponse:
+    parsed = urlsplit(path if path.startswith("/") and not path.startswith("//") else "/login")
+    query = dict(parse_qsl(parsed.query, keep_blank_values=True))
+    query.update({key: value for key, value in params.items() if value is not None})
+    relative_url = urlunsplit(("", "", parsed.path, urlencode(query), ""))
+    return RedirectResponse(f"{settings.PUBLIC_APP_URL}{relative_url}", status_code=303)
+
+
+def _oauth_failure(state_data: dict | None, code: str) -> RedirectResponse:
+    path = _oauth_return_path(state_data or {})
+    return _oauth_redirect(path, oauth_error=code)
+
+
+def _link_google_identity(
+    db: Session,
+    profile: dict,
+    *,
+    user_id: int | None = None,
+    patient_email_hash: str | None = None,
+    request: Request | None = None,
+) -> OAuthIdentity:
+    subject_owner_query = db.query(OAuthIdentity).filter_by(
+        provider="google", subject=profile["subject"]
+    )
+    if user_id is not None:
+        subject_owner_query = subject_owner_query.filter(OAuthIdentity.user_id == user_id)
+    else:
+        subject_owner_query = subject_owner_query.filter(
+            OAuthIdentity.patient_email_hash == patient_email_hash
+        )
+    same_subject = subject_owner_query.first()
+    if same_subject:
+        same_subject.provider_email = profile["email"]
+        db.commit()
+        return same_subject
+
+    other_identity_type = db.query(OAuthIdentity).filter(
+        OAuthIdentity.provider == "google",
+        OAuthIdentity.subject == profile["subject"],
+        OAuthIdentity.user_id.is_not(None) if user_id is not None else OAuthIdentity.patient_email_hash.is_not(None),
+    ).first()
+    if other_identity_type:
+        raise GoogleOAuthError("google_identity_already_linked")
+
+    owner_query = db.query(OAuthIdentity).filter(OAuthIdentity.provider == "google")
+    if user_id is not None:
+        owner_query = owner_query.filter(OAuthIdentity.user_id == user_id)
+    else:
+        owner_query = owner_query.filter(OAuthIdentity.patient_email_hash == patient_email_hash)
+    if owner_query.first():
+        raise GoogleOAuthError("google_identity_already_linked")
+
+    identity = OAuthIdentity(
+        provider="google",
+        subject=profile["subject"],
+        provider_email=profile["email"],
+        user_id=user_id,
+        patient_email_hash=patient_email_hash,
+        linked_at=datetime.utcnow(),
+    )
+    db.add(identity)
+    db.flush()
+    if user_id is not None:
+        user = db.query(User).filter(User.id == user_id).first()
+        log_access(
+            db,
+            action="oauth_identity_linked",
+            resource_type="oauth_identity",
+            resource_id=identity.id,
+            user_id=user_id,
+            user_email=user.email if user else None,
+            clinic_id=user.clinic_id if user else None,
+            details="provider=google",
+            request=request,
+        )
+    else:
+        from app.api.portal import _eligible_patients
+
+        for patient in _eligible_patients(db, patient_email_hash):
+            log_access(
+                db,
+                action="oauth_identity_linked",
+                resource_type="oauth_identity",
+                resource_id=identity.id,
+                patient_id=patient.id,
+                clinic_id=patient.clinic_id,
+                details="provider=google",
+                request=request,
+            )
+    return identity
+
+
+def _google_link_ticket_profile(profile: dict) -> dict:
+    return {
+        "subject": profile["subject"],
+        "email_ciphertext": encrypt_data(profile["email"]),
+    }
+
+
+def _google_profile_from_ticket(ticket_data: dict) -> dict:
+    try:
+        return {
+            "subject": ticket_data["profile"]["subject"],
+            "email": decrypt_data(ticket_data["profile"]["email_ciphertext"]),
+        }
+    except (KeyError, TypeError, ValueError) as error:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="oauth_ticket_invalid") from error
 
 # Rate limiting para login — usa RedisStore (shared across replicas) con fallback a memoria.
 LOGIN_MAX_PER_HOUR = 10
@@ -601,6 +745,255 @@ def update_current_user_preferences(
     current_user.updated_at = datetime.utcnow()
     db.commit()
     return {"preferred_language": current_user.preferred_language}
+
+
+@router.get("/google/config")
+def google_login_config():
+    return {"enabled": google_oauth_enabled()}
+
+
+@router.post("/google/login/start")
+def start_google_login(body: GoogleLoginStart):
+    if body.workstation_id and not re.fullmatch(r"[A-Za-z0-9._:-]{16,128}", body.workstation_id):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Invalid workstation ID")
+    try:
+        authorization_url, oauth_state = create_google_authorization_url(
+            flow="staff",
+            purpose="login",
+            workstation_id=body.workstation_id,
+            return_to="/login",
+        )
+    except GoogleOAuthError as error:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, detail=error.code)
+    return {"authorization_url": authorization_url, "state": oauth_state}
+
+
+@router.post("/google/link/start")
+def start_google_link(current_user=Depends(get_current_user)):
+    try:
+        authorization_url, oauth_state = create_google_authorization_url(
+            flow="staff",
+            purpose="link",
+            user_id=current_user.id,
+            return_to="/account/security",
+        )
+    except GoogleOAuthError as error:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, detail=error.code)
+    return {"authorization_url": authorization_url, "state": oauth_state}
+
+
+@router.get("/google/identity")
+def google_identity(current_user=Depends(get_current_user), db: Session = Depends(get_db)):
+    identity = db.query(OAuthIdentity).filter_by(
+        provider="google", user_id=current_user.id
+    ).first()
+    return {
+        "linked": identity is not None,
+        "provider": identity.provider if identity else None,
+        "email": identity.provider_email if identity else None,
+        "linked_at": identity.linked_at.isoformat() if identity else None,
+    }
+
+
+@router.delete("/google/identity")
+def unlink_google_identity(request: Request, current_user=Depends(get_current_user), db: Session = Depends(get_db)):
+    identity = db.query(OAuthIdentity).filter_by(
+        provider="google", user_id=current_user.id
+    ).first()
+    if identity:
+        identity_id = identity.id
+        db.delete(identity)
+        db.flush()
+        log_access(
+            db,
+            action="oauth_identity_unlinked",
+            resource_type="oauth_identity",
+            resource_id=identity_id,
+            user_id=current_user.id,
+            user_email=current_user.email,
+            clinic_id=current_user.clinic_id,
+            details="provider=google",
+            request=request,
+        )
+    return {"linked": False}
+
+
+@router.get("/google/callback")
+async def google_callback(
+    request: Request,
+    code: str | None = None,
+    state: str | None = None,
+    error: str | None = None,
+    db: Session = Depends(get_db),
+):
+    if not state:
+        return _oauth_redirect("/login", oauth_error="invalid_state")
+    try:
+        state_data = consume_oauth_state(state)
+    except GoogleOAuthError as oauth_error:
+        return _oauth_redirect("/login", oauth_error=oauth_error.code)
+    if not state_data:
+        return _oauth_redirect("/login", oauth_error="invalid_state")
+    if error or not code:
+        return _oauth_failure(state_data, "cancelled" if error == "access_denied" else "provider_error")
+
+    try:
+        profile = await exchange_code_for_google_profile(code, state_data["code_verifier"])
+    except (GoogleOAuthError, KeyError):
+        return _oauth_failure(state_data, "provider_error")
+
+    flow = state_data.get("flow")
+    purpose = state_data.get("purpose")
+    if purpose == "link" and flow == "staff":
+        user = db.query(User).filter(
+            User.id == state_data.get("user_id"), User.is_active.is_(True)
+        ).first()
+        if not user:
+            return _oauth_failure(state_data, "account_unavailable")
+        try:
+            _user_context(db, user, allow_fallback=True)
+        except GoogleOAuthError as oauth_error:
+            return _oauth_failure(state_data, oauth_error.code)
+        try:
+            ticket = create_login_ticket({
+                "flow": "staff_link",
+                "user_id": user.id,
+                "profile": _google_link_ticket_profile(profile),
+                "return_to": _oauth_return_path(state_data),
+            })
+        except GoogleOAuthError as oauth_error:
+            return _oauth_failure(state_data, oauth_error.code)
+        return _oauth_redirect("/oauth/callback", flow="staff_link", ticket=ticket, state=state)
+
+    if purpose == "link" and flow == "patient":
+        email_hash = state_data.get("patient_email_hash")
+        from app.api.portal import _eligible_patients
+
+        patients = _eligible_patients(db, email_hash) if isinstance(email_hash, str) else []
+        if not patients:
+            return _oauth_failure(state_data, "account_unavailable")
+        try:
+            ticket = create_login_ticket({
+                "flow": "patient_link",
+                "patient_email_hash": email_hash,
+                "profile": _google_link_ticket_profile(profile),
+                "return_to": _oauth_return_path(state_data),
+            })
+        except GoogleOAuthError as oauth_error:
+            return _oauth_failure(state_data, oauth_error.code)
+        return _oauth_redirect("/oauth/callback", flow="patient_link", ticket=ticket, state=state)
+
+    if purpose != "login":
+        return _oauth_failure(state_data, "invalid_state")
+
+    identity_query = db.query(OAuthIdentity).filter_by(
+        provider="google", subject=profile["subject"]
+    )
+    if flow == "staff":
+        identity_query = identity_query.filter(OAuthIdentity.user_id.is_not(None))
+    elif flow == "patient":
+        identity_query = identity_query.filter(OAuthIdentity.patient_email_hash.is_not(None))
+    else:
+        return _oauth_failure(state_data, "invalid_state")
+    identity = identity_query.first()
+    if not identity:
+        return _oauth_failure(state_data, "not_linked")
+
+    if flow == "staff" and identity.user_id:
+        user = db.query(User).filter(
+            User.id == identity.user_id, User.is_active.is_(True)
+        ).first()
+        if not user:
+            return _oauth_failure(state_data, "account_unavailable")
+        try:
+            ticket = create_login_ticket({
+                "flow": "staff_login",
+                "identity_id": identity.id,
+                "user_id": user.id,
+                "workstation_id": state_data.get("workstation_id"),
+            })
+        except GoogleOAuthError as oauth_error:
+            return _oauth_failure(state_data, oauth_error.code)
+        return _oauth_redirect("/oauth/callback", flow="staff_login", ticket=ticket, state=state)
+
+    if flow == "patient" and identity.patient_email_hash:
+        from app.api.portal import _eligible_patients
+
+        if not _eligible_patients(db, identity.patient_email_hash):
+            return _oauth_failure(state_data, "account_unavailable")
+        try:
+            ticket = create_login_ticket({
+                "flow": "patient_login",
+                "identity_id": identity.id,
+                "patient_email_hash": identity.patient_email_hash,
+            })
+        except GoogleOAuthError as oauth_error:
+            return _oauth_failure(state_data, oauth_error.code)
+        return _oauth_redirect("/oauth/callback", flow="patient_login", ticket=ticket, state=state)
+
+    return _oauth_failure(state_data, "not_linked")
+
+
+@router.post("/google/exchange")
+def exchange_google_staff_ticket(body: GoogleTicketRequest, db: Session = Depends(get_db)):
+    try:
+        ticket_data = consume_login_ticket(body.ticket, "staff_login")
+    except GoogleOAuthError as error:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, detail=error.code)
+    if not ticket_data:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="oauth_ticket_invalid")
+    identity = db.query(OAuthIdentity).filter_by(
+        id=ticket_data.get("identity_id"), provider="google", user_id=ticket_data.get("user_id")
+    ).first()
+    user = db.query(User).filter(
+        User.id == ticket_data.get("user_id"), User.is_active.is_(True)
+    ).first()
+    if not identity or not user:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail="oauth_account_unavailable")
+
+    context_user = _user_context(db, user, allow_fallback=True)
+    workstation_session = reserve_workstation_session(
+        db, context_user, ticket_data.get("workstation_id")
+    )
+    identity.last_used_at = datetime.utcnow()
+    user.last_login = datetime.utcnow()
+    db.commit()
+    access_token = create_access_token(
+        data=_token_data(context_user, workstation_session),
+        expires_delta=timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES),
+    )
+    refresh_token = create_refresh_token(data=_token_data(context_user, workstation_session))
+    return {
+        "access_token": access_token,
+        "refresh_token": refresh_token,
+        "token_type": "bearer",
+        "email": user.email,
+        "dashboard_url": home_for(context_user),
+        "requires_password_change": user.is_first_login,
+    }
+
+
+@router.post("/google/link/complete")
+def complete_google_link(
+    body: GoogleTicketRequest,
+    request: Request,
+    current_user=Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    try:
+        ticket_data = consume_login_ticket(body.ticket, "staff_link")
+    except GoogleOAuthError as error:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, detail=error.code)
+    if not ticket_data or ticket_data.get("user_id") != current_user.id:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="oauth_ticket_invalid")
+    user = db.query(User).filter(User.id == current_user.id, User.is_active.is_(True)).first()
+    if not user:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail="oauth_account_unavailable")
+    try:
+        _link_google_identity(db, _google_profile_from_ticket(ticket_data), user_id=user.id, request=request)
+    except GoogleOAuthError as error:
+        raise HTTPException(status.HTTP_409_CONFLICT, detail=error.code)
+    return {"linked": True, "return_to": "/account/security"}
 
 
 def _clinic_access_mode(clinic) -> str:

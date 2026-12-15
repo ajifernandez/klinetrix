@@ -18,6 +18,45 @@ const messages: Record<PreferredLanguage, Record<string, string>> = {
   es: {},
   en: {
     'Idioma': 'Language',
+    'o': 'or',
+    'Continuar con Google': 'Continue with Google',
+    'No se pudo iniciar el acceso con Google.': 'Could not start Google sign-in.',
+    'No se pudo completar el acceso con Google.': 'Could not complete Google sign-in.',
+    'El enlace de acceso no es válido o ha caducado.': 'This sign-in link is invalid or has expired.',
+    'Volver al acceso': 'Back to sign-in',
+    'Seguridad de la cuenta': 'Account security',
+    'Seguridad del portal': 'Portal security',
+    'Seguridad': 'Security',
+    'Volver al portal': 'Back to portal',
+    'Gestiona las opciones de acceso vinculadas a tu cuenta.': 'Manage the sign-in options linked to your account.',
+    'Google no está configurado para esta plataforma.': 'Google sign-in is not configured for this platform.',
+    'Cuenta Google vinculada correctamente.': 'Google account linked successfully.',
+    'No se pudo cargar la configuración de acceso.': 'Could not load sign-in settings.',
+    'No se pudo vincular la cuenta.': 'Could not link the account.',
+    'No se pudo desvincular la cuenta.': 'Could not unlink the account.',
+    'Continuar con Google permite iniciar sesión solo después de vincular tu cuenta desde esta sesión.': 'Google sign-in is available only after linking your account from this session.',
+    'Para usar Google, inicia sesión una vez y vincúlalo desde Seguridad de la cuenta.': 'To use Google, sign in once and link it from Account security.',
+    'El acceso con Google solo está disponible después de vincular la cuenta desde Seguridad del portal.': 'Google sign-in is available only after linking your account from Portal security.',
+    'Vincula Google solo después de iniciar sesión en esta cuenta. La vinculación no cambia tu rol ni los permisos de la clínica.': 'Link Google only after signing in to this account. Linking does not change your role or clinic permissions.',
+    'Vincula Google solo desde este portal autenticado. La vinculación no da acceso a fichas con otro email.': 'Link Google only from this authenticated portal. Linking does not grant access to records under another email.',
+    '¿Seguro que quieres desvincular Google de esta cuenta?': 'Are you sure you want to unlink Google from this account?',
+    '¿Seguro que quieres desvincular Google de este acceso al portal?': 'Are you sure you want to unlink Google from this portal account?',
+    'La cuenta Google se ha desvinculado.': 'The Google account has been unlinked.',
+    'Vinculada el': 'Linked on',
+    'Google': 'Google',
+    'Vincular cuenta Google': 'Link Google account',
+    'Desvincular': 'Unlink',
+    'Cuenta Google vinculada': 'Google account linked',
+    'No hay una cuenta Google vinculada.': 'No Google account is linked.',
+    'Elige una cuenta Google para vincularla a tu cuenta de Klinetrix.': 'Choose a Google account to link to your Klinetrix account.',
+    'La cuenta vinculada es': 'The linked account is',
+    'Último acceso': 'Last sign-in',
+    'No se encontró una vinculación Google para esta cuenta.': 'No Google link was found for this account.',
+    'El acceso con Google no está vinculado a ninguna cuenta de Klinetrix. Inicia sesión con tu método habitual y vincúlalo desde Seguridad de la cuenta.': 'Google sign-in is not linked to a Klinetrix account. Sign in using your usual method, then link it from Account security.',
+    'La cuenta vinculada no está disponible.': 'The linked account is unavailable.',
+    'La autorización con Google fue cancelada.': 'Google authorization was cancelled.',
+    'No se pudo verificar la autorización de Google. Inténtalo de nuevo.': 'Could not verify Google authorization. Please try again.',
+    'Esta cuenta Google ya está vinculada a otra cuenta.': 'This Google account is already linked to another account.',
     'Español': 'Spanish',
     'English': 'English',
     'Atención': 'Care',
@@ -960,6 +999,26 @@ export function useI18n(): I18nContextValue {
   const context = useContext(I18nContext)
   if (!context) throw new Error('useI18n must be used within I18nProvider')
   return context
+}
+
+export function oauthErrorText(code: string): string {
+  const messages: Record<string, string> = {
+    account_unavailable: 'La cuenta vinculada no está disponible.',
+    cancelled: 'La autorización con Google fue cancelada.',
+    google_email_not_verified: 'Google no ha verificado el email de esta cuenta.',
+    google_identity_already_linked: 'Esta cuenta Google ya está vinculada a otra cuenta.',
+    google_oauth_not_configured: 'Google no está configurado para esta plataforma.',
+    google_provider_unavailable: 'No se pudo verificar la autorización de Google. Inténtalo de nuevo.',
+    google_profile_failed: 'No se pudo verificar la autorización de Google. Inténtalo de nuevo.',
+    google_token_exchange_failed: 'No se pudo verificar la autorización de Google. Inténtalo de nuevo.',
+    invalid_state: 'La autorización con Google caducó. Inténtalo de nuevo.',
+    not_linked: 'El acceso con Google no está vinculado a ninguna cuenta de Klinetrix. Inicia sesión con tu método habitual y vincúlalo desde Seguridad de la cuenta.',
+    oauth_account_unavailable: 'La cuenta vinculada no está disponible.',
+    oauth_state_store_unavailable: 'El acceso con Google no está disponible temporalmente.',
+    oauth_ticket_invalid: 'El enlace de acceso no es válido o ha caducado.',
+    patient_account_identity_ambiguous: 'No se pudo identificar una cuenta única del portal.',
+  }
+  return messages[code] || 'No se pudo completar el acceso con Google.'
 }
 
 export function LocalizedTree({ children }: { children: ReactNode }) {
