@@ -1,4 +1,4 @@
-# Documentación de Telemed
+# Documentación de Klinetrix
 
 Documentación técnica y operativa del proyecto.
 

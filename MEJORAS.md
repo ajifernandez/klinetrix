@@ -1,4 +1,4 @@
-# Propuestas de Mejora — Telemed
+# Propuestas de Mejora — Klinetrix
 
 > ⚠️ **Documento histórico (19/11/2026).** Varias propuestas ya están implementadas (multi-tenencia por clínica, RGPD/borrado/exportación, portal, WhatsApp, planes y add-ons) y la descripción de "mono-tenante" ya no es cierta. Para el estado actual ver `docs/SYSTEM_OVERVIEW.md` y `docs/LEGAL_RGPD.md`.
 
@@ -11,7 +11,7 @@
 
 ## Resumen ejecutivo
 
-Telemed es una plataforma de telemedicina completa con videoconsultas, historial clínico, pagos y gestión de citas. Es el proyecto con mayor potencial para comercializar rápidamente a clínicas SMB, pero necesita mejoras en UX, multi-tenencia y cumplimiento legal antes de vender.
+Klinetrix es una plataforma de gestión clínica presencial con historial clínico, pagos y gestión de citas. Es el proyecto con mayor potencial para comercializar rápidamente a clínicas SMB, pero necesita mejoras en UX, multi-tenencia y cumplimiento legal antes de vender.
 
 ---
 
@@ -117,7 +117,7 @@ Cada clínica personaliza la página de inicio con sus servicios, horarios y equ
 
 ### 4.1 Gestión de recetas
 
-La gestión de recetas no forma parte de las funciones disponibles de Telemed.
+La gestión de recetas no forma parte de las funciones disponibles de Klinetrix.
 
 ### 4.2 Partes y certificados
 
@@ -209,7 +209,7 @@ La gestión de recetas no forma parte de las funciones disponibles de Telemed.
 
 ### 7.1 WhatsApp Reminder
 
-Integrar el recordatorio de citas de whatsapp-reminder como módulo dentro de Telemed.
+Integrar el recordatorio de citas de whatsapp-reminder como módulo dentro de Klinetrix.
 
 ### 7.2 Calendarios externos — funcionalidades futuras
 

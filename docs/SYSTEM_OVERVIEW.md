@@ -1,14 +1,14 @@
-# Telemed — Descripción General del Sistema
+# Klinetrix — Descripción General del Sistema
 
 **Última actualización:** Noviembre 2026 (41 tareas documentadas)
 
 ---
 
-## Qué es Telemed
+## Qué es Klinetrix
 
-Telemed es una **plataforma SaaS multi-tenant** para la gestión de clínicas. Permite gestionar pacientes, consultas, historia clínica y facturación. No incluye funciones para emitir ni gestionar recetas. La videoconsulta técnica está en validación y no se ofrece en esta beta.
+Klinetrix es una **plataforma SaaS multi-tenant de gestión clínica presencial**. Permite gestionar pacientes, consultas, historia clínica y facturación. No incluye funciones para emitir ni gestionar recetas. La videoconsulta técnica se limita a pruebas internas y no se ofrece a clínicas ni pacientes.
 
-El modelo de negocio es **suscripción mensual** con 3 planes (Starter, Professional, Business) y add-ons opcionales (WhatsApp, portal del paciente, laboratorios, imágenes médicas, etc.).
+El modelo de negocio es **suscripción mensual** con 3 planes (Starter, Professional, Business) y cuatro add-ons publicados: reserva online, portal del paciente, recordatorios por WhatsApp y exportación FHIR R4.
 
 ---
 

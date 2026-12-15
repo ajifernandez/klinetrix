@@ -1,4 +1,4 @@
-# Guía de Mantenimiento — Telemed
+# Guía de Mantenimiento — Klinetrix
 
 **Última actualización:** Noviembre 2026
 
@@ -127,7 +127,7 @@ Sin Redis configurado, el sistema cae automáticamente a memoria del proceso —
 # Conectar a tu Redis (el contenedor no viene en compose.yaml; ajusta el nombre)
 docker exec -it <tu-contenedor-redis> redis-cli
 
-# Ver keys de Telemed
+# Ver claves del namespace técnico legado
 KEYS telemed:*
 
 # Verificar rate limiting
