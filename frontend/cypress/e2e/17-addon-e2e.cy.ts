@@ -69,6 +69,7 @@ describe('17 · Recorridos de add-ons en navegador', () => {
   })
 
   it('solicita un enlace del portal, lo canjea y consulta los datos autorizados', () => {
+    cy.intercept({ method: 'GET', pathname: '/api/v1/portal/google/config' }, { body: { enabled: false } })
     cy.intercept({ method: 'POST', pathname: '/api/v1/portal/login-link' }, {
       body: { detail: 'Si el email está registrado, recibirás un enlace de acceso.' },
     }).as('requestPortalLink')
@@ -92,13 +93,10 @@ describe('17 · Recorridos de add-ons en navegador', () => {
     }).as('portalInvoices')
 
     cy.visit('/portal', { onBeforeLoad: (win) => win.localStorage.clear() })
-    cy.window().then((win) => cy.spy(win, 'fetch').as('portalFetch'))
     cy.get('input[type="email"]').should('be.enabled').type('paciente@example.com')
     cy.get('input[type="email"]').should(($input) => expect(($input[0] as HTMLInputElement).checkValidity()).to.equal(true))
     cy.contains('button', 'Enviarme el enlace').should('be.enabled').and('have.attr', 'type', 'submit')
     cy.contains('button', 'Enviarme el enlace').click()
-    cy.get('@portalFetch').should('have.been.called')
-    cy.get('@portalFetch').its('firstCall.args.0').should('include', '/portal/login-link')
     cy.wait('@requestPortalLink').its('request.body').should('deep.equal', { email: 'paciente@example.com' })
     cy.contains('Si tu email está registrado en alguna clínica').should('be.visible')
 

@@ -5,16 +5,33 @@ import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { clearSession, getApiBase, getWorkstationId } from '@/lib/api'
 import { APP_BRAND_NAME } from '@/lib/brand'
-import { LocalizedTree } from '@/lib/i18n'
+import { LocalizedTree, oauthErrorText, useI18n } from '@/lib/i18n'
 
 export default function UnifiedLoginPage() {
   const router = useRouter()
+  const { t } = useI18n()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [loading, setLoading] = useState(false)
+  const [googleEnabled, setGoogleEnabled] = useState(false)
+  const [googleLoading, setGoogleLoading] = useState(false)
   const [error, setError] = useState('')
 
   const apiBase = getApiBase()
+
+  useEffect(() => {
+    const oauthError = new URLSearchParams(window.location.search).get('oauth_error')
+    if (oauthError) {
+      setError(oauthErrorText(oauthError))
+      window.history.replaceState({}, '', window.location.pathname)
+    }
+    let active = true
+    fetch(`${apiBase}/auth/google/config`)
+      .then((response) => response.ok ? response.json() : { enabled: false })
+      .then((config) => { if (active) setGoogleEnabled(config.enabled === true) })
+      .catch(() => { if (active) setGoogleEnabled(false) })
+    return () => { active = false }
+  }, [apiBase])
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -51,6 +68,27 @@ export default function UnifiedLoginPage() {
       setError(e?.message || 'Error al iniciar sesión')
     } finally {
       setLoading(false)
+    }
+  }
+
+  const startGoogleLogin = async () => {
+    setError('')
+    setGoogleLoading(true)
+    try {
+      const response = await fetch(`${apiBase}/auth/google/login/start`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ workstation_id: getWorkstationId() }),
+      })
+      const result = await response.json().catch(() => ({}))
+      if (!response.ok || !result.authorization_url || !result.state) {
+        throw new Error(oauthErrorText(result.detail || 'provider_error'))
+      }
+      sessionStorage.setItem('google_oauth_state', result.state)
+      window.location.assign(result.authorization_url)
+    } catch (reason: any) {
+      setError(reason?.message || oauthErrorText('provider_error'))
+      setGoogleLoading(false)
     }
   }
 
@@ -166,6 +204,28 @@ export default function UnifiedLoginPage() {
               {loading ? 'Iniciando sesión...' : 'Iniciar sesión'}
             </button>
           </form>
+
+          {googleEnabled && (
+            <div className="mt-5">
+              <div className="mb-4 flex items-center gap-3 text-xs text-surface-400">
+                <span className="h-px flex-1 bg-surface-200" />
+                <span>{t('o')}</span>
+                <span className="h-px flex-1 bg-surface-200" />
+              </div>
+              <button
+                type="button"
+                onClick={startGoogleLogin}
+                disabled={googleLoading}
+                className="flex w-full items-center justify-center gap-3 rounded-lg border border-surface-300 bg-white px-4 py-2.5 text-sm font-medium text-surface-700 hover:bg-surface-50 disabled:opacity-50"
+              >
+                <span aria-hidden="true" className="flex h-5 w-5 items-center justify-center rounded-full border border-surface-300 font-semibold">G</span>
+                {googleLoading ? t('Conectando…') : t('Continuar con Google')}
+              </button>
+              <p className="mt-3 text-center text-xs text-surface-500">
+                {t('Para usar Google, inicia sesión una vez y vincúlalo desde Seguridad de la cuenta.')}
+              </p>
+            </div>
+          )}
 
           <div className="mt-6 text-center text-sm text-surface-500 space-y-2">
             <p><Link href="/forgot-password" className="text-brand-600 hover:underline">¿Has olvidado tu contraseña?</Link></p>
