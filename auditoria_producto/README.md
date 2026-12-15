@@ -1,6 +1,6 @@
 # Auditoría de producto Telemed
 
-**Revisión documental:** 13 de diciembre de 2026.
+**Revisión documental:** 15 de diciembre de 2026.
 
 Estos documentos resumen el producto y la oferta a partir del código y de la documentación del repositorio. No constituyen una auditoría de seguridad externa, una revisión jurídica ni una validación de mercado. Los informes detallados contienen material histórico; consulta la fecha y las advertencias de cada uno antes de reutilizarlo.
 
@@ -14,6 +14,7 @@ Estos documentos resumen el producto y la oferta a partir del código y de la do
 | [Pricing y ventas](./03_ESTRATEGIA_PRICING_Y_VENTAS.md) | Tarifas, posicionamiento y condiciones para ventas. |
 | [Landing page](./04_MEJORAS_LANDING_PAGE.md) | Revisión de conversión; las propuestas de copy antiguas no son texto aprobado. |
 | [Plan de acción](./05_PLAN_DE_ACCION_EJECUTABLE.md) | Registro histórico de tareas, no roadmap vigente. |
+| [Revisión visual Unslop](./06_REVISION_VISUAL_UNSLOP.md) | Auditoría estática de UX y hallazgos priorizados; no es un rediseño implementado. |
 
 ## Fuentes de referencia vigentes
 
