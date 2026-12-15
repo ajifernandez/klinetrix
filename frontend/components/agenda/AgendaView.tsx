@@ -472,8 +472,8 @@ function SpecialtyView({ days, items, doctors, onSelect }: { days: Date[]; items
   }, [items])
 
   return (
-    <div className="bg-white rounded-xl border border-surface-200 overflow-hidden">
-      <div className="overflow-auto max-h-[calc(100vh-14rem)]">
+    <div data-testid="agenda-specialty-view" className="bg-white rounded-xl border border-surface-200 overflow-hidden">
+      <div>
         {days.map((d) => {
           const dayKey = iso(d)
           const isToday = dayKey === todayIso
@@ -483,7 +483,7 @@ function SpecialtyView({ days, items, doctors, onSelect }: { days: Date[]; items
           return (
             <div key={dayKey} className={`border-b border-surface-200 last:border-b-0 ${isToday ? 'bg-brand-50/30' : ''}`}>
               {/* Day header */}
-              <div className="sticky top-0 z-10 bg-surface-50 border-b border-surface-200 px-4 py-2 flex items-center gap-3">
+              <div className="bg-surface-50 border-b border-surface-200 px-4 py-2 flex items-center gap-3">
                 {isToday && <span className="w-2 h-2 rounded-full bg-brand-600" />}
                 <span className="text-sm font-semibold text-surface-900 capitalize">{DAYS[(d.getDay() + 6) % 7]}</span>
                 <span className="text-sm text-surface-500">{d.getDate()} de {d.toLocaleDateString('es-ES', { month: 'long' })}</span>
