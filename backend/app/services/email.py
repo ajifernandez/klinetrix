@@ -14,6 +14,7 @@ from app.core.config import (
     DEFAULT_PLATFORM_BILLING_EMAIL,
     DEFAULT_PLATFORM_INFO_EMAIL,
 )
+from app.core.localization import normalize_language, translate
 
 
 
@@ -185,15 +186,16 @@ class EmailService:
             else:
                 DevEmailService._print_dev(to_email, subject, html, pdf)
 
-    def send_consultation_confirmation(self, to_email: str, full_name: str, consultation, clinic_name: str = ""):
+    def send_consultation_confirmation(self, to_email: str, full_name: str, consultation, clinic_name: str = "", language: str = "es"):
         from app.services import email_templates as et
 
         scheduled_at = getattr(consultation, "scheduled_at", "")
         specialty = getattr(consultation, "specialty", "")
         room_url = _patient_room_link(consultation)
         cn = clinic_name or self.from_name
-        html = et.consultation_confirmation(cn, full_name, specialty, str(scheduled_at), room_url)
-        self._send(to_email, f"Consulta confirmada - {specialty}", html)
+        language = normalize_language(language)
+        html = et.consultation_confirmation(cn, full_name, specialty, str(scheduled_at), room_url, language=language)
+        self._send(to_email, f"{translate('Consulta confirmada', language)} - {specialty}", html)
         return {"success": True}
 
     def send_demo_request_notification(self, to_email: str, name: str, clinic: str | None, email: str, phone: str | None, message: str | None):
@@ -204,90 +206,100 @@ class EmailService:
         self._send(to_email, "Nueva solicitud de demo", f"<h3>Nueva solicitud de demo</h3><table>{rows}</table>")
         return {"success": True}
 
-    def send_booking_verification(self, to_email: str, full_name: str, consultation, verify_url: str, clinic_name: str = ""):
+    def send_booking_verification(self, to_email: str, full_name: str, consultation, verify_url: str, clinic_name: str = "", language: str = "es"):
         from app.services import email_templates as et
 
         cn = clinic_name or self.from_name
-        html = et.booking_verification(cn, full_name, getattr(consultation, "specialty", ""), str(getattr(consultation, "scheduled_at", "")), verify_url)
-        self._send(to_email, "Confirma tu cita", html)
+        language = normalize_language(language)
+        html = et.booking_verification(cn, full_name, getattr(consultation, "specialty", ""), str(getattr(consultation, "scheduled_at", "")), verify_url, language=language)
+        self._send(to_email, translate("Confirma tu cita", language), html)
         return {"success": True}
 
-    def send_temporary_password_email(self, to_email: str, full_name: str, temporary_password: str, clinic_name: str = ""):
+    def send_temporary_password_email(self, to_email: str, full_name: str, temporary_password: str, clinic_name: str = "", language: str = "es"):
         from app.services import email_templates as et
 
         cn = clinic_name or self.from_name
-        html = et.temporary_password(cn, full_name, temporary_password)
-        self._send(to_email, "Tu contraseña temporal", html)
+        language = normalize_language(language)
+        html = et.temporary_password(cn, full_name, temporary_password, language=language)
+        self._send(to_email, translate("Tu contraseña temporal", language), html)
         return {"success": True}
 
-    def send_password_reset_email(self, to_email: str, full_name: str, reset_token: str, clinic_name: str = ""):
+    def send_password_reset_email(self, to_email: str, full_name: str, reset_token: str, clinic_name: str = "", language: str = "es"):
         from app.services import email_templates as et
 
         from app.core.config import get_settings
 
         reset_url = f"{get_settings().PUBLIC_APP_URL}/reset-password?token={reset_token}"
         cn = clinic_name or self.from_name
-        html = et.password_reset(cn, full_name, reset_url)
-        self._send(to_email, "Restablecer contraseña", html)
+        language = normalize_language(language)
+        html = et.password_reset(cn, full_name, reset_url, language=language)
+        self._send(to_email, translate("Restablecer contraseña", language), html)
         return {"success": True}
 
-    def send_patient_invoice(self, to_email: str, full_name: str, clinic_name: str, number: str, total: float, pdf: bytes):
+    def send_patient_invoice(self, to_email: str, full_name: str, clinic_name: str, number: str, total: float, pdf: bytes, language: str = "es"):
         from app.services import email_templates as et
 
-        html = et.patient_invoice(clinic_name, full_name, number, total)
+        language = normalize_language(language)
+        html = et.patient_invoice(clinic_name, full_name, number, total, language=language)
         self._send(
             to_email,
-            f"Factura {number} de {clinic_name}",
+            f"{translate('Factura', language)} {number} — {clinic_name}",
             html,
             pdf,
             sender_email=self.billing_from_email,
         )
 
-    def send_clinic_invitation(self, to_email: str, clinic_name: str, inviter_name: str, role: str, invite_url: str):
+    def send_clinic_invitation(self, to_email: str, clinic_name: str, inviter_name: str, role: str, invite_url: str, language: str = "es"):
         from app.services import email_templates as et
 
-        html = et.clinic_invitation(clinic_name, inviter_name, role, invite_url)
-        self._send(to_email, f"Invitación para unirte a {clinic_name}", html)
+        language = normalize_language(language)
+        html = et.clinic_invitation(clinic_name, inviter_name, role, invite_url, language=language)
+        self._send(to_email, f"{translate('Invitación a la clínica', language)} {clinic_name}", html)
 
     def send_dunning_email(self, to_email: str, full_name: str, d: dict):
         from app.services import email_templates as et
 
         locked = d["stage"] == "locked"
         read_only = d["stage"] == "read_only"
-        subject_prefix = "Cuenta bloqueada por impago" if locked else (
-            "Acceso de solo lectura por impago" if read_only else "No hemos podido cobrar tu factura"
-        )
+        language = normalize_language(d.get("preferred_language"))
+        subject_prefix = translate("Cuenta bloqueada" if locked else (
+            "Acceso de solo lectura" if read_only else "Cobro fallido"
+        ), language)
         subject = f"{subject_prefix} {d['invoice_number']}"
         cn = d.get("clinic_name", self.from_name)
         html = et.dunning(
             cn, full_name, d["invoice_number"], d["amount"], d["reason"], d["attempts"], locked,
-            read_only=read_only,
+            read_only=read_only, language=language,
         )
         self._send(to_email, subject, html, sender_email=self.billing_from_email)
 
-    def send_portal_link(self, to_email: str, full_name: str, url: str, clinic_name: str):
+    def send_portal_link(self, to_email: str, full_name: str, url: str, clinic_name: str, language: str = "es"):
         from app.services import email_templates as et
 
-        html = et.portal_link(clinic_name, full_name or "", url)
-        self._send(to_email, "Tu enlace para el portal del paciente", html)
+        language = normalize_language(language)
+        html = et.portal_link(clinic_name, full_name or "", url, language=language)
+        self._send(to_email, translate("Tu acceso al portal del paciente", language), html)
 
-    def send_welcome_email(self, to_email: str, full_name: str, clinic_name: str = ""):
+    def send_welcome_email(self, to_email: str, full_name: str, clinic_name: str = "", language: str = "es"):
         from app.services import email_templates as et
 
         cn = clinic_name or self.from_name
-        html = et.welcome(cn, full_name)
-        self._send(to_email, f"Bienvenido a {self.from_name}", html)
+        language = normalize_language(language)
+        html = et.welcome(cn, full_name, language=language)
+        self._send(to_email, translate("Bienvenido a {brand}", language).format(brand=self.from_name), html)
         return {"success": True}
 
-    def send_reminder_24h(self, to_email: str, full_name: str, consultation, clinic_name: str = ""):
+    def send_reminder_24h(self, to_email: str, full_name: str, consultation, clinic_name: str = "", language: str = "es"):
         from app.services import email_templates as et
 
         scheduled_at = getattr(consultation, "scheduled_at", "")
         specialty = getattr(consultation, "specialty", "")
         room_url = _patient_room_link(consultation)
         cn = clinic_name or self.from_name
-        html = et.reminder_24h(cn, full_name, specialty, str(scheduled_at), room_url)
-        self._send(to_email, f"Recordatorio: consulta de {specialty}", html)
+        language = normalize_language(language)
+        html = et.reminder_24h(cn, full_name, specialty, str(scheduled_at), room_url, language=language)
+        subject = translate("Recordatorio: consulta mañana", language)
+        self._send(to_email, subject, html)
         return {"success": True}
 
     def send_notification_update(
@@ -299,11 +311,13 @@ class EmailService:
         title: str,
         summary: str,
         details: list[tuple[str, str]],
+        language: str = "es",
     ):
         from app.services import email_templates as et
 
-        html = et.notification_update(clinic_name, full_name, title, summary, details)
-        self._send(to_email, subject, html)
+        language = normalize_language(language)
+        html = et.notification_update(clinic_name, full_name, title, summary, details, language=language)
+        self._send(to_email, translate(subject, language), html)
         return {"success": True}
 
     def send_doctor_notification(
@@ -313,19 +327,22 @@ class EmailService:
         patient_name: str,
         consultation,
         clinic_name: str = "",
+        language: str = "es",
     ):
         from app.services import email_templates as et
 
         scheduled_at = getattr(consultation, "scheduled_at", "")
         specialty = getattr(consultation, "specialty", "consulta")
+        language = normalize_language(language)
         html = et.doctor_notification(
             clinic_name or self.from_name,
             doctor_name,
             patient_name,
             specialty,
             str(scheduled_at),
+            language=language,
         )
-        self._send(to_email, "Nueva cita confirmada", html)
+        self._send(to_email, translate("Nueva cita confirmada", language), html)
         return {"success": True}
 
     def send_invoice_email(self, to_email: str, full_name: str, invoice_data: dict):
@@ -334,23 +351,25 @@ class EmailService:
         cn = invoice_data.get("clinic_name", self.from_name)
         amount = float(invoice_data.get("amount", 0))
         pdf = invoice_data.get("pdf")
+        language = normalize_language(invoice_data.get("preferred_language"))
         html = et.invoice_saaS(
             cn,
             full_name,
             invoice_data.get("invoice_number", ""),
             amount,
             pdf_attached=bool(pdf),
+            language=language,
         )
         self._send(
             to_email,
-            f"Factura {invoice_data.get('invoice_number', '')}",
+            f"{translate('Factura', language)} {invoice_data.get('invoice_number', '')}",
             html,
             pdf=pdf,
             sender_email=self.billing_from_email,
         )
         return {"success": True}
 
-    def send_trial_reminder_email(self, to_email: str, full_name: str, days_left: int, clinic_name: str = ""):
+    def send_trial_reminder_email(self, to_email: str, full_name: str, days_left: int, clinic_name: str = "", language: str = "es"):
         """Send trial reminder email based on days remaining.
         
         days_left: 4 (day 10), 2 (day 12), or 0 (day 14 — last day).
@@ -358,13 +377,14 @@ class EmailService:
         from app.services import email_templates as et
 
         cn = clinic_name or self.from_name
+        language = normalize_language(language)
         if days_left <= 0:
-            subject = f"⚠️ Tu prueba de {self.from_name} termina hoy"
+            subject = f"⚠️ {translate('Tu prueba gratuita termina hoy', language)}"
         elif days_left == 2:
-            subject = f"Quedan 2 días en tu prueba de {self.from_name}"
+            subject = translate("Quedan 2 días en tu prueba", language)
         else:
-            subject = f"Tu prueba de {self.from_name} termina pronto"
-        html = et.trial_reminder(cn, full_name, days_left)
+            subject = translate("Tu prueba termina pronto", language)
+        html = et.trial_reminder(cn, full_name, days_left, language=language)
         self._send(to_email, subject, html)
         return {"success": True}
 
@@ -406,8 +426,10 @@ class DevEmailService:
         title: str,
         summary: str,
         details: list[tuple[str, str]],
+        language: str = "es",
     ):
-        DevEmailService._print_dev(to_email, subject, f"{title}: {summary}")
+        language = normalize_language(language)
+        DevEmailService._print_dev(to_email, translate(subject, language), f"{translate(title, language)}: {translate(summary, language)}")
         return {"success": True}
 
     @staticmethod
@@ -417,17 +439,19 @@ class DevEmailService:
         patient_name: str,
         consultation,
         clinic_name: str = "",
+        language: str = "es",
     ):
+        language = normalize_language(language)
         DevEmailService._print_dev(
             to_email,
-            "Nueva cita confirmada",
+            translate("Nueva cita confirmada", language),
             f"{clinic_name}: {patient_name} · {consultation.scheduled_at}",
         )
         return {"success": True}
 
     @staticmethod
-    def send_consultation_confirmation(to_email: str, full_name: str, consultation, clinic_name: str = ""):
-        DevEmailService._print_dev(to_email, "Consulta confirmada", "")
+    def send_consultation_confirmation(to_email: str, full_name: str, consultation, clinic_name: str = "", language: str = "es"):
+        DevEmailService._print_dev(to_email, translate("Consulta confirmada", language), "")
         return {"success": True}
 
     @staticmethod
@@ -436,32 +460,33 @@ class DevEmailService:
         return {"success": True}
 
     @staticmethod
-    def send_booking_verification(to_email: str, full_name: str, consultation, verify_url: str, clinic_name: str = ""):
-        DevEmailService._print_dev(to_email, "Confirma tu cita", f"Verify: {verify_url}")
+    def send_booking_verification(to_email: str, full_name: str, consultation, verify_url: str, clinic_name: str = "", language: str = "es"):
+        DevEmailService._print_dev(to_email, translate("Confirma tu cita", language), f"Verify: {verify_url}")
         return {"success": True}
 
     @staticmethod
-    def send_temporary_password_email(to_email: str, full_name: str, temporary_password: str):
-        DevEmailService._print_dev(to_email, "Contraseña temporal", f"Password: {temporary_password}")
+    def send_temporary_password_email(to_email: str, full_name: str, temporary_password: str, language: str = "es"):
+        DevEmailService._print_dev(to_email, translate("Tu contraseña temporal", language), f"Password: {temporary_password}")
         return {"success": True}
 
     @staticmethod
-    def send_password_reset_email(to_email: str, full_name: str, reset_token: str):
-        DevEmailService._print_dev(to_email, "Restablecer contraseña", f"Token: {reset_token}")
+    def send_password_reset_email(to_email: str, full_name: str, reset_token: str, language: str = "es"):
+        DevEmailService._print_dev(to_email, translate("Restablecer contraseña", language), f"Token: {reset_token}")
         return {"success": True}
 
     @staticmethod
-    def send_reminder_24h(to_email: str, full_name: str, consultation, clinic_name: str = ""):
-        DevEmailService._print_dev(to_email, "Recordatorio 24h", "")
+    def send_reminder_24h(to_email: str, full_name: str, consultation, clinic_name: str = "", language: str = "es"):
+        DevEmailService._print_dev(to_email, translate("Recordatorio: consulta mañana", language), "")
         return {"success": True}
 
     @staticmethod
-    def send_patient_invoice(to_email: str, full_name: str, clinic_name: str, number: str, total: float, pdf: bytes):
-        DevEmailService._print_dev(to_email, f"Factura {number}", f"{clinic_name} · {total:.2f} €", pdf)
+    def send_patient_invoice(to_email: str, full_name: str, clinic_name: str, number: str, total: float, pdf: bytes, language: str = "es"):
+        DevEmailService._print_dev(to_email, f"{translate('Factura', language)} {number}", f"{clinic_name} · {total:.2f}", pdf)
 
     @staticmethod
     def send_dunning_email(to_email: str, full_name: str, d: dict):
-        DevEmailService._print_dev(to_email, "Recordatorio de pago", f"Factura {d['invoice_number']}")
+        language = normalize_language(d.get("preferred_language"))
+        DevEmailService._print_dev(to_email, translate("Cobro fallido", language), f"{translate('Factura', language)} {d['invoice_number']}")
 
     @staticmethod
     def send_invoice_email(to_email: str, full_name: str, invoice_data: dict):
@@ -471,47 +496,49 @@ class DevEmailService:
         amount = float(invoice_data.get("amount", 0))
         clinic_name = invoice_data.get("clinic_name", os.getenv("APP_BRAND_NAME", DEFAULT_APP_BRAND_NAME))
         pdf = invoice_data.get("pdf")
+        language = normalize_language(invoice_data.get("preferred_language"))
         html = et.invoice_saaS(
             clinic_name,
             full_name,
             invoice_number,
             amount,
             pdf_attached=bool(pdf),
+            language=language,
         )
         DevEmailService._print_dev(
             to_email,
-            f"Factura {invoice_number}",
+            f"{translate('Factura', language)} {invoice_number}",
             html,
             pdf,
         )
         return {"success": True}
 
     @staticmethod
-    def send_portal_link(to_email: str, full_name: str, url: str, clinic_name: str):
-        DevEmailService._print_dev(to_email, "Tu enlace para el portal del paciente", url)
+    def send_portal_link(to_email: str, full_name: str, url: str, clinic_name: str, language: str = "es"):
+        DevEmailService._print_dev(to_email, translate("Tu acceso al portal del paciente", language), url)
 
     @staticmethod
-    def send_welcome_email(to_email: str, full_name: str, clinic_name: str = ""):
-        DevEmailService._print_dev(to_email, "Bienvenido", "")
+    def send_welcome_email(to_email: str, full_name: str, clinic_name: str = "", language: str = "es"):
+        DevEmailService._print_dev(to_email, translate("Bienvenido a {brand}", language).format(brand=DEFAULT_APP_BRAND_NAME), "")
         return {"success": True}
 
     @staticmethod
-    def send_clinic_invitation(to_email: str, clinic_name: str, inviter_name: str, role: str, invite_url: str):
+    def send_clinic_invitation(to_email: str, clinic_name: str, inviter_name: str, role: str, invite_url: str, language: str = "es"):
         DevEmailService._print_dev(
             to_email,
-            f"Invitación para unirte a {clinic_name}",
+            f"{translate('Invitación a la clínica', language)} {clinic_name}",
             f"{inviter_name} · {role} · {invite_url}",
         )
         return {"success": True}
 
     @staticmethod
-    def send_trial_reminder_email(to_email: str, full_name: str, days_left: int):
+    def send_trial_reminder_email(to_email: str, full_name: str, days_left: int, clinic_name: str = "", language: str = "es"):
         if days_left <= 0:
-            DevEmailService._print_dev(to_email, "[TRIAL] Último día", f"{full_name}: prueba termina hoy")
+            DevEmailService._print_dev(to_email, f"[TRIAL] {translate('Tu prueba gratuita termina hoy', language)}", f"{full_name}: {translate('Tu prueba gratuita termina hoy', language)}")
         elif days_left == 2:
-            DevEmailService._print_dev(to_email, "[TRIAL] 2 días restantes", f"{full_name}: quedan 2 días")
+            DevEmailService._print_dev(to_email, f"[TRIAL] {translate('Quedan 2 días en tu prueba', language)}", f"{full_name}: {translate('Quedan 2 días en tu prueba', language)}")
         else:
-            DevEmailService._print_dev(to_email, "[TRIAL] 4 días restantes", f"{full_name}: quedan 4 días")
+            DevEmailService._print_dev(to_email, f"[TRIAL] {translate('Tu prueba termina pronto', language)}", f"{full_name}: {translate('Te escribimos para recordarte que quedan 4 días en tu prueba gratuita de {brand}.', language).format(brand=DEFAULT_APP_BRAND_NAME)}")
         return {"success": True}
 
 

@@ -110,6 +110,7 @@ class TestAuthMe:
         assert response.status_code == 200
         data = response.json()
         assert data["email"] == "doctor@test.com"
+        assert data["preferred_language"] == "es"
 
     def test_get_me_unauthorized(self, client: TestClient):
         """Unauthenticated request should return 401."""
@@ -123,3 +124,38 @@ class TestAuthMe:
             headers={"Authorization": "Bearer invalid-token"},
         )
         assert response.status_code == 401
+
+
+class TestUserLanguagePreference:
+    def test_update_preferred_language(self, client: TestClient, doctor_access_token: str):
+        response = client.patch(
+            "/api/v1/auth/me/preferences",
+            headers={"Authorization": f"Bearer {doctor_access_token}"},
+            json={"preferred_language": "en"},
+        )
+
+        assert response.status_code == 200, response.text
+        assert response.json() == {"preferred_language": "en"}
+        me = client.get(
+            "/api/v1/auth/me",
+            headers={"Authorization": f"Bearer {doctor_access_token}"},
+        )
+        assert me.status_code == 200
+        assert me.json()["preferred_language"] == "en"
+
+    def test_update_rejects_unsupported_language(self, client: TestClient, doctor_access_token: str):
+        response = client.patch(
+            "/api/v1/auth/me/preferences",
+            headers={"Authorization": f"Bearer {doctor_access_token}"},
+            json={"preferred_language": "fr"},
+        )
+
+        assert response.status_code == 422
+
+    def test_update_requires_authentication(self, client: TestClient):
+        response = client.patch(
+            "/api/v1/auth/me/preferences",
+            json={"preferred_language": "en"},
+        )
+
+        assert response.status_code in (401, 403)

@@ -3,6 +3,7 @@ import base64
 from datetime import datetime
 from html import escape
 
+from app.core.localization import format_currency, format_datetime, normalize_language, translate
 from app.models.clinic import Clinic
 
 # ---------------------------------------------------------------------------
@@ -145,33 +146,34 @@ def _clinic_primary_color(clinic: Clinic | None) -> str:
     return "#1e40af"
 
 
-def _clinic_name(clinic: Clinic | None) -> str:
-    return (clinic.name or clinic.legal_name or "Clínica") if clinic else "Clínica"
+def _clinic_name(clinic: Clinic | None, language: str = "es") -> str:
+    return (clinic.name or clinic.legal_name or translate("Clínica", language)) if clinic else translate("Clínica", language)
 
 
-def _clinic_contact_parts(clinic: Clinic | None) -> list[str]:
+def _clinic_contact_parts(clinic: Clinic | None, language: str = "es") -> list[str]:
     if not clinic:
         return []
     parts = []
     if clinic.address:
         parts.append(clinic.address)
     if clinic.phone:
-        parts.append(f"Tlf: {clinic.phone}")
+        parts.append(f"{translate('Teléfono', language)}: {clinic.phone}")
     if clinic.email:
         parts.append(clinic.email)
     return parts
 
 
-def clinic_header(clinic: Clinic | None, subtitle: str = "") -> str:
+def clinic_header(clinic: Clinic | None, subtitle: str = "", language: str = "es") -> str:
     """
     Return a unified header block (header-bar + logo + name + subtitle + contact + date).
     Compatible with all PDF generators in the system.
     """
+    language = normalize_language(language)
     color = _clinic_primary_color(clinic)
     logo = _clinic_logo_src(clinic)
-    cn = _clinic_name(clinic)
-    gen = datetime.now().strftime("%d/%m/%Y %H:%M")
-    contact_parts = _clinic_contact_parts(clinic)
+    cn = _clinic_name(clinic, language)
+    gen = format_datetime(datetime.now(), language)
+    contact_parts = _clinic_contact_parts(clinic, language)
 
     contact_html = ""
     if contact_parts:
@@ -179,7 +181,7 @@ def clinic_header(clinic: Clinic | None, subtitle: str = "") -> str:
 
     subtitle_html = ""
     if subtitle:
-        subtitle_html = f'<div class="header-subtitle">{escape(subtitle)}</div>'
+        subtitle_html = f'<div class="header-subtitle">{escape(translate(subtitle, language))}</div>'
 
     return f"""<div class="header-bar" style="background:{color}"></div>
 <div class="header">
@@ -188,16 +190,20 @@ def clinic_header(clinic: Clinic | None, subtitle: str = "") -> str:
         <div class="header-title" style="color:{color}">{cn}</div>
         {subtitle_html}
     </div>
-    <div class="header-date">Generado el {gen}</div>
+    <div class="header-date">{translate("Generado el", language)} {gen}</div>
 </div>
 {contact_html}"""
 
 
-def render_pdf(inner_html: str) -> bytes:
+def render_pdf(inner_html: str, language: str = "es") -> bytes:
     from weasyprint import HTML
 
-    return HTML(string=f"<html><head>{SHARED_CSS}</head><body>{inner_html}</body></html>").write_pdf()
+    language = normalize_language(language)
+    css = SHARED_CSS.replace("Página", translate("Página", language))
+    if language == "en":
+        css = css.replace('" de "', '" of "')
+    return HTML(string=f'<html lang="{language}"><head>{css}</head><body>{inner_html}</body></html>').write_pdf()
 
 
-def money(v) -> str:
-    return f"{float(v or 0):,.2f} €".replace(",", "X").replace(".", ",").replace("X", ".")
+def money(v, language: str = "es") -> str:
+    return format_currency(v or 0, language=language)

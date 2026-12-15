@@ -13,6 +13,7 @@ from sqlalchemy import String, cast, or_
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
+from app.core.localization import format_date, normalize_language, translate
 from app.features.identity.dependencies import get_current_user
 from app.core.permissions import clinic_scoped, ensure_same_clinic, has_perm, require_perm
 from app.db.session import get_db
@@ -212,6 +213,7 @@ def record_consent(
     if not (has_perm(current_user, "patients.write") or has_perm(current_user, "clinical.write")):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized")
     patient = ensure_same_clinic(db.query(Patient).filter(Patient.id == patient_id).first(), current_user)
+    language = normalize_language(patient.preferred_language)
     if consent_type == "video_consultation":
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not found")
 
@@ -675,19 +677,19 @@ def export_patient_data_zip(
                     c_color = clinic.primary_color
                     color = c_color if c_color.startswith("#") else f"#{c_color}"
 
-                html = f"""<html><head>{SHARED_CSS}</head>
+                html = f"""<html lang="{language}"><head>{SHARED_CSS.replace('Página', translate('Página', language)).replace('" de "', '" of "' if language == 'en' else '" de "')}</head>
                 <body>
-                {clinic_header(clinic, subtitle="Receta médica")}
-                <div class="muted" style="margin-bottom:12px">Nº {p.id} · {p.prescription_date} · Diagnóstico: {escape(p.diagnosis or '-')}</div>
-                <div class="box"><b>Paciente:</b> {escape(p.patient.full_name or '') if p.patient else ''}</div>
-                <table style="margin-top:18px"><tr><th>Medicamento</th><th>Dosis</th><th>Pauta</th><th>Duración</th><th>Indicaciones</th></tr>
+                {clinic_header(clinic, subtitle=translate("Receta médica", language), language=language)}
+                <div class="muted" style="margin-bottom:12px">Nº {p.id} · {format_date(p.prescription_date, language)} · {translate('Diagnóstico:', language)} {escape(p.diagnosis or '-')}</div>
+                <div class="box"><b>{translate('Paciente:', language)}</b> {escape(p.patient.full_name or '') if p.patient else ''}</div>
+                <table style="margin-top:18px"><tr><th>{translate('Medicamento', language)}</th><th>{translate('Dosis', language)}</th><th>{translate('Pauta', language)}</th><th>{translate('Duración', language)}</th><th>{translate('Indicaciones', language)}</th></tr>
                 {rows}</table>
                 {'<p style="margin-top:12px">' + escape(p.notes or '') + '</p>' if p.notes else ''}
                 <div style="margin-top:80px;border-top:1px solid {color};width:260px;padding-top:4px">
                 Dr/a. {escape(p.doctor.full_name or '') if p.doctor else ''}<br/>
-                <span class="muted">Nº colegiado: {escape((p.doctor.license_number or '-') if p.doctor else '-')}</span></div>
-                {'<p style="color:#dc2626"><b>RECETA ANULADA</b></p>' if p.status == 'cancelled' else ''}
-                <div class="footer-note">Documento generado por {get_settings().APP_BRAND_NAME} — {p.prescription_date}</div>
+                <span class="muted">{translate('Nº colegiado:', language)} {escape((p.doctor.license_number or '-') if p.doctor else '-')}</span></div>
+                {'<p style="color:#dc2626"><b>' + translate('RECETA ANULADA', language) + '</b></p>' if p.status == 'cancelled' else ''}
+                <div class="footer-note">{translate('Documento generado por', language)} {get_settings().APP_BRAND_NAME} — {format_date(p.prescription_date, language)}</div>
                 </body></html>"""
                 rx_pdf = HTML(string=html).write_pdf()
                 pdf_files.append((f"pdfs/receta_{p.id}.pdf", rx_pdf))

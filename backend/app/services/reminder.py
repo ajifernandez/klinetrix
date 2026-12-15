@@ -15,6 +15,7 @@ from sqlalchemy import and_, or_
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
+from app.core.localization import format_date, normalize_language, translate
 from app.core.permissions import clinic_has_addon
 from app.features.notifications.adapters.whatsapp import (
     WhatsAppServiceError,
@@ -34,6 +35,10 @@ DEFAULT_TEMPLATE = (
     "Hola {nombre}, te recordamos tu cita de {especialidad} {cuando} a las {hora}. "
     "{enlace}Si no puedes asistir, avísanos. ¡Gracias!"
 )
+DEFAULT_TEMPLATE_EN = (
+    "Hi {nombre}, reminder: you have a {especialidad} appointment {cuando} at {hora}. "
+    "{enlace}If you cannot attend, please let us know. Thank you!"
+)
 
 
 def whatsapp_config(db: Session, clinic_id: int | None) -> dict:
@@ -46,19 +51,22 @@ def whatsapp_config(db: Session, clinic_id: int | None) -> dict:
     return {"template": cfg.get("template") or DEFAULT_TEMPLATE}
 
 
-def render_message(template: str, consultation: Consultation, when: str) -> str:
+def render_message(template: str, consultation: Consultation, when: str, language: str = "es") -> str:
+    language = normalize_language(language)
     patient = consultation.patient
     brand_name = get_settings().APP_BRAND_NAME
+    if language == "en" and template == DEFAULT_TEMPLATE:
+        template = DEFAULT_TEMPLATE_EN
     message = template.format_map(_Safe(
         nombre=(patient.full_name if patient else "") or "",
-        especialidad=consultation.specialty or "consulta",
+        especialidad=consultation.specialty or translate("consulta", language),
         cuando=when,
         hora=consultation.scheduled_at.strftime("%H:%M") if consultation.scheduled_at else "",
-        fecha=consultation.scheduled_at.strftime("%d/%m/%Y") if consultation.scheduled_at else "",
+        fecha=format_date(consultation.scheduled_at, language) if consultation.scheduled_at else "",
         enlace="",
         plataforma=brand_name,
     ))
-    signature = f"Gestionado con {brand_name}"
+    signature = f"{translate('Gestionado con', language)} {brand_name}"
     if signature.casefold() not in message.casefold():
         message = f"{message.rstrip()}\n\n{signature}"
     return message
@@ -115,7 +123,7 @@ def send_reminder_24h(db: Session) -> int:
             "clinic_name": clinic_name,
             "appointment_start_at": event_timestamp(c.scheduled_at),
             "timezone": timezone_name,
-            "locale": "es",
+            "locale": patient.preferred_language,
         }
         if c.email_reminder_24h_sent_at is None and c.email_reminder_24h_queued_at is None:
             if patient.email:
@@ -133,6 +141,7 @@ def send_reminder_24h(db: Session) -> int:
                             "recipient": {
                                 "email": patient.email,
                                 "display_name": patient.full_name,
+                                "preferred_language": patient.preferred_language,
                             },
                             "template_key": "appointment_reminder",
                         },
@@ -167,9 +176,14 @@ def send_reminder_24h(db: Session) -> int:
                             "recipient": {
                                 "phone": phone,
                                 "display_name": patient.full_name,
+                                "preferred_language": patient.preferred_language,
                             },
                             "template_key": "appointment_reminder",
-                            "message": render_message(cfg["template"], c, "mañana"),
+                            "message": render_message(
+                                cfg["template"], c,
+                                "tomorrow" if patient.preferred_language == "en" else "mañana",
+                                patient.preferred_language,
+                            ),
                         },
                     ),
                 )
@@ -225,13 +239,18 @@ def send_reminder_1h(db: Session) -> int:
                     "recipient": {
                         "phone": phone,
                         "display_name": c.patient.full_name,
+                        "preferred_language": c.patient.preferred_language,
                     },
                     "template_key": "appointment_reminder",
-                    "message": "⚠️ " + render_message(cfg["template"], c, "en 1 hora"),
+                    "message": "⚠️ " + render_message(
+                        cfg["template"], c,
+                        "in 1 hour" if c.patient.preferred_language == "en" else "en 1 hora",
+                        c.patient.preferred_language,
+                    ),
                     "clinic_name": getattr(clinic, "name", None) or get_settings().APP_BRAND_NAME,
                     "appointment_start_at": event_timestamp(c.scheduled_at),
                     "timezone": getattr(clinic, "timezone", None) or "Europe/Madrid",
-                    "locale": "es",
+                    "locale": c.patient.preferred_language,
                 },
             ),
         )

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, clearSession, getToken } from './api'
 import type { ClinicType } from './clinic-config'
+import { useI18n } from './i18n'
 
 export type Session = {
   id: number
@@ -11,6 +12,7 @@ export type Session = {
   role: string | null
   is_superuser: boolean
   is_medical_professional: boolean
+  preferred_language?: 'es' | 'en'
   permissions: string[]
   addons: string[]
   home: string
@@ -36,6 +38,7 @@ function readCache(token: string): Session | null {
 
 /** Current user + permissions + add-ons. Redirects to /login when there is no valid token. */
 export function useSession(): { session: Session | null; loading: boolean } {
+  useI18n()
   const [session, setSession] = useState<Session | null>(null)
   const [loading, setLoading] = useState(true)
   const lastActivity = useRef(Date.now())

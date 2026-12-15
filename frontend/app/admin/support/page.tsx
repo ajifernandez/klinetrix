@@ -2,10 +2,11 @@
 
 import { useState, useEffect } from 'react';
 import { useSession } from '@/lib/session';
-import { api } from '@/lib/api';
+import { api, getIntlLocale } from '@/lib/api';
 import SidebarLayout from '@/components/ui/layout';
 import { Card, Button, Badge, Input, Textarea, Spinner } from '@/components/ui/components';
 import { APP_BRAND_NAME } from '@/lib/brand';
+import { useI18n } from '@/lib/i18n';
 
 type Ticket = {
   id: number;
@@ -142,7 +143,7 @@ function TicketDetail({ ticket, onBack }: { ticket: TicketDetail; onBack: () => 
             <Badge className={PRIORITY_COLORS[ticket.priority] || ''}>{priorityLabel(ticket.priority)}</Badge>
           </div>
         </div>
-        <p className="text-sm text-surface-500 mb-3">Creado el {new Date(ticket.created_at).toLocaleString('es-ES')}</p>
+        <p className="text-sm text-surface-500 mb-3">Creado el {new Date(ticket.created_at).toLocaleString(getIntlLocale())}</p>
         <div className="bg-surface-50 p-4 rounded-lg whitespace-pre-wrap">{ticket.body}</div>
       </Card>
       <div className="space-y-3 mb-4">
@@ -150,7 +151,7 @@ function TicketDetail({ ticket, onBack }: { ticket: TicketDetail; onBack: () => 
           <div key={m.id} className="bg-surface-50 p-4 rounded-lg">
             <div className="flex justify-between text-xs text-surface-500 mb-2">
               <span>{m.is_internal ? '🔒 Nota interna' : 'Respuesta'}</span>
-              <span>{new Date(m.created_at).toLocaleString('es-ES')}</span>
+              <span>{new Date(m.created_at).toLocaleString(getIntlLocale())}</span>
             </div>
             <p className="whitespace-pre-wrap">{m.body}</p>
           </div>
@@ -169,6 +170,7 @@ function TicketDetail({ ticket, onBack }: { ticket: TicketDetail; onBack: () => 
 }
 
 export default function SupportPage() {
+  useI18n()
   const session = useSession();
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [selectedTicket, setSelectedTicket] = useState<TicketDetail | null>(null);
@@ -208,7 +210,7 @@ export default function SupportPage() {
                     <div className="flex items-center justify-between">
                       <div className="flex-1">
                         <p className="font-medium">{t.subject}</p>
-                        <p className="text-sm text-surface-500">{new Date(t.created_at).toLocaleDateString('es-ES')}</p>
+                        <p className="text-sm text-surface-500">{new Date(t.created_at).toLocaleDateString(getIntlLocale())}</p>
                       </div>
                       <div className="flex gap-2 ml-4">
                         <Badge className={STATUS_COLORS[clinicStatus(t.status)]}>{statusLabel(clinicStatus(t.status))}</Badge>

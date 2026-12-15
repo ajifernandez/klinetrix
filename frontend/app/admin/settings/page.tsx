@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import SidebarLayout from '@/components/ui/layout'
 import { Alert, Button, Card, Input, Select, Spinner } from '@/components/ui/components'
-import { api, fmtDateTime } from '@/lib/api'
+import { api, fmtDateTime, getIntlLocale } from '@/lib/api'
 import { useAction, useLoad } from '@/lib/hooks'
 import { useSession } from '@/lib/session'
 import { confirmDialog } from '@/components/ui/confirm'
@@ -222,7 +222,7 @@ function ChairResources({ showChairs, showCatalog }: { showChairs: boolean; show
           <Input label="Precio (€)" type="number" min="0" step="0.01" value={catalogPrice} onChange={(event) => setCatalogPrice(event.target.value)} />
           <Button className="self-end" size="sm" disabled={act.busy || !catalogCode || !catalogName || !catalogPrice} onClick={createCatalogItem}>Añadir tarifa</Button>
         </div>
-        <div className="mt-3 divide-y divide-surface-100">{(catalog.data || []).map((item: any) => <div key={item.id} className="flex justify-between py-2 text-sm"><span>{item.code} · {item.name}</span><span>{Number(item.price).toLocaleString('es-ES', { style: 'currency', currency: 'EUR' })}</span></div>)}</div>
+        <div className="mt-3 divide-y divide-surface-100">{(catalog.data || []).map((item: any) => <div key={item.id} className="flex justify-between py-2 text-sm"><span>{item.code} · {item.name}</span><span>{Number(item.price).toLocaleString(getIntlLocale(), { style: 'currency', currency: 'EUR' })}</span></div>)}</div>
       </div>}
     </div>
   )

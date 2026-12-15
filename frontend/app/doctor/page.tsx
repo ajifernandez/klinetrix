@@ -3,7 +3,8 @@
 import Link from 'next/link'
 import { useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { getApiBase, getToken } from '@/lib/api'
+import { getApiBase, getIntlLocale, getToken } from '@/lib/api'
+import { useI18n } from '@/lib/i18n'
 import SidebarLayout from '@/components/ui/layout'
 import { Badge, Card, consultationTypeLabel, StatCard, Alert, EmptyState, StatusBadge } from '@/components/ui/components'
 import {
@@ -89,23 +90,24 @@ type Payment = {
 function formatDateTime(iso: string) {
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return iso
-  return d.toLocaleString()
+  return d.toLocaleString(getIntlLocale())
 }
 
 function formatTime(iso: string) {
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return iso
-  return d.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })
+  return d.toLocaleTimeString(getIntlLocale(), { hour: '2-digit', minute: '2-digit' })
 }
 
 function formatDate(iso: string) {
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return iso
-  return d.toLocaleDateString('es-ES')
+  return d.toLocaleDateString(getIntlLocale())
 }
 
 
 export default function DoctorDashboardPage() {
+  useI18n()
   const router = useRouter()
 
   const apiBase = getApiBase()
@@ -307,7 +309,7 @@ export default function DoctorDashboardPage() {
   return (
     <SidebarLayout
       title="Dashboard Médico"
-      subtitle={new Date().toLocaleDateString('es-ES', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
+      subtitle={new Date().toLocaleDateString(getIntlLocale(), { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
       navItems={doctorNavItems}
       onLogout={logout}
       impersonationBanner={impersonationInfo ? {

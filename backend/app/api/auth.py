@@ -37,6 +37,8 @@ from app.schemas.user import (
     PasswordReset,
     PasswordResetConfirm,
     TemporaryPasswordLogin,
+    UserPreferences,
+    UserPreferencesUpdate,
 )
 from app.schemas.user import User as UserSchema
 from app.schemas.user import (
@@ -251,11 +253,11 @@ def hash_reset_token(token: str) -> str:
 
 RESET_REQUESTS_PER_IP_HOUR = 10
 RESET_REQUESTS_PER_EMAIL_HOUR = 3
-def _send_reset_email(user_id: int, email: str, name: str, token: str) -> None:
+def _send_reset_email(user_id: int, email: str, name: str, token: str, language: str = "es") -> None:
     try:
         svc = get_email_service()
         if hasattr(svc, "send_password_reset_email"):
-            svc.send_password_reset_email(email, name, token)
+            svc.send_password_reset_email(email, name, token, language=language)
         else:
             _logger.warning("Email service cannot send password reset emails; reset for user %s not delivered", user_id)
     except Exception:
@@ -289,7 +291,14 @@ def reset_password(request: PasswordReset, http: Request, background: Background
     db.commit()
 
     # Sent after the response so an existing account is not distinguishable by latency.
-    background.add_task(_send_reset_email, user.id, user.email, user.full_name, reset_token)
+    background.add_task(
+        _send_reset_email,
+        user.id,
+        user.email,
+        user.full_name,
+        reset_token,
+        user.preferred_language,
+    )
 
     return RESET_RESPONSE
 
@@ -402,7 +411,7 @@ def register_medical_professional(
     email_service = get_email_service()
     if hasattr(email_service, "send_temporary_password_email"):
         email_service.send_temporary_password_email(
-            user.email, user.full_name, temp_password
+            user.email, user.full_name, temp_password, language=user.preferred_language
         )
     else:
         _logger.warning("Email service cannot send temporary passwords; password for user %s not delivered", user.id)
@@ -580,6 +589,18 @@ def get_current_user_info(
             "enabled_modules": clinic.enabled_modules or [],
         } if clinic else None,
     }
+
+
+@router.patch("/me/preferences", response_model=UserPreferences)
+def update_current_user_preferences(
+    preferences: UserPreferencesUpdate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    current_user.preferred_language = preferences.preferred_language
+    current_user.updated_at = datetime.utcnow()
+    db.commit()
+    return {"preferred_language": current_user.preferred_language}
 
 
 def _clinic_access_mode(clinic) -> str:

@@ -3,6 +3,8 @@ import CookieBanner from '@/components/CookieBanner'
 import RouteAuthGuard from '@/components/auth/RouteAuthGuard'
 import { ConfirmHost } from '@/components/ui/confirm'
 import { ThemeProvider } from '@/lib/useTheme'
+import { I18nProvider } from '@/lib/i18n'
+import PublicLanguageSelector from '@/components/ui/PublicLanguageSelector'
 import type { Metadata } from 'next'
 import { APP_BRAND_NAME, APP_DESCRIPTION, APP_PUBLIC_URL } from '@/lib/brand'
 
@@ -38,13 +40,16 @@ export default function RootLayout({
   return (
     <html lang="es" suppressHydrationWarning>
       <body className={`${fontClass} bg-surface-50 text-surface-900 dark:bg-surface-900 dark:text-surface-100 transition-colors`}>
-        <ThemeProvider>
-          <main className="min-h-screen">
-            <RouteAuthGuard>{children}</RouteAuthGuard>
-          </main>
-          <CookieBanner />
-          <ConfirmHost />
-        </ThemeProvider>
+        <I18nProvider>
+          <ThemeProvider>
+            <main className="min-h-screen">
+              <RouteAuthGuard>{children}</RouteAuthGuard>
+            </main>
+            <PublicLanguageSelector />
+            <CookieBanner />
+            <ConfirmHost />
+          </ThemeProvider>
+        </I18nProvider>
       </body>
     </html>
   )

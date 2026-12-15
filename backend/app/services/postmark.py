@@ -15,6 +15,7 @@ from typing import Optional
 import httpx
 
 from app.core.config import DEFAULT_PLATFORM_BILLING_EMAIL, get_settings
+from app.core.localization import format_currency, normalize_language, translate
 
 logger = logging.getLogger(__name__)
 
@@ -25,14 +26,16 @@ DEFAULT_FROM_EMAIL = os.getenv("PLATFORM_BILLING_EMAIL", DEFAULT_PLATFORM_BILLIN
 GLOBAL_POSTMARK_TOKEN = os.getenv("POSTMARK_SERVER_TOKEN", "")
 
 
-def _invoice_html_body(invoice_number: str, patient_name: str, total: str, currency: str) -> str:
+def _invoice_html_body(invoice_number: str, patient_name: str, total: str, currency: str, language: str = "es") -> str:
     """Generate RGPD-compliant HTML email body for invoice delivery.
 
     Neutral subject and body — no medical diagnoses, pathologies, or specialties.
     """
     brand_name = get_settings().APP_BRAND_NAME
+    language = normalize_language(language)
+    localized_total = format_currency(float(total), currency, language)
     return f"""<!DOCTYPE html>
-<html>
+<html lang="{language}">
 <head>
 <meta charset="utf-8">
 <style>
@@ -52,44 +55,46 @@ def _invoice_html_body(invoice_number: str, patient_name: str, total: str, curre
 <body>
 <div class="container">
   <div class="header">
-    <h1>Factura {invoice_number} · {brand_name}</h1>
+    <h1>{translate('Factura', language)} {invoice_number} · {brand_name}</h1>
   </div>
   <div class="body">
-    <p>Estimado/a {patient_name},</p>
-    <p>Adjunto a este correo encontrará la factura <strong>{invoice_number}</strong> correspondiente a una consulta médica reciente.</p>
+    <p>{translate('Hola', language)} {patient_name},</p>
+    <p>{translate('Adjunto a este correo encontrará la factura', language)} <strong>{invoice_number}</strong> {translate('correspondiente a una consulta médica reciente.', language)}</p>
     <div class="invoice-info">
       <div class="row">
-        <span class="label">Número de factura</span>
+        <span class="label">{translate('Número de factura', language)}</span>
         <span class="value">{invoice_number}</span>
       </div>
       <div class="row">
-        <span class="label">Importe total</span>
-        <span class="value">{total} {currency}</span>
+        <span class="label">{translate('Importe total', language)}</span>
+        <span class="value">{localized_total}</span>
       </div>
     </div>
-    <p>Si tiene alguna consulta sobre esta factura, no dude en contactarnos.</p>
-    <p>Atentamente,<br><em>Equipo de facturación de {brand_name}</em></p>
+    <p>{translate('Si tiene alguna consulta sobre esta factura, no dude en contactarnos.', language)}</p>
+    <p>{translate('Atentamente,', language)}<br><em>{translate('Equipo de facturación de', language)} {brand_name}</em></p>
   </div>
   <div class="footer">
-    <p>Este correo ha sido enviado automáticamente por {brand_name}. Por favor, no responda a este mensaje.</p>
+    <p>{translate('Este correo ha sido enviado automáticamente por', language)} {brand_name}. {translate('Por favor, no responda a este mensaje.', language)}</p>
   </div>
 </div>
 </body>
 </html>"""
 
 
-def _invoice_text_body(invoice_number: str, patient_name: str, total: str, currency: str) -> str:
+def _invoice_text_body(invoice_number: str, patient_name: str, total: str, currency: str, language: str = "es") -> str:
     """Plain text version of the invoice email."""
     brand_name = get_settings().APP_BRAND_NAME
+    language = normalize_language(language)
+    localized_total = format_currency(float(total), currency, language)
     return (
-        f"Estimado/a {patient_name},\n\n"
-        f"Adjunto a este correo encontrará la factura {invoice_number} "
-        f"correspondiente a una consulta médica reciente.\n\n"
-        f"Número de factura: {invoice_number}\n"
-        f"Importe total: {total} {currency}\n\n"
-        f"Si tiene alguna consulta sobre esta factura, no dude en contactarnos.\n\n"
-        f"Atentamente,\nEquipo de facturación de {brand_name}\n\n"
-        f"---\nEste correo ha sido enviado automáticamente por {brand_name}. Por favor, no responda a este mensaje."
+        f"{translate('Hola', language)} {patient_name},\n\n"
+        f"{translate('Adjunto a este correo encontrará la factura', language)} {invoice_number} "
+        f"{translate('correspondiente a una consulta médica reciente.', language)}\n\n"
+        f"{translate('Número de factura', language)}: {invoice_number}\n"
+        f"{translate('Importe total', language)}: {localized_total}\n\n"
+        f"{translate('Si tiene alguna consulta sobre esta factura, no dude en contactarnos.', language)}\n\n"
+        f"{translate('Atentamente,', language)}\n{translate('Equipo de facturación de', language)} {brand_name}\n\n"
+        f"---\n{translate('Este correo ha sido enviado automáticamente por', language)} {brand_name}. {translate('Por favor, no responda a este mensaje.', language)}"
     )
 
 
@@ -108,6 +113,7 @@ def send_invoice_email(
     from_email: Optional[str] = None,
     from_name: Optional[str] = None,
     reply_to_email: Optional[str] = None,
+    language: str = "es",
 ) -> Optional[str]:
     """Send an invoice email via Postmark API.
 
@@ -146,8 +152,9 @@ def send_invoice_email(
     # Reply-to
     reply_to = reply_to_email
 
+    language = normalize_language(language)
     # Subject — neutral, RGPD-compliant
-    subject = f"Factura {invoice_number} - Consulta médica"
+    subject = f"{translate('Factura', language)} {invoice_number} - {translate('Consulta médica', language)}"
 
     # PDF attachment
     pdf_name = f"{invoice_number}.pdf"
@@ -158,8 +165,8 @@ def send_invoice_email(
         "From": sender,
         "To": patient_email,
         "Subject": subject,
-        "HtmlBody": _invoice_html_body(invoice_number, patient_name, total, currency),
-        "TextBody": _invoice_text_body(invoice_number, patient_name, total, currency),
+        "HtmlBody": _invoice_html_body(invoice_number, patient_name, total, currency, language),
+        "TextBody": _invoice_text_body(invoice_number, patient_name, total, currency, language),
         "MessageStream": "outbound",
         "Metadata": {
             "clinic_id": str(clinic_id),

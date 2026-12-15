@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import SidebarLayout from '@/components/ui/layout'
 import { Alert, Badge, Button, Card, Spinner } from '@/components/ui/components'
-import { api } from '@/lib/api'
+import { api, getIntlLocale } from '@/lib/api'
 import { useAction, useLoad } from '@/lib/hooks'
 import { confirmDialog } from '@/components/ui/confirm'
 
@@ -89,7 +89,7 @@ export default function PendingEmailsPage() {
                           <span className="text-xs text-surface-500">📎 PDF</span>
                         )}
                         <span className="text-xs text-surface-500 dark:text-surface-400">
-                          {new Date(email.sent_at).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+                          {new Date(email.sent_at).toLocaleTimeString(getIntlLocale(), { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
                         </span>
                         <span className="text-surface-500 dark:text-surface-400 text-sm">
                           {expanded === i ? '▴' : '▾'}

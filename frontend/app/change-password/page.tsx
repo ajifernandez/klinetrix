@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { api } from '@/lib/api'
 import { Alert, Button, Card, Input } from '@/components/ui/components'
 import { APP_BRAND_NAME } from '@/lib/brand'
+import { LocalizedTree } from '@/lib/i18n'
 
 export default function ChangePasswordPage() {
   const [current, setCurrent] = useState('')
@@ -31,6 +32,7 @@ export default function ChangePasswordPage() {
   }
 
   return (
+    <LocalizedTree>
     <div className="min-h-screen bg-surface-50 flex items-center justify-center px-4">
       <Card className="w-full max-w-md">
         <Link href="/" className="mb-6 block text-lg font-semibold tracking-tight text-surface-900">{APP_BRAND_NAME}</Link>
@@ -47,5 +49,6 @@ export default function ChangePasswordPage() {
         </form>
       </Card>
     </div>
+    </LocalizedTree>
   )
 }

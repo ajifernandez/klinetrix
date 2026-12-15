@@ -2,7 +2,7 @@
 
 import React, { useMemo, useRef, useState } from 'react'
 import { Alert, Badge, Button, Card, EmptyState, Input, Modal, Select, Spinner, Textarea } from '@/components/ui/components'
-import { api, ApiError, fmtDateTime, openFile } from '@/lib/api'
+import { api, ApiError, fmtDateTime, getIntlLocale, openFile } from '@/lib/api'
 import { useAction, useLoad } from '@/lib/hooks'
 import { ConsentCard } from '@/components/patient/PatientAdmin'
 
@@ -92,7 +92,7 @@ function toIsoDateTime(value: string): string | null {
 function formatValue(value: number | string | null | undefined, unit = ''): string {
   if (value === null || value === undefined || value === '') return '—'
   const formatted = typeof value === 'number'
-    ? new Intl.NumberFormat('es-ES', { maximumFractionDigits: 2 }).format(value)
+    ? new Intl.NumberFormat(getIntlLocale(), { maximumFractionDigits: 2 }).format(value)
     : value
   return unit ? `${formatted} ${unit}` : String(formatted)
 }

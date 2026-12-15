@@ -23,6 +23,7 @@ from app.core.permissions import (
 )
 from app.core.security import get_password_hash
 from app.core.config import get_settings as get_app_settings
+from app.core.localization import format_date, normalize_language, translate
 from app.db.session import get_db
 from app.models.addon import Addon, ClinicAddon, RETIRED_ADDON_CODES
 from app.models.clinic import Clinic, ClinicWorkstationSession
@@ -1837,7 +1838,7 @@ def platform_invoice_pdf(
     from app.services.saas_pdf import saas_invoice_pdf
 
     inv = _own_invoice(db, user, invoice_id)
-    return Response(saas_invoice_pdf(inv), media_type="application/pdf",
+    return Response(saas_invoice_pdf(inv, user.preferred_language), media_type="application/pdf",
                     headers={"Content-Disposition": f"inline; filename={inv.name}.pdf"})
 
 
@@ -1944,51 +1945,53 @@ def self_invoice_pdf(
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not found")
     clinic = db.query(Clinic).filter(Clinic.id == s.clinic_id).first()
     doc = db.query(User).filter(User.id == s.doctor_id).first()
-    inner = f"""{clinic_header(clinic, subtitle="Autofactura")}
-    <div class="muted" style="margin-bottom:12px">Nº {s.number} · {s.issue_date:%d/%m/%Y} · emitida por el destinatario en nombre del profesional (art. 5 RD 1619/2012)</div>
-    <table style="margin-top:14px"><tr><td style="width:50%"><b>Emisor (profesional)</b><br/>{escape(doc.full_name or '')}<br/>NIF: {escape(doc.tax_id or '—')}<br/>{escape(doc.address or '')}</td>
-    <td><b>Destinatario</b><br/>{escape((clinic.legal_name or clinic.name) if clinic else '')}<br/>CIF: {escape((clinic.tax_id or '—') if clinic else '')}</td></tr></table>
-    <table style="margin-top:18px"><tr><th>Concepto</th><th class="r">Importe</th></tr>
-    <tr><td>{escape(s.concept)}</td><td class="r">{money(s.base)}</td></tr></table>
+    language = normalize_language(user.preferred_language)
+    inner = f"""{clinic_header(clinic, subtitle=translate("Autofactura", language), language=language)}
+    <div class="muted" style="margin-bottom:12px">Nº {s.number} · {format_date(s.issue_date, language)} · {translate('emitida por el destinatario en nombre del profesional (art. 5 RD 1619/2012)', language)}</div>
+    <table style="margin-top:14px"><tr><td style="width:50%"><b>{translate('Emisor (profesional)', language)}</b><br/>{escape(doc.full_name or '')}<br/>NIF: {escape(doc.tax_id or '—')}<br/>{escape(doc.address or '')}</td>
+    <td><b>{translate('Destinatario', language)}</b><br/>{escape((clinic.legal_name or clinic.name) if clinic else '')}<br/>CIF: {escape((clinic.tax_id or '—') if clinic else '')}</td></tr></table>
+    <table style="margin-top:18px"><tr><th>{translate('Concepto', language)}</th><th class="r">{translate('Importe', language)}</th></tr>
+    <tr><td>{escape(s.concept)}</td><td class="r">{money(s.base, language)}</td></tr></table>
     <table class="tot" style="margin-top:12px;width:260px;margin-left:auto">
-    <tr><td>Base imponible</td><td class="r">{money(s.base)}</td></tr>
-    <tr><td>IVA ({float(s.vat_pct):g}%)</td><td class="r">{money(s.vat_total)}</td></tr>
-    <tr><td>Retención IRPF ({float(s.irpf_pct):g}%)</td><td class="r">-{money(s.irpf_total)}</td></tr>
-    <tr><td>Total a pagar</td><td class="r">{money(s.total)}</td></tr></table>
-    {('<p class="muted">Pagada el ' + s.paid_at.strftime('%d/%m/%Y') + ' · ' + escape(s.payment_method or 'Método no especificado') + (' · Ref. ' + escape(s.payment_reference) if s.payment_reference else '') + '</p>') if s.status == 'paid' and s.paid_at else ''}
-    {'<p style="color:#dc2626"><b>ANULADA</b></p>' if s.status == 'cancelled' else ''}
-    <div class="footer-note">Documento generado por {get_app_settings().APP_BRAND_NAME} — {s.issue_date:%d/%m/%Y}</div>"""
-    return Response(render_pdf(inner), media_type="application/pdf",
+    <tr><td>{translate('Base imponible', language)}</td><td class="r">{money(s.base, language)}</td></tr>
+    <tr><td>IVA ({float(s.vat_pct):g}%)</td><td class="r">{money(s.vat_total, language)}</td></tr>
+    <tr><td>{translate('Retención IRPF', language)} ({float(s.irpf_pct):g}%)</td><td class="r">-{money(s.irpf_total, language)}</td></tr>
+    <tr><td>{translate('Total a pagar', language)}</td><td class="r">{money(s.total, language)}</td></tr></table>
+    {('<p class="muted">' + translate('Pagada el', language) + ' ' + format_date(s.paid_at, language) + ' · ' + escape(translate(s.payment_method or 'Método no especificado', language)) + (' · Ref. ' + escape(s.payment_reference) if s.payment_reference else '') + '</p>') if s.status == 'paid' and s.paid_at else ''}
+    {'<p style="color:#dc2626"><b>' + translate('ANULADA', language) + '</b></p>' if s.status == 'cancelled' else ''}
+    <div class="footer-note">{translate('Documento generado por', language)} {get_app_settings().APP_BRAND_NAME} — {format_date(s.issue_date, language)}</div>"""
+    return Response(render_pdf(inner, language=language), media_type="application/pdf",
                     headers={"Content-Disposition": f"inline; filename={s.number}.pdf"})
 
 
 # ─── Patient invoice PDF + e-mail ──────────────────────────────────────────
 
-def patient_invoice_pdf(db: Session, inv: PatientInvoice) -> bytes:
+def patient_invoice_pdf(db: Session, inv: PatientInvoice, language: str | None = None) -> bytes:
     from html import escape
 
     from app.services.pdfs import clinic_header, money, render_pdf
 
     clinic = db.query(Clinic).filter(Clinic.id == inv.clinic_id).first()
     p, ins = inv.patient, inv.insurer
-    to = (f"<b>{escape(ins.name)}</b>{' · CIF ' + escape(ins.tax_id) if ins.tax_id else ''}<br/>{escape(ins.address or '')}<br/>Paciente asegurado: {escape(p.full_name or '') if p else ''}"
+    language = normalize_language(language or (p.preferred_language if p else "es"))
+    to = (f"<b>{escape(ins.name)}</b>{' · CIF ' + escape(ins.tax_id) if ins.tax_id else ''}<br/>{escape(ins.address or '')}<br/>{translate('Paciente asegurado:', language)} {escape(p.full_name or '') if p else ''}"
           if inv.payer_type == "insurer" and ins else
           f"<b>{escape(p.full_name or '') if p else ''}</b>{' · NIF ' + escape(p.tax_id) if p and p.tax_id else ''}<br/>{escape((p.address or '') if p else '')}")
-    rows = "".join(f"<tr><td>{escape(l.description)}</td><td class='r'>{float(l.quantity):g}</td><td class='r'>{money(l.unit_price)}</td>"
-                   f"<td class='r'>{float(l.tax_pct):g}%</td><td class='r'>{money(D(str(l.quantity)) * D(str(l.unit_price)))}</td></tr>" for l in inv.lines)
-    inner = f"""{clinic_header(clinic, subtitle="Factura")}
-    <div class="muted" style="margin-bottom:12px">Nº {escape(inv.number)} · {inv.issue_date:%d/%m/%Y}{(' · vence ' + inv.due_date.strftime('%d/%m/%Y')) if inv.due_date else ''}</div>
-    <div class="box"><div class="muted">Facturado a</div>{to}</div>
-    <table style="margin-top:18px"><tr><th>Concepto</th><th class="r">Cant.</th><th class="r">Precio</th><th class="r">IVA</th><th class="r">Importe</th></tr>{rows}</table>
+    rows = "".join(f"<tr><td>{escape(l.description)}</td><td class='r'>{float(l.quantity):g}</td><td class='r'>{money(l.unit_price, language)}</td>"
+                   f"<td class='r'>{float(l.tax_pct):g}%</td><td class='r'>{money(D(str(l.quantity)) * D(str(l.unit_price)), language)}</td></tr>" for l in inv.lines)
+    inner = f"""{clinic_header(clinic, subtitle=translate("Factura", language), language=language)}
+    <div class="muted" style="margin-bottom:12px">Nº {escape(inv.number)} · {format_date(inv.issue_date, language)}{(' · ' + translate('vence', language) + ' ' + format_date(inv.due_date, language)) if inv.due_date else ''}</div>
+    <div class="box"><div class="muted">{translate('Facturado a', language)}</div>{to}</div>
+    <table style="margin-top:18px"><tr><th>{translate('Concepto', language)}</th><th class="r">{translate('Cant.', language)}</th><th class="r">{translate('Precio', language)}</th><th class="r">{translate('IVA', language)}</th><th class="r">{translate('Importe', language)}</th></tr>{rows}</table>
     <table class="tot" style="margin-top:12px;width:260px;margin-left:auto">
-    <tr><td>Base imponible</td><td class="r">{money(inv.subtotal)}</td></tr><tr><td>IVA</td><td class="r">{money(inv.tax_total)}</td></tr>
-    <tr><td>Total</td><td class="r">{money(inv.total)}</td></tr></table>
-    <p class="muted" style="margin-top:18px">{'Pagada el ' + inv.paid_at.strftime('%d/%m/%Y') + ' (' + (inv.payment_method or '') + ').' + (' Ref. ' + escape(inv.payment_reference) if inv.payment_reference else '') if inv.status == 'paid' and inv.paid_at else ''}
+    <tr><td>{translate('Base imponible', language)}</td><td class="r">{money(inv.subtotal, language)}</td></tr><tr><td>{translate('IVA', language)}</td><td class="r">{money(inv.tax_total, language)}</td></tr>
+    <tr><td>{translate('Total', language)}</td><td class="r">{money(inv.total, language)}</td></tr></table>
+    <p class="muted" style="margin-top:18px">{(translate('Pagada el', language) + ' ' + format_date(inv.paid_at, language) + ' (' + translate(inv.payment_method or '', language) + ').' + (' Ref. ' + escape(inv.payment_reference) if inv.payment_reference else '')) if inv.status == 'paid' and inv.paid_at else ''}
     {escape(inv.notes or '')}</p>
-    {'<p style="color:#dc2626"><b>ANULADA</b></p>' if inv.status == 'cancelled' else ''}
-    <p class="muted" style="margin-top:14px">Servicios sanitarios. Operación exenta de IVA según art. 20.Uno.3º LIVA cuando el IVA indicado es 0%. Huella: {(inv.record_hash or '')[:16]}</p>
-    <div class="footer-note">Documento generado por {get_app_settings().APP_BRAND_NAME} — {inv.issue_date:%d/%m/%Y}</div>"""
-    return render_pdf(inner)
+    {'<p style="color:#dc2626"><b>' + translate('ANULADA', language) + '</b></p>' if inv.status == 'cancelled' else ''}
+    <p class="muted" style="margin-top:14px">{translate('Servicios sanitarios. Operación exenta de IVA según art. 20.Uno.3º LIVA cuando el IVA indicado es 0%. Huella:', language)} {(inv.record_hash or '')[:16]}</p>
+    <div class="footer-note">{translate('Documento generado por', language)} {get_app_settings().APP_BRAND_NAME} — {format_date(inv.issue_date, language)}</div>"""
+    return render_pdf(inner, language=language)
 
 
 @router.get("/invoices/{invoice_id}/pdf")
@@ -2007,8 +2010,9 @@ def _email_invoice_to(db: Session, inv: PatientInvoice, to_email: str, quiet: bo
             return False
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Email de destino vacío")
     clinic = db.query(Clinic).filter(Clinic.id == inv.clinic_id).first()
+    language = inv.patient.preferred_language if inv.patient else "es"
     try:
-        pdf = patient_invoice_pdf(db, inv)
+        pdf = patient_invoice_pdf(db, inv, language)
         total_str = f"{float(inv.total):.2f}"
         message_id = postmark_send(
             invoice_id=inv.id,
@@ -2023,6 +2027,7 @@ def _email_invoice_to(db: Session, inv: PatientInvoice, to_email: str, quiet: bo
             from_email=clinic.from_email if clinic else None,
             from_name=clinic.from_name if clinic else None,
             reply_to_email=clinic.reply_to_email if clinic else clinic.email,
+            language=language,
         )
         # Update tracking fields
         inv.email_status = "sent"

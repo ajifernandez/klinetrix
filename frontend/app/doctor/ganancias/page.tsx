@@ -5,6 +5,8 @@ import SidebarLayout from '@/components/ui/layout'
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { getToken } from '@/lib/api'
+import { getIntlLocale } from '@/lib/locale'
+import { useI18n } from '@/lib/i18n'
 
 type PatientRevenue = {
   patient_id: number
@@ -29,7 +31,7 @@ type FinancialSummary = {
 }
 
 function formatCurrency(amount: number) {
-  return new Intl.NumberFormat('es-ES', {
+  return new Intl.NumberFormat(getIntlLocale(), {
     style: 'currency',
     currency: 'EUR',
   }).format(amount)
@@ -38,17 +40,14 @@ function formatCurrency(amount: number) {
 function formatDate(iso: string) {
   const parts = iso.split('-')
   if (parts.length === 2) {
-    const months = [
-      'Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun',
-      'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic',
-    ]
-    const monthIdx = parseInt(parts[1], 10) - 1
-    return `${months[monthIdx]} ${parts[0]}`
+    const date = new Date(`${iso}-01T00:00:00`)
+    return date.toLocaleDateString(getIntlLocale(), { month: 'short', year: 'numeric' })
   }
   return iso
 }
 
 export default function GainsPage() {
+  useI18n()
   const router = useRouter()
   const [summary, setSummary] = useState<FinancialSummary | null>(null)
   const [loading, setLoading] = useState(true)

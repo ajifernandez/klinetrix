@@ -2,9 +2,11 @@
 
 import { useEffect, useState } from 'react'
 import { getApiBase } from './api'
+import { useI18n } from './i18n'
 import type { ClinicProfile, ClinicProfileCatalog } from './clinic-config'
 
 export function useClinicProfiles() {
+  useI18n()
   const [profiles, setProfiles] = useState<ClinicProfile[]>([])
   const [moduleCatalog, setModuleCatalog] = useState<ClinicProfileCatalog['module_catalog']>({})
   const [loading, setLoading] = useState(true)

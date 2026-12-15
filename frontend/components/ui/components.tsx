@@ -1,6 +1,7 @@
 'use client'
 
 import React, { useEffect, useId, useRef } from 'react'
+import { localizeNode, useI18n } from '@/lib/i18n'
 
 // ─── Button ────────────────────────────────────────────────────────────────
 
@@ -19,6 +20,7 @@ export function Button({
   children,
   ...props
 }: ButtonProps) {
+  const { t } = useI18n()
   const base = 'inline-flex items-center justify-center gap-2 font-medium rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed'
 
   const variantClasses: Record<ButtonVariant, string> = {
@@ -40,7 +42,7 @@ export function Button({
       className={`${base} ${variantClasses[variant]} ${sizeClasses[size]} ${className}`}
       {...props}
     >
-      {children}
+      {localizeNode(children, t)}
     </button>
   )
 }
@@ -56,6 +58,7 @@ interface BadgeProps {
 }
 
 export function Badge({ variant = 'neutral', children, className = '' }: BadgeProps) {
+  const { t } = useI18n()
   const variantClasses: Record<BadgeVariant, string> = {
     success: 'bg-success-50 dark:bg-success-900/30 text-success-700 dark:text-success-300 ring-success-600/20 dark:ring-success-500/20',
     warning: 'bg-warning-50 dark:bg-warning-900/30 text-warning-700 dark:text-warning-300 ring-warning-600/20 dark:ring-warning-500/20',
@@ -68,7 +71,7 @@ export function Badge({ variant = 'neutral', children, className = '' }: BadgePr
     <span
       className={`inline-flex items-center rounded-md px-2 py-1 text-xs font-medium ring-1 ring-inset ${variantClasses[variant]} ${className}`}
     >
-      {children}
+      {localizeNode(children, t)}
     </span>
   )
 }
@@ -82,9 +85,10 @@ interface CardProps {
 }
 
 export function Card({ children, className = '', padding = true }: CardProps) {
+  const { t } = useI18n()
   return (
     <div className={`bg-white dark:bg-surface-800 rounded-xl border border-surface-200 dark:border-surface-700 shadow-sm ${padding ? 'p-6' : ''} ${className}`}>
-      {children}
+      {localizeNode(children, t)}
     </div>
   )
 }
@@ -100,6 +104,7 @@ interface StatCardProps {
 }
 
 export function StatCard({ label, value, icon, trend, color = 'brand' }: StatCardProps) {
+  const { t } = useI18n()
   const colorMap: Record<string, { icon: string; trend: string; bg: string }> = {
     brand: { icon: 'text-brand-600', trend: 'text-brand-600', bg: 'bg-brand-50' },
     success: { icon: 'text-success-600', trend: 'text-success-600', bg: 'bg-success-50' },
@@ -111,11 +116,11 @@ export function StatCard({ label, value, icon, trend, color = 'brand' }: StatCar
     <Card>
       <div className="flex items-start justify-between">
         <div>
-          <p className="text-sm text-surface-500 dark:text-surface-400">{label}</p>
+          <p className="text-sm text-surface-500 dark:text-surface-400">{t(label)}</p>
           <p className="text-2xl font-semibold text-surface-900 dark:text-surface-100 mt-1">{value}</p>
           {trend && (
             <p className={`text-xs mt-2 ${colorMap[color].trend}`}>
-              {trend.value > 0 ? '↑ ' : trend.value < 0 ? '↓ ' : ''}{trend.label}
+              {trend.value > 0 ? '↑ ' : trend.value < 0 ? '↓ ' : ''}{t(trend.label)}
             </p>
           )}
         </div>
@@ -140,6 +145,7 @@ interface AlertProps {
 }
 
 export function Alert({ variant = 'info', children, className = '' }: AlertProps) {
+  const { t } = useI18n()
   const variantClasses: Record<AlertVariant, string> = {
     info: 'bg-brand-50 dark:bg-brand-900/30 border-brand-200 dark:border-brand-800 text-brand-800 dark:text-brand-200',
     success: 'bg-success-50 dark:bg-success-900/30 border-success-200 dark:border-success-800 text-success-800 dark:text-success-200',
@@ -149,7 +155,7 @@ export function Alert({ variant = 'info', children, className = '' }: AlertProps
 
   return (
     <div className={`border rounded-lg px-4 py-3 text-sm ${variantClasses[variant]} ${className}`}>
-      {children}
+      {localizeNode(children, t)}
     </div>
   )
 }
@@ -162,6 +168,7 @@ interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
 }
 
 export function Input({ label, error, className = '', ...props }: InputProps) {
+  const { t } = useI18n()
   const autoId = useId()
   const id = props.id ?? autoId
   const errId = error ? `${id}-error` : undefined
@@ -169,12 +176,13 @@ export function Input({ label, error, className = '', ...props }: InputProps) {
     <div className="w-full">
       {label && (
         <label htmlFor={id} className="block text-sm font-medium text-surface-700 dark:text-surface-300 mb-1.5">
-          {label}
+          {t(label)}
         </label>
       )}
       <input
         {...props}
         id={id}
+        placeholder={props.placeholder ? t(props.placeholder) : undefined}
         aria-invalid={error ? true : props['aria-invalid']}
         aria-describedby={[props['aria-describedby'], errId].filter(Boolean).join(' ') || undefined}
         className={`w-full px-3 py-2 border rounded-lg text-sm bg-white dark:bg-surface-900 text-surface-900 dark:text-surface-100 transition-colors focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500 ${
@@ -182,7 +190,7 @@ export function Input({ label, error, className = '', ...props }: InputProps) {
         } ${className}`}
       />
       {error && (
-        <p id={errId} role="alert" className="mt-1 text-xs text-danger-600 dark:text-danger-400">{error}</p>
+        <p id={errId} role="alert" className="mt-1 text-xs text-danger-600 dark:text-danger-400">{t(error)}</p>
       )}
     </div>
   )
@@ -197,6 +205,7 @@ interface SelectProps extends React.SelectHTMLAttributes<HTMLSelectElement> {
 }
 
 export function Select({ label, options, error, className = '', ...props }: SelectProps) {
+  const { t } = useI18n()
   const autoId = useId()
   const id = props.id ?? autoId
   const errId = error ? `${id}-error` : undefined
@@ -204,7 +213,7 @@ export function Select({ label, options, error, className = '', ...props }: Sele
     <div className="w-full">
       {label && (
         <label htmlFor={id} className="block text-sm font-medium text-surface-700 dark:text-surface-300 mb-1.5">
-          {label}
+          {t(label)}
         </label>
       )}
       <select
@@ -218,12 +227,12 @@ export function Select({ label, options, error, className = '', ...props }: Sele
       >
         {options.map((opt) => (
           <option key={opt.value} value={opt.value}>
-            {opt.label}
+            {t(opt.label)}
           </option>
         ))}
       </select>
       {error && (
-        <p id={errId} role="alert" className="mt-1 text-xs text-danger-600">{error}</p>
+        <p id={errId} role="alert" className="mt-1 text-xs text-danger-600">{t(error)}</p>
       )}
     </div>
   )
@@ -237,6 +246,7 @@ interface TextareaProps extends React.TextareaHTMLAttributes<HTMLTextAreaElement
 }
 
 export function Textarea({ label, error, className = '', ...props }: TextareaProps) {
+  const { t } = useI18n()
   const autoId = useId()
   const id = props.id ?? autoId
   const errId = error ? `${id}-error` : undefined
@@ -244,12 +254,13 @@ export function Textarea({ label, error, className = '', ...props }: TextareaPro
     <div className="w-full">
       {label && (
         <label htmlFor={id} className="block text-sm font-medium text-surface-700 dark:text-surface-300 mb-1.5">
-          {label}
+          {t(label)}
         </label>
       )}
       <textarea
         {...props}
         id={id}
+        placeholder={props.placeholder ? t(props.placeholder) : undefined}
         aria-invalid={error ? true : props['aria-invalid']}
         aria-describedby={[props['aria-describedby'], errId].filter(Boolean).join(' ') || undefined}
         className={`w-full px-3 py-2 border rounded-lg text-sm bg-white dark:bg-surface-900 text-surface-900 dark:text-surface-100 transition-colors focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500 ${
@@ -257,7 +268,7 @@ export function Textarea({ label, error, className = '', ...props }: TextareaPro
         } ${className}`}
       />
       {error && (
-        <p id={errId} role="alert" className="mt-1 text-xs text-danger-600 dark:text-danger-400">{error}</p>
+        <p id={errId} role="alert" className="mt-1 text-xs text-danger-600 dark:text-danger-400">{t(error)}</p>
       )}
     </div>
   )
@@ -272,6 +283,7 @@ interface EmptyStateProps {
 }
 
 export function EmptyState({ title, description, action }: EmptyStateProps) {
+  const { t } = useI18n()
   return (
     <div className="flex flex-col items-center justify-center py-12 text-center">
       <div className="w-12 h-12 rounded-full bg-surface-100 dark:bg-surface-700 flex items-center justify-center mb-4">
@@ -280,9 +292,9 @@ export function EmptyState({ title, description, action }: EmptyStateProps) {
           <line x1="8" y1="12" x2="16" y2="12" />
         </svg>
       </div>
-      <h3 className="text-sm font-medium text-surface-900 dark:text-surface-100">{title}</h3>
-      {description && <p className="text-sm text-surface-500 dark:text-surface-400 mt-1">{description}</p>}
-      {action && <div className="mt-4">{action}</div>}
+      <h3 className="text-sm font-medium text-surface-900 dark:text-surface-100">{t(title)}</h3>
+      {description && <p className="text-sm text-surface-500 dark:text-surface-400 mt-1">{t(description)}</p>}
+      {action && <div className="mt-4">{localizeNode(action, t)}</div>}
     </div>
   )
 }
@@ -338,6 +350,7 @@ const MODAL_SIZES = { sm: 'max-w-sm', md: 'max-w-lg', lg: 'max-w-2xl', xl: 'max-
 const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])'
 
 export function Modal({ open, onClose, title, children, size = 'md' }: ModalProps) {
+  const { t } = useI18n()
   const titleId = useId()
   const panelRef = useRef<HTMLDivElement>(null)
   const onCloseRef = useRef(onClose)
@@ -376,10 +389,10 @@ export function Modal({ open, onClose, title, children, size = 'md' }: ModalProp
       />
       <div ref={panelRef} tabIndex={-1} className={`relative bg-white dark:bg-surface-800 rounded-xl shadow-2xl border border-surface-200 dark:border-surface-700 w-full ${MODAL_SIZES[size]} mx-4 max-h-[90vh] flex flex-col outline-none`}>
         <div className="flex items-center justify-between px-6 py-4 border-b border-surface-200 dark:border-surface-700">
-          <h2 id={titleId} className="text-base font-semibold text-surface-900 dark:text-surface-100">{title}</h2>
+          <h2 id={titleId} className="text-base font-semibold text-surface-900 dark:text-surface-100">{t(title)}</h2>
           <button
             onClick={onClose}
-            aria-label="Cerrar"
+            aria-label={t('Cerrar')}
             className="text-surface-500 hover:text-surface-700 dark:hover:text-surface-200 transition-colors p-1 rounded-md hover:bg-surface-100 dark:hover:bg-surface-700"
           >
             <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -388,7 +401,7 @@ export function Modal({ open, onClose, title, children, size = 'md' }: ModalProp
             </svg>
           </button>
         </div>
-        <div className="px-6 py-4 overflow-y-auto">{children}</div>
+        <div className="px-6 py-4 overflow-y-auto">{localizeNode(children, t)}</div>
       </div>
     </div>
   )
@@ -397,10 +410,11 @@ export function Modal({ open, onClose, title, children, size = 'md' }: ModalProp
 // ─── Spinner ───────────────────────────────────────────────────────────────
 
 export function Spinner({ label }: { label?: string }) {
+  const { t } = useI18n()
   return (
     <div className="flex items-center justify-center gap-3 py-12 text-sm text-surface-500 dark:text-surface-400">
       <div className="animate-spin rounded-full h-5 w-5 border-2 border-brand-600 border-t-transparent" />
-      {label}
+      {label ? t(label) : null}
     </div>
   )
 }
@@ -408,12 +422,13 @@ export function Spinner({ label }: { label?: string }) {
 // ─── Toggle ────────────────────────────────────────────────────────────────
 
 export function Toggle({ checked, onChange, disabled, label }: { checked: boolean; onChange: (v: boolean) => void; disabled?: boolean; label?: string }) {
+  const { t } = useI18n()
   return (
     <button
       type="button"
       role="switch"
       aria-checked={checked}
-      aria-label={label}
+      aria-label={label ? t(label) : undefined}
       disabled={disabled}
       onClick={() => onChange(!checked)}
       className={`relative inline-flex h-6 w-11 flex-shrink-0 rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2 dark:focus:ring-offset-surface-800 disabled:opacity-50 ${checked ? 'bg-brand-600' : 'bg-surface-300 dark:bg-surface-600'}`}
@@ -426,6 +441,7 @@ export function Toggle({ checked, onChange, disabled, label }: { checked: boolea
 // ─── Table ─────────────────────────────────────────────────────────────────
 
 export function Table({ head, children, empty }: { head: (string | { label: string; right?: boolean; center?: boolean })[]; children: React.ReactNode; empty?: React.ReactNode }) {
+  const { t } = useI18n()
   const rows = React.Children.count(children)
   if (!rows && empty) return <>{empty}</>
   return (
@@ -437,24 +453,26 @@ export function Table({ head, children, empty }: { head: (string | { label: stri
               const o = typeof h === 'string' ? { label: h } : h
               return (
                 <th key={i} className={`py-3 px-4 font-medium text-surface-500 dark:text-surface-400 ${(o as any).right ? 'text-right' : (o as any).center ? 'text-center' : 'text-left'}`}>
-                  {o.label}
+                  {t(o.label)}
                 </th>
               )
             })}
           </tr>
         </thead>
-        <tbody>{children}</tbody>
+        <tbody>{localizeNode(children, t)}</tbody>
       </table>
     </div>
   )
 }
 
-export const Tr = ({ children, onClick }: { children: React.ReactNode; onClick?: () => void }) => (
-  <tr onClick={onClick} className={`border-b border-surface-100 dark:border-surface-700 hover:bg-surface-50 dark:hover:bg-surface-700/50 ${onClick ? 'cursor-pointer' : ''}`}>{children}</tr>
-)
-export const Td = ({ children, right, center, className = '' }: { children?: React.ReactNode; right?: boolean; center?: boolean; className?: string }) => (
-  <td className={`py-3 px-4 text-surface-700 dark:text-surface-300 ${right ? 'text-right' : center ? 'text-center' : ''} ${className}`}>{children}</td>
-)
+export const Tr = ({ children, onClick }: { children: React.ReactNode; onClick?: () => void }) => {
+  const { t } = useI18n()
+  return <tr onClick={onClick} className={`border-b border-surface-100 dark:border-surface-700 hover:bg-surface-50 dark:hover:bg-surface-700/50 ${onClick ? 'cursor-pointer' : ''}`}>{localizeNode(children, t)}</tr>
+}
+export const Td = ({ children, right, center, className = '' }: { children?: React.ReactNode; right?: boolean; center?: boolean; className?: string }) => {
+  const { t } = useI18n()
+  return <td className={`py-3 px-4 text-surface-700 dark:text-surface-300 ${right ? 'text-right' : center ? 'text-center' : ''} ${className}`}>{localizeNode(children, t)}</td>
+}
 
 // ─── Status badges (shared vocabulary across all screens) ──────────────────
 
@@ -479,18 +497,20 @@ export function consultationTypeLabel(type: string | undefined) {
 }
 
 export function StatusBadge({ status }: { status: string }) {
+  const { t } = useI18n()
   const [variant, label] = STATUS[status] || ['neutral', status]
-  return <Badge variant={variant}>{label}</Badge>
+  return <Badge variant={variant}>{t(label)}</Badge>
 }
 
 // ─── Field helpers ─────────────────────────────────────────────────────────
 
 export function Field({ label, children, hint }: { label: string; children: React.ReactNode; hint?: string }) {
+  const { t } = useI18n()
   return (
     <label className="block">
-      <span className="block text-sm font-medium text-surface-700 mb-1.5">{label}</span>
-      {children}
-      {hint && <span className="block mt-1 text-xs text-surface-500">{hint}</span>}
+      <span className="block text-sm font-medium text-surface-700 mb-1.5">{t(label)}</span>
+      {localizeNode(children, t)}
+      {hint && <span className="block mt-1 text-xs text-surface-500">{t(hint)}</span>}
     </label>
   )
 }

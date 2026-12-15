@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { api, getToken } from '@/lib/api'
+import { api, getIntlLocale, getToken } from '@/lib/api'
+import { useI18n } from '@/lib/i18n'
 import { logout as endSession } from '@/lib/session'
 import SidebarLayout from '@/components/ui/layout'
 import { Card, Badge, StatCard } from '@/components/ui/components'
@@ -46,6 +47,7 @@ type UsageSummary = {
 }
 
 export default function AdminMonitoringPage() {
+  useI18n()
   const router = useRouter()
   const [metrics, setMetrics] = useState<Metrics | null>(null)
   const [usage, setUsage] = useState<UsageSummary | null>(null)
@@ -171,7 +173,7 @@ export default function AdminMonitoringPage() {
                 <p className="text-sm text-surface-500">Última actualización</p>
                 <p className="font-medium text-surface-900">
                   {metrics?.timestamp
-                    ? new Date(metrics.timestamp).toLocaleTimeString('es-ES')
+                    ? new Date(metrics.timestamp).toLocaleTimeString(getIntlLocale())
                     : '-'}
                 </p>
               </div>

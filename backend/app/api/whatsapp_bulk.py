@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session, joinedload
 
 from app.core.config import get_settings
+from app.core.localization import format_date, normalize_language
 from app.core.permissions import clinic_scoped, require_addon, require_perm
 from app.db.session import get_db
 from app.models.consultation import Consultation, ConsultationStatus
@@ -45,9 +46,14 @@ SHIFTS = {"all": None, "morning": (0, 14), "afternoon": (14, 24)}   # turno de m
 SHIFT_LABEL = {"all": "todo el día", "morning": "mañana", "afternoon": "tarde"}
 
 
-def _when(day: date) -> str:
+def _when(day: date, language: str = "es") -> str:
     delta = (day - date.today()).days
-    return "hoy" if delta == 0 else "mañana" if delta == 1 else f"el {day:%d/%m}"
+    language = normalize_language(language)
+    if delta == 0:
+        return "today" if language == "en" else "hoy"
+    if delta == 1:
+        return "tomorrow" if language == "en" else "mañana"
+    return f"on {format_date(day, language)}" if language == "en" else f"el {day:%d/%m}"
 
 
 def _query(db: Session, user: User, day: date, shift: str, specialty: str | None, doctor_id: int | None):
@@ -129,7 +135,6 @@ def send_bulk(
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=f"Máximo {MAX_PER_SEND} mensajes por envío: acota por médico o turno")
     cfg = reminder.whatsapp_config(db, user.clinic_id)
     template = (p.template or cfg["template"]).strip()
-    when = _when(p.day)
     skipped = []
     eligible = []
     for c in rows:
@@ -184,13 +189,19 @@ def send_bulk(
                     "recipient": {
                         "phone": phone,
                         "display_name": c.patient.full_name,
+                        "preferred_language": c.patient.preferred_language,
                     },
                     "template_key": "appointment_reminder",
-                    "message": reminder.render_message(template, c, when),
+                    "message": reminder.render_message(
+                        template,
+                        c,
+                        _when(p.day, c.patient.preferred_language),
+                        c.patient.preferred_language,
+                    ),
                     "clinic_name": getattr(user.clinic, "name", None) or get_settings().APP_BRAND_NAME,
                     "appointment_start_at": event_timestamp(c.scheduled_at),
                     "timezone": clinic_timezone,
-                    "locale": "es",
+                    "locale": c.patient.preferred_language,
                 },
             ),
         )

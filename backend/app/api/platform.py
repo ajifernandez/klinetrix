@@ -841,13 +841,13 @@ def credit_ep(invoice_id: int, payload: CreditIn, db: Session = Depends(get_db),
 
 
 @router.get("/invoices/{invoice_id}/pdf")
-def pdf_ep(invoice_id: int, db: Session = Depends(get_db), _: User = Depends(_require_superadmin)):
+def pdf_ep(invoice_id: int, db: Session = Depends(get_db), user: User = Depends(_require_superadmin)):
     from app.services.saas_pdf import saas_invoice_pdf
 
     inv = _inv(db, invoice_id)
     if not inv.number:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Invoice not registered yet")
-    return Response(saas_invoice_pdf(inv), media_type="application/pdf",
+    return Response(saas_invoice_pdf(inv, user.preferred_language), media_type="application/pdf",
                     headers={"Content-Disposition": f"inline; filename={inv.name}.pdf"})
 
 

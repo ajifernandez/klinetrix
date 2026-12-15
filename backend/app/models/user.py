@@ -22,6 +22,7 @@ class User(Base):
     specialty = Column(String, nullable=True)
     is_first_login = Column(Boolean, default=True)
     is_demo = Column(Boolean, default=False)  # demo/test accounts with visible password
+    preferred_language = Column(String(2), nullable=False, default="es", server_default="es")
     password_reset_token = Column(String, nullable=True)
     password_reset_expires = Column(DateTime, nullable=True)
     temporary_password = Column(String, nullable=True)
@@ -58,6 +59,7 @@ class Patient(Base):
     email = Column(EncryptedString, unique=True, index=True)
     phone = Column(EncryptedString)
     phone_secondary = Column(EncryptedString, nullable=True)
+    preferred_language = Column(String(2), nullable=False, default="es", server_default="es")
     tax_id = Column(EncryptedString, nullable=True)
     address = Column(EncryptedString, nullable=True)
     # Blind index: Fernet is non-deterministic, so lookups by email use this HMAC instead.

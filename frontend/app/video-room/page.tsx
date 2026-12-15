@@ -6,6 +6,7 @@ import { LiveKitRoom, VideoConference } from '@livekit/components-react'
 import '@livekit/components-styles'
 import { api } from '@/lib/api'
 import { useSession } from '@/lib/session'
+import { LocalizedTree, useI18n } from '@/lib/i18n'
 
 declare global {
   interface Window {
@@ -17,6 +18,7 @@ function VideoRoom() {
   const jitsiContainerRef = useRef<HTMLDivElement>(null)
   const params = useSearchParams()
   const { session, loading: sessionLoading } = useSession()
+  const { syncLanguage } = useI18n()
   const internalVideoAccess = !!session?.is_superuser || !!session?.support_access
   const room = params.get('room')
   const consultationId = params.get('consultation_id')
@@ -29,6 +31,10 @@ function VideoRoom() {
   const [errorMessage, setErrorMessage] = useState('')
   const [ending, setEnding] = useState(false)
   const finalizing = useRef(false)
+
+  useEffect(() => {
+    if (session?.preferred_language) syncLanguage(session.preferred_language)
+  }, [session?.preferred_language, syncLanguage])
 
   useEffect(() => {
     if (sessionLoading) return
@@ -135,6 +141,7 @@ function VideoRoom() {
   }
 
   return (
+    <LocalizedTree>
     <div className="min-h-screen bg-surface-950 flex flex-col">
       <header className="h-14 bg-surface-900 border-b border-surface-800 flex items-center px-6 flex-shrink-0">
         <div className="flex items-center gap-3">
@@ -201,6 +208,7 @@ function VideoRoom() {
         ) : jitsiRoom ? <div ref={jitsiContainerRef} className="w-full min-h-[calc(100vh-3.5rem)] bg-surface-950" /> : <p className="p-8 text-surface-300 text-sm" role="alert">{errorMessage || 'Preparando la sala…'}</p>}
       </div>
     </div>
+    </LocalizedTree>
   )
 }
 
