@@ -36,7 +36,7 @@ export default function AdminPatientsPage() {
       rightActions={can(session, 'patients.write') && <Button size="sm" onClick={() => setCreating(true)}><IconPlus className="w-4 h-4" />Nuevo paciente</Button>}>
       <div className="relative mb-4 max-w-md">
         <IconSearch className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-surface-500 dark:text-surface-400" />
-        <Input className="pl-10" placeholder="Buscar por nombre, email o teléfono…" value={q} onChange={(e) => setQ(e.target.value)} />
+        <Input data-testid="admin-patient-search" className="pl-10" placeholder="Buscar por nombre, email o teléfono…" value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
       <Card padding={false}>
         {loading ? <Spinner /> : (

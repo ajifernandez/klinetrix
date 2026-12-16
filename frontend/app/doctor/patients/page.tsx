@@ -200,6 +200,7 @@ export default function DoctorPatientsPage() {
         <div className="flex flex-col md:flex-row gap-3">
           <div className="flex-1">
             <Input
+              data-testid="doctor-patient-search"
               value={q}
               onChange={(e) => handleSearch(e.target.value)}
               placeholder="Nombre, email o teléfono del paciente..."

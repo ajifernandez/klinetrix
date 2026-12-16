@@ -62,7 +62,7 @@ export default function AdminDashboardPage() {
           color="brand"
           trend={{
             value: consultationTrend,
-            label: `${consultationTrend >= 0 ? '+' : ''}${consultationTrend}% vs mes anterior`,
+            label: `${Math.abs(consultationTrend)}% vs mes anterior`,
           }}
         />
         <StatCard
@@ -72,7 +72,9 @@ export default function AdminDashboardPage() {
           color={s.no_show_rate_this_month > 10 ? 'danger' : s.no_show_rate_this_month > 5 ? 'warning' : 'success'}
           trend={{
             value: -noShowTrend,
-            label: `${noShowTrend <= 0 ? '↓' : '↑'} ${Math.abs(noShowTrend)}pp vs mes anterior`,
+            label: noShowTrend <= 0
+              ? `${Math.abs(noShowTrend)}pp menos vs mes anterior`
+              : `${noShowTrend}pp más vs mes anterior`,
           }}
         />
         <StatCard

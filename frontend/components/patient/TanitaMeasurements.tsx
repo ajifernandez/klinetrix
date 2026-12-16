@@ -757,7 +757,7 @@ export default function TanitaMeasurements({
         </div>
       )}
 
-      {canRead && <Card>
+      {canRead && <section data-testid="tanita-trend-section"><Card>
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h3 className="text-base font-semibold text-surface-900 dark:text-surface-100">Tendencias</h3>
@@ -808,7 +808,7 @@ export default function TanitaMeasurements({
         ) : (
           <TanitaTrendChart points={trendPoints} label={activeMetric.label} unit={activeMetric.unit} />
         )}
-      </Card>}
+      </Card></section>}
 
       {canRead && <section className="space-y-3" aria-labelledby="tanita-history-title">
         <div>

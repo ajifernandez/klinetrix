@@ -5,7 +5,10 @@ export default defineConfig({
   screenshotOnRunFailure: false,
   trashAssetsBeforeRuns: false,
   screenshotsFolder: '../docs/dossier-cliente/capturas',
-  expose: { dossierScreen: process.env.CYPRESS_DOSSIER_SCREEN },
+  expose: {
+    dossierScreen: process.env.CYPRESS_DOSSIER_SCREEN,
+    dossierSector: process.env.CYPRESS_DOSSIER_SECTOR,
+  },
   viewportWidth: 1440,
   viewportHeight: 960,
   e2e: {
