@@ -746,7 +746,7 @@ function ProfileEditor({ profile, onSave, onClose }: {
           {tab === 'summary' && (
             <div className="space-y-4">
               <p className="text-xs text-surface-500">
-                Arrastra las secciones para reordenarlas en la pestaña "Resumen" del detalle del paciente.
+                Arrastra las secciones para reordenarlas en la pestaña «Resumen» del detalle del paciente.
               </p>
               <div className="rounded-lg border border-danger-200 bg-danger-50/60 p-3 text-sm text-danger-800 dark:border-danger-900 dark:bg-danger-950/20 dark:text-danger-200">
                 Alergias y alertas clínicas aparecen siempre arriba del detalle, a todo el ancho, y no se configuran como tarjetas del resumen.

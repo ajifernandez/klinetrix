@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { api, getIntlLocale, getToken } from '@/lib/api'
 import { useI18n } from '@/lib/i18n'
@@ -60,6 +60,23 @@ export default function AdminMonitoringPage() {
     clinicName: string
   } | null>(null)
 
+  const loadData = useCallback(async () => {
+    const token = getToken()
+    if (!token) return
+    try {
+      const [metricsData, usageData] = await Promise.all([
+        api<Metrics>('/monitoring/metrics'),
+        api<UsageSummary>('/monitoring/usage/summary?days=30'),
+      ])
+      setMetrics(metricsData)
+      setUsage(usageData)
+    } catch {
+      // ignore
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
   useEffect(() => {
     const token = getToken()
     if (!token) router.push('/login')
@@ -78,25 +95,8 @@ export default function AdminMonitoringPage() {
         // ignore
       }
     }
-    loadData()
-  }, [router])
-
-  const loadData = async () => {
-    const token = getToken()
-    if (!token) return
-    try {
-      const [metricsData, usageData] = await Promise.all([
-        api<Metrics>('/monitoring/metrics'),
-        api<UsageSummary>('/monitoring/usage/summary?days=30'),
-      ])
-      setMetrics(metricsData)
-      setUsage(usageData)
-    } catch {
-      // ignore
-    } finally {
-      setLoading(false)
-    }
-  }
+    void loadData()
+  }, [router, loadData])
 
   const handleStopImpersonation = async () => {
     await endSession(true)

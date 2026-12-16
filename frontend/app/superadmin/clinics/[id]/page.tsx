@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { api, fmtDateTime, getIntlLocale, getToken, money } from '@/lib/api'
@@ -162,9 +162,49 @@ export default function ClinicDetailPage() {
     const [impersonateSuccess, setImpersonateSuccess] = useState('')
     const [activeTab, setActiveTab] = useState<'overview' | 'commercial' | 'fiscal' | 'team' | 'invoices'>('overview')
 
+    const loadClinic = useCallback(async () => {
+        try {
+            const token = getToken()
+            if (!token) {
+                router.push('/login')
+                return
+            }
+
+            const res = await fetch(`/api/v1/billing/clinics/${clinicId}`, {
+                headers: {
+                    'Authorization': `Bearer ${token}`,
+                },
+            })
+
+            if (res.status === 401 || res.status === 403) {
+                localStorage.removeItem('superadmin_token')
+                router.push('/login')
+                return
+            }
+
+            if (!res.ok) throw new Error('No se pudo cargar la clínica')
+            const data = await res.json()
+            const [addons, deal, availablePlans] = await Promise.all([
+                api<any[]>(`/platform/clinics/${clinicId}/addons`),
+                api<any>(`/platform/clinics/${clinicId}/deal`),
+                api<any[]>('/billing/plans'),
+            ])
+            const nextDraft = createConfigurationDraft(data, addons, deal)
+            setClinic(data)
+            setPlans(availablePlans)
+            setConfigurationDraft(nextDraft)
+            setSavedConfigurationDraft(nextDraft)
+        } catch (error) {
+            console.error('Error loading clinic:', error)
+            setConfigurationError(error instanceof Error ? error.message : 'Error al cargar la configuración')
+        } finally {
+            setLoading(false)
+        }
+    }, [clinicId, router])
+
     useEffect(() => {
-        loadClinic()
-    }, [clinicId])
+        void loadClinic()
+    }, [loadClinic])
 
     const handleImpersonateClinic = async () => {
         if (!clinic) return
@@ -242,45 +282,6 @@ export default function ClinicDetailPage() {
         }
     }
 
-    const loadClinic = async () => {
-        try {
-            const token = getToken()
-            if (!token) {
-                router.push('/login')
-                return
-            }
-
-            const res = await fetch(`/api/v1/billing/clinics/${clinicId}`, {
-                headers: {
-                    'Authorization': `Bearer ${token}`,
-                },
-            })
-
-            if (res.status === 401 || res.status === 403) {
-                localStorage.removeItem('superadmin_token')
-                router.push('/login')
-                return
-            }
-
-            if (!res.ok) throw new Error('No se pudo cargar la clínica')
-            const data = await res.json()
-            const [addons, deal, availablePlans] = await Promise.all([
-                api<any[]>(`/platform/clinics/${clinicId}/addons`),
-                api<any>(`/platform/clinics/${clinicId}/deal`),
-                api<any[]>('/billing/plans'),
-            ])
-            const nextDraft = createConfigurationDraft(data, addons, deal)
-            setClinic(data)
-            setPlans(availablePlans)
-            setConfigurationDraft(nextDraft)
-            setSavedConfigurationDraft(nextDraft)
-        } catch (error) {
-            console.error('Error loading clinic:', error)
-            if (clinic) setConfigurationError(error instanceof Error ? error.message : 'Error al cargar la configuración')
-        } finally {
-            setLoading(false)
-        }
-    }
 
     const draftChanges = (() => {
         if (!configurationDraft || !savedConfigurationDraft) return []

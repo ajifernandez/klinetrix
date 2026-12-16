@@ -140,7 +140,7 @@ export default function Icd9Autocomplete({
 
       {isOpen && query.length >= 1 && filtered.length === 0 && (
         <div className="absolute z-50 w-full mt-1 bg-white border border-surface-200 rounded-lg shadow-lg px-4 py-3 text-sm text-surface-500 dark:text-surface-400">
-          No se encontraron códigos para "{query}"
+          No se encontraron códigos para “{query}”
         </div>
       )}
     </div>
