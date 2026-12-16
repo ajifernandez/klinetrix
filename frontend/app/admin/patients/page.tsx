@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react'
 import Link from 'next/link'
 import SidebarLayout from '@/components/ui/layout'
-import { Alert, Button, Card, EmptyState, Input, Modal, Spinner, Table, Td, Tr } from '@/components/ui/components'
+import { Alert, Badge, Button, Card, EmptyState, Input, Modal, Spinner, Table, Td, Tr } from '@/components/ui/components'
 import { IconPlus, IconSearch } from '@/components/ui/icons'
 import { api } from '@/lib/api'
 import { useAction, useLoad } from '@/lib/hooks'
@@ -44,7 +44,10 @@ export default function AdminPatientsPage() {
             empty={<EmptyState title="Sin pacientes" description="Da de alta al primer paciente o comparte el enlace de reservas." />}>
             {rows.map((p) => (
               <Tr key={p.id}>
-                <Td><Link href={`/admin/patients/${p.id}`} className="font-medium text-brand-600 hover:underline">{p.full_name || '—'}</Link></Td>
+                <Td>
+                  <Link href={`/admin/patients/${p.id}`} className="font-medium text-brand-600 hover:underline">{p.full_name || '—'}</Link>
+                  {p.email_is_suppressed && <Badge variant="warning" className="ml-2">Email no entregable</Badge>}
+                </Td>
                 <Td>{p.email}</Td>
                 <Td>{p.phone || '—'}{p.phone_secondary && <div className="text-xs text-surface-500">Secundario: {p.phone_secondary}</div>}</Td>
                 <Td right><Link href={`/admin/patients/${p.id}`}><Button size="sm" variant="secondary">Ficha</Button></Link></Td>

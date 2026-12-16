@@ -1,12 +1,15 @@
 from datetime import datetime, timezone
 from html import escape
+import re
 from types import SimpleNamespace
 from urllib.parse import urlparse
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from app.core.config import get_settings
 from app.core.localization import format_datetime, normalize_language
+from app.core.security import blind_index
 from app.features.notifications.domain.delivery import DeliveryError, DeliveryReceipt
+from app.services.email_suppression import is_patient_email_suppressed
 from app.services.email import get_email_service
 
 
@@ -24,6 +27,14 @@ def _format_appointment_at(value: str, timezone_name: str, language: str = "es")
     return format_datetime(appointment_at.astimezone(local_timezone), language)
 
 
+def _clinic_id_from_tenant(tenant_id: str) -> str | None:
+    value = str(tenant_id).strip()
+    if value.isdigit():
+        return value
+    match = re.fullmatch(r"clinic(?:-opaque)?[-:_](\d+)", value, re.IGNORECASE)
+    return match.group(1) if match else None
+
+
 class EmailDeliveryAdapter:
     def send(
         self,
@@ -33,12 +44,22 @@ class EmailDeliveryAdapter:
         template_key: str,
         payload: dict,
     ) -> DeliveryReceipt:
-        del tenant_id
         email = recipient.get("email")
         if not email:
             raise DeliveryError("recipient_missing", retryable=False)
 
         language = normalize_language(recipient.get("preferred_language") or payload.get("locale"))
+        patient_metadata = {
+            "recipient_type": "patient",
+            "patient_email_hash": blind_index(email),
+        }
+        clinic_id = _clinic_id_from_tenant(tenant_id)
+        if clinic_id:
+            patient_metadata["clinic_id"] = clinic_id
+        if payload.get("patient_id") is not None:
+            patient_metadata["patient_id"] = str(payload["patient_id"])
+        if template_key != "doctor_notification" and is_patient_email_suppressed(email, clinic_id):
+            raise DeliveryError("patient_email_suppressed", retryable=False)
         service = get_email_service()
         full_name = escape(recipient.get("display_name") or "")
         clinic_name = escape(payload.get("clinic_name") or get_settings().APP_BRAND_NAME)
@@ -69,10 +90,13 @@ class EmailDeliveryAdapter:
                 escape(verification_url, quote=True),
                 clinic_name,
                 language=language,
+                metadata=patient_metadata,
             )
         elif template_key == "AppointmentConfirmed":
             service.send_consultation_confirmation(
-                email, full_name, consultation, clinic_name, language=language
+                email, full_name, consultation, clinic_name,
+                language=language,
+                metadata=patient_metadata,
             )
         elif template_key == "AppointmentStaffNotificationRequested":
             service.send_doctor_notification(
@@ -84,7 +108,7 @@ class EmailDeliveryAdapter:
                 language=language,
             )
         elif template_key == "AppointmentReminderDue":
-            service.send_reminder_24h(email, full_name, consultation, clinic_name, language=language)
+            service.send_reminder_24h(email, full_name, consultation, clinic_name, language=language, metadata=patient_metadata)
         elif template_key == "AppointmentCancelled":
             service.send_notification_update(
                 email,
@@ -104,6 +128,7 @@ class EmailDeliveryAdapter:
                     )
                 ],
                 language=language,
+                metadata=patient_metadata,
             )
         elif template_key == "AppointmentRescheduled":
             details = [
@@ -136,6 +161,7 @@ class EmailDeliveryAdapter:
                 "La clínica ha actualizado los detalles de tu cita.",
                 details,
                 language=language,
+                metadata=patient_metadata,
             )
         else:
             raise DeliveryError("template_not_supported", retryable=False)

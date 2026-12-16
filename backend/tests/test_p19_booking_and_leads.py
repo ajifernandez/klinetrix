@@ -14,10 +14,10 @@ class Mail:
     def __init__(self):
         self.verify, self.confirm, self.doctor, self.demo = [], [], [], []
 
-    def send_booking_verification(self, to, name, c, url, clinic_name="", language="es"):
+    def send_booking_verification(self, to, name, c, url, clinic_name="", language="es", metadata=None):
         self.verify.append((to, url))
 
-    def send_consultation_confirmation(self, to, name, c, clinic_name="", language="es"):
+    def send_consultation_confirmation(self, to, name, c, clinic_name="", language="es", metadata=None):
         self.confirm.append((to, c.jitsi_room_url))
 
     def send_doctor_notification(self, *a, **k):

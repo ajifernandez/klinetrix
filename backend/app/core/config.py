@@ -58,6 +58,8 @@ class Settings:
     GOOGLE_OAUTH_CLIENT_ID: str = ""
     GOOGLE_OAUTH_CLIENT_SECRET: str = ""
     GOOGLE_OAUTH_REDIRECT_URI: str = ""
+    POSTMARK_WEBHOOK_USERNAME: str = ""
+    POSTMARK_WEBHOOK_PASSWORD: str = ""
 
     # Jitsi is the development fallback; production defaults to disabled unless configured.
     VIDEO_PROVIDER: str = "disabled" if os.getenv("ENV", "development") == "production" else "jitsi"
@@ -100,6 +102,8 @@ class Settings:
         self.GOOGLE_OAUTH_CLIENT_ID = os.getenv("GOOGLE_OAUTH_CLIENT_ID", "").strip()
         self.GOOGLE_OAUTH_CLIENT_SECRET = os.getenv("GOOGLE_OAUTH_CLIENT_SECRET", "").strip()
         self.GOOGLE_OAUTH_REDIRECT_URI = os.getenv("GOOGLE_OAUTH_REDIRECT_URI", "").strip()
+        self.POSTMARK_WEBHOOK_USERNAME = os.getenv("POSTMARK_WEBHOOK_USERNAME", "").strip()
+        self.POSTMARK_WEBHOOK_PASSWORD = os.getenv("POSTMARK_WEBHOOK_PASSWORD", "").strip()
         video_default = "disabled" if self.ENV == "production" else "jitsi"
         self.VIDEO_PROVIDER = os.getenv("VIDEO_PROVIDER", video_default).strip().lower()
         self.LIVEKIT_INTERNAL_URL = os.getenv("LIVEKIT_INTERNAL_URL", "http://livekit:7880").rstrip("/")
@@ -124,6 +128,16 @@ class Settings:
         errors = []
         if bool(self.GOOGLE_OAUTH_CLIENT_ID) != bool(self.GOOGLE_OAUTH_CLIENT_SECRET):
             errors.append("GOOGLE_OAUTH_CLIENT_ID and GOOGLE_OAUTH_CLIENT_SECRET must be configured together.")
+        if bool(self.POSTMARK_WEBHOOK_USERNAME) != bool(self.POSTMARK_WEBHOOK_PASSWORD):
+            errors.append("POSTMARK_WEBHOOK_USERNAME and POSTMARK_WEBHOOK_PASSWORD must be configured together.")
+        postmark_enabled = bool(os.getenv("POSTMARK_SERVER_TOKEN", "").strip()) or os.getenv(
+            "EMAIL_PROVIDER", ""
+        ).strip().lower() == "postmark"
+        if self.ENV == "production" and postmark_enabled:
+            if not self.POSTMARK_WEBHOOK_USERNAME or not self.POSTMARK_WEBHOOK_PASSWORD:
+                errors.append("Postmark Basic Auth credentials are required when Postmark is enabled in production.")
+            elif len(self.POSTMARK_WEBHOOK_PASSWORD) < 32 or self.POSTMARK_WEBHOOK_PASSWORD.lower().startswith("change_me"):
+                errors.append("POSTMARK_WEBHOOK_PASSWORD must be a high-entropy secret of at least 32 characters.")
         if self.VIDEO_PROVIDER not in {"jitsi", "livekit", "disabled"}:
             errors.append("VIDEO_PROVIDER must be one of: jitsi, livekit, disabled.")
         if not 5 <= self.LIVEKIT_TOKEN_TTL_MINUTES <= 60:

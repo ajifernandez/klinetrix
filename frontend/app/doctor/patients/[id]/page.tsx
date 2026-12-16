@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter, useParams } from 'next/navigation'
 import { getApiBase, getIntlLocale, getToken, fmtDateTime } from '@/lib/api'
 import SidebarLayout from '@/components/ui/layout'
-import { Card, Badge, Button, Input, Textarea, EmptyState, Modal, StatusBadge, Toggle } from '@/components/ui/components'
+import { Alert, Card, Badge, Button, Input, Textarea, EmptyState, Modal, StatusBadge, Toggle } from '@/components/ui/components'
 import { ConsentCard } from '@/components/patient/PatientAdmin'
 import TanitaMeasurements from '@/components/patient/TanitaMeasurements'
 import NutritionAssessments from '@/components/patient/NutritionAssessments'
@@ -71,6 +71,12 @@ type Patient = {
   email: string
   phone?: string | null
   phone_secondary?: string | null
+  email_delivery_status?: string
+  email_bounced_at?: string | null
+  email_complained_at?: string | null
+  email_suppressed_at?: string | null
+  email_suppression_reason?: string | null
+  email_is_suppressed?: boolean
   created_at: string
   has_data_processing_consent?: boolean
 }
@@ -823,6 +829,13 @@ export default function DoctorPatientDetailPage() {
                 <IconCalendar className="w-4 h-4" /> Registrado {new Date(patient.created_at).toLocaleDateString(getIntlLocale())}
               </span>
             </div>
+            {patient.email_is_suppressed && (
+              <Alert variant="error" className="mt-4">
+                {patient.email_suppression_reason === 'spam_complaint'
+                  ? 'El paciente marcó este correo como no deseado. No vuelvas a enviar a esa dirección sin consentimiento renovado.'
+                  : 'El email actual rebotó permanentemente. Confirma o corrige la dirección con el paciente antes de solicitar otro envío.'}
+              </Alert>
+            )}
           </div>
           <div className="flex items-center gap-3">
             <Badge variant="info">{history.length} notas</Badge>

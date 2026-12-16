@@ -6,6 +6,7 @@ import pytest
 from sqlalchemy.orm import sessionmaker
 
 from app.features.notifications.adapters import email as email_adapter
+from app.core.security import blind_index
 from app.features.notifications.adapters import whatsapp
 from app.features.notifications.application.handlers import register_event_deliveries
 from app.features.notifications.domain.delivery import DeliveryError, DeliveryReceipt
@@ -253,9 +254,9 @@ def test_email_adapter_formats_clinic_time_and_escapes_legacy_template_values(mo
         sent = None
 
         def send_consultation_confirmation(
-            self, email, full_name, consultation, clinic_name, language="es"
+            self, email, full_name, consultation, clinic_name, language="es", metadata=None
         ):
-            self.sent = (email, full_name, consultation.scheduled_at, clinic_name)
+            self.sent = (email, full_name, consultation.scheduled_at, clinic_name, metadata)
 
     service = EmailService()
     monkeypatch.setattr(email_adapter, "get_email_service", lambda: service)
@@ -273,9 +274,34 @@ def test_email_adapter_formats_clinic_time_and_escapes_legacy_template_values(mo
     )
 
     assert receipt.provider == "email"
-    assert service.sent == (
+    assert service.sent[:4] == (
         "patient@example.test",
         "&lt;img src=x&gt;",
         "14 de diciembre de 2026 a las 11:00",
         "&lt;Clinic&gt;",
     )
+    assert service.sent[4]["recipient_type"] == "patient"
+    assert service.sent[4]["clinic_id"] == "14"
+    assert service.sent[4]["patient_email_hash"] == blind_index("patient@example.test")
+    assert "patient@example.test" not in service.sent[4].values()
+
+
+def test_email_adapter_blocks_a_patient_address_with_hard_bounce_status(
+    db_session, test_patient
+):
+    test_patient.email_delivery_status = "bounced"
+    test_patient.email_suppression_email_hash = test_patient.email_hash
+    db_session.commit()
+
+    adapter = email_adapter.EmailDeliveryAdapter()
+    with pytest.raises(DeliveryError, match="patient_email_suppressed"):
+        adapter.send(
+            tenant_id=str(test_patient.clinic_id),
+            recipient={"email": test_patient.email, "display_name": test_patient.full_name},
+            template_key="appointment_confirmation",
+            payload={
+                "clinic_name": "Test Clinic",
+                "appointment_start_at": "2026-12-15T12:00:00Z",
+                "timezone": "UTC",
+            },
+        )

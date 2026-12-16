@@ -28,7 +28,7 @@ def test_platform_email_categories_use_separate_senders(monkeypatch):
     service.postmark_server_token = "test-token"
     sent = []
 
-    def capture_postmark(to_email, subject, html, pdf=None, sender_email=None):
+    def capture_postmark(to_email, subject, html, pdf=None, sender_email=None, metadata=None):
         sent.append((subject, sender_email))
 
     monkeypatch.setattr(service, "_send_postmark", capture_postmark)

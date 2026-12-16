@@ -20,6 +20,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import relationship
 
 from app.core.clinic_config import default_modules_for, resolve_modules
+from app.core.encrypted_type import EncryptedString
 from app.db.session import Base
 
 
@@ -68,7 +69,7 @@ class Clinic(Base):
     logo_mime = Column(String, nullable=True)
     email_invoices = Column(Boolean, nullable=True, default=False)  # e-mail every issued invoice to the patient
     # Postmark multi-tenant email config (NULL = use global defaults)
-    postmark_server_token = Column(String, nullable=True)  # NULL = use POSTMARK_DEFAULT_SERVER_TOKEN
+    postmark_server_token = Column(EncryptedString, nullable=True)  # NULL = use POSTMARK_SERVER_TOKEN
     from_email = Column(String, nullable=True)  # NULL = use PLATFORM_BILLING_EMAIL
     from_name = Column(String, nullable=True)  # NULL = use "{clinic_name} - Facturación"
     reply_to_email = Column(String, nullable=True)  # NULL = use clinic.email

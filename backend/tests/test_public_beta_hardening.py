@@ -16,6 +16,8 @@ def _set_production_env(monkeypatch, **overrides):
         "ENCRYPTION_KEY": "e" * 44,
         "EMAIL_PROVIDER": "postmark",
         "POSTMARK_SERVER_TOKEN": "postmark-test-token",
+        "POSTMARK_WEBHOOK_USERNAME": "postmark-test-webhook",
+        "POSTMARK_WEBHOOK_PASSWORD": "p" * 40,
         "SENDGRID_FROM_EMAIL": "beta@familia-jimenez.es",
         "PAYMENTS_ENABLED": "0",
         "STRIPE_SECRET_KEY": "",

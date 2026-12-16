@@ -73,6 +73,13 @@ export default function PortalHome() {
           </div>
         </div>
       </header>
+      {me?.email_is_suppressed && (
+        <div className="mx-auto max-w-3xl px-5 pt-4">
+          <Alert variant="warning">
+            El email de tu cuenta no recibe mensajes. Contacta con la clínica para confirmar o corregir la dirección antes de solicitar recordatorios.
+          </Alert>
+        </div>
+      )}
       <main className="max-w-3xl mx-auto px-5 py-6">
         {err && <Alert variant="error" className="mb-4">{err}</Alert>}
         <div className="flex gap-1 border-b border-surface-200 mb-5 overflow-x-auto">

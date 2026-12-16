@@ -118,6 +118,11 @@ const dossierPatients = Array.from({ length: 30 }, (_, index) => {
     latest_record_date: registeredAt.toISOString(),
     has_data_processing_consent: true,
     allergies: id % 3 === 0 ? 'Penicilina' : null,
+    email_delivery_status: id === 1 ? 'bounced' : 'delivered',
+    email_bounced_at: id === 1 ? new Date(Date.now() - 2 * 86400000).toISOString() : null,
+    email_suppressed_at: id === 1 ? new Date(Date.now() - 2 * 86400000).toISOString() : null,
+    email_suppression_reason: id === 1 ? 'hard_bounce' : null,
+    email_is_suppressed: id === 1,
   }
 })
 const dossierPatient = dossierPatients[0]
@@ -223,7 +228,11 @@ function demoSession(path: string, sector?: DossierSector) {
   return {
     id: isSuperadmin ? 900 : isDoctor ? 202 : 101,
     email: isSuperadmin ? 'equipo.demo@example.test' : isDoctor ? 'profesional.demo@example.test' : 'clinica.demo@example.test',
-    full_name: isSuperadmin ? 'Equipo Klinetrix Demo' : isDoctor ? `${sector?.practitioner || 'Dra. Profesional Demo'} Demo` : 'Dirección Clínica Demo',
+    full_name: isSuperadmin
+      ? 'Equipo Klinetrix Demo'
+      : isDoctor
+        ? sector ? `${sector.practitioner} Demo` : 'Dra. Profesional Demo'
+        : 'Dirección Clínica Demo',
     role: isSuperadmin ? 'owner' : isDoctor ? 'specialist' : 'owner',
     is_superuser: isSuperadmin,
     is_medical_professional: isDoctor,
@@ -322,6 +331,93 @@ function responseFor(path: string, method: string, session: ReturnType<typeof de
       }])),
     }
   }
+  if (path === '/portal/me') {
+    return {
+      id: dossierPatient.id,
+      full_name: dossierPatient.full_name,
+      email: dossierPatient.email,
+      phone: dossierPatient.phone,
+      phone_secondary: dossierPatient.phone_secondary,
+      preferred_language: 'es',
+      email_delivery_status: dossierPatient.email_delivery_status,
+      email_is_suppressed: dossierPatient.email_is_suppressed,
+      email_suppression_reason: dossierPatient.email_suppression_reason,
+      email_suppressed_at: dossierPatient.email_suppressed_at,
+      clinics: [{ id: 101, name: 'Centro de Salud Demo', logo_url: null, primary_color: '#2563eb' }],
+    }
+  }
+  if (path === '/portal/appointments') {
+    return dossierAppointments.slice(0, 5).map((appointment) => ({
+      id: appointment.id,
+      start: appointment.start,
+      doctor: appointment.doctor_name,
+      status: appointment.status,
+      specialty: appointment.specialty,
+      clinic: { id: 101, name: 'Centro de Salud Demo', phone: '+34910000000' },
+      can_cancel: true,
+      room_url: null,
+    }))
+  }
+  if (path === '/portal/documents') {
+    return [
+      { id: 1, title: 'Consentimiento de tratamiento', number: 'DOC-2026-011', created_at: '2026-12-01T10:00:00Z', doc_type: 'consent' },
+      { id: 2, title: 'Informe de consulta', number: 'DOC-2026-010', created_at: '2026-11-25T12:15:00Z', doc_type: 'clinical_report' },
+      { id: 3, title: 'Resumen clínico', number: 'DOC-2026-009', created_at: '2026-11-10T09:30:00Z', doc_type: 'clinical_record' },
+    ]
+  }
+  if (path === '/portal/invoices') {
+    return dossierInvoices.slice(0, 4).map((invoice) => ({ id: invoice.id, number: invoice.number, date: invoice.issue_date, total: invoice.total, currency: 'EUR', status: invoice.status, paid_at: invoice.status === 'paid' ? invoice.issue_date : null }))
+  }
+  if (path === '/portal/google/config') return { enabled: false }
+  if (path === '/portal/google/identity') return { linked: false }
+  if (path === '/portal/me') {
+    return {
+      id: dossierPatient.id,
+      full_name: dossierPatient.full_name,
+      email: dossierPatient.email,
+      phone: dossierPatient.phone,
+      phone_secondary: dossierPatient.phone_secondary,
+      preferred_language: 'es',
+      email_delivery_status: dossierPatient.email_delivery_status,
+      email_is_suppressed: dossierPatient.email_is_suppressed,
+      email_suppression_reason: dossierPatient.email_suppression_reason,
+      email_suppressed_at: dossierPatient.email_suppressed_at,
+      clinics: [{ id: 101, name: 'Centro de Salud Demo', logo_url: null, primary_color: '#2563eb' }],
+    }
+  }
+  if (path === '/portal/appointments') {
+    return dossierAppointments.slice(0, 5).map((appointment) => ({
+      id: appointment.id,
+      scheduled_at: appointment.start,
+      duration_minutes: appointment.duration,
+      consultation_type: appointment.type,
+      status: appointment.status,
+      specialty: appointment.specialty,
+      doctor_name: appointment.doctor_name,
+      clinic_name: 'Centro de Salud Demo',
+      can_cancel: true,
+    }))
+  }
+  if (path === '/portal/documents') {
+    return [
+      { id: 1, title: 'Consentimiento de tratamiento', doc_type: 'consent', issued_at: '2026-12-01T10:00:00Z' },
+      { id: 2, title: 'Informe de consulta', doc_type: 'clinical_report', issued_at: '2026-11-25T12:15:00Z' },
+      { id: 3, title: 'Resumen clínico', doc_type: 'clinical_record', issued_at: '2026-11-10T09:30:00Z' },
+    ]
+  }
+  if (path === '/portal/invoices') {
+    return dossierInvoices.slice(0, 4).map((invoice) => ({
+      id: invoice.id,
+      number: invoice.number,
+      issue_date: invoice.issue_date,
+      total: invoice.total,
+      currency: 'EUR',
+      status: invoice.status,
+      paid_at: invoice.status === 'paid' ? invoice.issue_date : null,
+    }))
+  }
+  if (path === '/portal/google/config') return { enabled: false }
+  if (path === '/portal/google/identity') return { linked: false }
   if (path === '/addons/catalog') {
     return [
       { code: 'online_booking', name: 'Reserva online', description: 'Solicitudes de cita desde una página pública.', monthly_price: 19, pricing_model: 'flat', included_units: 0, unit_price: 0, unit_label: null },
@@ -452,6 +548,7 @@ function responseFor(path: string, method: string, session: ReturnType<typeof de
   if (path === '/doctor/patients/1' || path === '/clinic/patients/1') {
     return { ...sectorPatients[0], latest_record: sectorHistory[0] }
   }
+  if (path === '/admin/patients/1') return sectorPatients[0]
   if (path === '/rgpd/consent/1') {
     return [{ id: 1, consent_type: 'data_processing', version: '1.0', is_active: true, consented_at: '2026-12-01T10:00:00Z' }]
   }
@@ -827,14 +924,17 @@ describe('Capturas del dossier comercial con datos sintéticos', () => {
   const requestedScreen = Cypress.expose('dossierScreen')
   const requestedSector = Cypress.expose('dossierSector')
   const allScreens = [...screens, ...sectorScreens]
+  const requestedScreenIds = typeof requestedScreen === 'string'
+    ? requestedScreen.split(',').map((screenId) => screenId.trim()).filter(Boolean)
+    : []
   const screensToCapture = typeof requestedSector === 'string' && requestedSector.length > 0
     ? requestedSector === 'all'
       ? sectorScreens
       : sectorScreens.filter((screen) => screen.sector?.code === requestedSector)
-    : requestedScreen === 'general'
+    : requestedScreenIds.length === 1 && requestedScreenIds[0] === 'general'
       ? screens
-    : typeof requestedScreen === 'string' && requestedScreen.length > 0
-      ? allScreens.filter((screen) => screen.id === requestedScreen)
+    : requestedScreenIds.length > 0
+      ? allScreens.filter((screen) => requestedScreenIds.includes(screen.id))
       : allScreens
 
   screensToCapture.forEach((screen) => {
@@ -858,6 +958,9 @@ describe('Capturas del dossier comercial con datos sintéticos', () => {
           window.localStorage.setItem('auth_email', session.email)
           window.localStorage.setItem('telemed_workstation_id', 'synthetic-dossier-workstation')
           window.localStorage.setItem('cookies_ack', '1')
+          if (screen.path.startsWith('/portal')) {
+            window.localStorage.setItem('portal_token', 'synthetic-patient-portal-token')
+          }
         },
       })
       if (screen.id.endsWith('/02-pacientes') || screen.id === '17-admin-patients' || screen.id === '42-doctor-patients') {
@@ -904,6 +1007,12 @@ describe('Capturas del dossier comercial con datos sintéticos', () => {
         cy.get('[data-testid="admin-patient-search"]').type('Paciente Demo')
         cy.contains('Paciente Demo 01').should('be.visible')
         cy.contains('Paciente Demo 30').should('be.visible')
+      }
+      if (screen.id === '18-admin-patient-detail' || screen.id === '43-doctor-patient-detail') {
+        cy.contains('El email actual rebotó permanentemente.').should('be.visible')
+      }
+      if (screen.id === '57-patient-portal-home') {
+        cy.contains('El email de tu cuenta no recibe mensajes.').should('be.visible')
       }
       if (screen.id === '15-admin-agenda' || screen.id === '41-doctor-agenda') {
         cy.get('[data-testid="agenda-week-calendar"]').should('be.visible')

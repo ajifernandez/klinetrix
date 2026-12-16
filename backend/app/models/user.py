@@ -59,6 +59,14 @@ class Patient(Base):
     phone = Column(EncryptedString)
     phone_secondary = Column(EncryptedString, nullable=True)
     preferred_language = Column(String(2), nullable=False, default="es", server_default="es")
+    email_delivery_status = Column(String(20), nullable=False, default="unknown", server_default="unknown")
+    email_last_delivered_at = Column(DateTime, nullable=True)
+    email_bounced_at = Column(DateTime, nullable=True)
+    email_bounce_type = Column(String(48), nullable=True)
+    email_complained_at = Column(DateTime, nullable=True)
+    email_suppressed_at = Column(DateTime, nullable=True)
+    email_suppression_reason = Column(String(32), nullable=True)
+    email_suppression_email_hash = Column(String(64), nullable=True, index=True)
     tax_id = Column(EncryptedString, nullable=True)
     address = Column(EncryptedString, nullable=True)
     # Blind index: Fernet is non-deterministic, so lookups by email use this HMAC instead.
@@ -72,11 +80,29 @@ class Patient(Base):
     clinical_records = relationship("ClinicalRecord", back_populates="patient")
     clinic = relationship("Clinic", back_populates="patients")
 
+    @property
+    def email_is_suppressed(self) -> bool:
+        return bool(
+            self.email_hash
+            and self.email_suppression_email_hash
+            and self.email_hash == self.email_suppression_email_hash
+        )
+
 
 def _set_email_hash(mapper, connection, target):
     from app.core.security import blind_index
 
-    target.email_hash = blind_index(target.email)
+    new_email_hash = blind_index(target.email) if target.email else None
+    if target.email_hash and target.email_hash != new_email_hash:
+        target.email_delivery_status = "unknown"
+        target.email_last_delivered_at = None
+        target.email_bounced_at = None
+        target.email_bounce_type = None
+        target.email_complained_at = None
+        target.email_suppressed_at = None
+        target.email_suppression_reason = None
+        target.email_suppression_email_hash = None
+    target.email_hash = new_email_hash
 
 
 event.listen(Patient, "before_insert", _set_email_hash)

@@ -166,6 +166,7 @@ def general_pdf(manifest: dict) -> str:
             ("19-admin-dashboard", "Resumen de la clínica"),
             ("22-admin-invoices", "Facturación"),
             ("18-admin-patient-detail", "Ficha clínica del paciente"),
+            ("57-patient-portal-home", "Portal del paciente"),
         )
     ]
     output = OUTPUT_ROOT / "dossier-general.pdf"

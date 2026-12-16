@@ -66,7 +66,13 @@ class EmailService:
         self.sendgrid_api_key = os.getenv("SENDGRID_API_KEY", "")
 
     def _send_postmark(
-        self, to_email: str, subject: str, html: str, pdf: bytes = None, sender_email: str | None = None
+        self,
+        to_email: str,
+        subject: str,
+        html: str,
+        pdf: bytes = None,
+        sender_email: str | None = None,
+        metadata: dict[str, str] | None = None,
     ):
         """Send email via Postmark API (central infrastructure)."""
         payload = {
@@ -75,6 +81,7 @@ class EmailService:
             "Subject": subject,
             "HtmlBody": html,
             "MessageStream": "outbound",
+            "Metadata": metadata or {"recipient_type": "account"},
         }
         if pdf:
             payload["Attachments"] = [
@@ -166,11 +173,12 @@ class EmailService:
         html: str,
         pdf: bytes = None,
         sender_email: str | None = None,
+        metadata: dict[str, str] | None = None,
     ):
         """Route to the configured provider."""
         sender_email = sender_email or self.from_email
         if self.provider == "postmark" and self.postmark_server_token:
-            self._send_postmark(to_email, subject, html, pdf, sender_email=sender_email)
+            self._send_postmark(to_email, subject, html, pdf, sender_email=sender_email, metadata=metadata)
         elif self.provider == "smtp" and self.smtp_user and self.smtp_password:
             self._send_smtp(to_email, subject, html, pdf, sender_email=sender_email)
         elif self.provider == "sendgrid" and self.sendgrid_api_key:
@@ -180,13 +188,13 @@ class EmailService:
                 raise RuntimeError(f"Email provider '{self.provider}' is not configured; refusing development fallback.")
             # Fallback: try Postmark, then SendGrid, then dev mode
             if self.postmark_server_token:
-                self._send_postmark(to_email, subject, html, pdf, sender_email=sender_email)
+                self._send_postmark(to_email, subject, html, pdf, sender_email=sender_email, metadata=metadata)
             elif self.sendgrid_api_key:
                 self._send_sendgrid(to_email, subject, html, pdf, sender_email=sender_email)
             else:
                 DevEmailService._print_dev(to_email, subject, html, pdf)
 
-    def send_consultation_confirmation(self, to_email: str, full_name: str, consultation, clinic_name: str = "", language: str = "es"):
+    def send_consultation_confirmation(self, to_email: str, full_name: str, consultation, clinic_name: str = "", language: str = "es", metadata: dict[str, str] | None = None):
         from app.services import email_templates as et
 
         scheduled_at = getattr(consultation, "scheduled_at", "")
@@ -195,7 +203,7 @@ class EmailService:
         cn = clinic_name or self.from_name
         language = normalize_language(language)
         html = et.consultation_confirmation(cn, full_name, specialty, str(scheduled_at), room_url, language=language)
-        self._send(to_email, f"{translate('Consulta confirmada', language)} - {specialty}", html)
+        self._send(to_email, f"{translate('Consulta confirmada', language)} - {specialty}", html, metadata=metadata)
         return {"success": True}
 
     def send_demo_request_notification(self, to_email: str, name: str, clinic: str | None, email: str, phone: str | None, message: str | None):
@@ -206,13 +214,13 @@ class EmailService:
         self._send(to_email, "Nueva solicitud de demo", f"<h3>Nueva solicitud de demo</h3><table>{rows}</table>")
         return {"success": True}
 
-    def send_booking_verification(self, to_email: str, full_name: str, consultation, verify_url: str, clinic_name: str = "", language: str = "es"):
+    def send_booking_verification(self, to_email: str, full_name: str, consultation, verify_url: str, clinic_name: str = "", language: str = "es", metadata: dict[str, str] | None = None):
         from app.services import email_templates as et
 
         cn = clinic_name or self.from_name
         language = normalize_language(language)
         html = et.booking_verification(cn, full_name, getattr(consultation, "specialty", ""), str(getattr(consultation, "scheduled_at", "")), verify_url, language=language)
-        self._send(to_email, translate("Confirma tu cita", language), html)
+        self._send(to_email, translate("Confirma tu cita", language), html, metadata=metadata)
         return {"success": True}
 
     def send_temporary_password_email(self, to_email: str, full_name: str, temporary_password: str, clinic_name: str = "", language: str = "es"):
@@ -236,7 +244,7 @@ class EmailService:
         self._send(to_email, translate("Restablecer contraseña", language), html)
         return {"success": True}
 
-    def send_patient_invoice(self, to_email: str, full_name: str, clinic_name: str, number: str, total: float, pdf: bytes, language: str = "es"):
+    def send_patient_invoice(self, to_email: str, full_name: str, clinic_name: str, number: str, total: float, pdf: bytes, language: str = "es", metadata: dict[str, str] | None = None):
         from app.services import email_templates as et
 
         language = normalize_language(language)
@@ -247,6 +255,7 @@ class EmailService:
             html,
             pdf,
             sender_email=self.billing_from_email,
+            metadata=metadata,
         )
 
     def send_clinic_invitation(self, to_email: str, clinic_name: str, inviter_name: str, role: str, invite_url: str, language: str = "es"):
@@ -273,12 +282,12 @@ class EmailService:
         )
         self._send(to_email, subject, html, sender_email=self.billing_from_email)
 
-    def send_portal_link(self, to_email: str, full_name: str, url: str, clinic_name: str, language: str = "es"):
+    def send_portal_link(self, to_email: str, full_name: str, url: str, clinic_name: str, language: str = "es", metadata: dict[str, str] | None = None):
         from app.services import email_templates as et
 
         language = normalize_language(language)
         html = et.portal_link(clinic_name, full_name or "", url, language=language)
-        self._send(to_email, translate("Tu acceso al portal del paciente", language), html)
+        self._send(to_email, translate("Tu acceso al portal del paciente", language), html, metadata=metadata)
 
     def send_welcome_email(self, to_email: str, full_name: str, clinic_name: str = "", language: str = "es"):
         from app.services import email_templates as et
@@ -289,7 +298,7 @@ class EmailService:
         self._send(to_email, translate("Bienvenido a {brand}", language).format(brand=self.from_name), html)
         return {"success": True}
 
-    def send_reminder_24h(self, to_email: str, full_name: str, consultation, clinic_name: str = "", language: str = "es"):
+    def send_reminder_24h(self, to_email: str, full_name: str, consultation, clinic_name: str = "", language: str = "es", metadata: dict[str, str] | None = None):
         from app.services import email_templates as et
 
         scheduled_at = getattr(consultation, "scheduled_at", "")
@@ -299,7 +308,7 @@ class EmailService:
         language = normalize_language(language)
         html = et.reminder_24h(cn, full_name, specialty, str(scheduled_at), room_url, language=language)
         subject = translate("Recordatorio: consulta mañana", language)
-        self._send(to_email, subject, html)
+        self._send(to_email, subject, html, metadata=metadata)
         return {"success": True}
 
     def send_notification_update(
@@ -312,12 +321,13 @@ class EmailService:
         summary: str,
         details: list[tuple[str, str]],
         language: str = "es",
+        metadata: dict[str, str] | None = None,
     ):
         from app.services import email_templates as et
 
         language = normalize_language(language)
         html = et.notification_update(clinic_name, full_name, title, summary, details, language=language)
-        self._send(to_email, translate(subject, language), html)
+        self._send(to_email, translate(subject, language), html, metadata=metadata)
         return {"success": True}
 
     def send_doctor_notification(
@@ -427,6 +437,7 @@ class DevEmailService:
         summary: str,
         details: list[tuple[str, str]],
         language: str = "es",
+        metadata: dict[str, str] | None = None,
     ):
         language = normalize_language(language)
         DevEmailService._print_dev(to_email, translate(subject, language), f"{translate(title, language)}: {translate(summary, language)}")
@@ -450,7 +461,7 @@ class DevEmailService:
         return {"success": True}
 
     @staticmethod
-    def send_consultation_confirmation(to_email: str, full_name: str, consultation, clinic_name: str = "", language: str = "es"):
+    def send_consultation_confirmation(to_email: str, full_name: str, consultation, clinic_name: str = "", language: str = "es", metadata: dict[str, str] | None = None):
         DevEmailService._print_dev(to_email, translate("Consulta confirmada", language), "")
         return {"success": True}
 
@@ -460,7 +471,7 @@ class DevEmailService:
         return {"success": True}
 
     @staticmethod
-    def send_booking_verification(to_email: str, full_name: str, consultation, verify_url: str, clinic_name: str = "", language: str = "es"):
+    def send_booking_verification(to_email: str, full_name: str, consultation, verify_url: str, clinic_name: str = "", language: str = "es", metadata: dict[str, str] | None = None):
         DevEmailService._print_dev(to_email, translate("Confirma tu cita", language), f"Verify: {verify_url}")
         return {"success": True}
 
@@ -475,12 +486,12 @@ class DevEmailService:
         return {"success": True}
 
     @staticmethod
-    def send_reminder_24h(to_email: str, full_name: str, consultation, clinic_name: str = "", language: str = "es"):
+    def send_reminder_24h(to_email: str, full_name: str, consultation, clinic_name: str = "", language: str = "es", metadata: dict[str, str] | None = None):
         DevEmailService._print_dev(to_email, translate("Recordatorio: consulta mañana", language), "")
         return {"success": True}
 
     @staticmethod
-    def send_patient_invoice(to_email: str, full_name: str, clinic_name: str, number: str, total: float, pdf: bytes, language: str = "es"):
+    def send_patient_invoice(to_email: str, full_name: str, clinic_name: str, number: str, total: float, pdf: bytes, language: str = "es", metadata: dict[str, str] | None = None):
         DevEmailService._print_dev(to_email, f"{translate('Factura', language)} {number}", f"{clinic_name} · {total:.2f}", pdf)
 
     @staticmethod
@@ -514,7 +525,7 @@ class DevEmailService:
         return {"success": True}
 
     @staticmethod
-    def send_portal_link(to_email: str, full_name: str, url: str, clinic_name: str, language: str = "es"):
+    def send_portal_link(to_email: str, full_name: str, url: str, clinic_name: str, language: str = "es", metadata: dict[str, str] | None = None):
         DevEmailService._print_dev(to_email, translate("Tu acceso al portal del paciente", language), url)
 
     @staticmethod
