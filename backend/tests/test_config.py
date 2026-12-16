@@ -153,6 +153,8 @@ def test_production_starts_with_real_email_and_stripe(monkeypatch):
         monkeypatch,
         EMAIL_PROVIDER="postmark",
         POSTMARK_SERVER_TOKEN="tok",
+        POSTMARK_WEBHOOK_USERNAME="test-postmark-webhook",
+        POSTMARK_WEBHOOK_PASSWORD="t" * 40,
         STRIPE_SECRET_KEY="sk_test_abc",
         TURNSTILE_SITE_KEY="test-site-key",
         TURNSTILE_SECRET_KEY="test-secret-key",

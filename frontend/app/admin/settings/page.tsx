@@ -220,9 +220,17 @@ export default function ClinicSettingsPage() {
   const { session } = useSession()
   const { data, loading, reload } = useLoad<any>('/clinic/settings')
   const [form, setForm] = useState<any>({})
+  const [postmarkToken, setPostmarkToken] = useState('')
+  const [clearPostmarkToken, setClearPostmarkToken] = useState(false)
   const [saved, setSaved] = useState(false)
   const act = useAction()
-  useEffect(() => { if (data) setForm(data) }, [data])
+  useEffect(() => {
+    if (data) {
+      setForm(data)
+      setPostmarkToken('')
+      setClearPostmarkToken(false)
+    }
+  }, [data])
 
   const uploadLogo = (file?: File) => file && act.run(async () => {
     const fd = new FormData()
@@ -238,8 +246,15 @@ export default function ClinicSettingsPage() {
     const body: any = {}
     FIELDS.forEach(([k, , t]) => { body[k] = t === 'number' ? Number(form[k] || 0) : form[k] ?? '' })
     body.email_invoices = !!form.email_invoices
+    body.from_email = form.from_email || ''
+    body.from_name = form.from_name || ''
+    body.reply_to_email = form.reply_to_email || ''
+    if (clearPostmarkToken) body.postmark_server_token = ''
+    else if (postmarkToken.trim()) body.postmark_server_token = postmarkToken.trim()
     if (body.agenda_end_hour <= body.agenda_start_hour) throw new Error('La última hora debe ser posterior a la primera')
     await api('/clinic/settings', { method: 'PATCH', json: body })
+    setPostmarkToken('')
+    setClearPostmarkToken(false)
     setSaved(true)
     sessionStorage.removeItem('session_cache')
     reload()
@@ -270,6 +285,36 @@ export default function ClinicSettingsPage() {
             ))}
           </div>
           <label className="flex items-center gap-2 text-sm text-surface-700 mt-5"><input type="checkbox" checked={!!form.email_invoices} onChange={(e) => { setSaved(false); setForm({ ...form, email_invoices: e.target.checked }) }} />Enviar automáticamente cada factura al email del paciente (con el PDF adjunto)</label>
+          <section className="mt-6 border-t border-surface-200 pt-5" aria-labelledby="clinic-email-heading">
+            <h2 id="clinic-email-heading" className="text-base font-semibold text-surface-900 dark:text-surface-100">Remitente de correo de la clínica</h2>
+            <p className="mt-1 text-xs text-surface-500 dark:text-surface-400">
+              Para usar un dominio propio, crea y confirma primero la firma o el dominio en la cuenta Postmark asociada, y configura los registros DNS (DKIM y Return-Path) que Postmark indique. Klinetrix no verifica estos DNS automáticamente; si no defines un token local, se usa el remitente global.
+            </p>
+            <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <Input label="Remitente (email verificado en Postmark)" type="email" value={form.from_email || ''} onChange={(e) => { setSaved(false); setForm({ ...form, from_email: e.target.value }) }} />
+              <Input label="Nombre del remitente" value={form.from_name || ''} onChange={(e) => { setSaved(false); setForm({ ...form, from_name: e.target.value }) }} />
+              <Input label="Reply-to" type="email" value={form.reply_to_email || ''} onChange={(e) => { setSaved(false); setForm({ ...form, reply_to_email: e.target.value }) }} />
+              <div>
+                <Input
+                  label="Postmark Server API Token · solo escritura"
+                  type="password"
+                  autoComplete="new-password"
+                  value={postmarkToken}
+                  placeholder={data?.postmark_server_token_configured ? 'Token guardado; vacío conserva el actual' : 'Pega el token para guardarlo cifrado'}
+                  onChange={(e) => { setSaved(false); setClearPostmarkToken(false); setPostmarkToken(e.target.value) }}
+                />
+                <p className="mt-1 text-xs text-surface-500">
+                  Estado de credencial: {data?.postmark_server_token_configured ? 'Token configurado' : 'Usa configuración global'} · Nunca se vuelve a mostrar.
+                </p>
+                {data?.postmark_server_token_configured && (
+                  <label className="mt-2 flex items-center gap-2 text-xs text-surface-600">
+                    <input type="checkbox" checked={clearPostmarkToken} onChange={(e) => { setSaved(false); setClearPostmarkToken(e.target.checked); setPostmarkToken('') }} />
+                    Retirar token de la clínica
+                  </label>
+                )}
+              </div>
+            </div>
+          </section>
           <p className="text-xs text-surface-500 mt-3">Página pública de la clínica: <code>/c/{data?.slug}</code> · Enlace público de reservas: <code>/booking?clinic={data?.slug}</code></p>
           <div className="mt-6"><Button onClick={save} disabled={act.busy}>Guardar cambios</Button></div>
         </Card>

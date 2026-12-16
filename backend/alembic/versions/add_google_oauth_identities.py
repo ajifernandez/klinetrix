@@ -3,9 +3,6 @@
 from alembic import op
 import sqlalchemy as sa
 
-from app.core.encrypted_type import EncryptedString
-
-
 revision = "google_oauth_identities"
 down_revision = "user_language_preferences"
 branch_labels = None
@@ -18,7 +15,7 @@ def upgrade():
         sa.Column("id", sa.Integer(), primary_key=True),
         sa.Column("provider", sa.String(length=32), nullable=False, server_default="google"),
         sa.Column("subject", sa.String(length=255), nullable=False),
-        sa.Column("provider_email", EncryptedString(), nullable=False),
+        sa.Column("provider_email", sa.String(), nullable=False),
         sa.Column("user_id", sa.Integer(), nullable=True),
         sa.Column("patient_email_hash", sa.String(length=64), nullable=True),
         sa.Column("linked_at", sa.DateTime(), nullable=False),

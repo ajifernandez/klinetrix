@@ -114,6 +114,8 @@ def send_invoice_email(
     from_name: Optional[str] = None,
     reply_to_email: Optional[str] = None,
     language: str = "es",
+    patient_id: int | None = None,
+    patient_email_hash: str | None = None,
 ) -> Optional[str]:
     """Send an invoice email via Postmark API.
 
@@ -172,6 +174,9 @@ def send_invoice_email(
             "clinic_id": str(clinic_id),
             "invoice_id": str(invoice_id),
             "invoice_number": invoice_number,
+            "recipient_type": "patient" if patient_id is not None or patient_email_hash else "external",
+            "patient_id": str(patient_id) if patient_id is not None else "",
+            "patient_email_hash": patient_email_hash or "",
         },
         "Attachments": [
             {
