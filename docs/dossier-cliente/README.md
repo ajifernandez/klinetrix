@@ -4,9 +4,24 @@ Recorrido visual de las pantallas web de Klinetrix, pensado para presentar el pr
 
 Este documento contiene únicamente pantallas de producto para clínicas y pacientes. Las capturas usan nombres y datos de demostración.
 
+## Dossiers por vertical
+
+Los PDFs para revisión comercial están en `pdf/`:
+
+- [Resumen general de 10 verticales](pdf/dossier-general.pdf).
+- [Medicina general](pdf/dossier-general_medicine.pdf) · [Odontología](pdf/dossier-dental.pdf) · [Fisioterapia](pdf/dossier-physiotherapy.pdf) · [Medicina estética](pdf/dossier-aesthetic.pdf).
+- [Psicología](pdf/dossier-psychology.pdf) · [Podología](pdf/dossier-podiatry.pdf) · [Oftalmología](pdf/dossier-ophthalmology.pdf) · [Nutrición](pdf/dossier-nutrition.pdf).
+- [Logopedia](pdf/dossier-speech_therapy.pdf) · [Audiología](pdf/dossier-audiology.pdf).
+
+El origen único de perfiles, disponibilidad y precios ilustrativos es `sector-catalog.json`. Las funciones no implementadas se muestran como planificadas, no como producto disponible. Los totales son ejemplos antes de IVA, no cotizaciones.
+
+Para regenerar PDFs después de las capturas: `backend\.venv\Scripts\python.exe scripts\generate_clinic_sector_dossiers.py` desde la raíz.
+
 ## Producto y páginas públicas
 
 ![01 · Página principal](capturas/18-client-dossier.cy.ts/01-home.png)
+![75 · Soluciones por tipo de clínica](capturas/18-client-dossier.cy.ts/75-public-solutions.png)
+![76 · Planes y precios](capturas/18-client-dossier.cy.ts/76-public-pricing.png)
 ![02 · Contacto](capturas/18-client-dossier.cy.ts/02-contact.png)
 ![03 · Inicio de sesión](capturas/18-client-dossier.cy.ts/03-login.png)
 ![04 · Alta de clínica](capturas/18-client-dossier.cy.ts/04-signup.png)
@@ -74,6 +89,6 @@ Este documento contiene únicamente pantallas de producto para clínicas y pacie
 
 ---
 
-**Capturas:** 72 pantallas de producto, Cypress/Electron, entorno local con API interceptada y datos sintéticos. Los flujos externos (correo, pagos y WhatsApp) se muestran como interfaz; no representan una validación real de entrega. Para compartir una copia estática, exporta este documento a PDF.
+**Capturas:** 74 pantallas generales y 32 capturas sectoriales de producto, Cypress/Electron, entorno local con API interceptada y datos sintéticos. Los flujos externos (correo, pagos y WhatsApp) se muestran como interfaz; no representan una validación real de entrega. Para compartir una copia estática, exporta este documento a PDF.
 
 Para regenerar las capturas, desde `frontend` inicia Next.js en el puerto `3100` y ejecuta `npx cypress run --config-file cypress.dossier.config.ts`.
