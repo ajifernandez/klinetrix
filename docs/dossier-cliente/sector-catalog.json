@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-15",
+  "generated_at": "2026-12-16",
   "plan_example": {
     "name": "Professional",
     "monthly_price_eur": 59,
@@ -21,12 +21,12 @@
       "workspace": "Consulta",
       "patient_tab": "notes",
       "availability": "available",
-      "enabled_modules": ["agenda_by_practitioner", "clinical_notes", "prescriptions", "standard_billing", "digital_consents", "multi_site"],
+      "enabled_modules": ["agenda_by_practitioner", "clinical_notes", "standard_billing", "whatsapp_reminders", "digital_consents", "multi_site"],
       "implemented_modules": ["agenda_by_practitioner", "clinical_notes", "standard_billing", "digital_consents"],
-      "planned_modules": ["prescriptions"],
+      "planned_modules": [],
       "addons": ["online_booking", "patient_portal", "whatsapp_reminders"],
       "day_in_clinic": "El equipo revisa la agenda, registra consultas y notas clínicas, y prepara el seguimiento de pacientes desde una ficha común.",
-      "caveat": "Las prescripciones figuran en el perfil de módulos, pero no se incluyen como flujo disponible en estas capturas."
+      "caveat": "Klinetrix no permite emitir ni gestionar recetas nuevas; los registros heredados se conservan para exportación RGPD."
     },
     {
       "code": "dental",

@@ -24,14 +24,14 @@ _PROFILE_DATA = {
     ClinicType.GENERAL_MEDICINE.value: {
         "label": "Medicina general y especialidades médicas",
         "short_label": "Medicina",
-        "description": "Agenda, historia clínica, recetas y facturación para consultas médicas.",
+        "description": "Agenda, historia clínica y facturación para consultas médicas.",
         "specialties": ["Medicina general", "Especialidades médicas"],
         "availability": "available",
         "practitioner_label": "Médico / Especialista",
         "appointment_label": "Consulta",
         "workspace_label": "Consulta",
         "default_modules": (
-            "agenda_by_practitioner", "clinical_notes", "prescriptions", "standard_billing",
+            "agenda_by_practitioner", "clinical_notes", "standard_billing",
             "whatsapp_reminders", "digital_consents", "multi_site",
         ),
     },
@@ -295,6 +295,7 @@ MODULE_CATALOG = {
     code: {"code": code, "label": label, "availability": "available"}
     for code, label in MODULE_LABELS.items()
 }
+MODULE_CATALOG["prescriptions"]["availability"] = "retired"
 MODULE_CATALOG["external_diagnostic_integrations"] = {
     "code": "external_diagnostic_integrations",
     "label": "Integraciones externas de laboratorio o imagen",

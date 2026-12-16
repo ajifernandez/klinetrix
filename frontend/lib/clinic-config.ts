@@ -1,6 +1,6 @@
 export type ClinicType = string
 
-export type ClinicAvailability = 'available' | 'pilot' | 'planned'
+export type ClinicAvailability = 'available' | 'pilot' | 'planned' | 'retired'
 
 export type ClinicTerminology = {
   practitioner: string
