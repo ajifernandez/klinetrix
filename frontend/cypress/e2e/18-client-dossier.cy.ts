@@ -370,7 +370,73 @@ function responseFor(path: string, method: string, session: ReturnType<typeof de
       agenda_start_hour: 8,
       agenda_end_hour: 20,
       slot_minutes: 30,
+      clinic_type: 'polyclinic',
+      clinic_specialties: ['general_medicine', 'dental', 'physiotherapy'],
+      enabled_modules: ['clinical_notes', 'agenda_by_practitioner', 'standard_billing', 'digital_consents', 'multi_site'],
+      specialties: ['Medicina general', 'Odontología', 'Fisioterapia'],
+      locations: [{ id: 1, name: 'Sede Centro', address: 'Calle de Ejemplo 10' }],
+      chairs: [],
+      doctors: dossierDoctors,
     }
+  }
+  if (path === '/public/clinic-profiles') {
+    return {
+      profiles: [
+        { code: 'general_medicine', label: 'Medicina general y especialidades', short_label: 'Medicina', description: 'Agenda, historia clínica y facturación para consultas médicas.', specialties: ['Medicina general'], availability: 'available', default_modules: ['agenda_by_practitioner', 'clinical_notes', 'prescriptions'], terminology: { practitioner: 'Médico / Especialista', appointment: 'Consulta', workspace: 'Consulta' } },
+        { code: 'dental', label: 'Clínica odontológica', short_label: 'Odontología', description: 'Agenda por sillón, odontograma y planes de tratamiento dental.', specialties: ['Odontología'], availability: 'available', default_modules: ['agenda_by_chair', 'odontogram', 'dental_treatment_plans'], terminology: { practitioner: 'Odontólogo', appointment: 'Cita', workspace: 'Gabinete / Sillón' } },
+        { code: 'physiotherapy', label: 'Fisioterapia y rehabilitación', short_label: 'Fisioterapia', description: 'Agenda de sesiones, bonos y notas de evolución.', specialties: ['Fisioterapia'], availability: 'available', default_modules: ['agenda_by_practitioner', 'session_bonos', 'evolution_notes'], terminology: { practitioner: 'Fisioterapeuta', appointment: 'Sesión', workspace: 'Gabinete' } },
+      ],
+      module_catalog: {
+        agenda_by_practitioner: { code: 'agenda_by_practitioner', label: 'Agenda profesional', availability: 'available' },
+        clinical_notes: { code: 'clinical_notes', label: 'Notas clínicas', availability: 'available' },
+        odontogram: { code: 'odontogram', label: 'Odontograma', availability: 'available' },
+      },
+    }
+  }
+  if (path === '/financial/dashboard-stats') {
+    return {
+      consultations_this_month: 42,
+      consultations_last_month: 36,
+      no_show_rate_this_month: 5.2,
+      no_show_rate_last_month: 6.4,
+      revenue_this_month: 2840,
+      active_patients_this_month: 30,
+      new_patients_this_month: 8,
+      avg_duration_minutes: 34,
+      monthly_trend: [
+        { month: '2026-07', completed: 24 },
+        { month: '2026-08', completed: 29 },
+        { month: '2026-09', completed: 27 },
+        { month: '2026-10', completed: 34 },
+        { month: '2026-11', completed: 36 },
+        { month: '2026-12', completed: 42 },
+      ],
+    }
+  }
+  if (path === '/templates/specialty-profiles') {
+    const noteFields = [
+      { field: 'chief_complaint', label: 'Motivo de consulta', required: true, type: 'textarea', layout: 'full' },
+      { field: 'background', label: 'Antecedentes', required: false, type: 'textarea', layout: 'full' },
+      { field: 'assessment', label: 'Valoración', required: false, type: 'textarea', layout: 'full' },
+      { field: 'plan', label: 'Plan de tratamiento', required: false, type: 'textarea', layout: 'full' },
+    ]
+    return Object.fromEntries(['Medicina general', 'Odontología', 'Fisioterapia'].map((specialty, index) => [specialty, {
+      specialty,
+      template_id: 501 + index,
+      is_default: index === 0,
+      layout_config: { summary_sections: [{ type: 'antecedentes', label: 'Antecedentes clínicos' }, { type: 'medications', label: 'Medicación actual' }, { type: 'vitals', label: 'Últimos signos vitales' }], note_fields: noteFields },
+    }]))
+  }
+  if (path === '/admin/medical-professionals') {
+    return dossierDoctors.map((doctor) => ({ ...doctor, is_active: true, is_medical_professional: true }))
+  }
+  if (path.startsWith('/templates/specialty-profiles/')) {
+    return { specialty: decodeURIComponent(path.split('/').pop() || 'Medicina general'), layout_config: { summary_sections: [{ type: 'antecedentes', label: 'Antecedentes clínicos' }, { type: 'medications', label: 'Medicación actual' }, { type: 'vitals', label: 'Últimos signos vitales' }], note_fields: [
+      { field: 'chief_complaint', label: 'Motivo de consulta', required: true, type: 'textarea', layout: 'full' },
+      { field: 'background', label: 'Antecedentes', required: false, type: 'textarea', layout: 'full' },
+      { field: 'assessment', label: 'Valoración', required: false, type: 'textarea', layout: 'full' },
+      { field: 'plan', label: 'Plan de tratamiento', required: false, type: 'textarea', layout: 'full' },
+    ] } }
   }
   if (path === '/clinic/onboarding') {
     return { complete: true, steps: [] }
@@ -435,6 +501,24 @@ function responseFor(path: string, method: string, session: ReturnType<typeof de
       tax_total: 0,
       total: 215,
     }]
+  }
+  if (path === '/agenda') {
+    return {
+      items: sectorAppointments,
+      doctors: sectorDoctors,
+      specialties: sector ? [sector.specialty] : ['Medicina general', 'Odontología', 'Fisioterapia'],
+      config: { start_hour: 8, end_hour: 20, slot_minutes: 30 },
+      locations: [{ id: 1, name: 'Sede Centro' }],
+      chairs: sector?.code === 'dental' ? [{ id: 1, name: 'Sillón 1', location_id: 1 }] : [],
+      blocks: [],
+    }
+  }
+  if (path === '/admin/consultations' || path === '/consultations') {
+    return sectorAppointments.map((item) => ({
+      ...item,
+      scheduled_at: item.start,
+      doctor: { id: item.doctor_id, full_name: item.doctor_name },
+    }))
   }
   if (path === '/dental/catalog') {
     return [
@@ -514,14 +598,24 @@ function responseFor(path: string, method: string, session: ReturnType<typeof de
   if (path === '/clinic/cash-register') {
     const businessDate = new Date().toISOString().slice(0, 10)
     const recentCloses = Array.from({ length: 5 }, (_, index) => {
-      const day = new Date()
-      day.setDate(day.getDate() - index)
+      const date = new Date()
+      date.setDate(date.getDate() - index)
+      const day = date.toISOString().slice(0, 10)
       const opening = 100 + index * 10
       const received = 380 + index * 35
       const withdrawals = index % 2 ? 40 : 0
-      const expected = opening + received - withdrawals
-      const counted = expected + (index === 0 ? -10 : 0)
-      return { id: 800 + index, business_date: day.toISOString().slice(0, 10), opening_balance: opening, cash_received: received, withdrawals, expected_balance: expected, counted_balance: counted, difference: counted - expected, notes: index === 0 ? 'Diferencia revisada por recepción.' : null }
+      const counted = opening + received - withdrawals + (index === 0 ? -10 : 0)
+      return {
+        id: 800 + index,
+        business_date: day,
+        opening_balance: opening,
+        cash_received: received,
+        withdrawals,
+        expected_balance: opening + received - withdrawals,
+        counted_balance: counted,
+        difference: counted - (opening + received - withdrawals),
+        notes: index === 0 ? 'Diferencia revisada por recepción.' : null,
+      }
     })
     return { business_date: businessDate, cash_received: recentCloses[0].cash_received, close: recentCloses[0], recent_closes: recentCloses }
   }
@@ -539,24 +633,32 @@ function responseFor(path: string, method: string, session: ReturnType<typeof de
   }
   if (path === '/clinic/invoices') {
     if (query.get('payer_type') === 'insurer') {
-      return dossierPatients.slice(0, 4).map((patient, index) => {
-        const total = 150 + index * 35
-        const paid = index % 2 === 1
-        return { id: 20 + index, number: `DEMO-M-${String(index + 1).padStart(3, '0')}`, issue_date: new Date(Date.now() - index * 86400000 * 7).toISOString().slice(0, 10), patient, payer_type: 'insurer', insurer_name: index % 2 ? 'Salud Ejemplo' : 'Aseguradora Demo', total, collected_amount: paid ? total : 0, balance_due: paid ? 0 : total, status: paid ? 'paid' : 'issued' }
-      })
+      return dossierInsurerInvoices
     }
-    return dossierInvoices
+    return [...dossierInvoices, ...dossierInsurerInvoices]
   }
-  if (path === '/clinic/invoices/1') {
-    const invoice = dossierInvoices[0]
+  if (path === '/clinic/billing/summary') {
+    const patientPending = dossierInvoices.reduce((total, invoice) => total + invoice.balance_due, 0)
+    const insurerPending = dossierInsurerInvoices.reduce((total, invoice) => total + invoice.balance_due, 0)
+    const collected = dossierInvoices.reduce((total, invoice) => total + invoice.collected_amount, 0)
+      + dossierInsurerInvoices.reduce((total, invoice) => total + invoice.collected_amount, 0)
+    const invoiced = dossierInvoices.reduce((total, invoice) => total + invoice.total, 0)
+      + dossierInsurerInvoices.reduce((total, invoice) => total + invoice.total, 0)
+    return { collected, pending: patientPending + insurerPending, outstanding: patientPending + insurerPending, invoiced, pending_insurers: insurerPending, pending_patients: patientPending, currency: 'EUR' }
+  }
+  if (path.startsWith('/clinic/invoices/')) {
+    const invoiceId = Number(path.split('/').pop())
+    if (!Number.isFinite(invoiceId)) return { valid: true, checked_at: new Date().toISOString(), error_count: 0 }
+    const invoice = [...dossierInvoices, ...dossierInsurerInvoices].find((item) => item.id === invoiceId) || dossierInvoices[0]
     return {
       ...invoice,
-      due_date: invoice.issue_date,
-      clinic: { name: 'Centro de Salud Demo', legal_name: 'Centro de Salud Demo, S.L.', logo_url: null, tax_id: 'B12345678', address: 'Calle de Ejemplo, 10', phone: '+34910000000', email: 'clinica.demo@example.test' },
+      clinic: { id: 101, name: 'Centro de Salud Demo', legal_name: 'Centro de Salud Demo SL', tax_id: 'B12345678', address: 'Calle de Ejemplo 10, Madrid', phone: '+34910000000', email: 'clinica@example.test', logo_url: null },
+      insurer: invoice.payer_type === 'insurer' ? { id: 1, name: invoice.insurer_name, tax_id: 'B87654321' } : null,
       lines: [{ description: 'Consulta clínica', quantity: 1, unit_price: invoice.total, tax_pct: 0, total: invoice.total }],
       subtotal: invoice.total,
       tax_total: 0,
-      paid_at: invoice.issue_date,
+      paid_at: invoice.status === 'paid' ? invoice.issue_date : null,
+      due_date: invoice.status === 'issued' ? invoice.issue_date : null,
       insurance_collections: [],
       notes: 'Consulta de seguimiento demo.',
     }
@@ -802,6 +904,32 @@ describe('Capturas del dossier comercial con datos sintéticos', () => {
         cy.get('[data-testid="admin-patient-search"]').type('Paciente Demo')
         cy.contains('Paciente Demo 01').should('be.visible')
         cy.contains('Paciente Demo 30').should('be.visible')
+      }
+      if (screen.id === '15-admin-agenda' || screen.id === '41-doctor-agenda') {
+        cy.get('[data-testid="agenda-week-calendar"]').should('be.visible')
+        cy.contains('Paciente Demo 01').should('be.visible')
+      }
+      if (screen.id === '17-admin-patients') {
+        cy.contains('Paciente Demo 01').should('be.visible')
+        cy.contains('Paciente Demo 30').should('be.visible')
+      }
+      if (screen.id === '25-admin-cash-register') {
+        cy.contains('Efectivo registrado').should('be.visible')
+        cy.contains('Cierres recientes').should('be.visible')
+        cy.contains('Caja cerrada').should('be.visible')
+      }
+      if (screen.id === '26-admin-insurance-collections') {
+        cy.contains('Aseguradora Demo').should('be.visible')
+        cy.contains('Mutua Modelo').should('be.visible')
+      }
+      if (screen.id === '27-admin-settlements') {
+        cy.contains('Dra. Profesional Demo').should('be.visible')
+        cy.contains('Dr. Odontología Demo').should('be.visible')
+        cy.contains('Dra. Fisioterapia Demo').should('be.visible')
+      }
+      if (screen.id === '31-admin-specialty-profiles') {
+        cy.contains('Medicina general').should('be.visible')
+        cy.contains('Odontología').should('be.visible')
       }
       cy.document().then((document) => {
         document.querySelector('nextjs-portal')?.remove()
