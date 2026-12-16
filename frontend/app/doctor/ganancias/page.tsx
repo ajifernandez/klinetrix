@@ -1,8 +1,7 @@
 'use client'
 
-import Link from 'next/link'
 import SidebarLayout from '@/components/ui/layout'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { getToken } from '@/lib/api'
 import { getIntlLocale } from '@/lib/locale'
@@ -54,16 +53,7 @@ export default function GainsPage() {
   const [startDate, setStartDate] = useState('')
   const [endDate, setEndDate] = useState('')
 
-  useEffect(() => {
-    const token = getToken()
-    if (!token) {
-      router.push('/login')
-      return
-    }
-    fetchSummary()
-  }, [startDate, endDate])
-
-  async function fetchSummary() {
+  const fetchSummary = useCallback(async () => {
     setLoading(true)
     const token = getToken()
     if (!token) return
@@ -87,7 +77,16 @@ export default function GainsPage() {
     } finally {
       setLoading(false)
     }
-  }
+  }, [startDate, endDate])
+
+  useEffect(() => {
+    const token = getToken()
+    if (!token) {
+      router.push('/login')
+      return
+    }
+    void fetchSummary()
+  }, [fetchSummary, router])
 
   function handleExportCSV() {
     const token = getToken()

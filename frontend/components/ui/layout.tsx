@@ -68,6 +68,7 @@ export default function SidebarLayout({ children, title, subtitle, rightActions 
   const [collapsedSections, setCollapsedSections] = useState<Set<string>>(() => new Set())
   const [shortViewport, setShortViewport] = useState(false)
   const [switchingClinic, setSwitchingClinic] = useState(false)
+  const [now, setNow] = useState<number | null>(null)
   const sections = buildNav(session)
   const flat = sections.flatMap((s) => s.items)
   const sectionTitles = sections.flatMap((section) => section.title ? [section.title] : [])
@@ -88,7 +89,9 @@ export default function SidebarLayout({ children, title, subtitle, rightActions 
   const locked = !!session && !session.is_superuser && session.clinic?.status === 'suspended'
   const readOnly = !session?.is_superuser && session?.clinic?.access_mode === 'read_only'
   const onBilling = pathname.startsWith('/admin/subscription')
-  const trialDays = b?.trial_ends_at ? Math.ceil((new Date(b.trial_ends_at).getTime() - Date.now()) / 86400000) : null
+  const trialDays = b?.trial_ends_at && now !== null
+    ? Math.ceil((new Date(b.trial_ends_at).getTime() - now) / 86400000)
+    : null
   const needCard = !!b && !b.has_card && !locked && !readOnly && !b.is_free
   const readOnlyUntil = session?.clinic?.read_only_until
     ? new Date(session.clinic.read_only_until.endsWith('Z') ? session.clinic.read_only_until : `${session.clinic.read_only_until}Z`).toLocaleString(getIntlLocale(language))
@@ -104,6 +107,10 @@ export default function SidebarLayout({ children, title, subtitle, rightActions 
     clearExplicitLanguageSelection()
     syncLanguage(session.preferred_language)
   }, [session?.id, session?.preferred_language, setLanguage, syncLanguage])
+
+  useEffect(() => {
+    setNow(Date.now())
+  }, [])
 
   useEffect(() => {
     setImp(readImpersonation())

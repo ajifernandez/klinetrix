@@ -1,6 +1,7 @@
 'use client'
 
-import { Suspense, useEffect, useRef, useState } from 'react'
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { LiveKitRoom, VideoConference } from '@livekit/components-react'
 import '@livekit/components-styles'
@@ -78,21 +79,7 @@ function VideoRoom() {
     setErrorMessage('Falta el identificador de la sala. Abre la sala desde la cita en el panel interno.')
   }, [consultationId, internalVideoAccess, jitsiRoom, room, sessionLoading])
 
-  useEffect(() => {
-    if (sessionLoading || !internalVideoAccess || !jitsiRoom || credentials) return
-    const script = document.createElement('script')
-    script.src = `https://${jitsiDomain}/external_api.js`
-    script.async = true
-    script.onload = () => initJitsi()
-    script.onerror = () => setState('error')
-    document.body.appendChild(script)
-
-    return () => {
-      if (document.body.contains(script)) document.body.removeChild(script)
-    }
-  }, [jitsiRoom, jitsiDomain, credentials, sessionLoading, internalVideoAccess])
-
-  const initJitsi = () => {
+  const initJitsi = useCallback(() => {
     if (jitsiContainerRef.current && window.JitsiMeetExternalAPI) {
       const options = {
         roomName: jitsiRoom!,
@@ -104,10 +91,10 @@ function VideoRoom() {
         },
         interfaceConfigOverwrite: {
           TOOLBAR_BUTTONS: [
-            'microphone', 'camera', 'closedcaptions', 'desktop', 
-            'fullscreen', 'fodeviceselection', 'hangup', 'chat', 
-            'recording', 'settings', 'raisehand', 'videoquality', 
-            'filmstrip', 'stats', 'shortcuts', 'tileview'
+            'microphone', 'camera', 'closedcaptions', 'desktop',
+            'fullscreen', 'fodeviceselection', 'hangup', 'chat',
+            'recording', 'settings', 'raisehand', 'videoquality',
+            'filmstrip', 'stats', 'shortcuts', 'tileview',
           ],
         },
       }
@@ -122,7 +109,21 @@ function VideoRoom() {
     } else {
       setState('error')
     }
-  }
+  }, [jitsiDomain, jitsiRoom])
+
+  useEffect(() => {
+    if (sessionLoading || !internalVideoAccess || !jitsiRoom || credentials) return
+    const script = document.createElement('script')
+    script.src = `https://${jitsiDomain}/external_api.js`
+    script.async = true
+    script.onload = () => initJitsi()
+    script.onerror = () => setState('error')
+    document.body.appendChild(script)
+
+    return () => {
+      if (document.body.contains(script)) document.body.removeChild(script)
+    }
+  }, [jitsiRoom, jitsiDomain, credentials, sessionLoading, internalVideoAccess, initJitsi])
 
   const finishConsultation = async () => {
     if (!consultationId || participant === 'patient' || ending) return
@@ -175,7 +176,7 @@ function VideoRoom() {
       <div className="flex-1 p-0">
         {errorMessage && state === 'ready' && <p className="bg-danger-50 px-6 py-3 text-sm text-danger-800" role="alert">{errorMessage}</p>}
         {state === 'error' ? <p className="p-8 text-surface-300 text-sm" role="alert">{errorMessage || 'No se pudo cargar la sala. Comprueba tu conexión y recarga la página; si persiste, contacta con soporte.'}</p>
-        : state === 'ended' ? <div className="p-8 text-surface-300 text-sm">Has salido de la sala interna. <a href="/" className="underline">Volver al inicio</a></div>
+        : state === 'ended' ? <div className="p-8 text-surface-300 text-sm">Has salido de la sala interna. <Link href="/" className="underline">Volver al inicio</Link></div>
         : credentials ? (
           <LiveKitRoom
             serverUrl={credentials.url}
