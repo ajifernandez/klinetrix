@@ -98,7 +98,7 @@ Las clínicas en trial acceden sin coste únicamente a los add-ons activos y pub
 
 ## Facturación al paciente *(funcionalidad base)*
 
-Incluida en el producto base, no es un add-on. Permite emitir facturas a pacientes privados. No presentar la cadena hash como certificación o conformidad VeriFactu.
+Incluida en el producto base, no es un add-on. Permite emitir facturas a pacientes privados.
 
 * **Facturar y cobrar** — En el modal de cada cita, el botón "Facturar y cobrar" genera la factura y registra el cobro en un paso. Método: efectivo, tarjeta o transferencia.
 * **Facturación/gestión de aseguradoras** — Se puede registrar manualmente; no implica conexión automática ni validación de tarjeta en sus sistemas.
@@ -136,7 +136,7 @@ El **owner** añade la tarjeta en *Facturación y tarjeta* (`/admin/subscription
 ## Cobro fallido, bloqueo y copias
 
 * Tarjeta rechazada → email "no hemos podido cobrar" y reintento diario; **al 3.er fallo la factura pasa a *impagada* y la clínica se bloquea** (email de bloqueo). Al pagar (tarjeta nueva + "Pagar ahora") se desbloquea sola.
-* Facturas de la clínica a pacientes encadenadas con hash SHA-256 (base de VeriFactu): *Facturas → Verificar integridad* detecta cualquier alteración o borrado. **No** envía a la AEAT (requiere certificado y alta como software de facturación).
+* Facturas de la clínica a pacientes encadenadas con hash SHA-256: *Facturas → Verificar integridad* detecta cualquier alteración o borrado.
 * Servicio `backup` en el compose: pg_dump diario (7 diarios, 4 semanales, 6 mensuales) en `./backups`; restauración en `docs/MAINTENANCE.md`.
 * Bloqueos de agenda (comida, guardia, vacaciones) por médico o de toda la clínica; no se pueden reservar ni salen como hueco libre.
 * Klinetrix no incluye funciones para emitir ni gestionar recetas.
