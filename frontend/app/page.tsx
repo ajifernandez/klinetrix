@@ -160,10 +160,6 @@ export default function Home() {
       q: '¿Ofrecéis soporte en español?',
       a: 'Sí: por email y con tickets dentro de la plataforma. Somos un equipo pequeño: no ofrecemos todavía horario garantizado ni plazos de respuesta contractuales.',
     },
-    {
-      q: '¿Cumple con VeriFactu?',
-      a: `${APP_BRAND_NAME} permite gestionar facturas clínicas. No contrates basándote en una promesa de conformidad VeriFactu: confirma con nosotros el alcance y estado de certificación aplicable a tu caso.`,
-    },
   ]
 
   const painPoints = [

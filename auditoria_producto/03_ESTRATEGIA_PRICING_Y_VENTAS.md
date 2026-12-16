@@ -52,7 +52,6 @@
 | **Trial sin tarjeta** | 14 días | Condiciones por verificar | Condiciones por verificar | Condiciones por verificar |
 | **Self-service / exportación** | Cambio de plan, add-ons y funciones de exportación | No verificado | No verificado | No verificado |
 | **Status page / soporte** | Status page pública y tickets integrados | No verificado | No verificado | No verificado |
-| **VeriFactu/TicketBAI** | Cumplimiento legal no acreditado por esta auditoría; no usar como claim | Requisitos por verificar | Oferta por verificar | Oferta por verificar |
 | **Migración de datos** | Importación de pacientes y consultas CSV; alcance limitado | Oferta por verificar | Oferta por verificar | Oferta por verificar |
 | **Export de datos** | ZIP de datos y export FHIR disponible; revisar alcance | Oferta por verificar | Oferta por verificar | Oferta por verificar |
 
@@ -82,7 +81,6 @@ La tabla no sustituye una prueba de producto ni una cotización comparable. Las 
 - **Herramientas de visibilidad** — status page, soporte integrado y exportación de datos; revisar estado y alcance antes de hacer promesas comerciales.
 - Acceso por clínica y membresía; la cobertura de aislamiento se debe validar endpoint por endpoint.
 - Cifrado de campos sensibles con Fernet (sin claim AES-256 específico)
-- Facturación de clínica y Stripe; VeriFactu/TicketBAI requiere validación externa antes de prometer cumplimiento
 - Consentimiento RGPD explícito (P2-24)
 - Firma electrónica no publicada ni ofrecida; no prometer validez legal
 
@@ -169,10 +167,9 @@ La comparación con competidores debe normalizar profesionales nominativos, conc
 1. **Pack Autoservicio del paciente** — Reserva online + portal, 58€/mes de tarifa de catálogo antes de IVA; no afirmar descuento, pues es la suma de las tarifas individuales.
 2. **WhatsApp como upsell sujeto a coste real** — 29€/mes con 300 mensajes incluidos y 0,06€/extra; explicar el vínculo QR y que usa automatización WhatsApp Web, no API oficial Meta.
 3. **No vender videoconsulta** — no figura en el catálogo comercial; su integración técnica es para uso interno/soporte.
-4. **No usar VeriFactu como claim** hasta validar alcance técnico, legal y certificación aplicable.
-5. **Trial de add-ons** — El superadmin puede conceder 14 días solo a complementos activos/publicados. Durante trial global se incluyen esos mismos productos, sin coste; al final se desactivan salvo contratación.
-6. **No empaquetar conectores inexistentes** — No ofrecer pasarela de aseguradoras, tableta de firma, conectores de laboratorio ni integración bidireccional de calendario como si existieran.
-7. **Pagos de pacientes y bonos** — No venderlos como add-on; antes de ofrecer cobros, verificar `PAYMENTS_ENABLED=0` en beta y probar la configuración en un entorno autorizado (el valor por defecto del código es `1`).
+4. **Trial de add-ons** — El superadmin puede conceder 14 días solo a complementos activos/publicados. Durante trial global se incluyen esos mismos productos, sin coste; al final se desactivan salvo contratación.
+5. **No empaquetar conectores inexistentes** — No ofrecer pasarela de aseguradoras, tableta de firma, conectores de laboratorio ni integración bidireccional de calendario como si existieran.
+6. **Pagos de pacientes y bonos** — No venderlos como add-on; antes de ofrecer cobros, verificar `PAYMENTS_ENABLED=0` en beta y probar la configuración en un entorno autorizado (el valor por defecto del código es `1`).
 
 ---
 
