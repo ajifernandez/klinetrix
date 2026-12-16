@@ -12,8 +12,8 @@
   "dependencies": {
     "@livekit/components-react": "2.9.26",
     "@livekit/components-styles": "1.2.0",
-    "livekit-client": "2.26.2",
-    "lucide-react": "^1.88.0",
+    "livekit-client": "2.26.3",
+    "lucide-react": "^1.91.0",
     "next": "16.5.1",
     "react": "^19",
     "react-dom": "^19"
@@ -24,7 +24,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "autoprefixer": "^10.7.1",
-    "cypress": "^16.5.0",
+    "cypress": "^16.5.1",
     "postcss": "^8",
     "tailwindcss": "^4.3.5",
     "typescript": "^7"
