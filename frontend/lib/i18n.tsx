@@ -325,7 +325,6 @@ const messages: Record<PreferredLanguage, Record<string, string>> = {
     'Sí. Sin permanencia, sin penalizaciones. Tus datos los puedes exportar cuando quieras.': 'Yes. No long-term commitment or penalties. You can export your data at any time.',
     '¿Ofrecéis soporte en español?': 'Do you offer support in Spanish?',
     'Sí: por email y con tickets dentro de la plataforma. Somos un equipo pequeño: no ofrecemos todavía horario garantizado ni plazos de respuesta contractuales.': 'Yes, by email and through in-platform support tickets. We are a small team and do not yet offer guaranteed hours or contractual response times.',
-    '¿Cumple con VeriFactu?': 'Is it compliant with VeriFactu?',
     '¿Tienes una pregunta sobre la beta?': 'Have a question about the beta?',
     'Escríbenos para consultar la configuración, solicitar una demo o compartir feedback. También puedes abrir un ticket desde la aplicación.': 'Contact us to discuss configuration, request a demo or share feedback. You can also open a ticket from the application.',
     'Los tiempos de respuesta pueden variar durante la beta': 'Response times may vary during the beta',

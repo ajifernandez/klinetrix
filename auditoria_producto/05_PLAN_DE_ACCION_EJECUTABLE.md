@@ -31,7 +31,7 @@
 6. **Tabla de precios** — actualizada en P2-29 a Starter (29€/mes), Professional (59€/mes) y Business (119€/mes), con puestos y profesionales incluidos y extras mensuales desglosados.
 7. **Incluido en todos los planes** — historial clínico, agenda, RGPD y actualizaciones.
 8. **3 testimonios de ejemplo** — Identificados como ejemplos; sustituir por testimonios auténticos antes de una campaña pública.
-9. **FAQ con 7 preguntas** — Tarjeta, alcance CSV, seguridad, videoconsulta, cancelación, soporte y estado de VeriFactu.
+9. **FAQ con 6 preguntas** — Tarjeta, alcance CSV, seguridad, videoconsulta, cancelación y soporte.
 10. **CTA final** — Sección con fondo brand-600, H2 "Empieza hoy. Sin riesgo.", CTA dual repetido.
 11. **Footer** — Copyright 2026, enlaces a Privacidad y Términos, badge "Datos cifrados · RGPD".
 12. **Banner de cookies RGPD** — Aparece si no se ha aceptado antes, con localStorage persistence. Botones "Rechazar" y "Aceptar".

@@ -165,8 +165,6 @@ Confirmar el procedimiento y condiciones vigentes del contrato antes de publicar
 **¿Ofrecéis soporte en español?**
 Confirmar idiomas, canales y horarios de soporte vigentes antes de publicar la respuesta.
 
-**¿Cumple con VeriFactu?**
-La plataforma incluye funciones de facturación clínica. Confirma con Klinetrix el alcance de VeriFactu aplicable antes de tomar una decisión basada en ese requisito.
 ```
 
 ### CTA Final (NUEVA — antes del footer)

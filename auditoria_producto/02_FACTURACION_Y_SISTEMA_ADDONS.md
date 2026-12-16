@@ -138,8 +138,6 @@ La respuesta de suscripción y la UI identifican `trial_included`; la landing co
 | Envío por email | ✓ | `send_patient_invoice()` con PDF adjunto |
 | Webhook Postmark | ✓ | Tracking de delivery/bounce |
 | Pasarela de pago paciente | Configurable | Existe Stripe Payment Links; `PAYMENTS_ENABLED` controla el cobro. El código usa `1` por defecto, así que verificar que el entorno beta lo establece a `0` antes de ofrecer pagos externos. |
-| VeriFactu / cadena hash | No acreditado | No usar como claim de conformidad ni certificación |
-
 ### Hallazgos
 
 #### ✅ Resuelto (P2-6): Pasarela de pago para pacientes implementada
@@ -157,7 +155,7 @@ La respuesta de suscripción y la UI identifican `trial_included`; la landing co
 
 #### ✅ Resuelto: facturación al paciente como funcionalidad base
 
-La facturación a pacientes permanece en el producto base, pero ya no se registra ni se cobra como add-on. No se debe presentar la cadena hash como certificación o conformidad VeriFactu.
+La facturación a pacientes permanece en el producto base, pero ya no se registra ni se cobra como add-on.
 
 ---
 
