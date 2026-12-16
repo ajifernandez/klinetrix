@@ -176,6 +176,7 @@ export default function Home() {
     available: 'Disponible',
     pilot: 'Piloto',
     planned: 'Planificado',
+    retired: 'Retirado',
   })[profile.availability]
   const signupHref = selectedSolution && selectedSolution.availability !== 'available'
     ? `/contact?clinic_specialty=${encodeURIComponent(selectedSolution.code)}`

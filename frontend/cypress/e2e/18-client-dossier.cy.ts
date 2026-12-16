@@ -478,13 +478,14 @@ function responseFor(path: string, method: string, session: ReturnType<typeof de
   if (path === '/public/clinic-profiles') {
     return {
       profiles: [
-        { code: 'general_medicine', label: 'Medicina general y especialidades', short_label: 'Medicina', description: 'Agenda, historia clínica y facturación para consultas médicas.', specialties: ['Medicina general'], availability: 'available', default_modules: ['agenda_by_practitioner', 'clinical_notes', 'prescriptions'], terminology: { practitioner: 'Médico / Especialista', appointment: 'Consulta', workspace: 'Consulta' } },
+        { code: 'general_medicine', label: 'Medicina general y especialidades', short_label: 'Medicina', description: 'Agenda, historia clínica y facturación para consultas médicas.', specialties: ['Medicina general'], availability: 'available', default_modules: ['agenda_by_practitioner', 'clinical_notes', 'standard_billing', 'whatsapp_reminders', 'digital_consents', 'multi_site'], terminology: { practitioner: 'Médico / Especialista', appointment: 'Consulta', workspace: 'Consulta' } },
         { code: 'dental', label: 'Clínica odontológica', short_label: 'Odontología', description: 'Agenda por sillón, odontograma y planes de tratamiento dental.', specialties: ['Odontología'], availability: 'available', default_modules: ['agenda_by_chair', 'odontogram', 'dental_treatment_plans'], terminology: { practitioner: 'Odontólogo', appointment: 'Cita', workspace: 'Gabinete / Sillón' } },
         { code: 'physiotherapy', label: 'Fisioterapia y rehabilitación', short_label: 'Fisioterapia', description: 'Agenda de sesiones, bonos y notas de evolución.', specialties: ['Fisioterapia'], availability: 'available', default_modules: ['agenda_by_practitioner', 'session_bonos', 'evolution_notes'], terminology: { practitioner: 'Fisioterapeuta', appointment: 'Sesión', workspace: 'Gabinete' } },
       ],
       module_catalog: {
         agenda_by_practitioner: { code: 'agenda_by_practitioner', label: 'Agenda profesional', availability: 'available' },
         clinical_notes: { code: 'clinical_notes', label: 'Notas clínicas', availability: 'available' },
+        prescriptions: { code: 'prescriptions', label: 'Prescripciones', availability: 'retired' },
         odontogram: { code: 'odontogram', label: 'Odontograma', availability: 'available' },
       },
     }
