@@ -2011,7 +2011,20 @@ def _email_invoice_to(db: Session, inv: PatientInvoice, to_email: str, quiet: bo
             return False
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Email de destino vacío")
     clinic = db.query(Clinic).filter(Clinic.id == inv.clinic_id).first()
-    language = inv.patient.preferred_language if inv.patient else "es"
+    patient_recipient = bool(
+        inv.payer_type == "patient"
+        and inv.patient
+        and inv.patient.email
+        and inv.patient.email.strip().casefold() == to_email.strip().casefold()
+    )
+    if patient_recipient and inv.patient.email_is_suppressed:
+        if quiet:
+            return False
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            detail="patient_email_suppressed",
+        )
+    language = inv.patient.preferred_language if patient_recipient else "es"
     try:
         pdf = patient_invoice_pdf(db, inv, language)
         total_str = f"{float(inv.total):.2f}"
@@ -2029,6 +2042,8 @@ def _email_invoice_to(db: Session, inv: PatientInvoice, to_email: str, quiet: bo
             from_name=clinic.from_name if clinic else None,
             reply_to_email=clinic.reply_to_email if clinic else clinic.email,
             language=language,
+            patient_id=inv.patient.id if patient_recipient and inv.patient else None,
+            patient_email_hash=inv.patient.email_hash if patient_recipient and inv.patient else None,
         )
         # Update tracking fields
         inv.email_status = "sent"

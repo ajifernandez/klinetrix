@@ -1,7 +1,7 @@
 from datetime import datetime
 
-from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, model_validator
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from pydantic import BaseModel, EmailStr, model_validator
 from sqlalchemy.orm import Session
 from sqlalchemy.orm import joinedload
 
@@ -183,6 +183,12 @@ class PatientOut(BaseModel):
     email: str
     phone: str | None = None
     phone_secondary: str | None = None
+    email_delivery_status: str = "unknown"
+    email_bounced_at: datetime | None = None
+    email_complained_at: datetime | None = None
+    email_suppressed_at: datetime | None = None
+    email_suppression_reason: str | None = None
+    email_is_suppressed: bool = False
 
     class Config:
         from_attributes = True
@@ -414,6 +420,7 @@ class PatientCreate(BaseModel):
 
 class PatientUpdate(BaseModel):
     full_name: str | None = None
+    email: EmailStr | None = None
     phone: PhoneNumber = None
     phone_secondary: PhoneNumber = None
     tax_id: str | None = None
@@ -453,11 +460,21 @@ def get_patient(
 def update_patient(
     patient_id: int,
     payload: PatientUpdate,
+    request: Request,
     current_user: User = Depends(require_perm("patients.write")),
     db: Session = Depends(get_db),
 ):
     p = ensure_same_clinic(db.query(Patient).filter(Patient.id == patient_id).first(), current_user)
     updates = payload.model_dump(exclude_unset=True)
+    email_changed = "email" in updates
+    if email_changed:
+        if not updates["email"]:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, detail="El email del paciente es obligatorio")
+        normalized_email = str(updates["email"]).strip().lower()
+        existing = patient_svc.find_by_email(db, current_user.clinic_id, normalized_email)
+        if existing and existing.id != p.id:
+            raise HTTPException(status.HTTP_409_CONFLICT, detail="Ya existe un paciente con ese email en esta clínica")
+        updates["email"] = normalized_email
     try:
         validate_patient_phone_pair(
             updates.get("phone", p.phone),
@@ -469,6 +486,21 @@ def update_patient(
         setattr(p, k, v)
     db.commit()
     db.refresh(p)
+    if email_changed:
+        from app.services.audit import log_access
+
+        log_access(
+            db,
+            action="UPDATE_PATIENT_EMAIL",
+            resource_type="Patient",
+            resource_id=p.id,
+            user_id=current_user.id,
+            user_email=current_user.email,
+            patient_id=p.id,
+            clinic_id=p.clinic_id,
+            details="patient email updated",
+            request=request,
+        )
     return p
 
 

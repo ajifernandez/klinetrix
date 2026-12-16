@@ -1,22 +1,27 @@
 """Webhook endpoints for external services (Postmark, Stripe SaaS billing).
 
-No JWT auth — each endpoint is protected by its own secret/signature.
+No JWT auth — each endpoint is protected by service-specific Basic Auth, a secret, or a signature.
 """
 import hashlib
 import hmac
 import logging
 import os
-import time
-from datetime import datetime
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from fastapi.security import HTTPBasic, HTTPBasicCredentials
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
+from app.core.security import blind_index
 from app.db.session import get_db
 from app.models.clinic_ops import PatientInvoice
 from app.models.plan import Invoice
 from app.models.saas import ClinicBilling
+from app.models.postmark import PostmarkWebhookReceipt
+from app.models.user import Patient
 
 logger = logging.getLogger(__name__)
 
@@ -24,83 +29,199 @@ router = APIRouter(tags=["webhooks"])
 
 WEBHOOK_SECRET = os.getenv("POSTMARK_WEBHOOK_SECRET", "")
 STRIPE_WEBHOOK_SECRET = os.getenv("STRIPE_WEBHOOK_SECRET", "")
+_postmark_basic_auth = HTTPBasic(auto_error=False)
 
 # Idempotency: track processed Stripe SaaS event IDs in RedisStore (shared across replicas).
 _STRIPE_EVENTS_SET_KEY = "stripe_saas_events"
 
 
+def _postmark_auth_valid(credentials: HTTPBasicCredentials | None, legacy_secret: str) -> bool:
+    settings = get_settings()
+    username = settings.POSTMARK_WEBHOOK_USERNAME
+    password = settings.POSTMARK_WEBHOOK_PASSWORD
+    if settings.ENV == "production":
+        return bool(
+            username
+            and password
+            and credentials
+            and hmac.compare_digest(credentials.username, username)
+            and hmac.compare_digest(credentials.password, password)
+        )
+    if username or password:
+        return bool(
+            username
+            and password
+            and credentials
+            and hmac.compare_digest(credentials.username, username)
+            and hmac.compare_digest(credentials.password, password)
+        )
+    return bool(WEBHOOK_SECRET and hmac.compare_digest(legacy_secret, WEBHOOK_SECRET))
+
+
+def _webhook_occurrence(value: str | None) -> datetime:
+    if value:
+        try:
+            parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+            return parsed.replace(tzinfo=None) if parsed.tzinfo else parsed
+        except ValueError:
+            pass
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+def _postmark_event_key(
+    *, trace_id: str | None, message_id: str, record_type: str, recipient_hash: str | None
+) -> str:
+    material = "|".join((trace_id or "", message_id, record_type, recipient_hash or ""))
+    return hashlib.sha256(material.encode("utf-8")).hexdigest()
+
+
+def _webhook_patients(db: Session, email: str | None, metadata: dict, invoice: PatientInvoice | None) -> list[Patient]:
+    recipient_type = metadata.get("recipient_type")
+    if recipient_type in {"account", "external"}:
+        return []
+    metadata_email_hash = metadata.get("patient_email_hash")
+    email_hash = metadata_email_hash or (blind_index(email) if email else None)
+    if metadata_email_hash and (not isinstance(metadata_email_hash, str) or len(metadata_email_hash) != 64):
+        return []
+    raw_patient_id = metadata.get("patient_id") or (invoice.patient_id if invoice else None)
+    raw_clinic_id = metadata.get("clinic_id") or (invoice.clinic_id if invoice else None)
+    try:
+        patient_id = int(raw_patient_id) if raw_patient_id else None
+        clinic_id = int(raw_clinic_id) if raw_clinic_id else None
+    except (TypeError, ValueError):
+        return []
+    query = db.query(Patient)
+    if patient_id:
+        query = query.filter(Patient.id == int(patient_id))
+    elif email_hash:
+        query = query.filter(Patient.email_hash == email_hash)
+    else:
+        return []
+    if clinic_id:
+        query = query.filter(Patient.clinic_id == int(clinic_id))
+    patients = query.all()
+    if email_hash:
+        patients = [patient for patient in patients if patient.email_hash == email_hash]
+    return patients
+
+
 @router.post("/webhooks/postmark")
 def postmark_webhook(
+    request: Request,
+    body: dict | None = None,
+    credentials: HTTPBasicCredentials | None = Depends(_postmark_basic_auth),
     x_postmark_secret: str = Header(default=""),
-    body: dict = None,
     db: Session = Depends(get_db),
 ):
-    """Receive Postmark webhook events and update invoice email status.
-
-    This endpoint is public (no JWT auth) but protected by POSTMARK_WEBHOOK_SECRET.
-    Postmark sends Delivery, Bounce, and SpamComplaint events.
-    """
-    # Verify secret
-    if not WEBHOOK_SECRET or not hmac.compare_digest(
-        x_postmark_secret, WEBHOOK_SECRET
-    ):  # fail closed
-        logger.warning("Postmark webhook rejected: invalid secret")
+    """Idempotently record delivery events and reflect patient bounces/complaints."""
+    if not _postmark_auth_valid(credentials, x_postmark_secret):
+        logger.warning("Postmark webhook rejected: invalid credentials")
         raise HTTPException(status_code=403, detail="Forbidden")
 
-    if not body:
+    if not isinstance(body, dict):
         return {"status": "ok", "message": "No body provided"}
 
     record_type = body.get("RecordType", "")
     message_id = body.get("MessageID", "")
-    metadata = body.get("Metadata", {})
-    invoice_id_str = metadata.get("invoice_id", "")
-
-    if not invoice_id_str:
-        logger.warning("Postmark webhook without invoice_id metadata: %s", message_id)
-        return {"status": "ok", "message": "No invoice_id in metadata"}
-
-    try:
-        invoice_id = int(invoice_id_str)
-    except (ValueError, TypeError):
-        logger.warning("Invalid invoice_id in webhook metadata: %s", invoice_id_str)
-        return {"status": "ok", "message": "Invalid invoice_id"}
-
-    # Find the invoice
-    invoice = db.execute(
-        select(PatientInvoice).where(PatientInvoice.id == invoice_id)
-    ).scalar_one_or_none()
-
-    if not invoice:
-        logger.warning("Postmark webhook for unknown invoice_id: %s", invoice_id)
-        return {"status": "ok", "message": "Invoice not found"}
-
-    # Process by record type
-    if record_type == "Delivery":
-        invoice.email_status = "delivered"
-        logger.info("Invoice %s delivered (MessageID: %s)", invoice_id, message_id)
-
-    elif record_type == "Bounce":
-        bounce_type = body.get("Type", "Unknown")
-        description = body.get("Description", "")
-        invoice.email_status = "bounced"
-        invoice.email_error_detail = f"Bounce ({bounce_type}): {description[:500]}"
-        logger.warning(
-            "Invoice %s bounced: %s (MessageID: %s)",
-            invoice_id,
-            description[:200],
-            message_id,
-        )
-
-    elif record_type == "SpamComplaint":
-        invoice.email_status = "bounced"
-        invoice.email_error_detail = "Spam complaint received"
-        logger.warning("Invoice %s spam complaint (MessageID: %s)", invoice_id, message_id)
-
-    else:
+    metadata = body.get("Metadata") or {}
+    if not isinstance(metadata, dict):
+        metadata = {}
+    if record_type not in {"Delivery", "Bounce", "SpamComplaint"}:
         logger.info("Postmark webhook ignored: RecordType=%s", record_type)
+        return {"status": "ignored", "record_type": record_type}
+    if not message_id:
+        raise HTTPException(status_code=400, detail="Postmark MessageID is required")
+
+    email = body.get("Email")
+    email = email.strip() if isinstance(email, str) else ""
+    email_hash = blind_index(email) if email else None
+    occurred_at = _webhook_occurrence(body.get("DeliveredAt") or body.get("BouncedAt"))
+    trace_id = request.headers.get("X-PM-Webhook-Trace-Id")
+    event_key = _postmark_event_key(
+        trace_id=trace_id,
+        message_id=message_id,
+        record_type=record_type,
+        recipient_hash=email_hash,
+    )
+    try:
+        with db.begin_nested():
+            db.add(PostmarkWebhookReceipt(
+                event_key=event_key,
+                message_id=message_id,
+                record_type=record_type,
+                trace_id=trace_id,
+            ))
+            db.flush()
+    except IntegrityError:
+        return {"status": "duplicate", "message_id": message_id}
+
+    invoice_id_str = metadata.get("invoice_id", "")
+    invoice = None
+    invoice_id = None
+    try:
+        if invoice_id_str:
+            invoice_id = int(invoice_id_str)
+            invoice = db.execute(
+                select(PatientInvoice).where(PatientInvoice.id == invoice_id)
+            ).scalar_one_or_none()
+    except (ValueError, TypeError):
+        logger.warning("Invalid Postmark invoice metadata (MessageID: %s)", message_id)
+    if invoice and metadata.get("clinic_id"):
+        try:
+            if int(metadata["clinic_id"]) != invoice.clinic_id:
+                logger.warning("Postmark invoice tenant mismatch (MessageID: %s)", message_id)
+                invoice = None
+        except (TypeError, ValueError):
+            invoice = None
+
+    patients = _webhook_patients(db, email, metadata, invoice)
+    if record_type == "Delivery":
+        if invoice:
+            invoice.email_status = "delivered"
+            invoice.email_error_detail = None
+        for patient in patients:
+            if email_hash and patient.email_suppression_email_hash == email_hash:
+                continue
+            patient.email_delivery_status = "delivered"
+            patient.email_last_delivered_at = occurred_at
+    elif record_type == "Bounce":
+        bounce_type = str(body.get("Type") or "Unknown")[:48]
+        try:
+            type_code = int(body.get("TypeCode") or 0)
+        except (TypeError, ValueError):
+            type_code = 0
+        hard_bounce = type_code == 1 or bounce_type.lower() == "hardbounce" or body.get("Inactive") is True
+        if invoice:
+            invoice.email_status = "bounced"
+            invoice.email_error_detail = f"Bounce type {type_code}: {bounce_type}"
+        for patient in patients:
+            patient.email_delivery_status = "bounced"
+            patient.email_bounced_at = occurred_at
+            patient.email_bounce_type = bounce_type
+            if hard_bounce and email_hash:
+                patient.email_suppressed_at = occurred_at
+                patient.email_suppression_reason = "hard_bounce"
+                patient.email_suppression_email_hash = email_hash
+    elif record_type == "SpamComplaint":
+        if invoice:
+            invoice.email_status = "bounced"
+            invoice.email_error_detail = "Spam complaint received"
+        for patient in patients:
+            patient.email_delivery_status = "complained"
+            patient.email_complained_at = occurred_at
+            if email_hash:
+                patient.email_suppressed_at = occurred_at
+                patient.email_suppression_reason = "spam_complaint"
+                patient.email_suppression_email_hash = email_hash
 
     db.commit()
-    return {"status": "ok", "invoice_id": invoice_id, "email_status": invoice.email_status}
+    return {
+        "status": "ok",
+        "invoice_id": invoice_id,
+        "email_status": invoice.email_status if invoice else None,
+        "patients_updated": len(patients),
+        "record_type": record_type,
+    }
 
 
 # ---------------------------------------------------------------------------

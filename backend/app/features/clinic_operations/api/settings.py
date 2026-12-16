@@ -1,7 +1,7 @@
 """Clinic settings endpoints owned by clinic operations."""
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, EmailStr, Field, field_validator
 from sqlalchemy.orm import Session
 
 from app.core.permissions import require_perm
@@ -53,13 +53,19 @@ class ClinicSettings(BaseModel):
     email_invoices: bool | None = None
     # Postmark multi-tenant email config
     postmark_server_token: str | None = None
-    from_email: str | None = None
+    from_email: EmailStr | None = None
     from_name: str | None = None
-    reply_to_email: str | None = None
-    custom_domain_verified: bool | None = None
+    reply_to_email: EmailStr | None = None
     agenda_start_hour: int | None = Field(None, ge=0, le=23)
     agenda_end_hour: int | None = Field(None, ge=1, le=24)
     slot_minutes: int | None = Field(None, ge=5, le=120)
+
+    @field_validator("from_email", "reply_to_email", mode="before")
+    @classmethod
+    def normalize_optional_sender_email(cls, value):
+        if value is None or isinstance(value, str) and not value.strip():
+            return None
+        return value
 
 
 class ClinicConfigUpdate(BaseModel):
@@ -107,11 +113,10 @@ def _clinic_out(clinic: Clinic) -> dict:
         "invoice_prefix": clinic.invoice_prefix or "F",
         "default_tax_pct": float(clinic.default_tax_pct or 0),
         "email_invoices": bool(clinic.email_invoices),
-        "postmark_server_token": clinic.postmark_server_token,
+        "postmark_server_token_configured": bool(clinic.postmark_server_token),
         "from_email": clinic.from_email,
         "from_name": clinic.from_name,
         "reply_to_email": clinic.reply_to_email,
-        "custom_domain_verified": clinic.custom_domain_verified,
         "agenda_start_hour": (
             clinic.agenda_start_hour if clinic.agenda_start_hour is not None else 8
         ),

@@ -113,7 +113,12 @@ def login_link(body: LinkRequest, db: Session = Depends(get_db)):
         url = f"{base}/portal/verify?token={_login_link_token(email_hash)}"
         try:
             get_email_service().send_portal_link(
-                body.email, "", url, settings.APP_BRAND_NAME, language=language
+                body.email,
+                "",
+                url,
+                settings.APP_BRAND_NAME,
+                language=language,
+                metadata={"recipient_type": "patient", "patient_email_hash": email_hash},
             )
         except Exception as exc:  # noqa: BLE001
             print(f"Portal link email failed: {exc}")
@@ -193,12 +198,19 @@ def me(patients: list[Patient] = Depends(current_patients), db: Session = Depend
     phones = {patient.phone for patient in patients if patient.phone}
     secondary_phones = {patient.phone_secondary for patient in patients if patient.phone_secondary}
     languages = {patient.preferred_language for patient in patients}
+    email_delivery_statuses = {patient.email_delivery_status for patient in patients}
+    suppression_reasons = {patient.email_suppression_reason for patient in patients if patient.email_suppression_reason}
+    suppressed_at = max((patient.email_suppressed_at for patient in patients if patient.email_suppressed_at), default=None)
     return {
         "full_name": next(iter(names)) if len(names) == 1 else "Paciente",
         "email": patients[0].email,
         "phone": next(iter(phones)) if len(phones) == 1 else None,
         "phone_secondary": next(iter(secondary_phones)) if len(secondary_phones) == 1 else None,
         "preferred_language": next(iter(languages)) if len(languages) == 1 else "es",
+        "email_delivery_status": next(iter(email_delivery_statuses)) if len(email_delivery_statuses) == 1 else "unknown",
+        "email_is_suppressed": any(patient.email_is_suppressed for patient in patients),
+        "email_suppression_reason": next(iter(suppression_reasons)) if len(suppression_reasons) == 1 else None,
+        "email_suppressed_at": suppressed_at.isoformat() if suppressed_at else None,
         "clinics": [_clinic_payload(clinic) for clinic in clinics.values()],
     }
 

@@ -12,6 +12,12 @@ class DoctorPatient(BaseModel):
     email: Optional[str] = None
     phone: Optional[str] = None
     phone_secondary: Optional[str] = None
+    email_delivery_status: str = "unknown"
+    email_bounced_at: Optional[datetime] = None
+    email_complained_at: Optional[datetime] = None
+    email_suppressed_at: Optional[datetime] = None
+    email_suppression_reason: Optional[str] = None
+    email_is_suppressed: bool = False
     created_at: datetime
     latest_record: Optional[ClinicalRecord] = None
     records_count: int = 0

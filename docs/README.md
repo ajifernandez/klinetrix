@@ -10,6 +10,7 @@ Documentación técnica y operativa del proyecto.
 | [WORKFLOWS.md](./WORKFLOWS.md) | Diagramas Mermaid de acceso, atención clínica, notificaciones y cobros de clínica/SaaS |
 | [AUTHENTICATION.md](./AUTHENTICATION.md) | Flujo de autenticación: registro, login, roles, JWT |
 | [GOOGLE_OAUTH_SETUP.md](./GOOGLE_OAUTH_SETUP.md) | Configuración opcional de Google OAuth, callback, vinculación explícita y pruebas |
+| [POSTMARK_WEBHOOKS.md](./POSTMARK_WEBHOOKS.md) | Autenticación y tratamiento de entregas, rebotes y quejas de correo |
 | [JITSI_INTEGRATION.md](./JITSI_INTEGRATION.md) | Configuración Jitsi solo para pruebas internas de soporte |
 | [VIDEO_LIVEKIT_SELF_HOSTED.md](./VIDEO_LIVEKIT_SELF_HOSTED.md) | Configuración LiveKit solo para pruebas internas, red, privacidad y rollback |
 | [LEGAL_RGPD.md](./LEGAL_RGPD.md) | Resumen técnico de cumplimiento RGPD/GDPR |
