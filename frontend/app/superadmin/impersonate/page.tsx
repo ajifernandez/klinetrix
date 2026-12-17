@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { api, getToken } from '@/lib/api'
 import SidebarLayout from '@/components/ui/layout'
@@ -63,17 +63,7 @@ export default function ImpersonatePage() {
     const [error, setError] = useState('')
     const [success, setSuccess] = useState('')
 
-    useEffect(() => {
-        if (tab === 'clinics') {
-            loadClinics()
-        } else {
-            loadUsers()
-        }
-    }, [tab])
-
-    // ─── Clinics ───────────────────────────────────────────────────────
-
-    const loadClinics = async (q?: string) => {
+    const loadClinics = useCallback(async (q?: string) => {
         try {
             const token = getToken()
             if (!token) {
@@ -101,7 +91,49 @@ export default function ImpersonatePage() {
         } finally {
             setClinicsLoading(false)
         }
-    }
+    }, [router])
+
+    const loadUsers = useCallback(async (q?: string, clinicId?: string) => {
+        try {
+            const token = getToken()
+            if (!token) {
+                router.push('/login')
+                return
+            }
+
+            const params = new URLSearchParams()
+            if (q) params.set('q', q)
+            if (clinicId) params.set('clinic_id', clinicId)
+
+            const res = await fetch(`/api/v1/impersonation/users?${params}`, {
+                headers: { 'Authorization': `Bearer ${token}` },
+            })
+
+            if (res.status === 401 || res.status === 403) {
+                localStorage.removeItem('superadmin_token')
+                router.push('/login')
+                return
+            }
+
+            const data = await res.json()
+            setUsers(data)
+        } catch (err) {
+            console.error('Error loading users:', err)
+        } finally {
+            setUsersLoading(false)
+        }
+    }, [router])
+
+    useEffect(() => {
+        if (tab === 'clinics') {
+            void loadClinics()
+        } else {
+            void loadUsers()
+        }
+    }, [tab, loadClinics, loadUsers])
+
+    // ─── Clinics ───────────────────────────────────────────────────────
+
 
     const handleClinicSearch = () => {
         loadClinics(clinicSearch || undefined)
@@ -152,36 +184,6 @@ export default function ImpersonatePage() {
 
     // ─── Users ─────────────────────────────────────────────────────────
 
-    const loadUsers = async (q?: string, clinicId?: string) => {
-        try {
-            const token = getToken()
-            if (!token) {
-                router.push('/login')
-                return
-            }
-
-            const params = new URLSearchParams()
-            if (q) params.set('q', q)
-            if (clinicId) params.set('clinic_id', clinicId)
-
-            const res = await fetch(`/api/v1/impersonation/users?${params}`, {
-                headers: { 'Authorization': `Bearer ${token}` },
-            })
-
-            if (res.status === 401 || res.status === 403) {
-                localStorage.removeItem('superadmin_token')
-                router.push('/login')
-                return
-            }
-
-            const data = await res.json()
-            setUsers(data)
-        } catch (err) {
-            console.error('Error loading users:', err)
-        } finally {
-            setUsersLoading(false)
-        }
-    }
 
     const handleUserSearch = () => {
         loadUsers(userSearch || undefined)
