@@ -1,5 +1,5 @@
 # Klinetrix - Clinical management for in-person clinics
-# Deploy from GitHub: https://github.com/ajifernandez/telemed
+# Deploy from GitHub: https://github.com/ajifernandez/klinetrix
 # Configure deployment values in the private .env file beside this Compose file.
 x-logging: &default-logging
   driver: json-file

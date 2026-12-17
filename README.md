@@ -60,8 +60,8 @@ Para los límites de features, el estado real de acoplamiento y la ruta gradual 
 
 ```bash
 # 1. Clonar el repositorio privado (requiere acceso SSH autorizado a GitHub)
-git clone git@github.com:ajifernandez/telemed.git
-cd telemed
+git clone git@github.com:ajifernandez/klinetrix.git
+cd klinetrix
 
 # 2. Generar secrets y archivo .env
 make setup
@@ -323,7 +323,7 @@ Después clona el repositorio desde TrueNAS:
 KEY_FILE=/mnt/pool/stacks/.credentials/klinetrix-deploy
 STACK_DIR=/mnt/pool/stacks/klinetrix
 test ! -e "$STACK_DIR" || { echo 'La carpeta ya existe; revísala antes de continuar.'; exit 1; }
-GIT_SSH_COMMAND="ssh -i $KEY_FILE -o IdentitiesOnly=yes" git clone --depth 1 --branch main git@github.com:ajifernandez/telemed.git "$STACK_DIR"
+GIT_SSH_COMMAND="ssh -i $KEY_FILE -o IdentitiesOnly=yes" git clone --depth 1 --branch main git@github.com:ajifernandez/klinetrix.git "$STACK_DIR"
 cd "$STACK_DIR"
 cp .env.dockge.example .env
 chmod 600 .env
