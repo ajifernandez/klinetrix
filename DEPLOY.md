@@ -38,7 +38,7 @@ chmod 600 "$KEY_FILE"
 cat "$KEY_FILE.pub"
 ```
 
-Añade la clave pública en GitHub: `ajifernandez/telemed` → **Settings → Deploy keys → Add deploy key**. Mantén desactivado el permiso de escritura y verifica la huella de `github.com` con la documentación oficial cuando la conexión SSH la solicite por primera vez.
+Añade la clave pública en GitHub: `ajifernandez/klinetrix` → **Settings → Deploy keys → Add deploy key**. Mantén desactivado el permiso de escritura y verifica la huella de `github.com` con la documentación oficial cuando la conexión SSH la solicite por primera vez.
 
 Clona el repositorio una vez autorizada la clave:
 
@@ -46,7 +46,7 @@ Clona el repositorio una vez autorizada la clave:
 KEY_FILE=/mnt/pool/stacks/.klinetrix-credentials/klinetrix-deploy
 STACK_DIR=/mnt/pool/stacks/klinetrix
 test ! -e "$STACK_DIR" || { echo 'La carpeta ya existe; inspecciónala antes de continuar.'; exit 1; }
-GIT_SSH_COMMAND="ssh -i $KEY_FILE -o IdentitiesOnly=yes" git clone --depth 1 --branch main git@github.com:ajifernandez/telemed.git "$STACK_DIR"
+GIT_SSH_COMMAND="ssh -i $KEY_FILE -o IdentitiesOnly=yes" git clone --depth 1 --branch main git@github.com:ajifernandez/klinetrix.git "$STACK_DIR"
 cd "$STACK_DIR"
 cp .env.dockge.example .env
 chmod 600 .env
