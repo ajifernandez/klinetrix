@@ -25,10 +25,12 @@ En el firewall de Proxmox/host, permite TCP `8080` desde `192.168.1.0/24` (inclu
 
 ## Flujo estándar
 
+El paso 1 se ejecuta en el equipo donde está el clon local. Los pasos 2–6 se ejecutan en la **Shell de TrueNAS** (no en Proxmox). No es necesario instalar ni invocar `zsh`: los comandos y `scripts/compose-versioned.sh` usan sintaxis POSIX y `sh`. Si una conexión SSH devuelve `zsh: not found`, usa la Shell de TrueNAS desde su interfaz o corrige la shell de inicio de la cuenta SSH para que apunte a una shell instalada; no ejecutes los bloques remotos desde Proxmox.
+
 ### 1. Commit y push local
 
-```bash
-cd /home/user/personal_projects/telemed
+```sh
+# Ejecuta desde la raíz del clon local del repositorio.
 git add -A
 git commit -m "descripción del cambio" --trailer "Co-authored-by: Junie <junie@jetbrains.com>"
 git push
@@ -36,47 +38,49 @@ git push
 
 ### 2. Preparar un checkout limpio sin tocar la fuente de Dockge
 
-Primero inspecciona el checkout que usa Dockge:
+En la Shell de TrueNAS, define las rutas actuales y comprueba el checkout que usa Dockge:
 
-```bash
-ssh root@192.168.1.136 "git -C /mnt/pool/stacks/telemed status --short --branch"
+```sh
+SOURCE=/mnt/pool/stacks/klinetrix
+DEPLOY_DIR=/mnt/pool/stacks/klinetrix-deploy-YYYYMMDD
+ENV_FILE="$SOURCE/.env"
+git -C "$SOURCE" status --short --branch
 ```
 
-Dockge puede reescribir y dejar modificado `compose.yaml`. **No ejecutes `git reset --hard` si el checkout tiene cambios locales.** En ese caso conserva `/mnt/pool/stacks/telemed` y crea un worktree limpio para el despliegue:
+Dockge puede reescribir y dejar modificado `compose.yaml`. **No ejecutes `git reset --hard` si el checkout tiene cambios locales.** Conserva `/mnt/pool/stacks/klinetrix` como fuente de Dockge y usa un worktree separado y limpio para cada despliegue, tanto si el checkout original está limpio como si tiene cambios. Sustituye `YYYYMMDD` por la fecha actual. Si `DEPLOY_DIR` aún no existe, créalo así:
 
-```bash
-ssh root@192.168.1.136 "git -C /mnt/pool/stacks/telemed fetch origin && git -C /mnt/pool/stacks/telemed worktree add --detach /mnt/pool/stacks/telemed-deploy-YYYYMMDD origin/main"
+```sh
+git -C "$SOURCE" fetch origin
+git -C "$SOURCE" worktree add --detach "$DEPLOY_DIR" origin/main
 ```
 
-Si ya existe un checkout de despliegue, comprueba que esté limpio antes de moverlo a `origin/main`; no sobrescribas cambios sin revisarlos. Define en tu terminal los paths que se usarán en los comandos siguientes (sustituye la fecha por el directorio real):
+Si `DEPLOY_DIR` ya existe, **no vuelvas a ejecutar `worktree add`**. Comprueba que esté limpio antes de moverlo a `origin/main`; no sobrescribas cambios sin revisarlos. Solo si el estado está limpio, ejecuta:
 
-```bash
-DEPLOY_DIR=/mnt/pool/stacks/telemed-deploy-YYYYMMDD
-ENV_FILE=/mnt/pool/stacks/telemed/.env
-```
-
-Para actualizar un worktree de despliegue existente, primero verifica que no tenga cambios; solo si está limpio, ejecuta:
-
-```bash
-ssh root@192.168.1.136 "git -C /mnt/pool/stacks/telemed fetch origin && git -C $DEPLOY_DIR status --short --branch"
+```sh
+git -C "$SOURCE" fetch origin
+git -C "$DEPLOY_DIR" status --short --branch
 # Si el estado anterior está limpio:
-ssh root@192.168.1.136 "git -C $DEPLOY_DIR checkout --detach origin/main"
+git -C "$DEPLOY_DIR" checkout --detach origin/main
 ```
 
-El `.env` privado permanece en el checkout de Dockge y no se copia al worktree ni se versiona.
+El `.env` privado permanece en `/mnt/pool/stacks/klinetrix/.env`, en el checkout de Dockge; no se copia al worktree ni se versiona. Mantén la misma sesión de Shell para conservar `SOURCE`, `DEPLOY_DIR` y `ENV_FILE` en los pasos siguientes; si abres otra, vuelve a definirlos.
 
 ### 3. Validar Compose y guardar un backup
 
 Renderiza Compose sin mostrar valores de secretos. Antes de validar por primera vez, añade `RABBITMQ_USER` y `RABBITMQ_PASSWORD` al entorno privado de Dockge; el archivo Compose falla cerrado si falta la contraseña:
 
-```bash
-ssh root@192.168.1.136 "cd $DEPLOY_DIR && docker compose --env-file $ENV_FILE -p telemed -f compose.yaml config --quiet"
+```sh
+cd "$DEPLOY_DIR"
+docker compose --env-file "$ENV_FILE" -p telemed -f compose.yaml config --quiet
 ```
 
 Antes de una migración de esquema, guarda y verifica un backup de PostgreSQL:
 
-```bash
-ssh root@192.168.1.136 "docker exec telemed_db pg_dump -U telemed_user -Fc telemed_db > /mnt/pool/stacks/telemed/backups/pre-deploy-YYYYMMDDTHHMMSS.dump && test -s /mnt/pool/stacks/telemed/backups/pre-deploy-YYYYMMDDTHHMMSS.dump && sha256sum /mnt/pool/stacks/telemed/backups/pre-deploy-YYYYMMDDTHHMMSS.dump"
+```sh
+mkdir -p "$SOURCE/backups"
+BACKUP_FILE="$SOURCE/backups/pre-deploy-$(date -u +%Y%m%dT%H%M%SZ).dump"
+docker exec telemed_db pg_dump -U telemed_user -Fc telemed_db > "$BACKUP_FILE"
+test -s "$BACKUP_FILE" && sha256sum "$BACKUP_FILE"
 ```
 
 Usa un nombre nuevo para cada backup; nunca borres el volumen de PostgreSQL ni ejecutes `docker compose down -v` para desplegar.
@@ -89,14 +93,16 @@ Usa un nombre nuevo para cada backup; nunca borres el volumen de PostgreSQL ni e
 
 Construye solo los servicios que cambiaron. Los procesos backend, scheduler y worker usan la misma imagen y deben actualizarse juntos; añade `frontend` al comando si también cambió. El build normal usa caché; añade `--no-cache` únicamente si cambió el manifiesto de dependencias (`backend/requirements.txt` o `frontend/package.json`):
 
-```bash
-ssh root@192.168.1.136 "cd $DEPLOY_DIR && sh scripts/compose-versioned.sh --env-file $ENV_FILE -p telemed -f compose.yaml build backend outbox-relay notifications-worker notification-outcome-consumer clinical-reminder-scheduler backoffice-scheduler whatsapp-legacy-drainer"
+```sh
+cd "$DEPLOY_DIR"
+sh scripts/compose-versioned.sh --env-file "$ENV_FILE" -p telemed -f compose.yaml build backend outbox-relay notifications-worker notification-outcome-consumer clinical-reminder-scheduler backoffice-scheduler whatsapp-legacy-drainer
 ```
 
 Si la versión incluye una migración, ejecútala **antes de recrear la aplicación**, con una instancia temporal de la imagen nueva. Usa `compose-versioned.sh` también para este `run`, de modo que Compose resuelva la misma imagen versionada que se acaba de construir; no ejecutes `docker compose run` directamente, porque podría intentar usar `latest`. Sustituye el nombre del contenedor de migración por uno único si ya existe:
 
-```bash
-ssh root@192.168.1.136 "cd $DEPLOY_DIR && sh scripts/compose-versioned.sh --env-file $ENV_FILE -p telemed -f compose.yaml run --rm --no-deps --name telemed_migration backend alembic upgrade head"
+```sh
+cd "$DEPLOY_DIR"
+sh scripts/compose-versioned.sh --env-file "$ENV_FILE" -p telemed -f compose.yaml run --rm --no-deps --name telemed_migration backend alembic upgrade head
 ```
 
 Las tablas de `Outbox` y de entregas de Notificaciones son aditivas. No ejecutes `alembic downgrade` como rollback de aplicación: los registros pendientes del Outbox y el estado de entrega deben conservarse al volver temporalmente a una imagen anterior.
@@ -105,8 +111,10 @@ Esto usa la base de datos existente sin iniciar dependencias adicionales ni dete
 
 ### 5. Recrear los servicios y reiniciar Nginx
 
-```bash
-ssh root@192.168.1.136 "cd $DEPLOY_DIR && sh scripts/compose-versioned.sh --env-file $ENV_FILE -p telemed -f compose.yaml up -d backend frontend outbox-relay notifications-worker notification-outcome-consumer clinical-reminder-scheduler backoffice-scheduler whatsapp-legacy-drainer rabbitmq && docker restart telemed_nginx"
+```sh
+cd "$DEPLOY_DIR"
+sh scripts/compose-versioned.sh --env-file "$ENV_FILE" -p telemed -f compose.yaml up -d backend frontend outbox-relay notifications-worker notification-outcome-consumer clinical-reminder-scheduler backoffice-scheduler whatsapp-legacy-drainer rabbitmq
+docker restart telemed_nginx
 ```
 
 Reiniciar Nginx es necesario después de recrear frontend/backend: Docker puede asignarles nuevas IPs internas mientras Nginx conserva las antiguas y devuelve `502`.
@@ -115,16 +123,20 @@ El wrapper toma el tag exacto de Git si el checkout está limpio y etiquetado; d
 
 Para un cambio de configuración de Redis, valida Compose, descarga la imagen y recrea solo Redis y backend; no publiques el puerto Redis ni borres volúmenes:
 
-```bash
-ssh root@192.168.1.136 "cd $DEPLOY_DIR && docker compose --env-file $ENV_FILE -p telemed -f compose.yaml pull redis && docker compose --env-file $ENV_FILE -p telemed -f compose.yaml up -d redis backend && docker restart telemed_nginx"
+```sh
+cd "$DEPLOY_DIR"
+docker compose --env-file "$ENV_FILE" -p telemed -f compose.yaml pull redis
+docker compose --env-file "$ENV_FILE" -p telemed -f compose.yaml up -d redis backend
+docker restart telemed_nginx
 ```
 
 Para un cambio exclusivo del frontend, construye y recrea solo `frontend`. Si cambia el backend, actualiza conjuntamente todos los procesos de aplicación indicados arriba; Compose recreará RabbitMQ solo cuando cambie su configuración/imagen. No reconstruyas DB, Jitsi ni WhatsApp salvo que el cambio los requiera.
 
 Verifica la migración después del despliegue con:
 
-```bash
-ssh root@192.168.1.136 "cd $DEPLOY_DIR && docker compose --env-file $ENV_FILE -p telemed -f compose.yaml exec backend alembic current"
+```sh
+cd "$DEPLOY_DIR"
+docker compose --env-file "$ENV_FILE" -p telemed -f compose.yaml exec backend alembic current
 ```
 
 ### 6. Verificar rutas
@@ -160,7 +172,7 @@ Los Dockerfile usan capas ordenadas para maximizar el cache:
 
 ## Targets locales del Makefile
 
-Para desarrollo local con Docker (no aplican al deploy remoto por SSH):
+Para desarrollo local con Docker (no aplican al despliegue ejecutado en la Shell de TrueNAS):
 
 | Target | Qué hace | Cuándo usarlo |
 |--------|----------|---------------|
@@ -187,8 +199,8 @@ Para desarrollo local con Docker (no aplican al deploy remoto por SSH):
 
 ## Acceso a la base de datos
 
-```bash
-ssh root@192.168.1.136 "docker exec telemed_db psql -U telemed_user -d telemed_db -c 'QUERY'"
+```sh
+docker exec telemed_db psql -U telemed_user -d telemed_db -c 'QUERY'
 ```
 
 - Usuario: `telemed_user`
@@ -197,8 +209,8 @@ ssh root@192.168.1.136 "docker exec telemed_db psql -U telemed_user -d telemed_d
 
 ## Paths importantes
 
-- Repositorio en servidor: `/mnt/pool/stacks/telemed`
-- Fuente de Dockge y `.env` privado: `/mnt/pool/stacks/telemed`
-- Worktree limpio de despliegue: `/mnt/pool/stacks/telemed-deploy-YYYYMMDD` (`DEPLOY_DIR`)
+- Repositorio en servidor y fuente de Dockge: `/mnt/pool/stacks/klinetrix` (`SOURCE`)
+- `.env` privado: `/mnt/pool/stacks/klinetrix/.env` (`ENV_FILE`)
+- Worktree limpio de despliegue: `/mnt/pool/stacks/klinetrix-deploy-YYYYMMDD` (`DEPLOY_DIR`)
 - Docker Compose de despliegue: `$DEPLOY_DIR/compose.yaml`
 - Logs: `docker compose logs -f <servicio>`
