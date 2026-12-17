@@ -1,6 +1,6 @@
 # Klinetrix - Clinical management for in-person clinics
 # Deploy from GitHub: https://github.com/ajifernandez/telemed
-# Copy .env.dockge to .env before deploying, or configure env vars in Dockge UI
+# Configure deployment values in the private .env file beside this Compose file.
 x-logging: &default-logging
   driver: json-file
   options:
