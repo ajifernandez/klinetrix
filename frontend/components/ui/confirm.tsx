@@ -24,18 +24,19 @@ export function ConfirmHost() {
   const { t } = useI18n()
   const [req, setReq] = useState<Req | null>(null)
   const current = useRef<Req | null>(null)
-  current.current = req
 
   useEffect(() => {
     push = (r) => {
       current.current?.resolve(false)  // a newer dialog replaces the pending one
+      current.current = r
       setReq(r)
     }
     return () => { push = null }
   }, [])
 
   const close = (ok: boolean) => {
-    req?.resolve(ok)
+    current.current?.resolve(ok)
+    current.current = null
     setReq(null)
   }
 

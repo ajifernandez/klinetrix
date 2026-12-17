@@ -41,7 +41,7 @@ export function useSession(): { session: Session | null; loading: boolean } {
   useI18n()
   const [session, setSession] = useState<Session | null>(null)
   const [loading, setLoading] = useState(true)
-  const lastActivity = useRef(Date.now())
+  const lastActivity = useRef(0)
   const lastHeartbeatActivity = useRef(0)
   const lastHeartbeatAt = useRef(0)
   const heartbeatPending = useRef(false)
