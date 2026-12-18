@@ -1,0 +1,18 @@
+title = "Klinetrix secret scanning"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Reviewed placeholder values in legacy test and documentation examples"
+condition = "AND"
+commits = [
+  "cbc641a6e3f78d062c346b1c304cf6d3c8de20a3",
+  "1f301534e9d17445532f450218988a78b89cecce",
+]
+paths = [
+  '''^backend/tests/test_config\.py$''',
+  '''^docs/AUTHENTICATION\.md$''',
+  '''^docs/JITSI_INTEGRATION\.md$''',
+  '''^docs/SYSTEM_OVERVIEW\.md$''',
+]

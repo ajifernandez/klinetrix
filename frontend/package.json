@@ -25,10 +25,10 @@
     "@types/react-dom": "^19",
     "autoprefixer": "^10.7.1",
     "cypress": "^16.5.1",
-    "eslint": "^10.17.0",
+    "eslint": "^9.39.5",
     "eslint-config-next": "^16.5.1",
     "postcss": "^8",
     "tailwindcss": "^4.3.5",
-    "typescript": "^7.0.2"
+    "typescript": "^6.0.3"
   }
 }
