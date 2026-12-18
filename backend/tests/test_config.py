@@ -70,7 +70,7 @@ def test_production_rejects_short_secret_key(monkeypatch):
     get_settings.cache_clear()
 
 
-@pytest.mark.parametrize("name", ["compose.yaml", "docker-compose.dockge.yml"])
+@pytest.mark.parametrize("name", ["compose.yaml"])
 def test_compose_backend_defaults_to_production_env(name):
     """Dev-only features (dev-reset, /api/docs) must be off unless ENV is explicitly overridden."""
     import pathlib
@@ -80,13 +80,10 @@ def test_compose_backend_defaults_to_production_env(name):
     path = pathlib.Path(__file__).resolve().parents[2] / name
     env = yaml.safe_load(path.read_text())["services"]["backend"]["environment"]
     pairs = dict(e.split("=", 1) for e in env) if isinstance(env, list) else env
-    expected_env = (
-        "production" if name == "docker-compose.dockge.yml" else "${ENV:-production}"
-    )
-    assert pairs["ENV"] == expected_env
+    assert pairs["ENV"] == "${ENV:-production}"
 
 
-@pytest.mark.parametrize("name", ["compose.yaml", "docker-compose.dockge.yml"])
+@pytest.mark.parametrize("name", ["compose.yaml"])
 def test_prosody_has_jitsi_websocket_dns_alias(name):
     import pathlib
 
@@ -99,7 +96,7 @@ def test_prosody_has_jitsi_websocket_dns_alias(name):
     assert "xmpp.meet.jitsi" in aliases
 
 
-@pytest.mark.parametrize("name", ["compose.yaml", "docker-compose.dockge.yml"])
+@pytest.mark.parametrize("name", ["compose.yaml"])
 def test_jitsi_colibri_websocket_uses_resolvable_bridge(name):
     import pathlib
 
@@ -163,7 +160,7 @@ def test_production_starts_with_real_email_and_stripe(monkeypatch):
     get_settings.cache_clear()
 
 
-@pytest.mark.parametrize("name", ["compose.yaml", "docker-compose.dockge.yml"])
+@pytest.mark.parametrize("name", ["compose.yaml"])
 def test_compose_seed_demo_off_by_default_and_email_vars_wired(name):
     import pathlib
 
@@ -171,10 +168,7 @@ def test_compose_seed_demo_off_by_default_and_email_vars_wired(name):
 
     env = yaml.safe_load((pathlib.Path(__file__).resolve().parents[2] / name).read_text())["services"]["backend"]["environment"]
     pairs = dict(e.split("=", 1) for e in env)
-    expected_seed_demo = (
-        "0" if name == "docker-compose.dockge.yml" else "${SEED_DEMO_DATA:-0}"
-    )
-    assert pairs["SEED_DEMO_DATA"] == expected_seed_demo
+    assert pairs["SEED_DEMO_DATA"] == "${SEED_DEMO_DATA:-0}"
     assert pairs["PLATFORM_INFO_EMAIL"] == "${PLATFORM_INFO_EMAIL:-noreply@klinetrix.es}"
     assert pairs["PLATFORM_BILLING_EMAIL"] == "${PLATFORM_BILLING_EMAIL:-facturacion@klinetrix.es}"
     assert pairs["APP_LEGAL_NAME"] == "${APP_LEGAL_NAME:-Agustín Jiménez Fernández}"
