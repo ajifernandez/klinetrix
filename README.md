@@ -59,8 +59,8 @@ Para los límites de features, el estado real de acoplamiento y la ruta gradual 
 ### Instalación
 
 ```bash
-# 1. Clonar el repositorio privado (usa Git Credential Manager o GitHub CLI; no pongas PATs en la URL)
-git clone https://github.com/ajifernandez/klinetrix.git
+# 1. Clonar el repositorio privado (requiere acceso SSH autorizado a GitHub)
+git clone git@github.com:ajifernandez/klinetrix.git
 cd klinetrix
 
 # 2. Generar secrets y archivo .env
@@ -69,9 +69,9 @@ make setup
 # 3. Verificar requisitos del sistema
 make check
 
-# 4. Editar .env con tus API keys
+# 4. Editar .env con las claves de los servicios que uses
 nano .env
-# Requeridos: STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, SENDGRID_API_KEY
+# Para pagos: usa únicamente claves Stripe de prueba (sk_test_...)
 
 # 5. Desplegar la plataforma
 make deploy
@@ -298,77 +298,60 @@ NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=pk_test_...
 
 ## Despliegue con Dockge
 
-Si usas [Dockge](https://github.com/louislam/dockge) en tu servidor (TrueNAS, Ubuntu, etc.), puedes gestionar Klinetrix junto a tus otros servicios. El despliegue se hace directamente desde el repositorio GitHub privado.
+Dockge administra archivos Compose que ya están dentro de su directorio de stacks; no clona repositorios Git desde la interfaz. Para el repositorio privado, configura en TrueNAS una deploy key SSH de solo lectura y clona el código directamente en la carpeta de stacks. La clave privada se guarda fuera del clon y nunca en Git; Dockge solo necesita leer el `compose.yaml` raíz.
 
-### Paso 1: Configurar autenticación de lectura en Git
+### Instalación limpia en TrueNAS
 
-Usa Git Credential Manager, GitHub CLI o una deploy key de solo lectura configurada en el servidor. No incrustes un PAT en la URL de clonación, en scripts ni en el historial del shell:
+En la Shell de TrueNAS, crea una clave dedicada fuera del clon y muestra únicamente la clave pública:
 
-1. Autentica Git Credential Manager o `gh auth login` con una cuenta autorizada.
-2. Clona `https://github.com/ajifernandez/klinetrix.git` después de configurar la credencial.
-
-### Paso 2: Clonar el repositorio en tu servidor
-
-```bash
-# SSH a tu servidor TrueNAS
-ssh root@tu-servidor
-
-# Clona el repositorio en la carpeta de stacks de Dockge
-mkdir -p /mnt/pool/stacks/telemed
-cd /mnt/pool/stacks/telemed
-git clone https://github.com/ajifernandez/klinetrix.git .
+```sh
+KEY_DIR=/mnt/pool/stacks/.klinetrix-credentials
+KEY_FILE="$KEY_DIR/klinetrix-deploy"
+mkdir -p "$KEY_DIR"
+chmod 700 "$KEY_DIR"
+test ! -e "$KEY_FILE" || { echo 'La clave ya existe; no se sobrescribió.'; exit 1; }
+ssh-keygen -t ed25519 -C 'truenas-dockge-klinetrix-readonly' -f "$KEY_FILE" -N ''
+chmod 600 "$KEY_FILE"
+cat "$KEY_FILE.pub"
 ```
 
-### Paso 3: Configurar variables de entorno
+En GitHub, abre `ajifernandez/telemed` → **Settings → Deploy keys → Add deploy key**, pega la clave pública y deja desactivado el permiso de escritura. Verifica la huella de `github.com` con la documentación oficial antes de aceptar su primera clave de host.
 
-Copia el archivo de ejemplo y edítalo con tus claves:
+Después clona el repositorio desde TrueNAS:
 
-```bash
-cp .env.dockge.example .env  # y rellena los secretos (make setup los genera)
-nano .env
+```sh
+KEY_FILE=/mnt/pool/stacks/.credentials/klinetrix-deploy
+STACK_DIR=/mnt/pool/stacks/klinetrix
+test ! -e "$STACK_DIR" || { echo 'La carpeta ya existe; revísala antes de continuar.'; exit 1; }
+GIT_SSH_COMMAND="ssh -i $KEY_FILE -o IdentitiesOnly=yes" git clone --depth 1 --branch main git@github.com:ajifernandez/klinetrix.git "$STACK_DIR"
+cd "$STACK_DIR"
+cp .env.dockge.example .env
+chmod 600 .env
 ```
 
-Las variables **obligatorias** son:
+Edita `/mnt/pool/stacks/klinetrix/.env` y completa los secretos requeridos antes de arrancar: `POSTGRES_PASSWORD`, `RABBITMQ_PASSWORD`, `SECRET_KEY`, `ENCRYPTION_KEY`, `WHATSAPP_API_KEY`, credenciales de Basic Auth de Postmark y las claves de Turnstile si el registro público está habilitado. Configura también el token de Postmark si se enviará correo. Genera secretos nuevos; no reutilices valores que hayan quedado expuestos ni los guardes en Git.
 
-| Variable | Descripción |
-|----------|-------------|
-| `SECRET_KEY` | Clave secreta para JWT (genera con `python -c "import secrets; print(secrets.token_hex(32))"`) |
-| `ENCRYPTION_KEY` | Clave Fernet para campos PII (genera con `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`) |
-| `POSTGRES_PASSWORD` | Contraseña de la base de datos |
-| `STRIPE_SECRET_KEY` | API key de Stripe |
-| `STRIPE_PUBLISHABLE_KEY` | API key pública de Stripe |
-| `JITSI_DOMAIN` | Opcional: dominio del servidor Jitsi para pruebas internas de soporte |
+```sh
+openssl rand -hex 32
+python3 -c 'import base64, secrets; print(base64.urlsafe_b64encode(secrets.token_bytes(32)).decode())'
+```
 
-El resto de variables tienen valores por defecto en `.env.dockge`. Consulta ese archivo para ver todas las opciones.
+El primer comando sirve para `SECRET_KEY`, contraseñas y claves compartidas; el segundo genera una clave Fernet válida para `ENCRYPTION_KEY`. Conserva de forma segura las claves generadas: cambiar `ENCRYPTION_KEY` después de crear datos impide descifrar los campos clínicos existentes.
 
-### Paso 4: Arrancar desde Dockge
+Valida la configuración y construye las imágenes desde el clon nuevo (esto evita reutilizar imágenes antiguas que pudieran seguir en Docker):
 
-1. Abre la UI de Dockge: `http://tu-servidor:5001`
-2. El stack técnico `telemed` aparecerá automáticamente (Dockge detecta `compose.yaml`)
-3. Haz clic en **Compose Again** para arrancar todos los servicios
-4. Espera a que los contenedores se construyan (primera vez tarda ~5 min)
+```sh
+docker compose --env-file .env config --quiet
+docker compose --env-file .env build
+```
 
-### Acceder a la plataforma
+### Arrancar
 
-- **Frontend + API**: `http://tu-servidor:8080`
-- **Jitsi (pruebas internas de soporte)**: `http://tu-servidor:8888`
-- **Dockge UI**: `http://tu-servidor:5001`
+1. En Dockge, pulsa **Scan Stacks Folder** para que detecte `/mnt/pool/stacks/klinetrix`.
+2. Abre el stack `klinetrix`, comprueba la configuración y pulsa **Compose Again**.
+3. Espera a que termine el primer build y verifica `/api/health` en el puerto configurado (`8080` por defecto).
 
-> **Puertos necesarios:** 8080 (web). Los puertos de Jitsi solo son necesarios si el equipo interno habilita pruebas de video.
-
-### Actualizar a la última versión
-
-Despliega solo cambios integrados en `main`. Sigue [`DEPLOY.md`](DEPLOY.md), que incluye revisión del checkout de Dockge, backup previo a migraciones y actualización del backend, schedulers, workers de eventos/notificaciones y RabbitMQ. No uses `git pull` ni `update-dockge.sh` para el despliegue: el checkout puede contener configuración local y el script puede sobrescribirla.
-
-> **Nota:** Los datos de la base de datos (`postgres_data`), Redis (`redis_data`), RabbitMQ (`rabbitmq_data`) y la configuración de Jitsi (`prosody_config`) se conservan entre actualizaciones.
->
-> **Importante:** Después de actualizar, haz un **hard refresh** en el navegador (Ctrl+Shift+R o Ctrl+F5) para limpiar la caché del frontend antiguo. Si ves errores CORS después de actualizar, reconstruye el frontend sin caché:
->
-> ```bash
-> cd /mnt/pool/stacks/telemed
-> sudo docker compose build --no-cache frontend
-> sudo docker compose up -d frontend
-> ```
+No edites `compose.yaml` desde Dockge: deja la configuración versionada en Git y usa `.env` para valores locales. Para actualizar, ejecuta `GIT_SSH_COMMAND="ssh -i /mnt/pool/stacks/.klinetrix-credentials/klinetrix-deploy -o IdentitiesOnly=yes" git -C /mnt/pool/stacks/klinetrix pull --ff-only origin main` y vuelve a desplegar desde Dockge; antes de una actualización que incluya migraciones, sigue [`DEPLOY.md`](DEPLOY.md). No uses `docker compose down -v` salvo que quieras borrar deliberadamente los datos persistentes.
 
 ## Desarrollo
 
@@ -415,10 +398,10 @@ docker exec -i telemed_db psql -U telemed_user telemed_db < restore.sql
 Si después de actualizar ves errores CORS en la consola del navegador (`ERR_CONNECTION_REFUSED` o `No 'Access-Control-Allow-Origin' header`), el frontend está usando código antiguo compilado en caché:
 
 ```bash
-cd /mnt/pool/stacks/telemed
+cd /mnt/pool/stacks/klinetrix
 # Reconstruye el frontend sin caché
-sudo docker compose build --no-cache frontend
-sudo docker compose up -d frontend
+docker compose --env-file .env build --no-cache frontend
+docker compose --env-file .env up -d frontend
 # Haz hard refresh en el navegador (Ctrl+Shift+R)
 ```
 

@@ -117,29 +117,19 @@ def test_production_rejects_live_stripe_and_accepts_disabled_payments(monkeypatc
         get_settings.cache_clear()
 
 
-@pytest.mark.parametrize("compose_name", ["compose.yaml", "docker-compose.dockge.yml"])
-def test_beta_compose_wires_explicit_public_signup_and_postmark(compose_name):
+def test_beta_compose_wires_explicit_public_signup_and_postmark():
     repo_root = Path(__file__).resolve().parents[2]
-    compose = yaml.safe_load((repo_root / compose_name).read_text())
+    compose = yaml.safe_load((repo_root / "compose.yaml").read_text())
     backend_env = compose["services"]["backend"]["environment"]
     backend_env = dict(item.split("=", 1) for item in backend_env)
-    dockge_pins_defaults = compose_name == "docker-compose.dockge.yml"
     expected_backend_env = {
-        "ENV": "production" if dockge_pins_defaults else "${ENV:-production}",
-        "SELF_SIGNUP": "1" if dockge_pins_defaults else "${SELF_SIGNUP:-1}",
-        "SEED_DEMO_DATA": "0" if dockge_pins_defaults else "${SEED_DEMO_DATA:-0}",
-        "AUTO_CREATE_TABLES": (
-            "1" if dockge_pins_defaults else "${AUTO_CREATE_TABLES:-1}"
-        ),
-        "EMAIL_PROVIDER": (
-            "postmark" if dockge_pins_defaults else "${EMAIL_PROVIDER:-postmark}"
-        ),
-        "TURNSTILE_REQUIRED": (
-            "1" if dockge_pins_defaults else "${TURNSTILE_REQUIRED:-1}"
-        ),
-        "PAYMENTS_ENABLED": (
-            "0" if dockge_pins_defaults else "${PAYMENTS_ENABLED:-0}"
-        ),
+        "ENV": "${ENV:-production}",
+        "SELF_SIGNUP": "${SELF_SIGNUP:-1}",
+        "SEED_DEMO_DATA": "${SEED_DEMO_DATA:-0}",
+        "AUTO_CREATE_TABLES": "${AUTO_CREATE_TABLES:-1}",
+        "EMAIL_PROVIDER": "${EMAIL_PROVIDER:-postmark}",
+        "TURNSTILE_REQUIRED": "${TURNSTILE_REQUIRED:-1}",
+        "PAYMENTS_ENABLED": "${PAYMENTS_ENABLED:-0}",
         "FRONTEND_BASE_URL": "${FRONTEND_BASE_URL:-https://klinetrix.es}",
         "CORS_ORIGINS": "${CORS_ORIGINS:-https://klinetrix.es}",
         "JITSI_DOMAIN": "${JITSI_DOMAIN:-meet.familia-jimenez.es}",
@@ -159,12 +149,9 @@ def test_beta_compose_wires_explicit_public_signup_and_postmark(compose_name):
         frontend_build_args["NEXT_PUBLIC_TURNSTILE_SITE_KEY"]
         == "${TURNSTILE_SITE_KEY:-}"
     )
-    expected_turnstile_required = (
-        "1" if dockge_pins_defaults else "${TURNSTILE_REQUIRED:-1}"
-    )
     assert (
         frontend_build_args["NEXT_PUBLIC_TURNSTILE_REQUIRED"]
-        == expected_turnstile_required
+        == "${TURNSTILE_REQUIRED:-1}"
     )
     assert frontend_build_args["NEXT_PUBLIC_JITSI_DOMAIN"] == (
         "${JITSI_DOMAIN:-meet.familia-jimenez.es}"

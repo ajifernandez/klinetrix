@@ -15,7 +15,7 @@ El servicio `backup` (imagen `prodrigestivill/postgres-backup-local`) hace un `p
 
 ```bash
 # Ver copias
-ls -lh /mnt/pool/stacks/telemed/backups/daily/
+ls -lh /mnt/pool/stacks/klinetrix/backups/daily/
 
 # Restaurar (PARAR el backend antes)
 docker compose stop backend
