@@ -13,8 +13,8 @@
     "@livekit/components-react": "2.9.26",
     "@livekit/components-styles": "1.2.0",
     "livekit-client": "2.26.3",
-    "lucide-react": "^1.91.0",
-    "next": "16.5.1",
+    "lucide-react": "^1.94.0",
+    "next": "16.5.3",
     "react": "^19",
     "react-dom": "^19"
   },
@@ -24,11 +24,11 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "autoprefixer": "^10.7.1",
-    "cypress": "^16.5.1",
-    "eslint": "^9.39.5",
-    "eslint-config-next": "^16.5.1",
+    "cypress": "^16.6.0",
+    "eslint": "^10.17.0",
+    "eslint-config-next": "^16.5.3",
     "postcss": "^8",
     "tailwindcss": "^4.3.5",
-    "typescript": "^6.0.3"
+    "typescript": "^7.1.2"
   }
 }
