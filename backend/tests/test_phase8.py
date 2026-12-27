@@ -1,6 +1,7 @@
 """Trial signup, optional Free-plan caps, per-clinic deals and credits."""
 from datetime import datetime, timedelta
 from decimal import Decimal
+from types import SimpleNamespace
 
 import pytest
 
@@ -51,11 +52,34 @@ def month():
     return datetime.utcnow().strftime("%Y-%m")
 
 
-def signup(client, payload):
-    return client.post(
+def signup(client, payload, verify=True):
+    response = client.post(
         "/api/v1/public/signup",
         headers={"X-Workstation-ID": "e2e-browser-profile-00000000000000000000000000000000"},
         json=payload,
+    )
+    if not verify or response.status_code != 201 or not response.json().get("verification_required"):
+        return response
+
+    from tests.conftest import TestingSessionLocal
+
+    with TestingSessionLocal() as db:
+        user = db.query(User).filter(User.email == payload["email"]).one()
+        user.email_verified = True
+        user.email_verification_token = None
+        user.email_verification_expires = None
+        db.commit()
+    login = client.post(
+        "/api/v1/auth/login",
+        headers={"X-Workstation-ID": "e2e-browser-profile-00000000000000000000000000000000"},
+        json={"email": payload["email"], "password": payload["password"]},
+    )
+    if not login.is_success:
+        return response
+    return SimpleNamespace(
+        status_code=response.status_code,
+        text=response.text,
+        json=lambda: {**response.json(), **login.json()},
     )
 
 

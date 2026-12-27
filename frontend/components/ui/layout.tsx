@@ -65,6 +65,7 @@ export default function SidebarLayout({ children, title, subtitle, rightActions 
   const { theme, toggle: toggleTheme } = useTheme()
   const [open, setOpen] = useState(true)
   const [mobile, setMobile] = useState(false)
+  const sidebarCollapsed = !open && !mobile
   const [collapsedSections, setCollapsedSections] = useState<Set<string>>(() => new Set())
   const [shortViewport, setShortViewport] = useState(false)
   const [switchingClinic, setSwitchingClinic] = useState(false)
@@ -146,8 +147,13 @@ export default function SidebarLayout({ children, title, subtitle, rightActions 
       <aside
         className={`${open ? 'w-64' : 'lg:w-20'} ${mobile ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'} fixed lg:static inset-y-0 left-0 z-40 w-64 min-h-0 overflow-hidden bg-surface-900 text-white flex flex-col transition-all duration-200 flex-shrink-0`}
       >
-        <div className="h-16 flex items-center px-4 border-b border-surface-700">
-          <Link href={session?.home || '/'} className="flex items-center gap-3 flex-1 min-w-0">
+        <div className={`h-16 flex items-center ${sidebarCollapsed ? 'justify-center px-0' : 'px-4'} border-b border-surface-700`}>
+          <Link
+            href={session?.home || '/'}
+            aria-label={sidebarCollapsed ? brand : undefined}
+            title={sidebarCollapsed ? brand : undefined}
+            className={`flex items-center gap-3 flex-1 min-w-0 ${sidebarCollapsed ? 'justify-center' : ''}`}
+          >
             {session?.clinic?.logo_url ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={session.clinic.logo_url} alt="" className="w-8 h-8 rounded-lg object-contain bg-white flex-shrink-0" />
@@ -192,7 +198,7 @@ export default function SidebarLayout({ children, title, subtitle, rightActions 
                     <span aria-hidden="true" className={`text-sm transition-transform ${collapsed ? 'rotate-180' : ''}`}>⌄</span>
                   </button>
                 )}
-                <ul id={sectionId} className={`${collapsed ? 'hidden' : ''} space-y-0.5 px-2`}>
+                <ul id={sectionId} className={`${collapsed ? 'hidden' : ''} ${sidebarCollapsed ? 'space-y-1' : 'space-y-0.5'} px-2`}>
                   {sec.items.map((item) => {
                     const active = isActive(pathname, item, flat)
                     return (
@@ -200,8 +206,9 @@ export default function SidebarLayout({ children, title, subtitle, rightActions 
                         <Link
                           href={item.href}
                           onClick={() => setMobile(false)}
-                          title={!open ? t(item.label) : undefined}
-                          className={`flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors group ${
+                          title={sidebarCollapsed ? t(item.label) : undefined}
+                          aria-label={sidebarCollapsed ? t(item.label) : undefined}
+                          className={`flex items-center gap-3 ${sidebarCollapsed ? 'justify-center px-2' : 'px-3'} py-2 rounded-lg text-sm transition-colors group ${
                             active ? 'bg-brand-600 text-white' : 'text-surface-300 hover:bg-surface-800 hover:text-white'
                           }`}
                         >
@@ -243,6 +250,9 @@ export default function SidebarLayout({ children, title, subtitle, rightActions 
           )}
           <button
             onClick={() => setOpen(!open)}
+            aria-label={t(open ? 'Colapsar' : 'Expandir')}
+            aria-expanded={open}
+            title={t(open ? 'Colapsar' : 'Expandir')}
             className="hidden lg:flex w-full items-center justify-center gap-2 px-3 py-2 rounded-lg text-surface-400 hover:text-white hover:bg-surface-800 transition-colors"
           >
             <IconMenu className="w-5 h-5" />

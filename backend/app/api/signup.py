@@ -20,7 +20,7 @@ from app.core.clinic_config import (
     resolve_modules,
     validate_available_specialties,
 )
-from app.core.security import create_access_token, create_refresh_token, get_password_hash
+from app.core.security import get_password_hash
 from app.db.session import get_db
 from app.models.clinic import Clinic
 from app.models.clinic_ops import ClinicService
@@ -37,7 +37,12 @@ from app.features.clinical_management.application.audiology_seed import seed_aud
 from app.features.clinical_management.application.diagnostic_seed import seed_diagnostic_example
 from app.models.user import Patient, User
 from app.services.plan_history import log_change
-from app.services.workstation_sessions import reserve_workstation_session
+from app.services.email_verification import (
+    EMAIL_VERIFICATION_TOKEN_EXPIRE_HOURS,
+    generate_email_verification_token,
+    hash_email_verification_token,
+    send_email_verification_email,
+)
 
 router = APIRouter()
 
@@ -450,41 +455,21 @@ def signup(body: SignupIn, request: Request, db: Session = Depends(get_db)):
     db.add(clinic)
     db.flush()
     owner = User(email=body.email, full_name=body.owner_name, role="owner", clinic_id=clinic.id, is_active=True,
-                 is_first_login=False, preferred_language=body.preferred_language,
+                 is_first_login=False, preferred_language=body.preferred_language, email_verified=False,
                  hashed_password=get_password_hash(body.password))
+    verification_token = generate_email_verification_token()
+    owner.email_verification_token = hash_email_verification_token(verification_token)
+    owner.email_verification_expires = datetime.utcnow() + timedelta(hours=EMAIL_VERIFICATION_TOKEN_EXPIRE_HOURS)
     db.add(owner)
     db.flush()
-    membership = db.query(ClinicMembership).filter(
-        ClinicMembership.user_id == owner.id,
-        ClinicMembership.clinic_id == clinic.id,
-        ClinicMembership.status == "active",
-    ).first()
     if body.demo_data:
         seed_demo(db, clinic)
-    from app.core.user_context import AuthenticatedUser
-
-    context_user = AuthenticatedUser(owner, membership, clinic)
-    workstation_session = reserve_workstation_session(db, context_user, request.headers.get("x-workstation-id"))
     db.commit()
     log_change(db, clinic.id, owner, "clinic_created", f"Alta autoservicio · trial {TRIAL_DAYS} días · plan {professional.name}")
-    try:  # the clinic is already created: a mail failure must not fail the signup
-        from app.services.email import get_email_service
-
-        get_email_service().send_welcome_email(
-            owner.email, owner.full_name, clinic.name, language=owner.preferred_language
-        )
-    except Exception:  # noqa: BLE001
-        logging.getLogger(__name__).warning("Welcome email failed for clinic %s", clinic.id, exc_info=True)
-    token_data = {"sub": str(owner.id)}
-    if membership:
-        token_data.update({"membership_id": membership.id, "clinic_id": clinic.id})
-    if workstation_session:
-        token_data["workstation_session"] = workstation_session.session_key
-    return {
-        "access_token": create_access_token(token_data),
-        "refresh_token": create_refresh_token(token_data),
-        "token_type": "bearer", "dashboard_url": "/admin",
-    }
+    send_email_verification_email(
+        owner.id, owner.email, owner.full_name, verification_token, owner.preferred_language
+    )
+    return {"message": "Revisa tu correo para verificar la cuenta.", "email": owner.email, "verification_required": True}
 
 
 @router.get("/c/{slug}")

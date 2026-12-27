@@ -21,6 +21,9 @@ export default function SignupPage() {
   const [f, setF] = useState({ clinic_name: '', owner_name: '', email: '', password: '', clinic_specialties: [] as ClinicType[], demo_data: true, website: '', turnstile_token: '' })
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
+  const [verificationEmail, setVerificationEmail] = useState('')
+  const [resending, setResending] = useState(false)
+  const [resendMessage, setResendMessage] = useState('')
   const turnstileRef = useRef<HTMLDivElement | null>(null)
   const turnstileWidgetId = useRef<string | null>(null)
   const resolveTurnstileToken = useRef<((token: string) => void) | null>(null)
@@ -140,11 +143,29 @@ export default function SignupPage() {
       const d = await r.json().catch(() => ({}))
       if (!r.ok) throw new Error(typeof d.detail === 'string' ? d.detail : 'Revisa los datos (la contraseña necesita 8 caracteres)')
       clearSession()
-      localStorage.setItem('access_token', d.access_token)
-      localStorage.setItem('refresh_token', d.refresh_token)
-      localStorage.setItem('auth_email', f.email)
-      window.location.href = d.dashboard_url || '/admin'
+      setVerificationEmail(d.email || f.email)
+      setBusy(false)
     } catch (e: any) { setErr(e.message); setBusy(false) }
+  }
+
+  const resendVerification = async () => {
+    setResending(true)
+    setErr('')
+    setResendMessage('')
+    try {
+      const response = await fetch(`${getApiBase()}/auth/verify-email/resend`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: verificationEmail }),
+      })
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'No se pudo reenviar el enlace.')
+      setResendMessage('Si la cuenta necesita verificación, recibirás otro enlace en breve.')
+    } catch (e: any) {
+      setErr(e.message)
+    } finally {
+      setResending(false)
+    }
   }
 
   return (
@@ -158,6 +179,17 @@ export default function SignupPage() {
       </div>
       <div className="flex items-center justify-center px-6 py-10">
         <Card className="w-full max-w-md">
+          {verificationEmail ? (
+            <div className="space-y-4">
+              <h2 className="text-xl font-bold text-surface-900">Revisa tu correo</h2>
+              <p className="text-sm text-surface-600">Enviamos un enlace de verificación a <strong>{verificationEmail}</strong>. Confirma tu dirección para acceder a tu clínica.</p>
+              {err && <Alert variant="error">{err}</Alert>}
+              {resendMessage && <Alert variant="success">{resendMessage}</Alert>}
+              <Button type="button" disabled={resending} onClick={resendVerification} className="w-full">{resending ? 'Enviando…' : 'Reenviar enlace de verificación'}</Button>
+              <p className="text-center text-sm text-surface-500"><Link href="/login" className="text-brand-600 hover:underline">Volver al inicio de sesión</Link></p>
+            </div>
+          ) : (
+          <>
           <h2 className="text-xl font-bold text-surface-900">Crea tu espacio de clínica</h2>
           <p className="text-sm text-surface-500 mt-1 mb-5">¿Ya tienes cuenta? <Link href="/login" className="text-brand-600 hover:underline">Inicia sesión</Link></p>
           {err && <Alert variant="error" className="mb-4">{err}</Alert>}
@@ -189,6 +221,8 @@ export default function SignupPage() {
             <Button type="submit" disabled={busy || !f.clinic_specialties.length || profilesLoading || !!profilesError || (TURNSTILE_REQUIRED && !TURNSTILE_SITE_KEY)} className="w-full">{busy ? 'Creando…' : 'Empezar gratis'}</Button>
             <p className="text-xs text-surface-500 dark:text-surface-400">Al registrarte aceptas los <Link href="/terminos" className="underline">términos</Link> y la <Link href="/privacidad" className="underline">política de privacidad</Link>.</p>
           </form>
+          </>
+          )}
         </Card>
       </div>
     </div>
