@@ -19,6 +19,7 @@ const messages: Record<PreferredLanguage, Record<string, string>> = {
   en: {
     'Idioma': 'Language',
     'o': 'or',
+    'Klinetrix está en fase beta. Utiliza únicamente datos sintéticos; no introduzcas datos reales de pacientes.': 'Klinetrix is in beta. Use synthetic data only; do not enter real patient data.',
     'Verifica tu correo': 'Verify your email',
     'Verificar correo': 'Verify email',
     'Revisa tu correo': 'Check your email',

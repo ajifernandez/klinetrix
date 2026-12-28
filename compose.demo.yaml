@@ -1,0 +1,43 @@
+services:
+  backup:
+    profiles:
+      - maintenance
+  jitsi-web:
+    profiles:
+      - video
+  prosody:
+    profiles:
+      - video
+  jicofo:
+    profiles:
+      - video
+  coturn:
+    profiles:
+      - video
+  jvb:
+    profiles:
+      - video
+  whatsapp-legacy-drainer:
+    profiles:
+      - whatsapp
+  whatsapp-reminder:
+    profiles:
+      - whatsapp
+  nginx:
+    networks:
+      - demo_ingress_net
+  cloudflared:
+    image: cloudflare/cloudflared:2026.12.2
+    container_name: telemed_cloudflared_demo
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?CLOUDFLARE_TUNNEL_TOKEN_required}
+    restart: unless-stopped
+    depends_on:
+      - nginx
+    networks:
+      - demo_ingress_net
+
+networks:
+  demo_ingress_net:
+    driver: bridge

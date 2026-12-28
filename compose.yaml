@@ -573,7 +573,7 @@ services:
       start_period: 20s
     restart: unless-stopped
     ports:
-      - "${NGINX_PORT:-8080}:80"
+      - "${NGINX_BIND_ADDRESS:-0.0.0.0}:${NGINX_PORT:-8080}:80"
     volumes:
       - ./infra/nginx/conf.d:/etc/nginx/conf.d
     depends_on:

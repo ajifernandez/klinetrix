@@ -1,5 +1,6 @@
 import './globals.css'
 import CookieBanner from '@/components/CookieBanner'
+import BetaBanner from '@/components/ui/BetaBanner'
 import RouteAuthGuard from '@/components/auth/RouteAuthGuard'
 import { ConfirmHost } from '@/components/ui/confirm'
 import { ThemeProvider } from '@/lib/useTheme'
@@ -43,6 +44,7 @@ export default function RootLayout({
         <I18nProvider>
           <ThemeProvider>
             <main className="min-h-screen">
+              <BetaBanner />
               <RouteAuthGuard>{children}</RouteAuthGuard>
             </main>
             <PublicLanguageSelector />
