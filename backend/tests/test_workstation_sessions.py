@@ -187,7 +187,7 @@ def test_owner_can_list_and_revoke_clinic_workstations(client, db_session):
     assert client.get("/api/v1/auth/me", headers=staff_headers).status_code == 401
 
 
-def test_signup_creates_a_workstation_bound_session(client, db_session):
+def test_signup_requires_verification_before_creating_a_session(client, db_session):
     plan = db_session.query(Plan).filter(Plan.name == "Professional").first()
     if not plan:
         plan = Plan(
@@ -218,16 +218,17 @@ def test_signup_creates_a_workstation_bound_session(client, db_session):
     assert response.status_code == 201
     clinic = db_session.query(Clinic).filter(Clinic.name == "New Test Clinic").one()
     assert clinic.billable_workstations == 2
-    claims = jwt.decode(
-        response.json()["access_token"],
-        get_settings().SECRET_KEY,
-        algorithms=[get_settings().ALGORITHM],
-    )
-    assert claims.get("workstation_session")
-    assert client.get(
-        "/api/v1/auth/me",
-        headers={"Authorization": f"Bearer {response.json()['access_token']}"},
-    ).status_code == 200
+    assert response.json()["verification_required"] is True
+    assert "access_token" not in response.json()
+    user = db_session.query(User).filter(User.email == "new-owner@test.com").one()
+    assert user.email_verified is False
+    assert db_session.query(ClinicWorkstationSession).filter(
+        ClinicWorkstationSession.user_id == user.id
+    ).count() == 0
+    assert client.post(
+        "/api/v1/auth/login",
+        json={"email": user.email, "password": "password123"},
+    ).status_code == 403
 
 
 def test_superadmin_clinic_creation_uses_plan_workstation_allowance(client, db_session):

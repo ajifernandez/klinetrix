@@ -19,26 +19,135 @@ def test_transactional_footer_has_no_dead_unsubscribe_link():
     assert "unsubscribe" not in _footer("Clínica X").lower()
 
 
-def test_signup_sends_welcome_email_and_survives_mail_failure(client, free_plan, monkeypatch):
-    calls = []
+def test_signup_sends_verification_email_and_survives_mail_failure(client, free_plan, monkeypatch):
+    verification_emails = []
+    welcome_emails = []
 
     class Svc:
+        def send_email_verification_email(self, to, name, token, language="es"):
+            verification_emails.append((to, token))
+
         def send_welcome_email(self, to, name, clinic_name="", language="es"):
-            calls.append((to, clinic_name))
+            welcome_emails.append((to, clinic_name))
 
     monkeypatch.setattr("app.services.email.get_email_service", lambda: Svc())
+    monkeypatch.setattr("app.api.auth.get_email_service", lambda: Svc())
     signup_mod._hits.clear()
-    r = signup(client, {"clinic_name": "Clínica Bienvenida", "owner_name": "Eva", "email": "eva@bienvenida.es", "password": "supersecreta1"})
-    assert r.status_code == 201 and calls == [("eva@bienvenida.es", "Clínica Bienvenida")]
+    r = signup(client, {"clinic_name": "Clínica Bienvenida", "owner_name": "Eva", "email": "eva@bienvenida.es", "password": "supersecreta1"}, verify=False)
+    assert r.status_code == 201 and verification_emails[0][0] == "eva@bienvenida.es"
+    assert welcome_emails == []
+    verified = client.post("/api/v1/auth/verify-email", json={"token": verification_emails[0][1]})
+    assert verified.status_code == 200
+    assert welcome_emails == [("eva@bienvenida.es", "Clínica Bienvenida")]
 
     class Boom:
-        def send_welcome_email(self, *a, **k):
+        def send_email_verification_email(self, *a, **k):
             raise RuntimeError("smtp down")
 
     monkeypatch.setattr("app.services.email.get_email_service", lambda: Boom())
     signup_mod._hits.clear()
-    r = signup(client, {"clinic_name": "Otra", "owner_name": "Eva", "email": "eva2@bienvenida.es", "password": "supersecreta1"})
+    r = signup(client, {"clinic_name": "Otra", "owner_name": "Eva", "email": "eva2@bienvenida.es", "password": "supersecreta1"}, verify=False)
     assert r.status_code == 201  # signup is not undone by a mail failure
+
+
+def test_signup_requires_email_verification_before_access(client, free_plan, monkeypatch):
+    sent = []
+
+    class Svc:
+        def send_email_verification_email(self, to, name, token, language="es"):
+            sent.append((to, token))
+
+    monkeypatch.setattr("app.services.email.get_email_service", lambda: Svc())
+    monkeypatch.setattr("app.api.auth.get_email_service", lambda: Svc())
+    signup_mod._hits.clear()
+    response = signup(client, {
+        "clinic_name": "Verificación",
+        "owner_name": "Eva",
+        "email": "eva@verificacion.es",
+        "password": "supersecreta1",
+        "demo_data": False,
+    }, verify=False)
+
+    assert response.status_code == 201, response.text
+    assert response.json()["verification_required"] is True
+    assert "access_token" not in response.json()
+    assert len(sent) == 1 and sent[0][0] == "eva@verificacion.es"
+
+    login_headers = {"X-Workstation-ID": "verification-browser-profile"}
+    login = client.post("/api/v1/auth/login", headers=login_headers, json={"email": "eva@verificacion.es", "password": "supersecreta1"})
+    assert login.status_code == 403
+
+    verified = client.post("/api/v1/auth/verify-email", json={"token": sent[0][1]})
+    assert verified.status_code == 200
+    assert client.post("/api/v1/auth/login", headers=login_headers, json={"email": "eva@verificacion.es", "password": "supersecreta1"}).status_code == 200
+
+    reused = client.post("/api/v1/auth/verify-email", json={"token": sent[0][1]})
+    assert reused.status_code == 400
+
+
+def test_resend_verification_is_non_enumerating_and_rotates_the_token(client, free_plan, monkeypatch):
+    from app.models.user import User
+    from tests.conftest import TestingSessionLocal
+
+    sent = []
+
+    class Svc:
+        def send_email_verification_email(self, to, name, token, language="es"):
+            sent.append(token)
+
+    monkeypatch.setattr("app.services.email.get_email_service", lambda: Svc())
+    _reset_store()
+    signup_mod._hits.clear()
+    signup(client, {
+        "clinic_name": "Reenvío",
+        "owner_name": "Eva",
+        "email": "eva@reenvio.es",
+        "password": "supersecreta1",
+        "demo_data": False,
+    }, verify=False)
+    assert len(sent) == 1
+
+    existing = client.post("/api/v1/auth/verify-email/resend", json={"email": "eva@reenvio.es"})
+    missing = client.post("/api/v1/auth/verify-email/resend", json={"email": "nadie@reenvio.es"})
+    assert existing.status_code == missing.status_code == 200
+    assert existing.json() == missing.json()
+    assert len(sent) == 2 and sent[0] != sent[1]
+
+    with TestingSessionLocal() as db:
+        user = db.query(User).filter(User.email == "eva@reenvio.es").one()
+        assert user.email_verified is False
+        assert user.email_verification_token != sent[1]
+    assert client.post("/api/v1/auth/verify-email", json={"token": sent[0]}).status_code == 400
+    assert client.post("/api/v1/auth/verify-email", json={"token": sent[1]}).status_code == 200
+
+
+def test_expired_email_verification_token_is_rejected(client, free_plan, monkeypatch, db_session):
+    from datetime import datetime, timedelta
+    from app.models.user import User
+
+    sent = []
+
+    class Svc:
+        def send_email_verification_email(self, to, name, token, language="es"):
+            sent.append(token)
+
+    monkeypatch.setattr("app.services.email.get_email_service", lambda: Svc())
+    _reset_store()
+    signup_mod._hits.clear()
+    signup(client, {
+        "clinic_name": "Caducidad",
+        "owner_name": "Eva",
+        "email": "eva@caducidad.es",
+        "password": "supersecreta1",
+        "demo_data": False,
+    }, verify=False)
+    user = db_session.query(User).filter(User.email == "eva@caducidad.es").one()
+    user.email_verification_expires = datetime.utcnow() - timedelta(seconds=1)
+    db_session.commit()
+
+    response = client.post("/api/v1/auth/verify-email", json={"token": sent[0]})
+    assert response.status_code == 400
+    assert db_session.query(User).filter(User.id == user.id, User.email_verified.is_(False)).count() == 1
 
 
 def test_reset_confirm_enforces_min_length(client):

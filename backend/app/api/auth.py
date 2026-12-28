@@ -7,8 +7,9 @@ from datetime import datetime, timedelta
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
 from fastapi.responses import RedirectResponse
+from sqlalchemy import func
 from sqlalchemy.orm import Session
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, EmailStr, Field
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from app.core.security import (
@@ -54,6 +55,12 @@ from app.schemas.user import (
     UserMe,
 )
 from app.services.email import get_email_service
+from app.services.email_verification import (
+    EMAIL_VERIFICATION_TOKEN_EXPIRE_HOURS,
+    generate_email_verification_token,
+    hash_email_verification_token,
+    send_email_verification_email,
+)
 from app.services.audit import log_access
 from app.services.google_oauth import (
     GoogleOAuthError,
@@ -85,6 +92,14 @@ class GoogleLoginStart(BaseModel):
 
 class GoogleTicketRequest(BaseModel):
     ticket: str = Field(min_length=32, max_length=128)
+
+
+class EmailVerificationConfirm(BaseModel):
+    token: str = Field(min_length=32, max_length=128)
+
+
+class EmailVerificationResend(BaseModel):
+    email: EmailStr
 
 
 def _oauth_return_path(state_data: dict) -> str:
@@ -271,6 +286,13 @@ def login(user_credentials: UserLogin, request: Request, db: Session = Depends(g
             status_code=status.HTTP_400_BAD_REQUEST, detail="Inactive user"
         )
 
+    if not user.email_verified:
+        _record_login_failure(ip)
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Email not verified. Request a verification link.",
+        )
+
     context_user = _user_context(db, user, allow_fallback=True)
     workstation_session = reserve_workstation_session(
         db, context_user, request.headers.get("x-workstation-id")
@@ -329,6 +351,7 @@ def login_with_temporary_password(
     if (
         not user
         or not user.is_active
+        or not user.email_verified
         or not has_temporary_password
         or not user.temporary_password_expires
         or datetime.utcnow() > user.temporary_password_expires
@@ -393,6 +416,95 @@ def hash_reset_token(token: str) -> str:
     import hashlib
 
     return hashlib.sha256(token.encode()).hexdigest()
+
+
+def _send_verification_welcome_email(user_id: int, email: str, name: str, clinic_name: str, language: str) -> None:
+    try:
+        service = get_email_service()
+        if hasattr(service, "send_welcome_email"):
+            service.send_welcome_email(email, name, clinic_name, language=language)
+    except Exception:
+        _logger.exception("Welcome email failed for verified user %s", user_id)
+
+
+EMAIL_VERIFICATION_REQUESTS_PER_IP_HOUR = 10
+EMAIL_VERIFICATION_REQUESTS_PER_EMAIL_HOUR = 3
+EMAIL_VERIFICATION_RESPONSE = {
+    "message": "If the account exists and needs verification, instructions have been sent."
+}
+
+
+@router.post("/verify-email")
+def verify_email(
+    verification: EmailVerificationConfirm,
+    background: BackgroundTasks,
+    db: Session = Depends(get_db),
+):
+    token_hash = hash_email_verification_token(verification.token)
+    now = datetime.utcnow()
+    user = db.query(User).filter(
+        User.email_verification_token == token_hash,
+        User.email_verified.is_(False),
+        User.email_verification_expires > now,
+    ).first()
+    if not user:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid or expired verification link")
+
+    user_id, email, name, language = user.id, user.email, user.full_name, user.preferred_language
+    clinic_name = user.clinic.name if user.clinic else ""
+    updated = db.query(User).filter(
+        User.id == user_id,
+        User.email_verification_token == token_hash,
+        User.email_verified.is_(False),
+        User.email_verification_expires > now,
+    ).update(
+        {
+            User.email_verified: True,
+            User.email_verification_token: None,
+            User.email_verification_expires: None,
+        },
+        synchronize_session=False,
+    )
+    if updated != 1:
+        db.rollback()
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid or expired verification link")
+    db.commit()
+    background.add_task(_send_verification_welcome_email, user_id, email, name, clinic_name, language)
+    return {"message": "Email verified successfully"}
+
+
+@router.post("/verify-email/resend")
+def resend_email_verification(
+    request: EmailVerificationResend,
+    http: Request,
+    background: BackgroundTasks,
+    db: Session = Depends(get_db),
+):
+    ip = http.client.host if http.client else "unknown"
+    if store.increment_with_expiry(f"emailverify_ip:{ip}", ttl=3600) > EMAIL_VERIFICATION_REQUESTS_PER_IP_HOUR:
+        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="Too many requests. Try again later.")
+
+    email = str(request.email).strip().lower()
+    if store.increment_with_expiry(f"emailverify_email:{email}", ttl=3600) > EMAIL_VERIFICATION_REQUESTS_PER_EMAIL_HOUR:
+        return EMAIL_VERIFICATION_RESPONSE
+
+    user = db.query(User).filter(func.lower(User.email) == email, User.email_verified.is_(False)).first()
+    if not user:
+        return EMAIL_VERIFICATION_RESPONSE
+
+    token = generate_email_verification_token()
+    user.email_verification_token = hash_email_verification_token(token)
+    user.email_verification_expires = datetime.utcnow() + timedelta(hours=EMAIL_VERIFICATION_TOKEN_EXPIRE_HOURS)
+    db.commit()
+    background.add_task(
+        send_email_verification_email,
+        user.id,
+        user.email,
+        user.full_name,
+        token,
+        user.preferred_language,
+    )
+    return EMAIL_VERIFICATION_RESPONSE
 
 
 RESET_REQUESTS_PER_IP_HOUR = 10
@@ -948,7 +1060,7 @@ def exchange_google_staff_ticket(body: GoogleTicketRequest, db: Session = Depend
     user = db.query(User).filter(
         User.id == ticket_data.get("user_id"), User.is_active.is_(True)
     ).first()
-    if not identity or not user:
+    if not identity or not user or not user.email_verified:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail="oauth_account_unavailable")
 
     context_user = _user_context(db, user, allow_fallback=True)

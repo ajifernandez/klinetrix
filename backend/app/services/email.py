@@ -244,6 +244,17 @@ class EmailService:
         self._send(to_email, translate("Restablecer contraseña", language), html)
         return {"success": True}
 
+    def send_email_verification_email(self, to_email: str, full_name: str, verification_token: str, language: str = "es"):
+        from app.services import email_templates as et
+
+        from app.core.config import get_settings
+
+        verification_url = f"{get_settings().PUBLIC_APP_URL}/verify-email?token={verification_token}"
+        language = normalize_language(language)
+        html = et.email_verification(self.from_name, full_name, verification_url, language=language)
+        self._send(to_email, translate("Verifica tu correo", language), html)
+        return {"success": True}
+
     def send_patient_invoice(self, to_email: str, full_name: str, clinic_name: str, number: str, total: float, pdf: bytes, language: str = "es", metadata: dict[str, str] | None = None):
         from app.services import email_templates as et
 
@@ -483,6 +494,14 @@ class DevEmailService:
     @staticmethod
     def send_password_reset_email(to_email: str, full_name: str, reset_token: str, language: str = "es"):
         DevEmailService._print_dev(to_email, translate("Restablecer contraseña", language), f"Token: {reset_token}")
+        return {"success": True}
+
+    @staticmethod
+    def send_email_verification_email(to_email: str, full_name: str, verification_token: str, language: str = "es"):
+        from app.core.config import get_settings
+
+        url = f"{get_settings().PUBLIC_APP_URL}/verify-email?token={verification_token}"
+        DevEmailService._print_dev(to_email, translate("Verifica tu correo", language), url)
         return {"success": True}
 
     @staticmethod

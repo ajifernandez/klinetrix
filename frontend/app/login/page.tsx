@@ -1,14 +1,12 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { clearSession, getApiBase, getWorkstationId } from '@/lib/api'
 import { APP_BRAND_NAME } from '@/lib/brand'
 import { LocalizedTree, oauthErrorText, useI18n } from '@/lib/i18n'
 
 export default function UnifiedLoginPage() {
-  const router = useRouter()
   const { t } = useI18n()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -16,6 +14,9 @@ export default function UnifiedLoginPage() {
   const [googleEnabled, setGoogleEnabled] = useState(false)
   const [googleLoading, setGoogleLoading] = useState(false)
   const [error, setError] = useState('')
+  const [verificationRequired, setVerificationRequired] = useState(false)
+  const [resendingVerification, setResendingVerification] = useState(false)
+  const [resendMessage, setResendMessage] = useState('')
 
   const apiBase = getApiBase()
 
@@ -48,6 +49,10 @@ export default function UnifiedLoginPage() {
       if (!res.ok) {
         const j = await res.json().catch(() => null)
         const detail = j?.detail
+        if (res.status === 403 && detail === 'Email not verified. Request a verification link.') {
+          setVerificationRequired(true)
+          throw new Error(t('Confirma tu correo para acceder.'))
+        }
         throw new Error(res.status === 401 ? 'Email o contraseña incorrectos' : (typeof detail === 'string' ? detail : detail?.message) || 'No se pudo iniciar sesión')
       }
 
@@ -68,6 +73,26 @@ export default function UnifiedLoginPage() {
       setError(e?.message || 'Error al iniciar sesión')
     } finally {
       setLoading(false)
+    }
+  }
+
+  const resendVerification = async () => {
+    setResendingVerification(true)
+    setError('')
+    setResendMessage('')
+    try {
+      const response = await fetch(`${apiBase}/auth/verify-email/resend`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email }),
+      })
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : t('No se pudo reenviar el enlace.'))
+      setResendMessage(t('Si la cuenta necesita verificación, recibirás otro enlace en breve.'))
+    } catch (reason: any) {
+      setError(reason?.message || t('No se pudo reenviar el enlace.'))
+    } finally {
+      setResendingVerification(false)
     }
   }
 
@@ -177,7 +202,7 @@ export default function UnifiedLoginPage() {
                 required
                 className="w-full px-3 py-2.5 border border-surface-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500 transition-colors"
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                onChange={(e) => { setEmail(e.target.value); setVerificationRequired(false); setResendMessage('') }}
                 placeholder="tu@email.com"
               />
             </div>
@@ -204,6 +229,16 @@ export default function UnifiedLoginPage() {
               {loading ? 'Iniciando sesión...' : 'Iniciar sesión'}
             </button>
           </form>
+
+          {verificationRequired && (
+            <div className="mt-4 rounded-lg border border-warning-200 bg-warning-50 p-4">
+              <p className="text-sm text-warning-800">{t('Confirma tu correo para acceder.')}</p>
+              <button type="button" onClick={resendVerification} disabled={resendingVerification} className="mt-3 text-sm font-medium text-brand-700 underline disabled:opacity-50">
+                {resendingVerification ? t('Enviando…') : t('Reenviar enlace de verificación')}
+              </button>
+              {resendMessage && <p role="status" className="mt-2 text-sm text-success-700">{resendMessage}</p>}
+            </div>
+          )}
 
           {googleEnabled && (
             <div className="mt-5">

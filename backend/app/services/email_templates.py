@@ -263,6 +263,16 @@ def password_reset(clinic_name: str, full_name: str, reset_url: str, clinic_addr
     return _wrap(clinic_name, body, clinic_address, language)
 
 
+def email_verification(clinic_name: str, full_name: str, verify_url: str, clinic_address: str = "", language: str = "es") -> str:
+    """Email address verification for newly registered clinic owners."""
+    body = f"""<h2 style="font-size:20px;color:{TEXT_COLOR};margin:0 0 12px;font-family:Arial,sans-serif;">{_t(language, "Verifica tu correo")}</h2>
+<p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">{_t(language, "Hola")} {escape(full_name or "")},</p>
+<p style="font-size:15px;line-height:1.6;color:{TEXT_COLOR};font-family:Arial,sans-serif;">{_t(language, "Confirma esta dirección para activar tu cuenta en {clinic}.", clinic=escape(clinic_name or "Klinetrix"))}</p>"""
+    body += _button(escape(verify_url, quote=True), _t(language, "Verificar correo"))
+    body += _alert(_t(language, "El enlace expira en 24 horas. Si no has creado esta cuenta, ignora este correo."), "info")
+    return _wrap(clinic_name, body, clinic_address, language)
+
+
 def patient_invoice(clinic_name: str, full_name: str, invoice_number: str, total: float, clinic_address: str = "", language: str = "es") -> str:
     """Invoice email for patient payments."""
     body = f"""<h2 style="font-size:20px;color:{TEXT_COLOR};margin:0 0 12px;font-family:Arial,sans-serif;">{_t(language, "Factura {invoice_number}", invoice_number=invoice_number)}</h2>
