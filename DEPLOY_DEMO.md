@@ -16,7 +16,7 @@ In the Cloudflare dashboard, create a remotely managed tunnel and add a public h
 
 ## 3. Prepare the checkout and configuration
 
-Deploy only a commit that contains the demo configuration and beta banner. These local changes are not published yet, so they cannot be obtained by cloning the repository until they have been committed and pushed. For the private repository, use a read-only GitHub deploy key as described in `DEPLOY.md`.
+The demo configuration and beta banner are published on `feat/email-verification`. The earlier PR #188 was merged before this commit, so these changes are not in `main`; deploy this branch or merge it through a separate PR first. For the private repository, use a read-only GitHub deploy key as described in `DEPLOY.md`.
 
 From the repository root on the VM:
 
